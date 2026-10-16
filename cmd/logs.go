@@ -82,7 +82,7 @@ Examples:
 				return err
 			}
 
-			handler := workflow.NewExecutionHandler(c)
+			handler := workflow.NewExecutionHandler(c).WithAdminAccess(workflowAdminAccess(cmd))
 
 			if followLogs {
 				if !currentCaps(cmdContext(cmd)).LongRunningStreams {
@@ -147,6 +147,7 @@ Examples:
 		"'dtctl get workflow-execution <id>' reports a terminal state")
 	c.Flags().BoolVarP(&allTaskLogs, "all", "a", false, "Get all logs (workflow execution log + all task logs)")
 	c.Flags().BoolVar(&tasksOnlyLogs, "tasks", false, "Get task logs only (all tasks with headers)")
+	addWorkflowAdminAccessFlag(c)
 	stability.MarkStable(c)
 	rejectEmptyFlag(c, "task")
 	return c

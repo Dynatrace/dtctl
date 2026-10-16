@@ -178,6 +178,11 @@ type ApplyOptions struct {
 	// SnapshotDescription describes the snapshot created by CreateSnapshot
 	// (from --snapshot-description); ignored without CreateSnapshot.
 	SnapshotDescription string
+
+	// AdminAccess sends adminAccess=true on every Automation API call a
+	// workflow apply makes (from --admin-access), so it can look up and update
+	// a workflow the caller does not own. Workflows only.
+	AdminAccess bool
 }
 
 // ResourceType represents the type of resource
@@ -238,6 +243,13 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 		if err != nil {
 			return nil, err
 		}
+	}
+
+	// Refuse --admin-access for a non-workflow before anything runs, the
+	// pre-apply hook included: the file can only fail, so the hook would run
+	// for nothing.
+	if err := checkAdminAccess(resourceType, opts); err != nil {
+		return nil, err
 	}
 
 	// Array input: split into individual elements and apply each one
@@ -350,6 +362,16 @@ func (a *Applier) runPostApplyHook(resourceType ResourceType, results []ApplyRes
 	if result.ExitCode != 0 {
 		fmt.Fprintf(a.hookStderrWriter(), "Warning: post-apply hook exited with code %d (resource was applied successfully)\n", result.ExitCode)
 	}
+}
+
+// checkAdminAccess refuses --admin-access for anything but a workflow. Only the
+// Automation API has the parameter; silently applying a dashboard without it
+// would leave the caller believing they had acted as an administrator.
+func checkAdminAccess(resourceType ResourceType, opts ApplyOptions) error {
+	if opts.AdminAccess && resourceType != ResourceWorkflow {
+		return fmt.Errorf("--admin-access applies to workflows only, not %s", resourceType)
+	}
+	return nil
 }
 
 // applySingle applies a single resource object and returns the result.

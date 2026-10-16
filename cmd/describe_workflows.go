@@ -38,13 +38,13 @@ Examples:
 			}
 
 			// Resolve a name to its ID, as get/edit/delete/history/restore do.
-			workflowID, err := resolver.NewResolver(c).ResolveID(resolver.TypeWorkflow, args[0])
+			workflowID, err := resolver.NewResolver(c).WithWorkflowAdminAccess(workflowAdminAccess(cmd)).ResolveID(resolver.TypeWorkflow, args[0])
 			if err != nil {
 				return err
 			}
 
-			handler := workflow.NewHandler(c)
-			execHandler := workflow.NewExecutionHandler(c)
+			handler := workflow.NewHandler(c).WithAdminAccess(workflowAdminAccess(cmd))
+			execHandler := workflow.NewExecutionHandler(c).WithAdminAccess(workflowAdminAccess(cmd))
 
 			// Get workflow details
 			wf, err := handler.Get(workflowID)
@@ -68,6 +68,7 @@ Examples:
 			return printer.Print(wf)
 		},
 	}
+	addWorkflowAdminAccessFlag(c)
 	stability.MarkStable(c)
 	return c
 }
@@ -222,7 +223,7 @@ Examples:
 				return err
 			}
 
-			handler := workflow.NewExecutionHandler(c)
+			handler := workflow.NewExecutionHandler(c).WithAdminAccess(workflowAdminAccess(cmd))
 
 			// Get execution details
 			exec, err := handler.Get(executionID)
@@ -284,6 +285,7 @@ Examples:
 			return printer.Print(exec)
 		},
 	}
+	addWorkflowAdminAccessFlag(c)
 	stability.MarkStable(c)
 	return c
 }
