@@ -64,7 +64,7 @@ There is no dedicated `aws`/`azure`/`gcp` resource type in the command catalog. 
 
 ## Flags
 
-Resource commands take dtctl's **global flags** (`-o/--output`, `--context`, `--jq`, `-v`, ...). Cloud-integration commands add their own noun-specific flags, such as `--name` (sets the name on `create`), `--regions`, `--feature-sets`, `--credentials`, `--role-arn` (AWS), `--type`, `--directory-id`, `--application-id`, `--client-secret`, `--locations` (Azure), and `--service-account-id` (GCP connections), plus `--credentials`, `--locations`, and `--feature-sets` (GCP monitoring). See the examples below for their usage in context.
+Resource commands take dtctl's **global flags** (`-o/--output`, `--context`, `--jq`, `-v`, ...). Cloud-integration commands add their own noun-specific flags, such as `--name` (sets the name on `create`), `--regions`, `--feature-sets`, `--credentials`, `--role-arn` (AWS), `--type`, `--directory-id`, `--application-id`, `--client-secret`, `--locations` (Azure), and `--service-account-id` (GCP connections), plus `--credentials`, `--locations`, and `--feature-sets` (GCP monitoring). `create aws|azure|gcp monitoring` also takes `--central-enrichment` (see [Central enrichment](#central-enrichment)). See the examples below for their usage in context.
 
 **Renamed in 0.48.0 (before 1.0).** From 0.48.0 the camelCase flags and their spelling aliases no longer exist; the old names are not accepted. An old name fails with `unknown flag: --roleArn (renamed to --role-arn)`.
 
@@ -247,6 +247,10 @@ dtctl delete gcp connection my-gcp-connection
 ```
 
 ## Notes
+
+### Central enrichment
+
+`dtctl create aws|azure|gcp monitoring` creates the configuration with central enrichment (`useIngestEnrichmentConfig: true`). Pass `--central-enrichment=false` to keep legacy enrichment. Some environments enforce central enrichment on every write, and there the stored configuration is central regardless of the flag. `update` and `enable` resend the stored value, and `apply` sends `useIngestEnrichmentConfig` only if the file sets it.
 
 ### AWS: IAM role deployment script
 
