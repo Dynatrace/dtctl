@@ -51,6 +51,7 @@ Supported resources:
   extension-configs (extcfg)  documents (doc)         anomaly-detectors (ad)
   hub-extensions              hub-extension-releases  apis
   environment                 license                 license-settings
+  runtime-type-definitions
 
 Use 'dtctl get <resource> --help' for resource-specific options.`,
 		Example: `  # List all workflows
@@ -157,6 +158,7 @@ func init() {
 	getCmd.AddCommand(getUsersCmd)
 	getCmd.AddCommand(getGroupsCmd)
 	getCmd.AddCommand(getSDKVersionsCmd)
+	getCmd.AddCommand(getRuntimeTypeDefinitionsCmd)
 	getCmd.AddCommand(getAnalyzersCmd)
 	getCmd.AddCommand(getCopilotSkillsCmd)
 	getCmd.AddCommand(getSettingsSchemasCmd)

@@ -169,6 +169,9 @@ var ResourceScopes = map[string]AccessScopes{
 	// runtime SDK metadata from the function executor
 	// (/platform/app-engine/function-executor/v1/sdk-versions).
 	"sdk-version": {Read: []string{"app-engine:apps:run"}},
+	// TypeScript declarations of a runtime SDK package
+	// (/platform/app-engine/function-executor/v1/runtime-type-definitions).
+	"runtime-type-definition": {Read: []string{"app-engine:functions:run"}},
 
 	// Code-level profiling: the `exec profiling` namespace (hotspots, memory).
 	// storage:entities:read resolves the process entity; storage:profiles:read
