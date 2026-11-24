@@ -65,7 +65,9 @@
 // Request headers: an Engine built with New(limits, WithHeaderPolicy(policy))
 // lets the host refuse headers a caller passes to `exec api -H` (Host, the
 // X-Forwarded-* family, ...). Which headers matter is the host's decision;
-// without the option only the credential headers are refused.
+// without the option only the credential headers are refused. Request.Headers
+// lets the host send its own headers (a correlation id, say) on every request
+// to the environment.
 //
 // Admission and resource limits: ExecuteWithLimits (which Execute calls with
 // DefaultLimits) bounds how many requests may queue for an execution slot

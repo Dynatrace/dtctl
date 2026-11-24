@@ -949,8 +949,7 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 		}
 	}
 
-	// HeaderRefusedError — the embedding caller's header policy refused an
-	// `exec api -H` header.
+	// HeaderRefusedError — a request header was refused.
 	var headerErr *HeaderRefusedError
 	if errors.As(err, &headerErr) {
 		return &output.ErrorDetail{
@@ -1863,6 +1862,10 @@ func newClientFromConfig(ctx context.Context, cfg *config.Config) (*client.Clien
 	// only; see Session.Transport.
 	if s := currentSession(ctx); s != nil && s.Transport != nil {
 		c.HTTP().SetTransport(s.Transport)
+	}
+	// Send the session's headers to its environment; see Session.Headers.
+	if s := currentSession(ctx); s != nil && len(s.Headers) > 0 {
+		withSessionHeaders(c, s.EnvironmentURL, s.Headers)
 	}
 	// If --debug flag is set, force verbosity to 2 (full debug mode)
 	if debugMode(ctx) {

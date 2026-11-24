@@ -131,6 +131,53 @@ per-`Engine`, not per-`Request`, and `dtctl serve http` does not expose it — a
 caller of the reference server must not choose where the server's requests go.
 The package-level `Execute` keeps the default pool.
 
+### Forwarding request headers
+
+`Request.Headers` (`Session.Headers`) are sent on every platform request of
+one invocation, whichever command it runs — a `query`, a `get`, an `apply` that
+makes several calls. They exist so a host can forward per-request context the
+platform reads from headers, typically one its own caller sent it, to the APIs
+the command calls. Unlike the transport they are per-`Request`, because the
+context they carry is.
+
+They never replace one of dtctl's own headers, and nothing is decided by which
+layer happens to write last: every check runs before the invocation starts,
+and a refused header fails the request before anything is sent.
+
+- A name dtctl sets on requests itself (`User-Agent`, `Accept`,
+  `Accept-Encoding`, `Content-Type`, `If-Match`, `dt-client-context`,
+  `dt-external-source`, `traceparent`, `tracestate`) is refused.
+  `TestReservedSessionHeadersCoverDtctlsOwn` reads the source of both modules
+  and fails when dtctl starts setting a header the list does not name.
+- A name net/http manages itself is refused: the body framing headers
+  (`Content-Length`, `Transfer-Encoding`, `Trailer`), the hop-by-hop ones
+  (`Connection`, `Keep-Alive`, `Proxy-Connection`, `TE`, `Upgrade`),
+  `Expect`, and `Cookie` and `Referer`, which the client sets from its cookie
+  jar and on redirects. Such a value would be dropped, contradict the body
+  actually sent, fail an HTTP/2 request, or (in `Connection`) tell a proxy to
+  strip other headers.
+- `Authorization`, `Proxy-Authorization` and `Host` are refused: the session's
+  token and environment already decide them.
+- A name or value that is not valid on the wire is refused, and so are two
+  keys that normalize to the same name (`Dt-Origin` and `dt_origin`).
+- The host's `WithHeaderPolicy` sees each name, normalized as for
+  `exec api -H`, and a refusal is a `*cmd.HeaderRefusedError`. The engine asks
+  it once per request, before admission, and the run does not ask again:
+  inside the run a refusal could only be a CLI error transcript, and a policy
+  asked twice could answer differently.
+- An `exec api -H` that repeats a session header is refused with the agent-mode
+  code `header_refused`, since the `-H` value would silently take the place of
+  the one the host sent.
+
+The headers are host state, like the token, and are handled like it. They are
+added by the client's transport as each request leaves it, below every resty
+hook, so `--debug` never prints them. They go only to a request for the
+session's environment origin (scheme, host and port); net/http builds a redirect
+from the original request, which does not carry them, so each hop is asked
+afresh and a redirect to another origin goes without them.
+
+`dtctl serve http` does not expose them.
+
 ### Analysing a command line without running it (`Parse`)
 
 `engine.Parse` reports what a command line means without running it: its verb
