@@ -69,6 +69,7 @@ type RunOptions struct {
 	// it. A refusal is a HeaderRefusedError (agent-mode code "header_refused"),
 	// returned before any request is sent and before --dry-run prints one. nil
 	// applies only the CLI's own refusals (Authorization, Proxy-Authorization).
+	// It does not apply to Session.Headers; use ValidateSessionHeaders for those.
 	HeaderPolicy func(name string) string
 
 	// Context carries the request's context into the Cobra command tree so
