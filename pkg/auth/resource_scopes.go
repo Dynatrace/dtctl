@@ -285,8 +285,13 @@ var ResourceScopes = map[string]AccessScopes{
 }
 
 // fmTargetingScopes are the scopes of a feature's per-stage targeting, which
-// its rules share.
-var fmTargetingScopes = AccessScopes{Read: []string{"feature-management:release-stage-targetings:read"}}
+// its rules share. A rule delete is a targeting update, so delete needs the
+// write scope.
+var fmTargetingScopes = AccessScopes{
+	Read:   []string{"feature-management:release-stage-targetings:read"},
+	Write:  []string{"feature-management:release-stage-targetings:write"},
+	Delete: []string{"feature-management:release-stage-targetings:write"},
+}
 
 // sharing reads the document's metadata for the ownership check, then works
 // on its direct shares (/platform/document/v1/direct-shares), whose
@@ -321,6 +326,9 @@ var CommandScopes = map[string][]string{
 // lookupCommandScopes finds the CommandScopes entry of verb on resource, by
 // the resource's singular or plural name.
 func lookupCommandScopes(verb, resource string) ([]string, bool) {
+	if scopes, ok := developmentCommandScopes[verb+" "+resource]; ok {
+		return scopes, true
+	}
 	if scopes, ok := CommandScopes[verb+" "+resource]; ok {
 		return scopes, true
 	}
