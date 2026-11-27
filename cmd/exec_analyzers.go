@@ -40,7 +40,7 @@ Examples:
   # Execute and wait for completion (default)
   dtctl exec analyzer dt.statistics.GenericForecastAnalyzer -f input.json
 
-  # Start the analyzer and return immediately without waiting for the result
+  # Do not poll for completion; return the initial response (result or request token)
   dtctl exec analyzer dt.statistics.GenericForecastAnalyzer -f input.json --no-wait
 
   # Output as JSON
@@ -95,7 +95,7 @@ Examples:
 		},
 	}
 	c.Flags().Bool("validate", false, "validate input without executing")
-	c.Flags().Bool("no-wait", false, "return immediately instead of waiting for analyzer execution to complete")
+	c.Flags().Bool("no-wait", false, "do not poll for completion: return after the initial request (the API call itself waits up to 30s), with a request token if the analyzer is still running")
 	stability.MarkFlagStable(c, "no-wait")
 	strictTimeoutFlagVar(c.Flags(), 5*time.Minute, "timeout when waiting for completion (a duration such as 5m; rounded up to whole seconds)")
 	stability.MarkFlag(c, "timeout", stability.Experimental, pre10Since)
