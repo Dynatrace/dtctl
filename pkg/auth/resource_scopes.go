@@ -265,7 +265,11 @@ var ResourceScopes = map[string]AccessScopes{
 	// the leaf names are generic enough to collide with other resources.
 	"feature-management/project":       {Read: []string{"feature-management:projects:read"}},
 	"feature-management/release-stage": {Read: []string{"feature-management:release-stages:read"}},
-	"feature-management/feature":       {Read: []string{"feature-management:features:read"}},
+	"feature-management/feature": {
+		Read:   []string{"feature-management:features:read"},
+		Write:  []string{"feature-management:features:write"},
+		Delete: []string{"feature-management:features:delete"},
+	},
 	// A targeting rule is part of its stage's targeting, so the rule noun
 	// shares the targeting's scopes.
 	"feature-management/feature-targeting":      fmTargetingScopes,

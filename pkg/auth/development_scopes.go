@@ -39,8 +39,17 @@ func DevelopmentResourceFeatures() map[string]string {
 // its writes are refused at readwrite-mine (design decision 12) and their
 // scopes are not requested there.
 var developmentSharedWrites = map[string][]Access{
+	"feature-management/feature":                {AccessWrite, AccessDelete},
 	"feature-management/feature-targeting":      {AccessWrite, AccessDelete},
 	"feature-management/feature-targeting-rule": {AccessWrite, AccessDelete},
+}
+
+// developmentSharedWriteExtras are scopes a development-tier resource's
+// writes need beyond its ResourceScopes entry, requested with
+// developmentSharedWrites. A feature's descriptive update has a scope of its
+// own, so that tidying descriptions can be granted without behavior changes.
+var developmentSharedWriteExtras = map[string][]string{
+	"feature-management/feature": {"feature-management:features.metadata:write"},
 }
 
 // developmentCommandScopes is CommandScopes for development-tier commands:
@@ -57,6 +66,12 @@ var developmentCommandScopes = map[string][]string{
 	"delete feature-management/feature-targeting-rule": fmTargetingWriteScopes,
 	"enable feature-management/feature-targeting":      fmTargetingWriteScopes,
 	"disable feature-management/feature-targeting":     fmTargetingWriteScopes,
+
+	// Feature updates and deletes read the feature first. A descriptive
+	// update writes with features.metadata:write instead of features:write;
+	// the catalog lists the full update's scope, the common case.
+	"update feature-management/feature": {"feature-management:features:read", "feature-management:features:write"},
+	"delete feature-management/feature": {"feature-management:features:read", "feature-management:features:delete"},
 }
 
 var (
@@ -90,6 +105,7 @@ func LoginScopes(level config.SafetyLevel, enabled map[string]bool) []string {
 			s.addResource(resource, AccessRead)
 			if grantsSharedWrites(level) {
 				s.addResource(resource, developmentSharedWrites[resource]...)
+				s.add(developmentSharedWriteExtras[resource]...)
 			}
 		}
 	}

@@ -117,6 +117,7 @@ var createFMCmd = newCreateFMCmd()
 
 func newCreateFMCmd() *cobra.Command {
 	c := newFMGroupCmd("Create Feature Management resources")
+	c.AddCommand(newCreateFMFeatureCmd())
 	c.AddCommand(newCreateFMTargetingRuleCmd())
 	return explainFMNotFound(c)
 }
@@ -125,6 +126,7 @@ var updateFMCmd = newUpdateFMCmd()
 
 func newUpdateFMCmd() *cobra.Command {
 	c := newFMGroupCmd("Update Feature Management resources")
+	c.AddCommand(newUpdateFMFeatureCmd())
 	c.AddCommand(newUpdateFMTargetingRuleCmd())
 	return explainFMNotFound(c)
 }
@@ -133,6 +135,7 @@ var deleteFMCmd = newDeleteFMCmd()
 
 func newDeleteFMCmd() *cobra.Command {
 	c := newFMGroupCmd("Delete Feature Management resources")
+	c.AddCommand(newDeleteFMFeatureCmd())
 	c.AddCommand(newDeleteFMTargetingRuleCmd())
 	return explainFMNotFound(c)
 }

@@ -146,6 +146,9 @@ func TestFeatureManagementWriteScopesResolve(t *testing.T) {
 		"delete fm feature-targeting-rule": targeting,
 		"enable fm feature-targeting":      targeting,
 		"disable fm feature-targeting":     targeting,
+		"create fm feature":                {"feature-management:features:write"},
+		"update fm feature":                {"feature-management:features:read", "feature-management:features:write"},
+		"delete fm feature":                {"feature-management:features:delete", "feature-management:features:read"},
 	}
 	verbs := commands.BuildVerbs(rootCmd)
 	for path, scopes := range want {
