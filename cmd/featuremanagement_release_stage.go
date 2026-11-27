@@ -104,6 +104,7 @@ Examples:
 
 			if useActionDescribeTextView(cmdContext(cmd)) {
 				h.PlaceReleaseStage(project, rs)
+				newFMUserNames(c).modificationInfo(&rs.ModificationInfo)
 				printFMReleaseStageDescribe(currentStdout(cmdContext(cmd)), project, rs)
 				return nil
 			}

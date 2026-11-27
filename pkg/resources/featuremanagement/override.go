@@ -39,8 +39,8 @@ type ProjectOverrideRow struct {
 	Feature     string `json:"feature" table:"FEATURE"`
 	FeatureName string `json:"featureName" table:"FEATURE_NAME,wide"`
 	Stage       string `json:"stage" table:"STAGE"`
-	Variant     string `json:"variant" table:"VARIANT"`
-	VariantName string `json:"variantName" table:"VARIANT_NAME,wide"`
+	Variant     string `json:"variant" table:"VARIANT,literal"`
+	VariantName string `json:"variantName" table:"VARIANT_NAME,wide,literal"`
 }
 
 // ProjectOverrideRows flattens a project's overrides into table rows.
@@ -61,7 +61,7 @@ func ProjectOverrideRows(items []FeatureMyOverrides) []ProjectOverrideRow {
 // release stage, with "-" where the caller has no override.
 type FeatureOverrideRow struct {
 	Stage        string `json:"stage" table:"STAGE"`
-	Variant      string `json:"variant" table:"VARIANT"`
+	Variant      string `json:"variant" table:"VARIANT,literal"`
 	LastModified string `json:"lastModified" table:"LAST_MODIFIED"`
 }
 

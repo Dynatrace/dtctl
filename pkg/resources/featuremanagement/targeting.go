@@ -290,7 +290,7 @@ type TargetingRow struct {
 	ID         string `json:"id" table:"ID"`
 	Name       string `json:"name" table:"NAME,wide"`
 	Conditions string `json:"conditions" table:"CONDITIONS"`
-	Variant    string `json:"variant" table:"VARIANT"`
+	Variant    string `json:"variant" table:"VARIANT,literal"`
 	Rollout    string `json:"rollout" table:"ROLLOUT"`
 	Bucketing  string `json:"bucketing" table:"BUCKETING,wide"`
 	Version    int    `json:"version" table:"VERSION,wide"`
@@ -344,7 +344,7 @@ type TargetingRuleRow struct {
 	ID         string `json:"id" table:"ID"`
 	Name       string `json:"name" table:"NAME,wide"`
 	Conditions string `json:"conditions" table:"CONDITIONS"`
-	Variant    string `json:"variant" table:"VARIANT"`
+	Variant    string `json:"variant" table:"VARIANT,literal"`
 	Rollout    string `json:"rollout" table:"ROLLOUT"`
 	Bucketing  string `json:"bucketing" table:"BUCKETING,wide"`
 }
