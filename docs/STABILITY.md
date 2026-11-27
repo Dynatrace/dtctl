@@ -212,7 +212,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 269 stable, 22 experimental, 16 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 967
+- entries below (commands + flags): 979
 
 ## Surface
 
@@ -288,6 +288,7 @@ auth login                           stable
   --account-urn                      stable
   --client-id                        stable
   --client-secret                    stable
+  --context                          stable
   --environment                      stable
   --safety-level                     stable
   --scopes                           stable
@@ -319,6 +320,7 @@ config delete-credentials            stable
 config describe-context              stable
 config get-contexts                  stable
 config init                          stable
+  --context                          stable
   --force                            stable
 config list-development              stable
 config migrate-tokens                stable
@@ -347,19 +349,19 @@ create aws                           stable
 create aws connection                stable
   --dry-run                          stable
   --name                             stable
-  --role-arn                         experimental  since 0.48.0  (declared)
+  --roleArn                          experimental  since 0.39.0  (declared)
 create aws monitoring                stable
   --central-enrichment               stable
   --credentials                      stable
   --dry-run                          stable
-  --feature-sets                     experimental  since 0.48.0  (declared)
+  --featureSets                      experimental  since 0.39.0  (declared)
   --name                             stable
   --regions                          stable
 create azure                         stable
 create azure connection              stable
-  --application-id                   experimental  since 0.48.0  (declared)
-  --client-secret                    experimental  since 0.48.0  (declared)
-  --directory-id                     experimental  since 0.48.0  (declared)
+  --applicationId                    experimental  since 0.39.0  (declared)
+  --clientSecret                     experimental  since 0.39.0  (declared)
+  --directoryId                      experimental  since 0.39.0  (declared)
   --dry-run                          stable
   --issuer                           stable
   --name                             stable
@@ -368,8 +370,9 @@ create azure monitoring              stable
   --central-enrichment               stable
   --credentials                      stable
   --dry-run                          stable
-  --feature-sets                     experimental  since 0.48.0  (declared)
-  --locations                        experimental  since 0.48.0  (declared)
+  --featureSets                      experimental  since 0.39.0  (declared)
+  --featuresets                      experimental  since 0.39.0  (declared)
+  --locationFiltering                experimental  since 0.39.0  (declared)
   --name                             stable
 create breakpoint                    experimental  since 0.39.0
   --dry-run                          experimental
@@ -412,13 +415,15 @@ create gcp                           stable
 create gcp connection                stable
   --dry-run                          stable
   --name                             stable
-  --service-account-id               experimental  since 0.48.0  (declared)
+  --serviceAccountId                 experimental  since 0.39.0  (declared)
+  --serviceaccountid                 experimental  since 0.39.0  (declared)
 create gcp monitoring                stable
   --central-enrichment               stable
   --credentials                      stable
   --dry-run                          stable
-  --feature-sets                     experimental  since 0.48.0  (declared)
-  --locations                        experimental  since 0.48.0  (declared)
+  --featureSets                      experimental  since 0.39.0  (declared)
+  --featuresets                      experimental  since 0.39.0  (declared)
+  --locationFiltering                experimental  since 0.39.0  (declared)
   --name                             stable
 create lookup                        stable
   --description                      stable
@@ -601,11 +606,12 @@ describe workflow                    stable
 describe workflow-execution          stable
 diff                                 stable
   --color                            stable
-  --context-lines                    stable  (declared)
+  --context                          experimental  since 0.39.0  (declared)
   --file                             stable
   --format                           stable
   --ignore-metadata                  stable
   --ignore-order                     stable
+  --output                           experimental  since 0.39.0  (declared)
   --quiet                            stable
   --semantic                         stable
   --side-by-side                     stable
@@ -664,35 +670,35 @@ enable aws                           stable
 enable aws monitoring                stable
   --dry-run                          stable
   --name                             stable
-  --role-arn                         experimental  since 0.48.0  (declared)
+  --roleArn                          experimental  since 0.39.0  (declared)
 enable azure                         stable
 enable azure monitoring              stable
-  --application-id                   experimental  since 0.48.0  (declared)
-  --directory-id                     experimental  since 0.48.0  (declared)
+  --applicationId                    experimental  since 0.39.0  (declared)
+  --directoryId                      experimental  since 0.39.0  (declared)
   --dry-run                          stable
   --name                             stable
 enable gcp                           stable
 enable gcp monitoring                stable
   --dry-run                          stable
   --name                             stable
-  --service-account-id               experimental  since 0.48.0  (declared)
+  --serviceAccountId                 experimental  since 0.39.0  (declared)
 exec                                 stable
 exec analyzer                        stable
   --file                             stable
   --input                            stable
-  --no-wait                          stable  (declared)
   --precision                        experimental  since 0.42.0  (declared)
   --query                            stable
   --series                           experimental  since 0.42.0  (declared)
   --timeout                          experimental  since 0.39.0  (declared)
   --validate                         stable
+  --wait                             experimental  since 0.39.0  (declared)
 exec api                             stable
   --data                             stable
   --dry-run                          stable
   --header                           stable
   --method                           stable
 exec copilot                         stable
-  --chat-context                     stable  (declared)
+  --context                          experimental  since 0.39.0  (declared)
   --file                             stable
   --instruction                      stable
   --no-docs                          stable
@@ -884,7 +890,6 @@ get workflows                        stable
   --interval                         stable
   --limit                            stable
   --mine                             stable
-  --trigger                          experimental  since 0.39.0  (declared)
   --type                             stable
   --watch                            stable
   --watch-only                       stable
@@ -1078,23 +1083,27 @@ update aws                           stable
 update aws connection                experimental  since 0.39.0
   --dry-run                          experimental
   --name                             experimental
-  --role-arn                         experimental  since 0.48.0  (declared)
+  --roleArn                          experimental  since 0.39.0  (declared)
 update aws monitoring                stable
   --dry-run                          stable
-  --feature-sets                     experimental  since 0.48.0  (declared)
+  --featureSets                      experimental  since 0.39.0  (declared)
   --name                             stable
   --regions                          stable
 update azure                         stable
 update azure connection              experimental  since 0.39.0
-  --application-id                   experimental  since 0.48.0  (declared)
-  --client-secret                    experimental  since 0.48.0  (declared)
-  --directory-id                     experimental  since 0.48.0  (declared)
+  --aplicationID                     experimental  since 0.39.0  (declared)
+  --applicationID                    experimental  since 0.39.0  (declared)
+  --applicationId                    experimental  since 0.39.0  (declared)
+  --clientSecret                     experimental  since 0.39.0  (declared)
+  --directoryID                      experimental  since 0.39.0  (declared)
+  --directoryId                      experimental  since 0.39.0  (declared)
   --dry-run                          experimental
   --name                             experimental
 update azure monitoring              experimental  since 0.39.0
   --dry-run                          experimental
-  --feature-sets                     experimental  since 0.48.0  (declared)
-  --locations                        experimental  since 0.48.0  (declared)
+  --featureSets                      experimental  since 0.39.0  (declared)
+  --featuresets                      experimental  since 0.39.0  (declared)
+  --locationFiltering                experimental  since 0.39.0  (declared)
   --name                             experimental
 update breakpoint                    experimental  since 0.39.0
   --condition                        experimental
@@ -1129,11 +1138,13 @@ update gcp                           stable
 update gcp connection                experimental  since 0.39.0
   --dry-run                          experimental
   --name                             experimental
-  --service-account-id               experimental  since 0.48.0  (declared)
+  --serviceAccountId                 experimental  since 0.39.0  (declared)
+  --serviceaccountid                 experimental  since 0.39.0  (declared)
 update gcp monitoring                experimental  since 0.39.0
   --dry-run                          experimental
-  --feature-sets                     experimental  since 0.48.0  (declared)
-  --locations                        experimental  since 0.48.0  (declared)
+  --featureSets                      experimental  since 0.39.0  (declared)
+  --featuresets                      experimental  since 0.39.0  (declared)
+  --locationFiltering                experimental  since 0.39.0  (declared)
   --name                             experimental
 update settings                      stable
 usage                                experimental  since 0.43.0
@@ -1151,8 +1162,8 @@ verify openpipeline-dql-processor    stable
   --file                             stable
 verify openpipeline-matcher          stable
   --config-id                        stable
+  --context                          experimental  since 0.39.0  (declared)
   --file                             stable
-  --stage                            stable  (declared)
 verify query                         stable
   --canonical                        stable
   --client-context                   stable
@@ -1184,4 +1195,5 @@ wait query                           stable
   --set                              stable
   --timeout                          stable
   --timezone                         stable
+  --verbose                          experimental  since 0.39.0  (declared)
 ```
