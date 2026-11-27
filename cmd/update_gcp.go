@@ -28,7 +28,7 @@ func newUpdateGCPConnectionCmd() *cobra.Command {
 Examples:
   dtctl update gcp connection --name "my-gcp-connection" --service-account-id "my-reader@project.iam.gserviceaccount.com"
   dtctl update gcp connection <id> --service-account-id "my-reader@project.iam.gserviceaccount.com"`,
-		Args: cobra.MaximumNArgs(1),
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if updateGCPConnectionServiceAccountID == "" {
 				return fmt.Errorf("--service-account-id is required")
@@ -116,7 +116,7 @@ Examples:
   dtctl update gcp monitoring --name "my-monitoring" --feature-sets "compute_engine_essential,cloud_run_essential"
   dtctl update gcp monitoring <id> --locations "us-central1,europe-west1"
   dtctl update gcp monitoring --name "my-monitoring" --locations all   # remove the location filter`,
-		Args: cobra.MaximumNArgs(1),
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if strings.TrimSpace(updateGCPMonitoringConfigLocationFiltering) == "" &&
 				strings.TrimSpace(updateGCPMonitoringConfigFeatureSets) == "" {
