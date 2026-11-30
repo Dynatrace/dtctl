@@ -209,7 +209,7 @@ func TestParse_ScopeBounds(t *testing.T) {
 		"delete dashboard d":    {{"document:documents:delete"}, {"app-engine:apps:run", "document:documents:delete", "document:documents:read"}},
 		"restore dashboard d 3": {{"document:documents:write"}, {"app-engine:apps:run", "document:documents:read", "document:documents:write"}},
 		"get workflows --mine":  {{"automation:workflows:read"}, {"app-engine:apps:run", "automation:workflows:read"}},
-		"create aws connection --name n --roleArn arn:x": {noScopes, {
+		"create aws connection --name n --role-arn arn:x": {noScopes, {
 			"extensions:configurations:read", "extensions:configurations:write", "settings:objects:read", "settings:objects:write"}},
 		"describe anomaly-detector a": {{"settings:objects:read"}, {"settings:objects:read", "storage:*:read"}},
 		"describe aws monitoring m":   {noScopes, {"extensions:configurations:read", "settings:objects:read", "storage:*:read"}},
