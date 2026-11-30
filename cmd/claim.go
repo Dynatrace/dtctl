@@ -36,7 +36,7 @@ var claimEnvironmentShareCmd = newClaimEnvironmentShareCmd()
 func newClaimEnvironmentShareCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:     "environment-share <share-id | share-url>",
-		Aliases: []string{"share", "envshare"},
+		Aliases: []string{"envshare"},
 		Short:   "Claim an environment share by ID or URL",
 		Long: `Claim an environment share and learn which document it points to.
 

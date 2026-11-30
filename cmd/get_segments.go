@@ -18,7 +18,7 @@ var getSegmentsCmd = newGetSegmentsCmd()
 func newGetSegmentsCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:     "segments [uid]",
-		Aliases: []string{"segment", "seg", "filter-segments", "filter-segment"},
+		Aliases: []string{"segment", "seg"},
 		Short:   "Get Grail filter segments",
 		Long: `Get Grail filter segments.
 
@@ -76,7 +76,7 @@ func newDeleteSegmentCmd() *cobra.Command {
 	var forceDelete bool
 	c := &cobra.Command{
 		Use:     "segment <uid>",
-		Aliases: []string{"segments", "seg", "filter-segment", "filter-segments"},
+		Aliases: []string{"segments", "seg"},
 		Short:   "Delete a Grail filter segment",
 		Long: `Delete a Grail filter segment by UID.
 

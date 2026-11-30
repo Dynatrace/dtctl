@@ -20,9 +20,8 @@ var execAnalyzerCmd = newExecAnalyzerCmd()
 
 func newExecAnalyzerCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "analyzer <analyzer-name>",
-		Aliases: []string{"az"},
-		Short:   "Execute a Davis AI analyzer",
+		Use:   "analyzer <analyzer-name>",
+		Short: "Execute a Davis AI analyzer",
 		Long: `Execute a Davis AI analyzer with the given input.
 
 Examples:

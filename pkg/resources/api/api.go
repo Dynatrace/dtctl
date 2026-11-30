@@ -68,15 +68,24 @@ func (h *Handler) Spec(e Entry) (*Spec, error) { return h.spec.SpecForEntry(e) }
 // it, for `describe api --raw`.
 func (h *Handler) RawSpec(e Entry) ([]byte, error) { return h.spec.RawDocumentForEntry(e) }
 
-// QuoteArg single-quotes a value that a shell would otherwise split, so a
+// QuoteArg makes a value safe to paste into a POSIX shell as one word, so a
 // suggested command can be pasted and run. API names contain spaces, and a
 // suggestion the caller has to repair is a suggestion that gets retyped wrong.
+// Suggestions echo the caller's own argv, so anything but a plain token is
+// single-quoted: a value such as $(cmd), `cmd`, ; or | must reach dtctl as
+// text, never run in the shell it is pasted into. An empty value is quoted
+// too, so it stays one (empty) word.
 func QuoteArg(s string) string {
-	if !strings.ContainsAny(s, " \t") {
+	// A leading = is zsh's command-path expansion (=ls), so it is quoted too.
+	if s != "" && s[0] != '=' && strings.Trim(s, shellSafe) == "" {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
+
+// shellSafe are the bytes a POSIX shell gives no special meaning anywhere in
+// a word. A word made only of them needs no quoting.
+const shellSafe = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./_-"
 
 // IsAbsoluteURL reports whether a target is an absolute URL rather than a path on
 // the current environment. `exec api` refuses the former: the context's

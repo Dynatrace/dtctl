@@ -99,7 +99,7 @@ func TestProfileDefinition_ShapesTheCatalog(t *testing.T) {
 func TestProfileDefinition_ParseResolvesAliases(t *testing.T) {
 	e := engine.New(engine.Limits{}, engine.WithProfileDefinition(hostProfile()))
 
-	got, err := e.Parse(context.Background(), engine.ParseRequest{Command: "get az"})
+	got, err := e.Parse(context.Background(), engine.ParseRequest{Command: "get analyzer"})
 	require.NoError(t, err)
 	require.Equal(t, "get", got.Verb)
 	require.Equal(t, "analyzers", got.Resource)

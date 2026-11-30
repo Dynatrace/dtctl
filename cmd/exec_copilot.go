@@ -17,7 +17,7 @@ var execCopilotCmd = newExecCopilotCmd()
 func newExecCopilotCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:     "copilot [message]",
-		Aliases: []string{"cp", "chat"},
+		Aliases: []string{"chat"},
 		Short:   "Chat with Davis CoPilot",
 		Long: `Send a message to Davis CoPilot and get a response.
 
