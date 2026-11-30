@@ -195,7 +195,7 @@ func parseWith(argv []string, opts ParseOptions, fsys vfs.FS, stdin io.Reader) (
 // aliases), plugin dispatch (no capability grants it) and the get paging setup.
 func parseTree(root *cobra.Command, argv []string) (*ParseResult, error) {
 	ctx := cmdContext(root)
-	devEnabled, devSignpost := resolveDevelopmentFeatures(ctx, argv)
+	devEnabled, devSignpost := resolveDevelopmentFeatures(ctx, root, argv)
 	setupErrorHandlers(root)
 
 	// Installed where installScopePreflight is, before the surface masks, so a

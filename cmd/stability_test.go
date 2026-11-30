@@ -326,7 +326,7 @@ func TestDevelopmentSignpostingIsOffInAgentMode(t *testing.T) {
 	// An absolute override, not a heuristic. An agent cannot weigh "unfinished,
 	// may disappear" against its task, and naming an opt-in in a
 	// machine-readable envelope invites it to take the opt-in.
-	if developmentSignposting(context.Background(), cfg, nil) {
+	if developmentSignposting(context.Background(), cfg, nil, nil) {
 		t.Error("agent mode must never signpost a development feature")
 	}
 }
@@ -368,7 +368,7 @@ func TestRetiredExperimentalEnvVarsOnlySignpost(t *testing.T) {
 	for _, envVar := range []string{"DTCTL_EXPERIMENTAL_ACCOUNT", "DTCTL_EXPERIMENTAL_SERVE"} {
 		t.Setenv(envVar, "1")
 	}
-	enabled, signpost := resolveDevelopmentFeatures(context.Background(), nil)
+	enabled, signpost := resolveDevelopmentFeatures(context.Background(), nil, nil)
 	if stability.Enabled(accountDevelopmentFeature, enabled) || stability.Enabled("serve", enabled) {
 		t.Errorf("a retired DTCTL_EXPERIMENTAL_* variable still enables a feature: %v", enabled)
 	}
@@ -400,7 +400,7 @@ func TestEnvironmentOptInSurvivesAMissingConfig(t *testing.T) {
 	clearAgentDetection(t)
 
 	t.Setenv(config.DevelopmentEnvVar, "serve")
-	enabled, signpost := resolveDevelopmentFeatures(context.Background(), nil)
+	enabled, signpost := resolveDevelopmentFeatures(context.Background(), nil, nil)
 	if !stability.Enabled("serve", enabled) {
 		t.Error("an environment opt-in was dropped because no config file exists")
 	}
