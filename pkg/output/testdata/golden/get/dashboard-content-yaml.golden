@@ -1,3 +1,14 @@
+id: c8e42bc8-a9bd-433f-85c7-343017c0836a
+name: Smartscape Overview
+type: dashboard
+owner: user-a@example.invalid
+isPrivate: false
+version: 784
+modificationInfo:
+  createdBy: ""
+  createdTime: "2025-03-15T10:30:00Z"
+  lastModifiedBy: ""
+  lastModifiedTime: "2025-03-15T12:30:00Z"
 content:
   version: 18
   tiles:
@@ -11,12 +22,3 @@ content:
       "y": 0
       w: 12
       h: 6
-id: c8e42bc8-a9bd-433f-85c7-343017c0836a
-isPrivate: false
-modificationInfo:
-  createdTime: 2025-03-15T10:30:00Z
-  lastModifiedTime: 2025-03-15T12:30:00Z
-name: Smartscape Overview
-owner: user-a@example.invalid
-type: dashboard
-version: 784

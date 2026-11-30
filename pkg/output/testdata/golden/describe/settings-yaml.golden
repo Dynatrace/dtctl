@@ -1,11 +1,9 @@
-objectid: vu9U3hXa3q0AAAABABhidWlsdGluOmFsZXJ0aW5nLnByb2ZpbGUABnRlbmFudAAGdGVuYW50ACRhMWIyYzNkNC1lNWY2LTRhN2ItOGM5ZC0wZTFmMmEzYjRjNWQ
-schemaid: builtin:alerting.profile
-schemaversion: 1.0.5
+objectId: vu9U3hXa3q0AAAABABhidWlsdGluOmFsZXJ0aW5nLnByb2ZpbGUABnRlbmFudAAGdGVuYW50ACRhMWIyYzNkNC1lNWY2LTRhN2ItOGM5ZC0wZTFmMmEzYjRjNWQ
+schemaId: builtin:alerting.profile
+schemaVersion: 1.0.5
 scope: environment
-externalid: ""
 summary: Default Alerting Profile
 value:
   eventTypeFilter: []
   name: Default
   severityRules: []
-modificationinfo: null

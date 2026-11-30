@@ -11,7 +11,6 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
-	"gopkg.in/yaml.v3"
 
 	"github.com/Dynatrace/dtctl/pkg/auth"
 	"github.com/Dynatrace/dtctl/pkg/client"
@@ -20,6 +19,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/output"
 	resapi "github.com/Dynatrace/dtctl/pkg/resources/api"
 	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/pkg/util/format"
 )
 
 // scope-check verdict statuses.
@@ -70,6 +70,9 @@ type silentExitError struct {
 	// codes; it is never printed to the user (the command already produced
 	// its output — the code is part of its contract, not an error).
 	reason string
+	// cause is the failure behind a non-zero code, when there is one. Agent
+	// mode reports it in the error envelope if the command printed none.
+	cause error
 }
 
 func (e *silentExitError) Error() string { return "" }
@@ -108,6 +111,10 @@ func installScopePreflight(cmd *cobra.Command) {
 		markRefusalOnly(cmd)
 	}
 	cmd.RunE = func(c *cobra.Command, args []string) error {
+		// Before the preflight, which may already call the server.
+		if err := rejectAgentStream(c); err != nil {
+			return err
+		}
 		skip, err := scopePreflight(c, args)
 		if err != nil {
 			return err
@@ -730,9 +737,7 @@ func printScopeVerdictAgent(ctx context.Context, r ScopeCheckResult) {
 		Result:  r,
 		Context: &output.ResponseContext{Verb: r.Verb, Resource: r.Resource},
 	}
-	enc := json.NewEncoder(currentStdout(ctx))
-	enc.SetIndent("", "  ")
-	_ = enc.Encode(resp)
+	_ = output.EncodeEnvelope(currentStdout(ctx), resp)
 }
 
 // printScopeVerdict writes the verdict in the active output format (non-agent).
@@ -743,10 +748,7 @@ func printScopeVerdict(ctx context.Context, r ScopeCheckResult) {
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(r)
 	case "yaml", "yml":
-		enc := yaml.NewEncoder(currentStdout(ctx))
-		enc.SetIndent(2)
-		_ = enc.Encode(r)
-		_ = enc.Close()
+		_ = format.EncodeJSONShapedYAML(currentStdout(ctx), r)
 	default:
 		printScopeVerdictHuman(ctx, r)
 	}

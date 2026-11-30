@@ -111,3 +111,15 @@ func TestExecAnalyzerNoWaitRejectsTimeout(t *testing.T) {
 	code, _ = runAgentEnvelope(t, execAnalyzerArgs("--no-wait"))
 	require.Equal(t, 0, code)
 }
+
+// TestExecAnalyzerRemovedWaitFlagAdvice: the closest flag name to the removed
+// --wait is --no-wait, the opposite of what the caller asked for, so the error
+// explains the replacement instead of suggesting it.
+func TestExecAnalyzerRemovedWaitFlagAdvice(t *testing.T) {
+	isolatedConfig(t, "contexts: []\n")
+	code, out := captureRun(t, execAnalyzerArgs("--wait", "-A"), RunOptions{})
+	require.Equal(t, client.ExitUsageError, code)
+	env := parseErrorEnvelope(t, out)
+	assert.Contains(t, env.Error.Message, "--wait was removed: dtctl exec analyzer waits by default; use --no-wait to return immediately")
+	assert.NotContains(t, strings.Join(env.Error.Suggestions, " "), "did you mean")
+}

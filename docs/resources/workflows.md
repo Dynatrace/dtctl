@@ -106,11 +106,14 @@ dtctl apply -f my-workflow.yaml --id $WORKFLOW_ID
 Trigger an execution and view its results:
 
 ```bash
-# Fire and forget
+# Run and wait for completion (the default)
 dtctl exec workflow workflow-123
 
-# Pass input as a JSON object and wait for completion, then show task results
-dtctl exec workflow workflow-123 --input '{"env":"prod"}' --wait --show-results
+# Pass input as a JSON object, then show task results when it finishes
+dtctl exec workflow workflow-123 --input '{"env":"prod"}' --show-results
+
+# Fire and forget: return the execution ID immediately
+dtctl exec workflow workflow-123 --no-wait
 
 # List recent executions, or the short alias
 dtctl get workflow-executions
@@ -124,7 +127,7 @@ dtctl logs wfe exec-456 --follow
 dtctl get workflow-execution-task-result exec-456 --task my_task -o json
 ```
 
-`dtctl logs wfe <id> --tasks` and `--all` print every task log they can fetch. If a task log cannot be fetched, the command marks it inline, names the failed tasks on stderr, and exits non-zero. A single missing (404) task log does not fail the command when other task logs were fetched. With `--follow`, a failed fetch prints a warning and streaming continues; the command exits non-zero only if a task log is still missing after the execution has finished.
+`dtctl logs wfe <id> --tasks` and `--all` print every task log they can fetch. If a task log cannot be fetched, the command marks it inline, names the failed tasks on stderr, and exits non-zero. A single missing (404) task log does not fail the command when other task logs were fetched. With `--follow`, a failed fetch prints a warning and streaming continues; the command exits non-zero only if a task log is still missing after the execution has finished. Status lines and "No logs available." go to stderr, so stdout carries only log text. In agent mode the result is `{"log": "..."}` (with `--tasks`/`--all`, `"tasks": [{"name", "state", "log"}]`, and an `error` field on a task whose log could not be fetched), and `--follow` is a usage error.
 
 View and restore version history:
 
@@ -188,7 +191,9 @@ tasks:
 
 ### Executions and task results
 
-`--wait` polls the execution until it reaches a terminal state: success, error, or cancelled. Combine it with `--show-results` to print the output of each task once the execution finishes.
+`exec workflow` waits until the execution reaches a terminal state (success, error, or cancelled), bounded by `--timeout` (default 30m). The exit code reflects the result: it is non-zero when the execution ends in error, is cancelled, or the timeout expires. Add `--show-results` to print the output of each task once the execution finishes. `--no-wait` returns the execution ID immediately; earlier releases did this by default, so scripts that start a workflow and move on need `--no-wait`.
+
+Simple workflows expose execution details only for runs started with monitoring, and dtctl requests monitoring only when it waits. For a simple workflow started with `--no-wait`, `get wfe`, `logs wfe` and task results are not available.
 
 ### Watch mode
 

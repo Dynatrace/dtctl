@@ -26,7 +26,8 @@ The strongest promise dtctl makes is not one a command can acquire by nobody
 having thought about it.
 
 Deprecation is not a tier: a deprecated command or flag is still stable in shape
-and is merely scheduled for removal. It is recorded on the same line.
+and is merely scheduled for removal. It is recorded on the same line, naming the
+release that deprecated it, the release it is removed in, and what to use instead.
 
 A flag line ending in `(declared)` carries a tier declaration of its own; any
 other flag inherits its command's. The flags that predate this rule may keep
@@ -210,7 +211,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 ## Summary
 
-- commands: 275 stable, 22 experimental, 16 development
+- commands: 277 stable, 20 experimental, 16 development
 - global flags (accepted on every command): 11
 - entries below (commands + flags): 977
 
@@ -743,12 +744,12 @@ exec profiling hotspots              experimental  since 0.47.0
   --view                             experimental
 exec slo                             stable
   --timeout                          experimental  since 0.39.0  (declared)
-exec workflow                        experimental  since 0.39.0
-  --input                            experimental
-  --params                           experimental
-  --show-results                     experimental
-  --timeout                          experimental
-  --wait                             experimental
+exec workflow                        stable
+  --input                            stable
+  --no-wait                          stable  (declared)
+  --params                           stable
+  --show-results                     stable
+  --timeout                          stable
 find                                 stable
 find intents                         stable
   --data                             stable
@@ -939,11 +940,11 @@ inventory arrivals                   experimental
   --since                            experimental
   --stale-after                      experimental
 logs                                 stable
-logs workflow-execution              experimental  since 0.39.0
-  --all                              experimental
+logs workflow-execution              stable
+  --all                              stable
   --follow                           experimental  since 0.39.0  (declared)
-  --task                             experimental
-  --tasks                            experimental
+  --task                             stable
+  --tasks                            stable
 open                                 stable
 open intent                          stable
   --browser                          stable

@@ -299,7 +299,7 @@ JWT token's 'sub' claim.`,
 			printer := newPrinterCtx(cmdContext(cmd))
 
 			// For table output, use a custom format
-			if outputFormat(cmdContext(cmd)) == "table" || outputFormat(cmdContext(cmd)) == "" {
+			if humanView(cmdContext(cmd)) {
 				const w = 13
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "User ID:", w, "%s", result.UserID)
 				if result.UserName != "" {
@@ -364,7 +364,7 @@ OAuth-specific fields.`,
 				return fmt.Errorf("failed to build session status: %w", err)
 			}
 
-			if outputFormat(cmdContext(cmd)) == "table" || outputFormat(cmdContext(cmd)) == "" {
+			if humanView(cmdContext(cmd)) {
 				printSessionStatusTable(cmdContext(cmd), status)
 				return nil
 			}

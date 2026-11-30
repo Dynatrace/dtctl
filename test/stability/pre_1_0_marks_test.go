@@ -98,13 +98,8 @@ func TestPre10StableExclusionsStayStable(t *testing.T) {
 		// short-flag-f.md: not a confirmation flag, no short form.
 		"restore trash --force": "not a confirmation flag",
 		// timeout-duration.md: already a duration.
-		//
-		// `exec workflow --timeout` belongs in this list on its own merits and
-		// is deliberately absent: exec-wait-default.md demoted the whole
-		// command, and the manifest reports a flag's *effective* tier, so every
-		// flag on an experimental command reads experimental. Asserting stable
-		// here would assert that `exec workflow` is stable, which it is not.
-		"wait query --timeout": "already a duration",
+		"exec workflow --timeout": "already a duration",
+		"wait query --timeout":    "already a duration",
 		// timeout-duration.md: the name states the unit.
 		"query --fetch-timeout-seconds": "unit is in the name",
 		// timeout-duration.md changes this flag's declared type from string to
@@ -248,8 +243,6 @@ var pre10DemotedCommands = map[string]string{
 	// The other reason to demote a command: the break is not in any flag but
 	// in what the command does with no flags at all, so there is nothing
 	// narrower to mark.
-	"exec workflow":           "exec-wait-default.md flips the default to waiting, silently",
-	"logs workflow-execution": "agent-output-envelope.md reshapes its entire output",
 }
 
 // pre10SurvivingCommands are commands that keep a usable stable invocation even

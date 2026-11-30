@@ -129,6 +129,7 @@ func addWatchFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("watch", false, "Watch for changes")
 	cmd.Flags().Duration("interval", 2*time.Second, "Polling interval (minimum: 1s)")
 	cmd.Flags().Bool("watch-only", false, "Only show changes, not initial state")
+	markLongRunningStreamFlag(cmd, "watch", "run the command without --watch and repeat it to see changes")
 }
 
 func init() {
