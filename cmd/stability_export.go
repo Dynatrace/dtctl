@@ -110,3 +110,17 @@ func FlagNames() []string {
 	})
 	return out
 }
+
+// CommandNames returns every command in the complete command tree, hidden
+// ones included, as its path relative to the root mapped to its aliases.
+// Exported for the alias guard in test/stability, which sees `dtctl serve` too.
+func CommandNames() map[string][]string {
+	out := map[string][]string{}
+	WalkCompleteCommandTree(func(c *cobra.Command) {
+		if !c.HasParent() {
+			return
+		}
+		out[stability.Path(c, c.Root())] = append([]string{}, c.Aliases...)
+	})
+	return out
+}

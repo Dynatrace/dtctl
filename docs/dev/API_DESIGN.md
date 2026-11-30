@@ -931,7 +931,7 @@ dtctl exec analyzer <name> -f input.json -o json     # Output result as JSON
 dtctl get copilot-skills                         # List available CoPilot skills
 
 # Davis CoPilot Chat
-# Resource name: copilot (short: cp, chat)
+# Resource name: copilot (short: chat)
 dtctl exec copilot "What caused the CPU spike?"  # Ask a question
 dtctl exec copilot -f question.txt               # Read question from file
 dtctl exec copilot "Explain errors" --stream     # Stream response in real-time
