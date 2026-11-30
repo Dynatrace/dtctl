@@ -631,6 +631,9 @@ func TestAdviseFlag(t *testing.T) {
 		{queryLike, "query", false, "positional argument", ""},
 		{getLike, "limit", true, "", ""},
 		{queryLike, "outpt", true, "", ""},
+		// Removed --wait: never suggest the opposite flag, --no-wait.
+		{execAnalyzerCmd, "wait", false, "waits by default; use --no-wait to return immediately", ""},
+		{getLike, "wait", true, "", ""},
 	}
 	for _, tc := range cases {
 		fe := adviseFlag(tc.cmd, tc.flag)
@@ -645,6 +648,9 @@ func TestAdviseFlag(t *testing.T) {
 		}
 		if !strings.Contains(fe.Message, tc.wantMessage) {
 			t.Errorf("message %q missing %q", fe.Message, tc.wantMessage)
+		}
+		if tc.wantSuggest == "" && fe.Suggestion != nil {
+			t.Errorf("adviseFlag(%s, --%s) suggestion = %+v, want none", tc.cmd.Name(), tc.flag, fe.Suggestion)
 		}
 		if tc.wantSuggest != "" && (fe.Suggestion == nil || fe.Suggestion.Value != tc.wantSuggest) {
 			t.Errorf("suggestion = %+v, want %s", fe.Suggestion, tc.wantSuggest)

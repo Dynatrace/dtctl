@@ -4,16 +4,16 @@
 package integration
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 	"testing"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/Dynatrace/dtctl/pkg/apply"
 	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/pkg/output"
 	"github.com/Dynatrace/dtctl/pkg/resources/awsconnection"
 	"github.com/Dynatrace/dtctl/pkg/resources/awsmonitoringconfig"
 	"github.com/Dynatrace/dtctl/pkg/resources/azureconnection"
@@ -388,15 +388,15 @@ func lookupPath(node any, segments []string) bool {
 }
 
 // yamlThenBackToJSON mirrors `dtctl get <cloud> monitoring -o yaml` piped into
-// `dtctl apply -f -`: the printer yaml-encodes the typed struct (yaml.v3 by
-// reflection, so keys arrive all-lowercase and json tags are ignored) and
-// apply runs the result through format.ValidateAndConvert before unmarshalling
-// it again.
+// `dtctl apply -f -`: the YAML printer encodes the typed struct through its
+// JSON shape, and apply runs the result through format.ValidateAndConvert
+// before unmarshalling it again.
 func yamlThenBackToJSON(v any) ([]byte, error) {
-	encoded, err := yaml.Marshal(v)
-	if err != nil {
+	var buf bytes.Buffer
+	if err := output.NewPrinterWithWriter("yaml", &buf).Print(v); err != nil {
 		return nil, fmt.Errorf("yaml encode: %w", err)
 	}
+	encoded := buf.Bytes()
 	converted, err := format.ValidateAndConvert(encoded)
 	if err != nil {
 		return nil, fmt.Errorf("apply could not read back the yaml dtctl printed: %w\n%s", err, encoded)

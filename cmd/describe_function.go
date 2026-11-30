@@ -49,7 +49,7 @@ Examples:
 			}
 
 			// For table output, show detailed information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 14
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Function:", w, "%s", function.FunctionName)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Full Name:", w, "%s", function.FullName)

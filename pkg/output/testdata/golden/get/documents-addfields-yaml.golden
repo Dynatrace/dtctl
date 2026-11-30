@@ -1,28 +1,32 @@
-- description: Main production monitoring dashboard
-  id: b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e
+- id: b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e
+  name: Production Overview
+  type: dashboard
+  owner: 7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d
   isPrivate: false
+  description: Main production monitoring dashboard
+  version: 3
+  originExtensionId: com.dynatrace.example.extension
   labels:
     - prod
     - team-a
-  modificationInfo:
-    createdTime: 2025-03-15T10:30:00Z
-    lastModifiedTime: 2025-03-15T12:30:00Z
-  name: Production Overview
-  originExtensionId: com.dynatrace.example.extension
-  owner: 7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d
   shareInfo:
     isShared: true
     isSharedWithCurrentUser: true
-  type: dashboard
   userContext:
-    lastAccessedTime: 2025-03-15T11:30:00Z
-  version: 3
-- id: c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f
-  isPrivate: true
+    lastAccessedTime: "2025-03-15T11:30:00Z"
   modificationInfo:
-    createdTime: 2025-03-14T10:30:00Z
-    lastModifiedTime: 2025-03-14T22:30:00Z
+    createdBy: ""
+    createdTime: "2025-03-15T10:30:00Z"
+    lastModifiedBy: ""
+    lastModifiedTime: "2025-03-15T12:30:00Z"
+- id: c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f
   name: 'Runbook: Incident Response'
-  owner: 8b9c0d1e-2f3a-4b5c-6d7e-8f9a0b1c2d3e
   type: notebook
+  owner: 8b9c0d1e-2f3a-4b5c-6d7e-8f9a0b1c2d3e
+  isPrivate: true
   version: 1
+  modificationInfo:
+    createdBy: ""
+    createdTime: "2025-03-14T10:30:00Z"
+    lastModifiedBy: ""
+    lastModifiedTime: "2025-03-14T22:30:00Z"

@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/cmd/testutil"
+	"github.com/Dynatrace/dtctl/pkg/client"
 )
 
 func newExecWorkflowRunCmdForTest() *cobra.Command {
@@ -41,7 +42,7 @@ func TestExecWorkflowRunE_SendsWorkflowInputRequest(t *testing.T) {
 				t.Fatalf("unexpected method: %s", r.Method)
 			}
 			if got := r.URL.Query().Get("monitor"); got != "" {
-				t.Fatalf("expected monitor query param to be omitted without --wait, got %q", got)
+				t.Fatalf("expected monitor query param to be omitted when not waiting, got %q", got)
 			}
 
 			requestBody := decodeWorkflowRunRequestBody(t, r.Body)
@@ -124,6 +125,78 @@ func TestExecWorkflowRunE_SetsMonitorQueryParamWhenWaiting(t *testing.T) {
 	}
 	if ms.RequestCount != 2 {
 		t.Fatalf("expected 2 requests (run + poll), got %d", ms.RequestCount)
+	}
+}
+
+// TestExecWorkflowWaitFlags pins the interim wait controls: --no-wait exists
+// and defaults to false, and --wait still works but is hidden and deprecated
+// until the default flips to waiting (#528) and removes it.
+func TestExecWorkflowWaitFlags(t *testing.T) {
+	f := execWorkflowCmd.Flags().Lookup("no-wait")
+	if f == nil {
+		t.Fatal("exec workflow --no-wait not found")
+	}
+	if f.DefValue != "false" {
+		t.Errorf("--no-wait default = %q, want false", f.DefValue)
+	}
+	w := execWorkflowCmd.Flags().Lookup("wait")
+	if w == nil {
+		t.Fatal("exec workflow --wait must keep working until the default flips")
+	}
+	if w.DefValue != "false" || !w.Hidden || !strings.Contains(w.Deprecated, "--no-wait") {
+		t.Errorf("--wait: default=%q hidden=%v deprecated=%q, want false, hidden, deprecated naming --no-wait", w.DefValue, w.Hidden, w.Deprecated)
+	}
+}
+
+func TestExecWorkflowRejectsContradictoryWaitFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"exec", "workflow", "wf", "--wait", "--no-wait", "-A"},
+		{"exec", "workflow", "wf", "--no-wait", "--timeout", "10m", "-A"},
+		{"exec", "workflow", "wf", "--no-wait", "--show-results", "-A"},
+		{"exec", "workflow", "wf", "--show-results", "-A"},
+		{"exec", "workflow", "wf", "--timeout", "10m", "-A"},
+	} {
+		isolatedConfig(t, "contexts: []\n")
+		code, out := captureRun(t, args, RunOptions{})
+		if code != client.ExitUsageError {
+			t.Errorf("%v: exit = %d, want %d", args, code, client.ExitUsageError)
+		}
+		env := parseErrorEnvelope(t, out)
+		if env.Error.Code != "validation_error" {
+			t.Errorf("%v: envelope = %+v", args, env.Error)
+		}
+	}
+}
+
+func TestExecWorkflowRunE_NoWaitDoesNotPoll(t *testing.T) {
+	ms := testutil.NewMockServer(t, map[string]http.HandlerFunc{
+		"/platform/automation/v1/workflows/wf-123/run": func(w http.ResponseWriter, r *http.Request) {
+			if got := r.URL.Query().Get("monitor"); got != "" {
+				t.Fatalf("expected monitor query param to be omitted with --no-wait, got %q", got)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"exec-123","workflow":"wf-123","state":"RUNNING"}`))
+		},
+	})
+	defer ms.Close()
+
+	configPath, cleanup := testutil.SetupTestConfig(t, ms.URL)
+	defer cleanup()
+
+	origCfgFile := cfgFile(context.Background())
+	defer func() {
+		gFlags.cfgFile = origCfgFile
+	}()
+	gFlags.cfgFile = configPath
+
+	cmd := newExecWorkflowRunCmdForTest()
+	_ = cmd.Flags().Set("no-wait", "true")
+
+	if err := cmd.RunE(cmd, []string{"wf-123"}); err != nil {
+		t.Fatalf("RunE() error = %v", err)
+	}
+	if ms.RequestCount != 1 {
+		t.Fatalf("expected 1 request (run, no poll), got %d", ms.RequestCount)
 	}
 }
 

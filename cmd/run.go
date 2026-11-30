@@ -232,6 +232,12 @@ func Run(argv []string, opts RunOptions) (code int) {
 		// resets the cache for itself (restorePristineTree).
 		output.PinColorOff()
 
+		// The invocation's own record of what reached its stdout, which
+		// ensureAgentEnvelope reads: concurrent requests may share a writer,
+		// or hand in one that cannot key a map, so the record cannot live on
+		// the writer.
+		inv.stdout = output.NewStdoutRecorder(currentStdout(ctx))
+
 		// In a process serving many tenants, one command's panic must fail
 		// that request, not every request in flight. Registered after the
 		// stream redirect so the report lands on this invocation's stderr, and

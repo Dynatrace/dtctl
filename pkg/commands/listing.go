@@ -14,11 +14,11 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	toon "github.com/toon-format/toon-go"
-	"gopkg.in/yaml.v3"
 
 	"github.com/Dynatrace/dtctl/pkg/auth"
 	"github.com/Dynatrace/dtctl/pkg/plugin"
 	"github.com/Dynatrace/dtctl/pkg/stability"
+	dtformat "github.com/Dynatrace/dtctl/pkg/util/format"
 	"github.com/Dynatrace/dtctl/pkg/version"
 )
 
@@ -1110,12 +1110,8 @@ func WriteTo(w io.Writer, l *Listing, format string) error {
 func WriteValue(w io.Writer, v any, format string) error {
 	switch format {
 	case "yaml", "yml":
-		enc := yaml.NewEncoder(w)
-		enc.SetIndent(2)
-		if err := enc.Encode(v); err != nil {
-			return err
-		}
-		return enc.Close()
+		// The JSON shape, so YAML names every field as JSON does.
+		return dtformat.EncodeJSONShapedYAML(w, v)
 	case "toon":
 		// Round-trip through JSON to get a generic representation that
 		// respects json struct tags, then encode as TOON.
