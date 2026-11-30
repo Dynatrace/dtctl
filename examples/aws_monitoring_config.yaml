@@ -1,4 +1,4 @@
-# objectid: <EXISTING_CONFIG_ID_IF_UPDATING>
+# objectId: <EXISTING_CONFIG_ID_IF_UPDATING>
 scope: integration-aws
 value:
   enabled: false

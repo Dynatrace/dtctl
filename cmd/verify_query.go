@@ -172,8 +172,14 @@ Examples:
 				// Exit with the mapped code; nothing further is printed (the
 				// verify contract encodes the failure class in the exit code).
 				if exitCode != 0 {
-					return &silentExitError{code: exitCode, reason: err.Error()}
+					return &silentExitError{code: exitCode, reason: err.Error(), cause: err}
 				}
+				return err
+			}
+
+			// Agent mode: the verdict is the result of one envelope, ok:false
+			// when the exit code reports a failure.
+			if handled, err := agentVerdict(cmdContext(cmd), "query", result, exitCode, "query verification failed"); handled {
 				return err
 			}
 
@@ -225,6 +231,7 @@ Examples:
 useful for AI agents or scripts to declare their intent (e.g. "root-cause-analysis")`)
 	stability.MarkStable(c)
 	rejectEmptyFlag(c, "file")
+	markScopesDQL(c)
 	return c
 }
 

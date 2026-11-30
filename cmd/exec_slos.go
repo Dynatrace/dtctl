@@ -55,7 +55,7 @@ Examples:
 			handler := slo.NewHandler(c)
 
 			// Start the evaluation
-			fmt.Fprintf(currentStdout(cmdContext(cmd)), "Starting SLO evaluation for %q...\n", sloID)
+			fmt.Fprintf(statusWriter(cmdContext(cmd)), "Starting SLO evaluation for %q...\n", sloID)
 			evalResult, err := handler.Evaluate(sloID)
 			if err != nil {
 				return err
@@ -63,10 +63,10 @@ Examples:
 
 			// Check if results are already available (immediate response)
 			if len(evalResult.EvaluationResults) > 0 {
-				fmt.Fprintf(currentStdout(cmdContext(cmd)), "SLO Evaluation Complete\n")
+				fmt.Fprintf(statusWriter(cmdContext(cmd)), "SLO Evaluation Complete\n")
 
 				// Check output format
-				if outputFormat(cmdContext(cmd)) == "" || outputFormat(cmdContext(cmd)) == "table" {
+				if humanView(cmdContext(cmd)) {
 					// Print in table format
 					printer := newPrinterCtx(cmdContext(cmd))
 					return printer.PrintList(evalResult.EvaluationResults)
@@ -90,7 +90,7 @@ Examples:
 			timeoutMs := int(math.Ceil(float64(timeout) / float64(time.Millisecond)))
 
 			// Poll for results with exponential backoff
-			fmt.Fprintf(currentStdout(cmdContext(cmd)), "Polling for evaluation results...\n")
+			fmt.Fprintf(statusWriter(cmdContext(cmd)), "Polling for evaluation results...\n")
 
 			ctx, cancel := context.WithTimeout(cmdContext(cmd), timeout)
 			defer cancel()
@@ -114,10 +114,10 @@ Examples:
 
 					// Check if we have results
 					if len(result.EvaluationResults) > 0 {
-						fmt.Fprintf(currentStdout(cmdContext(cmd)), "\nSLO Evaluation Complete\n")
+						fmt.Fprintf(statusWriter(cmdContext(cmd)), "\nSLO Evaluation Complete\n")
 
 						// Check output format
-						if outputFormat(cmdContext(cmd)) == "" || outputFormat(cmdContext(cmd)) == "table" {
+						if humanView(cmdContext(cmd)) {
 							// Print in table format
 							printer := newPrinterCtx(cmdContext(cmd))
 							return printer.PrintList(result.EvaluationResults)
@@ -148,5 +148,6 @@ Examples:
 	strictTimeoutFlagVar(c.Flags(), 30*time.Second, "timeout when polling for evaluation results (a duration such as 30s)")
 	stability.MarkFlag(c, "timeout", stability.Experimental, pre10Since)
 	stability.MarkStable(c)
+	markRunsDQL(c)
 	return c
 }

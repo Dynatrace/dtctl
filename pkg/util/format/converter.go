@@ -50,7 +50,8 @@ func DetectFormat(data []byte) (Format, error) {
 	return "", fmt.Errorf("could not detect format: invalid JSON or YAML")
 }
 
-// YAMLToJSON converts YAML data to JSON
+// YAMLToJSON converts YAML data to JSON. Object keys keep the order they have
+// in the YAML document (see keyorder.go).
 func YAMLToJSON(yamlData []byte) ([]byte, error) {
 	// Parse YAML
 	var data interface{}
@@ -58,20 +59,26 @@ func YAMLToJSON(yamlData []byte) ([]byte, error) {
 		return nil, fmt.Errorf("invalid YAML: %w", err)
 	}
 
+	// The same document as a node tree supplies the key order. It parsed
+	// above, so this cannot fail in practice; without it, keys are sorted.
+	var node yaml.Node
+	_ = yaml.Unmarshal(yamlData, &node)
+
 	// Convert to JSON
-	jsonData, err := json.Marshal(data)
-	if err != nil {
+	var buf bytes.Buffer
+	if err := orderedJSONFromYAML(&buf, data, &node); err != nil {
 		return nil, fmt.Errorf("failed to convert to JSON: %w", err)
 	}
 
-	return jsonData, nil
+	return buf.Bytes(), nil
 }
 
-// JSONToYAML converts JSON data to YAML
+// JSONToYAML converts JSON data to YAML. Object keys keep their JSON order and
+// numbers keep their JSON token (see keyorder.go).
 func JSONToYAML(jsonData []byte) ([]byte, error) {
 	// Parse JSON
-	var data interface{}
-	if err := json.Unmarshal(jsonData, &data); err != nil {
+	data, err := OrderedYAMLNodeFromJSON(jsonData)
+	if err != nil {
 		return nil, fmt.Errorf("invalid JSON: %w", err)
 	}
 

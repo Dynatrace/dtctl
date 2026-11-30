@@ -251,7 +251,13 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		fmt.Fprintf(currentStderr(cmdContext(root)), "dtctl: tracing: %v (check OTEL_EXPORTER_OTLP_ENDPOINT or unset it to disable export)\n", tracingErr)
 	}
 
-	if err := root.ExecuteContext(cmdContext(root)); err != nil {
+	// The process stdout is the same writer for every serialized run, so
+	// whether an envelope reached it is reset per invocation.
+	output.ForgetEnvelopeWriter(currentStdout(cmdContext(root)))
+	defer output.ForgetEnvelopeWriter(currentStdout(cmdContext(root)))
+
+	executed, err := root.ExecuteContextC(cmdContext(root))
+	if err != nil {
 		// cobra stops before the root's PersistentPreRunE when the arguments
 		// do not validate; the error is still reported under the invocation's
 		// settings, which that hook is what establishes for a concurrent tree.
@@ -261,6 +267,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		// and return without re-printing.
 		var silent *silentExitError
 		if errors.As(err, &silent) {
+			ensureAgentEnvelope(cmdContext(root), executed, silent)
 			if silent.code == 0 {
 				rootSpan.SetStatus(codes.Ok, "")
 			} else {
@@ -277,12 +284,13 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		// the suggestion enhancer: `dtctl foo` execs dtctl-foo from PATH if
 		// present (kubectl semantics; built-ins always win because they never
 		// reach this error path). See docs/dev/PLUGIN_CONVENTIONS.md.
-		if strings.Contains(err.Error(), "unknown command") {
+		var typedUsage *invalidInputError
+		if !errors.As(err, &typedUsage) && strings.Contains(err.Error(), "unknown command") {
 			if code, handled := tryPluginDispatch(cmdContext(root), spanArgs); handled {
 				return code
 			}
 		}
-		err = classifyCommandLineError(root, err, devSignpost)
+		err = classifyCommandLineError(root, executed, err, devSignpost)
 
 		// Check for URL-related hints (e.g., wrong domain like live.dynatrace.com)
 		urlHints := getURLHintsForError(cmdContext(root), err)
@@ -320,10 +328,15 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 			if errors.As(err, &maskedProfile) || errors.As(err, &maskedUnsupported) ||
 				errors.As(err, &maskedStability) || errors.As(err, &unknownFlag) ||
 				errors.As(err, &unknownCmd) || errors.Is(err, errEmptyFlagValue) ||
-				isTimeoutValueError(err) {
-				structuredError = rawBoolFlagEnabled(spanArgs, "--agent") ||
-					hasShortFlagLetter(spanArgs, 'A') ||
-					rawBoolFlagEnabled(spanArgs, "--plain") ||
+				isTimeoutValueError(err) || isFlagValueError(err) ||
+				// A command that parses no flags of its own never reads
+				// --agent either (update settings, the redirect to apply).
+				(executed != nil && executed.DisableFlagParsing) {
+				flagsOf := executed
+				if flagsOf == nil {
+					flagsOf = root
+				}
+				structuredError = rawModeFlagOn(flagsOf, spanArgs, "agent", "plain") ||
 					agentModeAutoDetectedFromArgs(cmdContext(root), spanArgs)
 			}
 		}
@@ -335,7 +348,14 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 			// machine consumers read all structured output — success and failure — from
 			// stdout. Relying on stderr for structured error data is unreliable in these
 			// modes; consumers must parse stdout for the full response envelope.
-			_ = output.PrintError(currentStdout(cmdContext(root)), detail)
+			// A command that failed with part of its result in hand hands it
+			// over here, so the data and the error share one envelope.
+			var partial *partialResultError
+			var result interface{}
+			if errors.As(err, &partial) {
+				result = partial.result
+			}
+			_ = output.PrintPartialError(currentStdout(cmdContext(root)), detail, result)
 			return exitCodeForError(err)
 		}
 
@@ -348,6 +368,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		}
 		return exitCodeForError(err)
 	}
+	ensureAgentEnvelope(cmdContext(root), executed, nil)
 	rootSpan.SetStatus(codes.Ok, "")
 	return 0
 }
@@ -423,7 +444,23 @@ func enhanceFlagError(cmd *cobra.Command, err error) error {
 		return emptyFlagValueError(invalidValue.GetFlag().Name)
 	}
 
+	// Any other value pflag refused (`--limit=abc`), a flag given without its
+	// value, or a malformed flag (`---x`) is a usage error too. pflag types
+	// these errors, so they are recognised without reading the message.
+	if isFlagValueError(err) {
+		return &invalidInputError{err: err}
+	}
+
 	return err
+}
+
+// isFlagValueError reports whether err is one of pflag's typed parse errors
+// for a flag that exists but was given wrongly.
+func isFlagValueError(err error) bool {
+	var invalidValue *pflag.InvalidValueError
+	var valueRequired *pflag.ValueRequiredError
+	var badSyntax *pflag.InvalidSyntaxError
+	return errors.As(err, &invalidValue) || errors.As(err, &valueRequired) || errors.As(err, &badSyntax)
 }
 
 // adviseFlag handles flags agents carry over from other CLIs, where the
@@ -452,6 +489,12 @@ func adviseFlag(cmd *cobra.Command, flag string) *suggest.FlagError {
 		return &suggest.FlagError{Flag: flag,
 			Message:    fmt.Sprintf("unknown flag: --%s (renamed to --%s)", flag, to),
 			Suggestion: &suggest.Suggestion{Value: to}}
+	}
+	if flag == "filter" && cmd.Flags().Lookup("search") != nil {
+		return &suggest.FlagError{Flag: flag,
+			Message: "unknown flag: --filter (renamed to --search; " +
+				"--filter is for server-side filter expressions, this command matches a substring)",
+			Suggestion: &suggest.Suggestion{Value: "search"}}
 	}
 	return nil
 }
@@ -623,9 +666,25 @@ func applySurface(root *cobra.Command, args []string, devEnabled map[string]bool
 
 // classifyCommandLineError turns the errors cobra raises about a command line
 // into dtctl's typed ones, so they carry suggestions and the usage exit code.
-// Execute and Parse share it, so both report a command line the same way.
-func classifyCommandLineError(root *cobra.Command, err error, devSignpost bool) error {
+// Execute, Parse and the standalone serve dispatch share it, so all report a
+// command line the same way.
+// executed is the command cobra resolved (ExecuteC's first result); nil when
+// none was.
+func classifyCommandLineError(root, executed *cobra.Command, err error, devSignpost bool) error {
 	errStr := err.Error()
+	// On a leaf command no subcommand can be meant, so an argument its Args
+	// validator refuses is an argument-count error even when cobra words it
+	// "unknown command" (cobra.NoArgs). Checked before the unknown-command
+	// enhancement, which would otherwise answer it with verb suggestions.
+	// A usage error dtctl already typed keeps its type, whatever its message
+	// quotes (`commands howto 'unknown command'`).
+	var typedUsage *invalidInputError
+	if errors.As(err, &typedUsage) {
+		return err
+	}
+	if executed != nil && !executed.HasSubCommands() && isCobraUsageError(executed, err) {
+		return &invalidInputError{err: err}
+	}
 	if strings.Contains(errStr, "unknown command") {
 		// A disabled development feature explains itself only to a caller who
 		// has already demonstrated knowledge of the mechanism, and never in
@@ -646,7 +705,54 @@ func classifyCommandLineError(root *cobra.Command, err error, devSignpost bool) 
 		(strings.Contains(errStr, "unknown flag") || strings.Contains(errStr, "unknown shorthand flag")) {
 		return enhanceFlagError(root, err)
 	}
+	// A group's required flags, flag groups and count validators.
+	if isCobraUsageError(executed, err) {
+		return &invalidInputError{err: err}
+	}
 	return err
+}
+
+// ExecuteStandalone executes a command tree outside Execute (main's
+// standalone `dtctl serve`) and returns the exit code Execute would give its
+// error: flag and command-line errors are classified the same way. cobra
+// prints the error, as before.
+func ExecuteStandalone(root *cobra.Command) int {
+	setupErrorHandlers(root)
+	executed, err := root.ExecuteC()
+	if err == nil {
+		return 0
+	}
+	return exitCodeForError(classifyCommandLineError(root, executed, err, false))
+}
+
+// isCobraUsageError reports whether err is an error cobra raised itself about
+// c's command line: a positional-argument count c's Args validator refused, a
+// required flag left out, or a flag-group rule (MarkFlagsMutuallyExclusive,
+// MarkFlagsRequiredTogether, MarkFlagsOneRequired) broken. Cobra returns these
+// untyped, so they are recognised by running the same check again on the
+// resolved command and comparing its answer with err, never by reading the
+// message: an error from the command body passed all three checks before the
+// body ran, so none of them can reproduce it.
+func isCobraUsageError(c *cobra.Command, err error) bool {
+	if c == nil || c.DisableFlagParsing {
+		return false
+	}
+	// Already a usage error (the usageArgs validators, copilotMessageArgs).
+	var typed *invalidInputError
+	if errors.As(err, &typed) {
+		return false
+	}
+	checks := []func() error{
+		func() error { return c.ValidateArgs(c.Flags().Args()) },
+		c.ValidateRequiredFlags,
+		c.ValidateFlagGroups,
+	}
+	for _, check := range checks {
+		if again := check(); again != nil && again.Error() == err.Error() {
+			return true
+		}
+	}
+	return false
 }
 
 // enhanceCommandError adds suggestions to unknown command errors
@@ -1160,7 +1266,11 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 	var taskLogErr *workflow.TaskLogError
 	if errors.As(err, &taskLogErr) {
 		suggestions := make([]string, 0, len(taskLogErr.Failed)+1)
-		suggestions = append(suggestions, "the logs that could be fetched were printed before this error; the output is incomplete")
+		if agentMode(ctx) {
+			suggestions = append(suggestions, "result.tasks holds the logs that could be fetched; the entries with an error field are missing")
+		} else {
+			suggestions = append(suggestions, "the logs that could be fetched were printed before this error; the output is incomplete")
+		}
 		for _, f := range taskLogErr.Failed {
 			suggestions = append(suggestions, fmt.Sprintf("retry one task: dtctl logs wfe %s --task %s", taskLogErr.ExecutionID, f.Task))
 		}

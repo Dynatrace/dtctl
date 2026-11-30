@@ -67,7 +67,7 @@ dtctl get workflows --watch
 
 # Filter by type (standard or simple) or title
 dtctl get workflows --type simple
-dtctl get workflows --filter deploy
+dtctl get workflows --search deploy
 
 # Executions of one workflow, in one state (RUNNING, SUCCESS, ERROR, CANCELLED, UNKNOWN)
 dtctl get workflow-executions --workflow workflow-123 --state ERROR
@@ -128,7 +128,7 @@ dtctl logs wfe exec-456 --follow
 dtctl get wfe-task-result exec-456 --task my_task -o json
 ```
 
-`dtctl logs wfe <id> --tasks` and `--all` print every task log they can fetch. If a task log cannot be fetched, the command marks it inline, names the failed tasks on stderr, and exits non-zero. A single missing (404) task log does not fail the command when other task logs were fetched. With `--follow`, a failed fetch prints a warning and streaming continues; the command exits non-zero only if a task log is still missing after the execution has finished.
+`dtctl logs wfe <id> --tasks` and `--all` print every task log they can fetch. If a task log cannot be fetched, the command marks it inline, names the failed tasks on stderr, and exits non-zero. A single missing (404) task log does not fail the command when other task logs were fetched. With `--follow`, a failed fetch prints a warning and streaming continues; the command exits non-zero only if a task log is still missing after the execution has finished. Status lines and "No logs available." go to stderr, so stdout carries only log text. In agent mode the result is `{"log": "..."}` (with `--tasks`/`--all`, `"tasks": [{"name", "state", "log"}]`, and an `error` field on a task whose log could not be fetched), and `--follow` is a usage error.
 
 View and restore version history:
 

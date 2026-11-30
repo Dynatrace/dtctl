@@ -198,66 +198,94 @@ func (e *TaskLogError) Unwrap() []error {
 	return errs
 }
 
-// GetFullExecutionLog retrieves logs for all tasks in an execution, formatted with headers.
+// TaskLog is the log of one task execution, as GetTaskLogs fetched it.
+type TaskLog struct {
+	Name  string
+	State string
+	Log   string
+	// Err is why the log could not be fetched; Log is then empty.
+	Err error
+}
+
+// GetTaskLogs retrieves the log of every task in an execution, sorted by start
+// time.
 //
-// A task log that cannot be fetched is marked inline and the remaining tasks
-// are still fetched. The text is then returned together with a *TaskLogError
-// if any fetch failed for a reason other than 404, or if no task log could be
-// fetched at all. A lone 404 is not reported as an error: the text already
-// says the log is missing, and a task that has no log is not a failure.
-func (h *ExecutionHandler) GetFullExecutionLog(executionID string) (string, error) {
-	// Get all tasks
+// A task log that cannot be fetched is recorded on its entry (Err) and the
+// remaining tasks are still fetched. The entries are then returned together
+// with a *TaskLogError if any fetch failed for a reason other than 404, or if
+// no task log could be fetched at all. A lone 404 is not reported as an error:
+// a task that has no log is not a failure.
+func (h *ExecutionHandler) GetTaskLogs(executionID string) ([]TaskLog, error) {
 	tasks, err := h.ListTasks(executionID)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-
+	logs := make([]TaskLog, 0, len(tasks))
 	if len(tasks) == 0 {
-		return "", nil
+		return logs, nil
 	}
 
-	// Sort tasks by start time
 	sortTasksByStartTime(tasks)
 
-	var builder strings.Builder
 	var failed []TaskLogFailure
 	realFailure := false
-
-	for i, task := range tasks {
-		// Add separator between tasks
-		if i > 0 {
-			builder.WriteString("\n")
-		}
-
-		// Task header
-		builder.WriteString(fmt.Sprintf("=== Task: %s [%s] ===\n", task.Name, task.State))
-
-		// Get task log
+	for _, task := range tasks {
+		entry := TaskLog{Name: task.Name, State: task.State}
 		log, err := h.sdk.GetTaskLog(context.Background(), executionID, task.Name)
 		if err != nil {
-			builder.WriteString(fmt.Sprintf("(failed to fetch log: %v)\n", err))
+			entry.Err = err
 			failed = append(failed, TaskLogFailure{Task: task.Name, Err: err})
 			if !errors.Is(err, httpclient.ErrNotFound) {
 				realFailure = true
 			}
-			continue
-		}
-
-		if log == "" {
-			builder.WriteString("(no log output)\n")
 		} else {
-			builder.WriteString(log)
-			// Ensure log ends with newline
-			if !strings.HasSuffix(log, "\n") {
+			entry.Log = log
+		}
+		logs = append(logs, entry)
+	}
+
+	if realFailure || len(failed) == len(tasks) {
+		return logs, &TaskLogError{ExecutionID: executionID, Total: len(tasks), Failed: failed}
+	}
+	return logs, nil
+}
+
+// FormatTaskLogs renders task logs as one text, each under a
+// "=== Task: <name> [<state>] ===" header, with an inline marker for a log
+// that is empty or could not be fetched. It is the human form of GetTaskLogs.
+func FormatTaskLogs(logs []TaskLog) string {
+	var builder strings.Builder
+	for i, task := range logs {
+		if i > 0 {
+			builder.WriteString("\n")
+		}
+		builder.WriteString(fmt.Sprintf("=== Task: %s [%s] ===\n", task.Name, task.State))
+		switch {
+		case task.Err != nil:
+			builder.WriteString(fmt.Sprintf("(failed to fetch log: %v)\n", task.Err))
+		case task.Log == "":
+			builder.WriteString("(no log output)\n")
+		default:
+			builder.WriteString(task.Log)
+			if !strings.HasSuffix(task.Log, "\n") {
 				builder.WriteString("\n")
 			}
 		}
 	}
+	return builder.String()
+}
 
-	if realFailure || len(failed) == len(tasks) {
-		return builder.String(), &TaskLogError{ExecutionID: executionID, Total: len(tasks), Failed: failed}
+// GetFullExecutionLog retrieves logs for all tasks in an execution, formatted
+// with headers (FormatTaskLogs). Errors are as for GetTaskLogs: a
+// *TaskLogError comes with the text, which then holds every log that was
+// fetched and an inline marker for each one that was not.
+func (h *ExecutionHandler) GetFullExecutionLog(executionID string) (string, error) {
+	logs, err := h.GetTaskLogs(executionID)
+	var taskErr *TaskLogError
+	if err != nil && !errors.As(err, &taskErr) {
+		return "", err
 	}
-	return builder.String(), nil
+	return FormatTaskLogs(logs), err
 }
 
 // GetCompleteExecutionLog retrieves both the workflow execution log and all task logs

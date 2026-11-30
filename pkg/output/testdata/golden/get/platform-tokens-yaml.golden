@@ -1,18 +1,15 @@
 - name: ci-pipeline
-  tokenid: a1b2c3d4-e5f6-4a7b-8c9d-000000000001
+  tokenId: a1b2c3d4-e5f6-4a7b-8c9d-000000000001
   status: ACTIVE
-  expirationdate: "2026-10-01T00:00:00.000Z"
+  expirationDate: "2026-10-01T00:00:00.000Z"
   scope: storage:events:read account-idm-read
-  token: ""
 - name: dev-automation
-  tokenid: b2c3d4e5-f6a7-4b8c-9d0e-000000000002
+  tokenId: b2c3d4e5-f6a7-4b8c-9d0e-000000000002
   status: ACTIVE
-  expirationdate: "2026-12-31T00:00:00.000Z"
+  expirationDate: "2026-12-31T00:00:00.000Z"
   scope: account-idm-write
-  token: ""
 - name: legacy-token
-  tokenid: c3d4e5f6-a7b8-4c9d-0e1f-000000000003
+  tokenId: c3d4e5f6-a7b8-4c9d-0e1f-000000000003
   status: REVOKED
-  expirationdate: "2025-01-01T00:00:00.000Z"
+  expirationDate: "2025-01-01T00:00:00.000Z"
   scope: storage:logs:read
-  token: ""

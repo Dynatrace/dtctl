@@ -301,7 +301,7 @@ The Dynatrace Hub catalog lets you browse available extensions before installing
 dtctl get hub-extensions
 
 # Filter by keyword (case-insensitive, matches name, ID, or description)
-dtctl get hub-extensions --filter kafka
+dtctl get hub-extensions --search kafka
 
 # Wide output (includes description)
 dtctl get hub-extensions -o wide

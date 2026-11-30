@@ -73,6 +73,7 @@ Examples:
 		},
 	}
 	stability.MarkStable(c)
+	markLocal(c)
 	return c
 }
 
@@ -105,6 +106,9 @@ func newCtxTokenCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if ok, err := printAgentResult(cmdContext(cmd), "ctx", "token", map[string]string{"token": tok}); ok {
+				return err
+			}
 			fmt.Fprintln(currentStdout(cmdContext(cmd)), tok)
 			return nil
 		},
@@ -124,6 +128,9 @@ func newCtxCurrentCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadConfig(cmdContext(cmd))
 			if err != nil {
+				return err
+			}
+			if ok, err := printAgentResult(cmdContext(cmd), "ctx", "current", map[string]string{"name": cfg.CurrentContext}); ok {
 				return err
 			}
 			fmt.Fprintln(currentStdout(cmdContext(cmd)), cfg.CurrentContext)
@@ -257,7 +264,35 @@ func listContexts(ctx context.Context) error {
 	}
 
 	printer := newPrinterCtx(ctx)
+	if ap := enrichAgent(printer, "ctx", "context"); ap != nil {
+		agentItems := make([]contextAgentItem, 0, len(items))
+		for _, it := range items {
+			agentItems = append(agentItems, contextAgentItem{
+				Current:     it.Current != "",
+				Name:        it.Name,
+				Environment: it.Environment,
+				SafetyLevel: it.SafetyLevel,
+				Profile:     it.Profile,
+				Description: it.Description,
+			})
+		}
+		return printer.PrintList(agentItems)
+	}
 	return printer.PrintList(items)
+}
+
+// contextAgentItem is ContextListItem with JSON keys, for the agent envelope.
+// ContextListItem has none, so its -o json output carries the Go field names;
+// that output is a stable contract and stays as it is, while agent mode gets
+// keys like every other resource payload, and the current context is a
+// boolean rather than the table's "*" marker.
+type contextAgentItem struct {
+	Current     bool   `json:"current"`
+	Name        string `json:"name"`
+	Environment string `json:"environment"`
+	SafetyLevel string `json:"safety_level"`
+	Profile     string `json:"profile,omitempty"`
+	Description string `json:"description,omitempty"`
 }
 
 // useContext switches to a named context (shared logic)

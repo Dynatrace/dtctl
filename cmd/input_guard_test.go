@@ -77,6 +77,8 @@ func TestListFiltersAreRejectedWithAnID(t *testing.T) {
 		{"workflow --limit", newGetWorkflowsCmd, []string{"wf-1", "--limit", "5"}, "--limit"},
 		{"scheduling-rule --limit", newGetSchedulingRulesCmd, []string{"r-1", "--limit", "5"}, "--limit"},
 		{"slo --filter", newGetSLOsCmd, []string{"slo-1", "--filter", "x"}, "--filter"},
+		{"workflow --search", newGetWorkflowsCmd, []string{"wf-1", "--search", "x"}, "--search"},
+		{"hub-extension --search", newGetHubExtensionsCmd, []string{"ext-1", "--search", "x"}, "--search"},
 		{"notification --type", newGetNotificationsCmd, []string{"n-1", "--type", "x"}, "--type"},
 	}
 	for _, tc := range cases {

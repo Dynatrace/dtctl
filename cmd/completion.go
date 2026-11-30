@@ -60,6 +60,9 @@ Note:
 		},
 	}
 	stability.MarkStable(c)
+	markLocal(c)
+	// The script is sourced by a shell, not read by the caller.
+	markAgentRawOutput(c)
 	return c
 }
 

@@ -120,6 +120,7 @@ func newConfigCmd() *cobra.Command {
 		Long:  `View and modify dtctl configuration including contexts and credentials.`,
 	}
 	stability.MarkStable(c)
+	markLocal(c)
 	return c
 }
 
@@ -255,12 +256,12 @@ func createLocalConfigTemplate(contextName string) *config.Config {
 
 // ContextListItem is a flattened view of a context for table display
 type ContextListItem struct {
-	Current     string `table:"CURRENT"`
-	Name        string `table:"NAME"`
-	Environment string `table:"ENVIRONMENT"`
-	SafetyLevel string `table:"SAFETY-LEVEL"`
-	Profile     string `table:"PROFILE,wide"`
-	Description string `table:"DESCRIPTION,wide"`
+	Current     string `json:"current" table:"CURRENT"`
+	Name        string `json:"name" table:"NAME"`
+	Environment string `json:"environment" table:"ENVIRONMENT"`
+	SafetyLevel string `json:"safety-level" table:"SAFETY-LEVEL"`
+	Profile     string `json:"profile" table:"PROFILE,wide"`
+	Description string `json:"description" table:"DESCRIPTION,wide"`
 }
 
 // configGetContextsCmd lists all contexts
@@ -299,6 +300,9 @@ func newConfigCurrentContextCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadConfig(cmdContext(cmd))
 			if err != nil {
+				return err
+			}
+			if ok, err := printAgentResult(cmdContext(cmd), "config", "current-context", map[string]string{"name": cfg.CurrentContext}); ok {
 				return err
 			}
 			fmt.Fprintln(currentStdout(cmdContext(cmd)), cfg.CurrentContext)

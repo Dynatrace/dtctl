@@ -243,7 +243,6 @@ var pre10DemotedCommands = map[string]string{
 	// The other reason to demote a command: the break is not in any flag but
 	// in what the command does with no flags at all, so there is nothing
 	// narrower to mark.
-	"logs workflow-execution": "agent-output-envelope.md reshapes its entire output",
 }
 
 // pre10SurvivingCommands are commands that keep a usable stable invocation even

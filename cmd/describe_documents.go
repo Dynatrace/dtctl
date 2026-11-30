@@ -37,7 +37,7 @@ func printDocumentDetails(ctx context.Context, metadata *document.DocumentMetada
 
 // printDocumentOrFormat prints document details as table or uses the printer for other formats.
 func printDocumentOrFormat(ctx context.Context, metadata *document.DocumentMetadata, resource string) error {
-	if outputFormat(ctx) == "table" {
+	if humanView(ctx) {
 		printDocumentDetails(ctx, metadata)
 		return nil
 	}
@@ -234,7 +234,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 18
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "ID:", w, "%s", doc.ID)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Name:", w, "%s", doc.Name)

@@ -18,13 +18,22 @@ func newVersionCmd() *cobra.Command {
 		Short: "Print version information",
 		Long:  `Print the version, commit, and build date of dtctl.`,
 		Args:  noArgs,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if ok, err := printAgentResult(cmdContext(cmd), "version", "", map[string]string{
+				"version": version.Version,
+				"commit":  version.Commit,
+				"built":   version.Date,
+			}); ok {
+				return err
+			}
 			fmt.Fprintf(currentStdout(cmdContext(cmd)), "dtctl version %s\n", version.Version)
 			fmt.Fprintf(currentStdout(cmdContext(cmd)), "commit: %s\n", version.Commit)
 			fmt.Fprintf(currentStdout(cmdContext(cmd)), "built: %s\n", version.Date)
+			return nil
 		},
 	}
 	stability.MarkStable(c)
+	markLocal(c)
 	return c
 }
 
