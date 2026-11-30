@@ -256,12 +256,12 @@ func createLocalConfigTemplate(contextName string) *config.Config {
 
 // ContextListItem is a flattened view of a context for table display
 type ContextListItem struct {
-	Current     string `table:"CURRENT"`
-	Name        string `table:"NAME"`
-	Environment string `table:"ENVIRONMENT"`
-	SafetyLevel string `table:"SAFETY-LEVEL"`
-	Profile     string `table:"PROFILE,wide"`
-	Description string `table:"DESCRIPTION,wide"`
+	Current     string `json:"current" table:"CURRENT"`
+	Name        string `json:"name" table:"NAME"`
+	Environment string `json:"environment" table:"ENVIRONMENT"`
+	SafetyLevel string `json:"safety-level" table:"SAFETY-LEVEL"`
+	Profile     string `json:"profile" table:"PROFILE,wide"`
+	Description string `json:"description" table:"DESCRIPTION,wide"`
 }
 
 // configGetContextsCmd lists all contexts

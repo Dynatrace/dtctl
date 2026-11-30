@@ -1,15 +1,15 @@
 path: /lookups/grail/pm/error_codes
-displayname: Error Codes
+displayName: Error Codes
 description: Mapping of error codes to descriptions
-filesize: 2048
+fileSize: 2048
 records: 42
-lookupfield: code
+lookupField: code
 columns:
   - code
   - description
   - severity
 modified: "2025-03-15T10:30:00Z"
-previewdata:
+previewData:
   - code: E001
     description: Connection timeout
     severity: HIGH

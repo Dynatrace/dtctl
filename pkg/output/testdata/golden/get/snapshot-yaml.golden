@@ -1,6 +1,6 @@
-description: before bulk edit
+snapshotVersion: 3
 documentVersion: 12
+description: before bulk edit
 modificationInfo:
   createdBy: user-a@example.invalid
   createdTime: "2025-03-15T10:30:00Z"
-snapshotVersion: 3

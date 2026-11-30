@@ -18,27 +18,27 @@ import (
 
 // Config represents the dtctl configuration
 type Config struct {
-	APIVersion     string            `yaml:"apiVersion"`
-	Kind           string            `yaml:"kind"`
-	CurrentContext string            `yaml:"current-context"`
-	Contexts       []NamedContext    `yaml:"contexts"`
-	Tokens         []NamedToken      `yaml:"tokens"`
-	Preferences    Preferences       `yaml:"preferences"`
-	Aliases        map[string]string `yaml:"aliases,omitempty"`
+	APIVersion     string            `json:"apiVersion" yaml:"apiVersion"`
+	Kind           string            `json:"kind" yaml:"kind"`
+	CurrentContext string            `json:"current-context" yaml:"current-context"`
+	Contexts       []NamedContext    `json:"contexts" yaml:"contexts"`
+	Tokens         []NamedToken      `json:"tokens" yaml:"tokens"`
+	Preferences    Preferences       `json:"preferences" yaml:"preferences"`
+	Aliases        map[string]string `json:"aliases,omitempty" yaml:"aliases,omitempty"`
 	// Spill holds the global result-spill settings (D15). Per-context overrides
 	// live on Context.Spill.
-	Spill SpillConfig `yaml:"spill,omitempty"`
+	Spill SpillConfig `json:"spill,omitzero" yaml:"spill,omitempty"`
 	// QueryLimits holds the global per-query execution caps. Per-context
 	// overrides live on Context.QueryLimits.
-	QueryLimits QueryLimits `yaml:"query-limits,omitempty"`
+	QueryLimits QueryLimits `json:"query-limits,omitzero" yaml:"query-limits,omitempty"`
 	// Profiles is the set of named command profiles (default-deny allowlists of
 	// commands). A profile is selected via DTCTL_PROFILE or a context binding;
 	// see profile.go and docs/dev/COMMAND_PROFILES_DESIGN.md.
-	Profiles map[string]Profile `yaml:"profiles,omitempty"`
+	Profiles map[string]Profile `json:"profiles,omitempty" yaml:"profiles,omitempty"`
 	// Development enables development-tier features by key (e.g.
 	// "account": true). Development commands are not registered at all unless
 	// opted in here or via DTCTL_DEVELOPMENT; see stability.go.
-	Development map[string]bool `yaml:"development,omitempty"`
+	Development map[string]bool `json:"development,omitempty" yaml:"development,omitempty"`
 
 	// localPath is the path of the auto-discovered local .dtctl.yaml this
 	// config was loaded from, if any. Empty when loaded from the global config
@@ -111,8 +111,8 @@ func (c *Config) InlineCredentialsOnly() bool {
 
 // NamedContext holds a context with its name
 type NamedContext struct {
-	Name    string  `yaml:"name" table:"NAME"`
-	Context Context `yaml:"context" table:"-"`
+	Name    string  `json:"name" yaml:"name" table:"NAME"`
+	Context Context `json:"context" yaml:"context" table:"-"`
 }
 
 // SafetyLevel defines the allowed operations for a context
@@ -167,47 +167,47 @@ func (s SafetyLevel) String() string {
 
 // Hooks holds hook commands for lifecycle events
 type Hooks struct {
-	PreApply  string `yaml:"pre-apply,omitempty"`
-	PostApply string `yaml:"post-apply,omitempty"`
+	PreApply  string `json:"pre-apply,omitempty" yaml:"pre-apply,omitempty"`
+	PostApply string `json:"post-apply,omitempty" yaml:"post-apply,omitempty"`
 }
 
 // Context holds the connection information for a Dynatrace environment
 type Context struct {
-	Environment string      `yaml:"environment" table:"ENVIRONMENT"`
-	TokenRef    string      `yaml:"token-ref" table:"TOKEN-REF"`
-	SafetyLevel SafetyLevel `yaml:"safety-level,omitempty" table:"SAFETY-LEVEL"`
-	Description string      `yaml:"description,omitempty" table:"DESCRIPTION,wide"`
-	AccountUUID string      `yaml:"account-uuid,omitempty" table:"ACCOUNT-UUID,wide"`
+	Environment string      `json:"environment" yaml:"environment" table:"ENVIRONMENT"`
+	TokenRef    string      `json:"token-ref" yaml:"token-ref" table:"TOKEN-REF"`
+	SafetyLevel SafetyLevel `json:"safety-level,omitempty" yaml:"safety-level,omitempty" table:"SAFETY-LEVEL"`
+	Description string      `json:"description,omitempty" yaml:"description,omitempty" table:"DESCRIPTION,wide"`
+	AccountUUID string      `json:"account-uuid,omitempty" yaml:"account-uuid,omitempty" table:"ACCOUNT-UUID,wide"`
 	// Profile binds a command profile to this context, restricting the visible
 	// command surface when the context is active (unless overridden by
 	// DTCTL_PROFILE). Empty means the full command tree. See profile.go.
-	Profile string `yaml:"profile,omitempty" table:"PROFILE,wide"`
+	Profile string `json:"profile,omitempty" yaml:"profile,omitempty" table:"PROFILE,wide"`
 	// MinStability is the stability floor for this context: the weakest
 	// contract a command or flag may offer and still be usable. Empty means
 	// DefaultMinStability (experimental). See stability.go.
-	MinStability StabilityLevel `yaml:"min-stability,omitempty" table:"MIN-STABILITY,wide"`
+	MinStability StabilityLevel `json:"min-stability,omitempty" yaml:"min-stability,omitempty" table:"MIN-STABILITY,wide"`
 	// StabilityExceptions are narrow, audited opt-ins below the floor, each a
 	// command path optionally suffixed with one flag ("ingest",
 	// "query --decode-snapshots"). They parameterize the floor for a named target rather
 	// than lowering it for everything.
-	StabilityExceptions []string `yaml:"stability-exceptions,omitempty" table:"-"`
+	StabilityExceptions []string `json:"stability-exceptions,omitempty" yaml:"stability-exceptions,omitempty" table:"-"`
 	// NoDeprecated makes this context refuse deprecated commands and flags, as
 	// if the removal release had already happened. Orthogonal to the floor:
 	// see NoDeprecatedEnvVar, which overrides this field in either direction.
-	NoDeprecated bool  `yaml:"no-deprecated,omitempty" table:"-"`
-	Hooks        Hooks `yaml:"hooks,omitempty"`
+	NoDeprecated bool  `json:"no-deprecated,omitempty" yaml:"no-deprecated,omitempty" table:"-"`
+	Hooks        Hooks `json:"hooks,omitzero" yaml:"hooks,omitempty"`
 	// Spill overrides the global spill settings for this context (D15). Nil
 	// fields inherit the global spill config.
-	Spill *SpillConfig `yaml:"spill,omitempty"`
+	Spill *SpillConfig `json:"spill,omitempty" yaml:"spill,omitempty"`
 	// QueryLimits overrides the global query limits for this context. Unset
 	// fields inherit the global query-limits block.
-	QueryLimits *QueryLimits `yaml:"query-limits,omitempty"`
+	QueryLimits *QueryLimits `json:"query-limits,omitempty" yaml:"query-limits,omitempty"`
 	// UsageTracking opts this context into dtctl's local usage ledger: a
 	// per-day tally of the DQL queries dtctl ran and the data they scanned,
 	// kept under the XDG state directory. Off (false) by default, and when
 	// off nothing is written. Only aggregate counters are stored, never query
 	// text, results, identities, or tokens. See docs/USAGE_TRACKING.md.
-	UsageTracking bool `yaml:"usage-tracking,omitempty" table:"-"`
+	UsageTracking bool `json:"usage-tracking,omitempty" yaml:"usage-tracking,omitempty" table:"-"`
 }
 
 // SpillConfig holds the result-spill settings (D15). Threshold and TTL are kept
@@ -216,11 +216,11 @@ type Context struct {
 // inherits from the next layer in the precedence chain
 // (flag → env → context-config → global-config → built-in default).
 type SpillConfig struct {
-	Mode      string `yaml:"mode,omitempty"`      // auto|always|never
-	Dir       string `yaml:"dir,omitempty"`       // base directory for spilled files
-	Format    string `yaml:"format,omitempty"`    // jsonl|json|csv|parquet (default jsonl)
-	Threshold string `yaml:"threshold,omitempty"` // e.g. "50KB"
-	TTL       string `yaml:"ttl,omitempty"`       // e.g. "24h"
+	Mode      string `json:"mode,omitempty" yaml:"mode,omitempty"`           // auto|always|never
+	Dir       string `json:"dir,omitempty" yaml:"dir,omitempty"`             // base directory for spilled files
+	Format    string `json:"format,omitempty" yaml:"format,omitempty"`       // jsonl|json|csv|parquet (default jsonl)
+	Threshold string `json:"threshold,omitempty" yaml:"threshold,omitempty"` // e.g. "50KB"
+	TTL       string `json:"ttl,omitempty" yaml:"ttl,omitempty"`             // e.g. "24h"
 }
 
 // EffectiveSpillConfig merges the global spill config with the current context's
@@ -262,15 +262,15 @@ func (c *Config) EffectiveSpillConfig() SpillConfig {
 type QueryLimits struct {
 	// ScanLimitGbytes caps the data scanned. Exceeding it returns a PARTIAL
 	// result rather than an error, so callers must read the notifications.
-	ScanLimitGbytes float64 `yaml:"scan-limit-gbytes,omitempty"`
+	ScanLimitGbytes float64 `json:"scan-limit-gbytes,omitempty" yaml:"scan-limit-gbytes,omitempty"`
 	// MaxResultRecords caps returned records (0 = server default, typically 1000).
-	MaxResultRecords int64 `yaml:"max-result-records,omitempty"`
+	MaxResultRecords int64 `json:"max-result-records,omitempty" yaml:"max-result-records,omitempty"`
 	// MaxResultBytes caps the result size in bytes.
-	MaxResultBytes int64 `yaml:"max-result-bytes,omitempty"`
+	MaxResultBytes int64 `json:"max-result-bytes,omitempty" yaml:"max-result-bytes,omitempty"`
 	// SamplingRatio applies DQL sampling to log/span fetches, trading exactness
 	// for scan volume. Results become extrapolated; dtctl flags this on every
 	// affected query.
-	SamplingRatio float64 `yaml:"sampling-ratio,omitempty"`
+	SamplingRatio float64 `json:"sampling-ratio,omitempty" yaml:"sampling-ratio,omitempty"`
 }
 
 // IsZero reports whether no limit is set at all.
@@ -373,15 +373,15 @@ func (c *Config) IgnoredUsageTracking(name string) bool {
 
 // NamedToken holds a token with its name
 type NamedToken struct {
-	Name  string `yaml:"name"`
-	Token string `yaml:"token"`
+	Name  string `json:"name" yaml:"name"`
+	Token string `json:"token" yaml:"token"`
 }
 
 // Preferences holds user preferences
 type Preferences struct {
-	Output string `yaml:"output,omitempty"`
-	Editor string `yaml:"editor,omitempty"`
-	Hooks  Hooks  `yaml:"hooks,omitempty"`
+	Output string `json:"output,omitempty" yaml:"output,omitempty"`
+	Editor string `json:"editor,omitempty" yaml:"editor,omitempty"`
+	Hooks  Hooks  `json:"hooks,omitzero" yaml:"hooks,omitempty"`
 }
 
 // DefaultConfigPath returns the default config file path following XDG Base Directory spec
