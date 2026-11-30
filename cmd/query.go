@@ -613,7 +613,7 @@ Examples:
 	markArgumentFlag(c, "dql")
 	c.Flags().Bool("live", false, "enable live mode with periodic updates")
 	c.Flags().Duration("interval", 60*time.Second, "refresh interval for live mode")
-	markAgentStreamFlag(c, "live", "run the query without --live and repeat it at the interval you need")
+	markLongRunningStreamFlag(c, "live", "run the query without --live and repeat it at the interval you need")
 	c.Flags().Int("width", 0, "chart width in characters (0 = default)")
 	c.Flags().Int("height", 0, "chart height in lines (0 = default)")
 	c.Flags().Bool("fullscreen", false, "use terminal dimensions for chart")

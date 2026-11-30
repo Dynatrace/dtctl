@@ -56,6 +56,18 @@ func isAgentRawOutput(c *cobra.Command) bool {
 // getting the same data without it.
 const annotationAgentStream = "dtctl/agent-stream"
 
+// annotationLongRunningStream marks a stream flag the LongRunningStreams
+// capability gates. Where an embedding host withholds that capability, its
+// capability_disabled refusal is the answer, not the agent-mode usage error.
+const annotationLongRunningStream = "dtctl/long-running-stream"
+
+// markLongRunningStreamFlag is markAgentStreamFlag for a flag the command
+// also refuses without the LongRunningStreams capability.
+func markLongRunningStreamFlag(c *cobra.Command, name, hint string) {
+	markAgentStreamFlag(c, name, hint)
+	c.Flags().Lookup(name).Annotations[annotationLongRunningStream] = []string{"true"}
+}
+
 // markAgentStreamFlag declares that flag name streams c's output. A stream is
 // many documents over time and cannot be one envelope, so agent mode rejects
 // the flag before the command runs (rejectAgentStream); hint tells the agent
@@ -81,6 +93,9 @@ func rejectAgentStream(c *cobra.Command) error {
 	c.Flags().Visit(func(f *pflag.Flag) {
 		hint, ok := f.Annotations[annotationAgentStream]
 		if !ok || err != nil || f.Value.String() == "false" {
+			return
+		}
+		if _, gated := f.Annotations[annotationLongRunningStream]; gated && !currentCaps(cmdContext(c)).LongRunningStreams {
 			return
 		}
 		err = &invalidInputError{err: fmt.Errorf(

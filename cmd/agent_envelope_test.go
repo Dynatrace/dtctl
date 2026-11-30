@@ -102,6 +102,11 @@ func TestCtxCurrentAndVersion_AgentModeAreData(t *testing.T) {
 // and how many requests reached the server.
 func runAgentAgainst(t *testing.T, body string, files map[string][]byte, argv ...string) (int, output.Response, int32) {
 	t.Helper()
+	return runAgentWithCaps(t, &Capabilities{}, body, files, argv...)
+}
+
+func runAgentWithCaps(t *testing.T, caps *Capabilities, body string, files map[string][]byte, argv ...string) (int, output.Response, int32) {
+	t.Helper()
 	clearAgentEnvVars(t)
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -114,7 +119,7 @@ func runAgentAgainst(t *testing.T, body string, files map[string][]byte, argv ..
 	code := Run(append(argv, "--agent"), RunOptions{
 		Concurrent:   true,
 		Session:      &Session{EnvironmentURL: srv.URL, Token: "t", MinStability: "experimental"},
-		Capabilities: &Capabilities{},
+		Capabilities: caps,
 		FS:           vfs.NewMapFS(files),
 		Stdin:        strings.NewReader(""),
 		Stdout:       &stdout,
@@ -188,7 +193,10 @@ func TestAgentMode_StreamingFlagsAreUsageErrors(t *testing.T) {
 		{"logs", "workflow-execution", "exec-1", "--follow"},
 	} {
 		t.Run(strings.Join(argv, " "), func(t *testing.T) {
-			code, resp, requests := runAgentAgainst(t, `{}`, nil, argv...)
+			// A host that grants long-running streams still gets no stream
+			// in agent mode; one that withholds them gets its own
+			// capability_disabled refusal (pkg/engine).
+			code, resp, requests := runAgentWithCaps(t, &Capabilities{LongRunningStreams: true}, `{}`, nil, argv...)
 
 			require.Equal(t, client.ExitUsageError, code)
 			require.False(t, resp.OK)
