@@ -310,7 +310,7 @@ dtctl get hub-extensions -o wide
 dtctl get hub-extensions com.dynatrace.extension.host-monitoring
 
 # Describe a Hub extension
-dtctl describe hub-extensions com.dynatrace.extension.host-monitoring
+dtctl describe hub-extension com.dynatrace.extension.host-monitoring
 ```
 
 ### Viewing Extension Releases

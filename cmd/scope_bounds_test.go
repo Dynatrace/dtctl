@@ -211,7 +211,6 @@ var dqlSites = map[string][]string{
 	"describe_aws.go:printAWSMonitoringConfigStatus":                 {"describe aws monitoring"},
 	"describe_gcp.go:printGCPMonitoringConfigStatus":                 {"describe gcp monitoring"},
 	"describe.go:printAzureMonitoringConfigStatus":                   {"describe azure monitoring"},
-	"exec_dql.go:newExecDQLCmd":                                      {"exec dql"},
 	"get_snapshots.go:newGetSnapshotsCmd":                            {"get snapshots"},
 	"inventory.go:newInventoryRunner":                                {"inventory", "inventory arrivals"},
 	"query.go:newQueryCmd":                                           {"query"},

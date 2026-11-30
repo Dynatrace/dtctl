@@ -360,10 +360,9 @@ func TestDevelopmentGate(t *testing.T) {
 	require.NoError(t, os.Unsetenv(session.DevelopmentEnvVar))
 	require.False(t, Enabled())
 
-	// The retired per-feature variable is still honored as a deprecated alias,
-	// so an existing deployment does not break on upgrade.
+	// The retired per-feature variable no longer enables anything.
 	t.Setenv("DTCTL_EXPERIMENTAL_SERVE", "1")
-	require.True(t, Enabled(), "the legacy opt-in must keep working for one release")
+	require.False(t, Enabled(), "DTCTL_EXPERIMENTAL_SERVE was removed before 1.0")
 }
 
 // TestDevelopmentGateHidesCommand builds the real binary and checks the gate
@@ -385,8 +384,8 @@ func TestDevelopmentGateHidesCommand(t *testing.T) {
 	out, err := build.CombinedOutput()
 	require.NoError(t, err, "build failed: %s", out)
 
-	// A naive caller's environment: both the current and the legacy opt-in
-	// absent entirely, not merely empty. The distinction matters — setting
+	// A naive caller's environment: both the current opt-in and the retired
+	// DTCTL_EXPERIMENTAL_SERVE (which still switches on signposting) absent entirely, not merely empty. The distinction matters — setting
 	// DTCTL_DEVELOPMENT at all is what tells dtctl the caller knows the
 	// mechanism, which switches on the explanation asserted further down.
 	base := []string{}

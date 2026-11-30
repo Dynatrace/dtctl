@@ -1043,15 +1043,6 @@ func (h *Handler) MakeDocumentPrivate(ctx context.Context, id string) error {
 	return h.setVisibility(ctx, id, "makePrivate")
 }
 
-// SetDocumentPublic makes a document public.
-//
-// Deprecated: use MakeDocumentPublic. The version is ignored: the Document
-// API's :makePublic action takes none, and the isPrivate field of PATCH
-// /documents/{id} this used to send is deprecated.
-func (h *Handler) SetDocumentPublic(ctx context.Context, id string, version int) error {
-	return h.MakeDocumentPublic(ctx, id)
-}
-
 // setVisibility calls the document's :makePublic or :makePrivate action.
 func (h *Handler) setVisibility(ctx context.Context, id, action string) error {
 	resp, err := h.client.HTTP().R().SetContext(ctx).

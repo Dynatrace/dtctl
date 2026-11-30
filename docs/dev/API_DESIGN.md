@@ -532,7 +532,7 @@ dtctl apply -f workflow.yaml                     # Create or update
 
 # Workflow execution
 dtctl exec workflow <id>                         # Run workflow and wait for completion
-dtctl exec workflow <id> --params key=value      # Run with parameters
+dtctl exec workflow <id> --input '{"key":"value"}'  # Run with input
 dtctl exec workflow <id> --timeout 10m           # Wait with a custom timeout (default 30m)
 dtctl exec workflow <id> --no-wait               # Return the execution ID without waiting
 
@@ -831,9 +831,9 @@ dtctl update settings <object-id> -f config.yaml --set version=v2
 dtctl apply -f settings-config.yaml              # Idempotent operation
 
 # Edit settings
-dtctl edit setting <object-id>                   # Edit in $EDITOR (YAML by default)
-dtctl edit setting <object-id> --format=json     # Edit in JSON format
-dtctl edit setting <uid> --schema <schema-id> --scope environment  # Edit using UID
+dtctl edit settings <object-id>                   # Edit in $EDITOR (YAML by default)
+dtctl edit settings <object-id> --format=json     # Edit in JSON format
+dtctl edit settings <uid> --schema <schema-id> --scope environment  # Edit using UID
 
 # Delete settings
 dtctl delete settings <object-id>                # Delete settings object
@@ -1068,7 +1068,7 @@ dtctl get hub-extensions -o wide
 dtctl get hub-extensions com.dynatrace.extension.host-monitoring
 
 # Describe a Hub extension
-dtctl describe hub-extensions com.dynatrace.extension.host-monitoring
+dtctl describe hub-extension com.dynatrace.extension.host-monitoring
 
 # List releases for an extension
 dtctl get hub-extension-releases com.dynatrace.extension.host-monitoring
@@ -1247,10 +1247,10 @@ Azure Monitoring Configuration manages monitoring profiles for Azure subscriptio
 # Resource path: azure monitoring
 
 # List all monitoring configurations
-dtctl get azure monitoring
+dtctl get azure monitoring-configs
 
 # Get by description (name) or object ID
-dtctl get azure monitoring <description-or-id>
+dtctl get azure monitoring-configs <description-or-id>
 
 # Helper: list available Azure locations from latest extension schema
 dtctl get azure monitoring-locations
@@ -1323,10 +1323,10 @@ Google Cloud Monitoring Configuration manages monitoring profiles for GCP integr
 # Resource path: gcp monitoring
 
 # List all monitoring configurations
-dtctl get gcp monitoring
+dtctl get gcp monitoring-configs
 
 # Get by description (name) or object ID
-dtctl get gcp monitoring <description-or-id>
+dtctl get gcp monitoring-configs <description-or-id>
 
 # Helper: list available GCP locations from latest extension schema
 dtctl get gcp monitoring-locations
@@ -1985,7 +1985,7 @@ dtctl apply -f workflow.yaml --set environment=prod
 
 # Execute workflow
 dtctl exec workflow <workflow-id>
-dtctl exec workflow <workflow-id> --params severity=high --params env=prod
+dtctl exec workflow <workflow-id> --input '{"severity":"high","env":"prod"}'
 
 # Waits for completion by default; custom timeout, or return immediately
 dtctl exec workflow <workflow-id> --timeout 10m

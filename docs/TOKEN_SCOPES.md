@@ -425,9 +425,9 @@ Generated reference of the API token scopes each resource requires, grouped by s
 | snapshot | `dev-obs:breakpoints:set` |
 | trash | `document:trash.documents:read` |
 | user | `iam:users:read` |
-| wfe-task-result | `automation:workflows:read` |
 | workflow | `automation:workflows:read` |
 | workflow-execution | `automation:workflows:read` |
+| workflow-execution-task-result | `automation:workflows:read` |
 
 ### run
 

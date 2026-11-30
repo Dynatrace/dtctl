@@ -400,10 +400,11 @@ var runSession *Session
 // DTCTL_TOKEN_STORAGE selects the credential backend (keyring vs. file); a
 // request must never reach any host credential store, so this is scrubbed too.
 //
-// DTCTL_MIN_STABILITY and DTCTL_DEVELOPMENT (with the deprecated
-// DTCTL_EXPERIMENTAL_* aliases) are scrubbed for the same reason as
-// DTCTL_PROFILE: they shape which commands exist for the invocation, and that
-// is the request's decision, not the host process's. Without the scrub a
+// DTCTL_MIN_STABILITY and DTCTL_DEVELOPMENT (and the retired
+// DTCTL_EXPERIMENTAL_* opt-ins, which still switch on signposting) are
+// scrubbed for the same reason as DTCTL_PROFILE: they shape which commands
+// exist for the invocation, and that is the request's decision, not the host
+// process's. Without the scrub a
 // variable the host set for its own CLI use would silently widen or narrow
 // every tenant's surface, and DTCTL_DEVELOPMENT could register unfinished
 // commands into a request that never asked for them. The floor and its

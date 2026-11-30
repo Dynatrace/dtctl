@@ -31,7 +31,7 @@ import gen_docs  # reuse the proven core (md_table, matrix, token scopes)
 
 # planned file -> (Title, [singular resource stems], authored_only, note)
 PLAN = {
-    "workflows":            ("Workflows", ["workflow", "workflow-execution", "wfe-task-result",
+    "workflows":            ("Workflows", ["workflow", "workflow-execution", "workflow-execution-task-result",
                                           "scheduling-rule"], False,
                              "scheduling rules live on the same Automation API and are documented here."),
     "dql-queries":          ("DQL Queries", [], True,

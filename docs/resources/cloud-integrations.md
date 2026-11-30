@@ -19,7 +19,7 @@ There is no dedicated `aws`/`azure`/`gcp` resource type in the command catalog. 
 | create | aws connection | `dtctl create aws connection` | Create AWS connection from flags | yes | write |
 | create | aws monitoring | `dtctl create aws monitoring` | Create AWS monitoring config from flags | yes | write |
 | get | aws connections | `dtctl get aws connections` | Get AWS connections | no | read |
-| get | aws monitoring | `dtctl get aws monitoring` | Get AWS monitoring configurations | no | read |
+| get | aws monitoring | `dtctl get aws monitoring-configs` | Get AWS monitoring configurations | no | read |
 | get | aws monitoring-feature-sets | `dtctl get aws monitoring-feature-sets` | Get available AWS monitoring config feature sets | no | read |
 | get | aws monitoring-regions | `dtctl get aws monitoring-regions` | Get available AWS monitoring config regions | no | read |
 | describe | aws connection | `dtctl describe aws connection` | Show details of an AWS connection | no | read |
@@ -34,7 +34,7 @@ There is no dedicated `aws`/`azure`/`gcp` resource type in the command catalog. 
 | create | azure connection | `dtctl create azure connection` | Create Azure connection from flags | yes | write |
 | create | azure monitoring | `dtctl create azure monitoring` | Create Azure monitoring config from flags | yes | write |
 | get | azure connections | `dtctl get azure connections` | Get Azure connections | no | read |
-| get | azure monitoring | `dtctl get azure monitoring` | Get Azure monitoring configurations | no | read |
+| get | azure monitoring | `dtctl get azure monitoring-configs` | Get Azure monitoring configurations | no | read |
 | get | azure monitoring-feature-sets | `dtctl get azure monitoring-feature-sets` | Get available Azure monitoring config feature sets | no | read |
 | get | azure monitoring-locations | `dtctl get azure monitoring-locations` | Get available Azure monitoring config locations | no | read |
 | describe | azure connection | `dtctl describe azure connection` | Show details of an Azure connection (credential) | no | read |
@@ -49,7 +49,7 @@ There is no dedicated `aws`/`azure`/`gcp` resource type in the command catalog. 
 | create | gcp connection | `dtctl create gcp connection` | Create GCP connection from flags | yes | write |
 | create | gcp monitoring | `dtctl create gcp monitoring` | Create GCP monitoring config from flags | yes | write |
 | get | gcp connections | `dtctl get gcp connections` | Get GCP connections | no | read |
-| get | gcp monitoring | `dtctl get gcp monitoring` | Get GCP monitoring configurations | no | read |
+| get | gcp monitoring | `dtctl get gcp monitoring-configs` | Get GCP monitoring configurations | no | read |
 | get | gcp monitoring-feature-sets | `dtctl get gcp monitoring-feature-sets` | Get available GCP monitoring config feature sets | no | read |
 | get | gcp monitoring-locations | `dtctl get gcp monitoring-locations` | Get available GCP monitoring config locations | no | read |
 | describe | gcp connection | `dtctl describe gcp connection` | Show details of a GCP connection | no | read |

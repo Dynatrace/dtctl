@@ -105,9 +105,9 @@ var platformManagementRead = AccessScopes{
 // mapping is non-obvious.
 var ResourceScopes = map[string]AccessScopes{
 	// Automation
-	"workflow":           {Read: []string{"automation:workflows:read"}, Write: []string{"automation:workflows:write"}, Run: []string{"automation:workflows:run"}},
-	"workflow-execution": {Read: []string{"automation:workflows:read"}},
-	"wfe-task-result":    {Read: []string{"automation:workflows:read"}},
+	"workflow":                       {Read: []string{"automation:workflows:read"}, Write: []string{"automation:workflows:write"}, Run: []string{"automation:workflows:run"}},
+	"workflow-execution":             {Read: []string{"automation:workflows:read"}},
+	"workflow-execution-task-result": {Read: []string{"automation:workflows:read"}},
 	// Delete requires write (the DELETE endpoint) plus read (the pre-delete GET
 	// for ownership resolution). No separate delete scope exists in the API.
 	"scheduling-rule": {Read: []string{"automation:rules:read"}, Write: []string{"automation:rules:write"}, Delete: []string{"automation:rules:write", "automation:rules:read"}},
