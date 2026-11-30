@@ -185,7 +185,7 @@ Examples:
 		},
 	}
 	c.Flags().StringVar(&enableAzureMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
-	_ = c.Flags().MarkDeprecated("name", monitoringNameSelectorDeprecation)
+	stability.DeprecateFlag(c, "name", monitoringNameSelectorDeprecation)
 	c.Flags().StringVar(&enableAzureMonitoringDirectoryID, "directory-id", "", "Directory (tenant) ID to set on the linked connection (optional)")
 	c.Flags().StringVar(&enableAzureMonitoringApplicationID, "application-id", "", "Application (client) ID to set on the linked connection (optional)")
 	stability.MarkFlag(c, "directory-id", stability.Experimental, cloudFlagsKebabSince)

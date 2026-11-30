@@ -8,6 +8,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/resources/awsconnection"
 	"github.com/Dynatrace/dtctl/pkg/resources/azureconnection"
 	"github.com/Dynatrace/dtctl/pkg/resources/gcpconnection"
+	"github.com/Dynatrace/dtctl/pkg/stability"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
@@ -71,14 +72,16 @@ func resolveCloudObjectByIDOrName[T any](kind, schema, identifier string,
 	return nil, errors.New(b.String())
 }
 
-// monitoringNameSelectorDeprecation is the deprecation note of --name on the
+// monitoringNameSelectorDeprecation is the deprecation record of --name on the
 // stable monitoring commands that still accept it as a selector (update aws
 // monitoring; enable, disable and edit <cloud> monitoring). The positional
 // argument already takes an ID or a name, so --name only duplicates it; on the
-// experimental commands it is removed outright (#848). pflag prints the note
-// after "Flag --name has been deprecated, ".
-const monitoringNameSelectorDeprecation = "in 0.48.0, removal planned in 0.50.0: " +
-	"pass the monitoring config ID or name as the positional argument instead"
+// experimental commands it is removed outright (#848).
+var monitoringNameSelectorDeprecation = stability.Deprecation{
+	Since:       "0.48.0",
+	RemoveIn:    "0.50.0",
+	Replacement: "positional <id-or-name>",
+}
 
 // unsafeIDSpelling reports an identifier that cannot be sent as a request path
 // segment at all (see httpclient.CheckRequestPath).

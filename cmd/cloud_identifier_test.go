@@ -15,6 +15,7 @@ import (
 
 	"github.com/Dynatrace/dtctl/pkg/client"
 	"github.com/Dynatrace/dtctl/pkg/resources/gcpconnection"
+	"github.com/Dynatrace/dtctl/pkg/stability"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
@@ -261,6 +262,9 @@ func TestCloudNameSelectorDeprecatedOnStableCommands(t *testing.T) {
 	} {
 		f := cmd.Flags().Lookup("name")
 		require.NotNil(t, f, path)
-		require.Equal(t, monitoringNameSelectorDeprecation, f.Deprecated, path)
+		require.Equal(t, "since 0.48.0, removal planned in 0.50.0; use positional <id-or-name> instead", f.Deprecated, path)
+		d, ok := stability.FlagDeprecationOf(f)
+		require.True(t, ok, path)
+		require.Equal(t, monitoringNameSelectorDeprecation, d, path)
 	}
 }

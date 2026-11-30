@@ -182,7 +182,7 @@ Examples:
 		},
 	}
 	c.Flags().StringVar(&updateAWSMonitoringConfigName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
-	_ = c.Flags().MarkDeprecated("name", monitoringNameSelectorDeprecation)
+	stability.DeprecateFlag(c, "name", monitoringNameSelectorDeprecation)
 	c.Flags().StringVar(&updateAWSMonitoringConfigRegions, "regions", "", "Comma-separated AWS regions")
 	c.Flags().StringVar(&updateAWSMonitoringConfigFeatureSets, "feature-sets", "", "Comma-separated feature sets")
 	stability.MarkFlag(c, "feature-sets", stability.Experimental, cloudFlagsKebabSince)

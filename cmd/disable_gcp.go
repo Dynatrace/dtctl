@@ -115,7 +115,7 @@ Examples:
 		},
 	}
 	c.Flags().StringVar(&disableGCPMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
-	_ = c.Flags().MarkDeprecated("name", monitoringNameSelectorDeprecation)
+	stability.DeprecateFlag(c, "name", monitoringNameSelectorDeprecation)
 	stability.MarkStable(c)
 	return c
 }

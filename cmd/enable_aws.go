@@ -165,7 +165,7 @@ Examples:
 		},
 	}
 	c.Flags().StringVar(&enableAWSMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
-	_ = c.Flags().MarkDeprecated("name", monitoringNameSelectorDeprecation)
+	stability.DeprecateFlag(c, "name", monitoringNameSelectorDeprecation)
 	c.Flags().StringVar(&enableAWSMonitoringRoleArn, "role-arn", "", "AWS IAM role ARN to set on the linked connection (optional)")
 	stability.MarkFlag(c, "role-arn", stability.Experimental, cloudFlagsKebabSince)
 	stability.MarkStable(c)

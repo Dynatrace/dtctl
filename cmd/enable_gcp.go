@@ -181,7 +181,7 @@ Examples:
 		},
 	}
 	c.Flags().StringVar(&enableGCPMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
-	_ = c.Flags().MarkDeprecated("name", monitoringNameSelectorDeprecation)
+	stability.DeprecateFlag(c, "name", monitoringNameSelectorDeprecation)
 	c.Flags().StringVar(&enableGCPMonitoringServiceAccountID, "service-account-id", "", "Service account email to set on the linked connection (optional)")
 	stability.MarkFlag(c, "service-account-id", stability.Experimental, cloudFlagsKebabSince)
 	stability.MarkStable(c)
