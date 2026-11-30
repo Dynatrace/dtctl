@@ -28,6 +28,8 @@ func TestCommandLineErrorsAreUsageErrors(t *testing.T) {
 		"too few arguments":     {[]string{"describe", "workflow"}, "validation_error", "accepts 1 arg(s), received 0"},
 		"flag group":            {[]string{"commands", "--brief", "--full"}, "validation_error", "if any flags in the group [brief full] are set none of the others can be; [brief full] were all set"},
 		"stray argument":        {[]string{"version", "extra"}, "validation_error", ""},
+		"invalid flag value":    {[]string{"query", "fetch logs", "--max-output-tokens=bad"}, "validation_error", ""},
+		"flag missing value":    {[]string{"query", "fetch logs", "--width"}, "validation_error", ""},
 		// Unchanged rows.
 		"unknown command":  {[]string{"bogusverb"}, "unknown_command", ""},
 		"unknown flag":     {[]string{"get", "workflows", "--bogus-flag"}, "unknown_command", ""},
@@ -107,6 +109,25 @@ func TestIsCobraUsageErrorIsStructural(t *testing.T) {
 		for _, msg := range []string{`required flag(s) "file" not set`, "accepts 1 arg(s), received 0"} {
 			assert.False(t, isCobraUsageError(c, errors.New(msg)), msg)
 		}
+	})
+	// cobra.NoArgs words an extra argument "unknown command"; on a leaf no
+	// subcommand can be meant, so it is an argument-count error.
+	t.Run("leaf NoArgs", func(t *testing.T) {
+		root := &cobra.Command{Use: "dtctl"}
+		leaf := &cobra.Command{Use: "leaf", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return nil }}
+		root.AddCommand(leaf)
+		executed, err := func() (*cobra.Command, error) {
+			root.SetArgs([]string{"leaf", "extra"})
+			root.SetOut(&bytes.Buffer{})
+			root.SetErr(&bytes.Buffer{})
+			root.SilenceUsage, root.SilenceErrors = true, true
+			return root.ExecuteC()
+		}()
+		require.Error(t, err)
+		got := classifyCommandLineError(root, executed, err, false)
+		assert.Equal(t, client.ExitUsageError, exitCodeForError(got))
+		assert.Equal(t, "validation_error", errorToDetail(context.Background(), got).Code)
+		assert.Equal(t, err.Error(), got.Error(), "the message stays cobra's")
 	})
 	t.Run("no resolved command", func(t *testing.T) {
 		assert.False(t, isCobraUsageError(nil, errors.New("x")))

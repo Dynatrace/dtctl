@@ -320,7 +320,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 			if errors.As(err, &maskedProfile) || errors.As(err, &maskedUnsupported) ||
 				errors.As(err, &maskedStability) || errors.As(err, &unknownFlag) ||
 				errors.As(err, &unknownCmd) || errors.Is(err, errEmptyFlagValue) ||
-				isTimeoutValueError(err) {
+				isTimeoutValueError(err) || isFlagValueError(err) {
 				structuredError = rawBoolFlagEnabled(spanArgs, "--agent") ||
 					hasShortFlagLetter(spanArgs, 'A') ||
 					rawBoolFlagEnabled(spanArgs, "--plain") ||
@@ -423,7 +423,23 @@ func enhanceFlagError(cmd *cobra.Command, err error) error {
 		return emptyFlagValueError(invalidValue.GetFlag().Name)
 	}
 
+	// Any other value pflag refused (`--limit=abc`), a flag given without its
+	// value, or a malformed flag (`---x`) is a usage error too. pflag types
+	// these errors, so they are recognised without reading the message.
+	if isFlagValueError(err) {
+		return &invalidInputError{err: err}
+	}
+
 	return err
+}
+
+// isFlagValueError reports whether err is one of pflag's typed parse errors
+// for a flag that exists but was given wrongly.
+func isFlagValueError(err error) bool {
+	var invalidValue *pflag.InvalidValueError
+	var valueRequired *pflag.ValueRequiredError
+	var badSyntax *pflag.InvalidSyntaxError
+	return errors.As(err, &invalidValue) || errors.As(err, &valueRequired) || errors.As(err, &badSyntax)
 }
 
 // adviseFlag handles flags agents carry over from other CLIs, where the
@@ -618,11 +634,19 @@ func applySurface(root *cobra.Command, args []string, devEnabled map[string]bool
 
 // classifyCommandLineError turns the errors cobra raises about a command line
 // into dtctl's typed ones, so they carry suggestions and the usage exit code.
-// Execute and Parse share it, so both report a command line the same way.
+// Execute, Parse and the standalone serve dispatch share it, so all report a
+// command line the same way.
 // executed is the command cobra resolved (ExecuteC's first result); nil when
 // none was.
 func classifyCommandLineError(root, executed *cobra.Command, err error, devSignpost bool) error {
 	errStr := err.Error()
+	// On a leaf command no subcommand can be meant, so an argument its Args
+	// validator refuses is an argument-count error even when cobra words it
+	// "unknown command" (cobra.NoArgs). Checked before the unknown-command
+	// enhancement, which would otherwise answer it with verb suggestions.
+	if executed != nil && !executed.HasSubCommands() && isCobraUsageError(executed, err) {
+		return &invalidInputError{err: err}
+	}
 	if strings.Contains(errStr, "unknown command") {
 		// A disabled development feature explains itself only to a caller who
 		// has already demonstrated knowledge of the mechanism, and never in
@@ -643,10 +667,24 @@ func classifyCommandLineError(root, executed *cobra.Command, err error, devSignp
 		(strings.Contains(errStr, "unknown flag") || strings.Contains(errStr, "unknown shorthand flag")) {
 		return enhanceFlagError(root, err)
 	}
+	// A group's required flags, flag groups and count validators.
 	if isCobraUsageError(executed, err) {
 		return &invalidInputError{err: err}
 	}
 	return err
+}
+
+// ExecuteStandalone executes a command tree outside Execute (main's
+// standalone `dtctl serve`) and returns the exit code Execute would give its
+// error: flag and command-line errors are classified the same way. cobra
+// prints the error, as before.
+func ExecuteStandalone(root *cobra.Command) int {
+	setupErrorHandlers(root)
+	executed, err := root.ExecuteC()
+	if err == nil {
+		return 0
+	}
+	return exitCodeForError(classifyCommandLineError(root, executed, err, false))
 }
 
 // isCobraUsageError reports whether err is an error cobra raised itself about

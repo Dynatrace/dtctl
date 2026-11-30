@@ -14,8 +14,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Dynatrace/dtctl/cmd"
 	"github.com/Dynatrace/dtctl/pkg/aidetect"
 	"github.com/Dynatrace/dtctl/pkg/engine"
 	"github.com/Dynatrace/dtctl/sdk/session"
@@ -308,6 +310,30 @@ func TestUnknownProtocolFails(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), `unknown protocol "grpc"`)
 	require.Contains(t, err.Error(), "http", "the error must list what is available")
+}
+
+// TestStandaloneExitCodes: the standalone dispatch (Run) reports a malformed
+// command line with Execute's usage exit code, and a refusal from serve's own
+// body (an unknown protocol) as a general failure.
+func TestStandaloneExitCodes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		argv []string
+		want int
+	}{
+		"extra argument":   {[]string{"serve", "http", "extra"}, 2},
+		"bad flag value":   {[]string{"serve", "http", "--max-duration=abc"}, 2},
+		"unknown flag":     {[]string{"serve", "http", "--bogus"}, 2},
+		"unknown protocol": {[]string{"serve", "grpc"}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := &cobra.Command{Use: "dtctl", SilenceUsage: true}
+			root.AddCommand(NewCommand())
+			root.SetOut(&bytes.Buffer{})
+			root.SetErr(&bytes.Buffer{})
+			root.SetArgs(tc.argv)
+			require.Equal(t, tc.want, cmd.ExecuteStandalone(root))
+		})
+	}
 }
 
 // TestDevelopmentGate: server mode is opt-in. It is a development-tier

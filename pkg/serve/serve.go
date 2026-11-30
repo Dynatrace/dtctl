@@ -72,10 +72,9 @@ func Run(argv []string) int {
 	root := &cobra.Command{Use: "dtctl", SilenceUsage: true}
 	root.AddCommand(NewCommand())
 	root.SetArgs(append([]string{"serve"}, argv...))
-	if err := root.Execute(); err != nil {
-		return 1
-	}
-	return 0
+	// Exit codes as Execute gives them: a malformed command line (an extra
+	// argument, a bad flag value) is a usage error, exit 2.
+	return cmd.ExecuteStandalone(root)
 }
 
 // NewCommand builds the `dtctl serve` command tree. It lives outside package
