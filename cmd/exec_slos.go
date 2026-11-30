@@ -148,5 +148,6 @@ Examples:
 	strictTimeoutFlagVar(c.Flags(), 30*time.Second, "timeout when polling for evaluation results (a duration such as 30s)")
 	stability.MarkFlag(c, "timeout", stability.Experimental, pre10Since)
 	stability.MarkStable(c)
+	markRunsDQL(c)
 	return c
 }
