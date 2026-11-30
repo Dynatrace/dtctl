@@ -64,12 +64,6 @@ var pre10Demotions = []pre10Demotion{
 	// duration and a bare integer becomes an error.
 	{"exec analyzer", "--timeout", "timeout-duration"},
 	{"exec slo", "--timeout", "timeout-duration"},
-
-	// The three documents below are accepted but not yet merged. They are
-	// pre-empted anyway: the cost of demoting early is a badge and an
-	// exception entry, the cost of demoting late is having shipped `stable` on
-	// a flag we already knew would break.
-
 }
 
 // TestPre10DemotionsAreInEffect asserts every audited flag really carries the
