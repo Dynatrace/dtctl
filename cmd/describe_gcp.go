@@ -31,7 +31,7 @@ func newDescribeGCPConnectionCmd() *cobra.Command {
 			}
 
 			h := gcpconnection.NewHandler(c)
-			item, err := resolveCloudObjectByIDOrName("GCP connection", args[0], h.Get, h.FindByName)
+			item, err := resolveGCPConnection(args[0], h)
 			if err != nil {
 				return err
 			}

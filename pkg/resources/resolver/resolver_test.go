@@ -77,6 +77,12 @@ func TestLooksLikeID(t *testing.T) {
 			want:         false, // No dashes
 		},
 		{
+			name:         "long hyphenated workflow name is not an ID",
+			identifier:   "production-deployment-workflow",
+			resourceType: TypeWorkflow,
+			want:         false,
+		},
+		{
 			name:         "empty string",
 			identifier:   "",
 			resourceType: TypeWorkflow,

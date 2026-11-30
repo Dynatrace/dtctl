@@ -140,7 +140,7 @@ func printGCPPrincipalHint(ctx context.Context, handler *gcpconnection.Handler, 
 	fmt.Fprintln(currentStdout(ctx), "  --role=\"roles/iam.serviceAccountTokenCreator\"")
 	fmt.Fprintln(currentStdout(ctx))
 	fmt.Fprintln(currentStdout(ctx), "5) Update connection in Dynatrace with customer service account:")
-	fmt.Fprintf(currentStdout(ctx), "dtctl update gcp connection --name %q --service-account-id \"${CUSTOMER_SA_EMAIL}\"\n", connectionName)
+	fmt.Fprintf(currentStdout(ctx), "dtctl update gcp connection %q --service-account-id \"${CUSTOMER_SA_EMAIL}\"\n", connectionName)
 	fmt.Fprintln(currentStdout(ctx))
 	fmt.Fprintln(currentStdout(ctx), "Optional: check Domain Restricted Sharing policy allows Dynatrace customer:")
 	fmt.Fprintln(currentStdout(ctx), "gcloud resource-manager org-policies describe constraints/iam.allowedPolicyMemberDomains \\")

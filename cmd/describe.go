@@ -145,7 +145,7 @@ func newDescribeAzureConnectionCmd() *cobra.Command {
 			}
 
 			h := azureconnection.NewHandler(c)
-			item, err := resolveCloudObjectByIDOrName("Azure connection", args[0], h.Get, h.FindByName)
+			item, err := resolveAzureConnection(args[0], h)
 			if err != nil {
 				return err
 			}

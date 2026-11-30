@@ -224,7 +224,7 @@ func printAWSConnectionInstructions(ctx context.Context, tenantURL, objectID, co
 			tenantURL, objectID)
 		fmt.Fprintln(currentStdout(ctx), "   $ROLE_ARN = aws cloudformation describe-stacks --stack-name $STACK `")
 		fmt.Fprintln(currentStdout(ctx), "     --query \"Stacks[0].Outputs[?OutputKey=='DynatraceMonitoringRoleArn'].OutputValue\" --output text")
-		fmt.Fprintf(currentStdout(ctx), "   dtctl update aws connection --name %q --role-arn $ROLE_ARN\n", connectionName)
+		fmt.Fprintf(currentStdout(ctx), "   dtctl update aws connection %s --role-arn $ROLE_ARN\n", objectID)
 	} else {
 		fmt.Fprintf(currentStdout(ctx), "   STACK=%q\n", stackName)
 		fmt.Fprintf(currentStdout(ctx), "   curl -fsSLo da-role.yaml %s\n", templateURL)
@@ -232,7 +232,7 @@ func printAWSConnectionInstructions(ctx context.Context, tenantURL, objectID, co
 			tenantURL, objectID)
 		fmt.Fprintln(currentStdout(ctx), "   ROLE_ARN=$(aws cloudformation describe-stacks --stack-name \"$STACK\" \\")
 		fmt.Fprintln(currentStdout(ctx), "     --query \"Stacks[0].Outputs[?OutputKey=='DynatraceMonitoringRoleArn'].OutputValue\" --output text)")
-		fmt.Fprintf(currentStdout(ctx), "   dtctl update aws connection --name %q --role-arn \"$ROLE_ARN\"\n", connectionName)
+		fmt.Fprintf(currentStdout(ctx), "   dtctl update aws connection %s --role-arn \"$ROLE_ARN\"\n", objectID)
 	}
 	fmt.Fprintln(currentStdout(ctx))
 	fmt.Fprintln(currentStdout(ctx), "The template is Dynatrace's source of truth for the required AWS read/describe")

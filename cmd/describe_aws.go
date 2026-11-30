@@ -31,13 +31,9 @@ func newDescribeAWSConnectionCmd() *cobra.Command {
 			}
 
 			h := awsconnection.NewHandler(c)
-			identifier := args[0]
-			item, err := h.FindByName(identifier)
+			item, err := resolveAWSConnection(args[0], h)
 			if err != nil {
-				item, err = h.Get(identifier)
-				if err != nil {
-					return fmt.Errorf("aws connection with name or ID %q not found", identifier)
-				}
+				return err
 			}
 
 			if outputFormat(cmdContext(cmd)) == "table" {

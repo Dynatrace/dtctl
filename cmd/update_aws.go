@@ -41,7 +41,7 @@ Examples:
 
 			handler := awsconnection.NewHandler(c)
 
-			existing, err := resolveCloudObjectByIDOrName("AWS connection", args[0], handler.Get, handler.FindByName)
+			existing, err := resolveAWSConnection(args[0], handler)
 			if err != nil {
 				return err
 			}

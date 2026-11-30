@@ -2,43 +2,171 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/pkg/resources/gcpconnection"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 type cloudIdentifierFixture struct{ id, name string }
 
+func resolveFixture(ident string, byID func(string) (*cloudIdentifierFixture, error), items ...cloudIdentifierFixture) (*cloudIdentifierFixture, error) {
+	return resolveCloudObjectByIDOrName("GCP connection", ident, byID,
+		func() ([]cloudIdentifierFixture, error) { return items, nil },
+		func(f *cloudIdentifierFixture) string { return f.id },
+		func(f *cloudIdentifierFixture) string { return f.name })
+}
+
 func TestResolveCloudObjectByIDOrName(t *testing.T) {
-	obj := &cloudIdentifierFixture{id: "obj-1", name: "my-conn"}
+	obj := cloudIdentifierFixture{id: "obj-1", name: "my-conn"}
+	other := cloudIdentifierFixture{id: "obj-2", name: "other"}
 	byID := func(s string) (*cloudIdentifierFixture, error) {
 		if s == obj.id {
-			return obj, nil
+			return &obj, nil
 		}
-		return nil, errors.New("API error (404)")
-	}
-	byName := func(s string) (*cloudIdentifierFixture, error) {
-		if s == obj.name {
-			return obj, nil
-		}
-		return nil, errors.New("connection with name \"" + s + "\" not found")
+		return nil, fmt.Errorf("failed to get: %w", httpclient.NewAPIError(404, "Not Found", ""))
 	}
 
-	for _, ident := range []string{"obj-1", "my-conn"} {
-		got, err := resolveCloudObjectByIDOrName("GCP connection", ident, byID, byName)
-		require.NoError(t, err, ident)
-		require.Same(t, obj, got, ident)
-	}
+	got, err := resolveFixture("obj-1", byID, obj, other)
+	require.NoError(t, err)
+	require.Equal(t, "obj-1", got.id)
 
-	_, err := resolveCloudObjectByIDOrName("GCP connection", "nope", byID, byName)
+	got, err = resolveFixture("my-conn", byID, obj, other)
+	require.NoError(t, err)
+	require.Equal(t, "obj-1", got.id)
+
+	_, err = resolveFixture("nope", byID, obj, other)
 	require.EqualError(t, err, `GCP connection with name or ID "nope" not found`)
 
-	denied := errors.New("access denied")
-	_, err = resolveCloudObjectByIDOrName("GCP connection", "nope", byID,
-		func(string) (*cloudIdentifierFixture, error) { return nil, denied })
-	require.ErrorIs(t, err, denied, "a failure other than a miss must not be reported as not found")
+	// A 400 ("not an ID") also falls back to the name.
+	badRequest := func(string) (*cloudIdentifierFixture, error) {
+		return nil, httpclient.NewAPIError(400, "invalid id", "")
+	}
+	got, err = resolveFixture("my-conn", badRequest, obj, other)
+	require.NoError(t, err)
+	require.Equal(t, "obj-1", got.id)
+}
+
+// An ID lookup that fails for any reason other than "no such ID" must not fall
+// back to a name search: another object named like the ID could be updated.
+func TestResolveCloudObjectByIDOrNamePropagatesOtherErrors(t *testing.T) {
+	for _, status := range []int{401, 403, 500, 503} {
+		named := cloudIdentifierFixture{id: "obj-9", name: "obj-1"}
+		_, err := resolveFixture("obj-1", func(string) (*cloudIdentifierFixture, error) {
+			return nil, fmt.Errorf("failed to get: %w", httpclient.NewAPIError(status, "boom", ""))
+		}, named)
+		var apiErr *httpclient.APIError
+		require.ErrorAs(t, err, &apiErr, "status %d", status)
+		require.Equal(t, status, apiErr.StatusCode)
+	}
+	transport := errors.New("connection refused")
+	_, err := resolveFixture("x", func(string) (*cloudIdentifierFixture, error) { return nil, transport },
+		cloudIdentifierFixture{id: "obj-9", name: "x"})
+	require.ErrorIs(t, err, transport)
+}
+
+// Names are not unique: two matches is an error naming both IDs, never an
+// arbitrary pick.
+func TestResolveCloudObjectByIDOrNameAmbiguous(t *testing.T) {
+	notFound := func(string) (*cloudIdentifierFixture, error) {
+		return nil, httpclient.NewAPIError(404, "Not Found", "")
+	}
+	_, err := resolveFixture("dup", notFound,
+		cloudIdentifierFixture{id: "obj-a", name: "dup"},
+		cloudIdentifierFixture{id: "obj-b", name: "dup"},
+		cloudIdentifierFixture{id: "obj-c", name: "other"})
+	require.Error(t, err)
+	msg := err.Error()
+	require.Contains(t, msg, `ambiguous GCP connection name "dup"`)
+	require.Contains(t, msg, "ID: obj-a")
+	require.Contains(t, msg, "ID: obj-b")
+	require.NotContains(t, msg, "obj-c")
+	require.Contains(t, msg, "use the exact ID")
+}
+
+// TestCreateConnectionHintsParse runs every `dtctl update ... connection` line
+// the create commands print through the real command tree, so a hint can
+// never again name a flag the command no longer has (#848).
+func TestCreateConnectionHintsParse(t *testing.T) {
+	principal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":[{"objectId":"principal-1","value":{"principal":"dt@example.invalid"}}],"totalCount":1}`))
+	}))
+	defer principal.Close()
+	pc, err := client.NewForTesting(principal.URL, "test-token")
+	require.NoError(t, err)
+
+	out := capturePlatformStdout(t, func() {
+		ctx := context.Background()
+		printAWSConnectionInstructions(ctx, "https://env.example.invalid", "aws-obj-1", "my aws")
+		printFederatedCreateInstructions(ctx, "https://env.example.invalid", "azure-obj-1", "my azure", "")
+		printGCPPrincipalHint(ctx, gcpconnection.NewHandler(pc), "my gcp", "")
+	})
+
+	var lines []string
+	for _, l := range strings.Split(out, "\n") {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "dtctl update ") {
+			lines = append(lines, l)
+		}
+	}
+	require.Len(t, lines, 3, "expected one update hint per cloud, got:\n%s", out)
+	for _, want := range []string{
+		`dtctl update aws connection aws-obj-1 --role-arn`,
+		`dtctl update azure connection azure-obj-1 --directory-id`,
+		`dtctl update gcp connection "my gcp" --service-account-id`,
+	} {
+		require.Contains(t, out, want)
+	}
+
+	for _, line := range lines {
+		args := hintArgs(t, line)
+		root := newCommandTree(withInvocation(context.Background(), &invocation{concurrent: true})).root
+		cmd, rest, err := root.Find(args)
+		require.NoError(t, err, line)
+		require.Contains(t, []string{"connection"}, cmd.Name(), line)
+		require.NoError(t, cmd.ParseFlags(rest), line)
+		require.NoError(t, cmd.ValidateArgs(cmd.Flags().Args()), line)
+	}
+}
+
+// hintArgs splits a printed hint into argv after "dtctl", honouring double
+// quotes; shell variables stay literal, which is all flag parsing needs.
+func hintArgs(t *testing.T, line string) []string {
+	t.Helper()
+	var args []string
+	var cur strings.Builder
+	inQuote, have := false, false
+	for _, r := range line {
+		switch {
+		case r == '"':
+			inQuote, have = !inQuote, true
+		case r == ' ' && !inQuote:
+			if have {
+				args = append(args, cur.String())
+				cur.Reset()
+				have = false
+			}
+		default:
+			cur.WriteRune(r)
+			have = true
+		}
+	}
+	if have {
+		args = append(args, cur.String())
+	}
+	require.Equal(t, "dtctl", args[0], line)
+	return args[1:]
 }
 
 // TestDescribeCloudConnectionAcceptsName: describe azure|gcp connection take

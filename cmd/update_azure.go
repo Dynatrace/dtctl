@@ -54,7 +54,7 @@ Examples:
 
 			handler := azureconnection.NewHandler(c)
 
-			existing, err := resolveCloudObjectByIDOrName("Azure connection", args[0], handler.Get, handler.FindByName)
+			existing, err := resolveAzureConnection(args[0], handler)
 			if err != nil {
 				return err
 			}

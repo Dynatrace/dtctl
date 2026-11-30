@@ -38,16 +38,16 @@ Available resources:
   dtctl update document -f doc.json --type acme:config --id acme-config
 
   # Update an Azure connection
-  dtctl update azure connection <id> --name "New Name"
+  dtctl update azure connection <id-or-name> --client-secret "$NEW_SECRET"
 
   # Update Live Debugger workspace filters
   dtctl update breakpoint --filters k8s.namespace.name:prod
 
   # Update an Azure monitoring config
-  dtctl update azure monitoring <id> --enabled=false
+  dtctl update azure monitoring <id-or-name> --locations eastus,westeurope
 
   # Update a GCP connection
-  dtctl update gcp connection <id> --project-id my-project`,
+  dtctl update gcp connection <id-or-name> --service-account-id reader@example.invalid`,
 		RunE: requireSubcommand,
 	}
 	stability.MarkStable(c)

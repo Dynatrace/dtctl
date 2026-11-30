@@ -40,7 +40,7 @@ Examples:
 
 			handler := gcpconnection.NewHandler(c)
 
-			existing, err := resolveCloudObjectByIDOrName("GCP connection", args[0], handler.Get, handler.FindByName)
+			existing, err := resolveGCPConnection(args[0], handler)
 			if err != nil {
 				return err
 			}
