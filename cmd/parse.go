@@ -211,7 +211,7 @@ func parseTree(root *cobra.Command, argv []string) (*ParseResult, error) {
 	executed, err := root.ExecuteContextC(ctx)
 	if err != nil {
 		initConcurrentOnError(ctx)
-		err = classifyCommandLineError(root, err, devSignpost)
+		err = classifyCommandLineError(root, executed, err, devSignpost)
 		return nil, newParseError(ctx, err, exitCodeForError(err))
 	}
 	if ran == nil {

@@ -213,7 +213,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 269 stable, 22 experimental, 16 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 966
+- entries below (commands + flags): 968
 
 ## Surface
 
@@ -862,9 +862,11 @@ get snapshots                        experimental  since 0.39.0
   --metadata                         experimental
   --no-progress                      experimental
 get trash                            stable
-  --deleted-after                    stable
-  --deleted-before                   stable
+  --deleted-after                    stable  deprecated 0.48.0 → remove 1.0.0, use `--deleted-since`
+  --deleted-before                   stable  deprecated 0.48.0 → remove 1.0.0, use `--deleted-until`
   --deleted-by                       stable
+  --deleted-since                    stable  (declared)
+  --deleted-until                    stable  (declared)
   --interval                         stable
   --type                             stable
   --watch                            stable
