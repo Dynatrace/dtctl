@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -3227,5 +3228,56 @@ func TestDQLExecutor_WithVFSReadsQueryFilesFromItsEnv(t *testing.T) {
 	err := (&DQLExecutor{}).WithVFS(env).ExecuteFromFile(hostPath, "json")
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("ExecuteFromFile error = %v, want it to wrap fs.ErrNotExist from the executor's own filesystem", err)
+	}
+}
+
+// `query -A -o csv` (and yaml, table, ...) used to skip the envelope and print
+// the bare format. Agent mode now keeps the envelope, with the result as JSON
+// and the warning `get` gives for the same flag in context.warnings.
+func TestEnvelopeFormat_AgentModeKeepsTheEnvelope(t *testing.T) {
+	for _, format := range []string{"csv", "yaml", "table"} {
+		t.Run(format, func(t *testing.T) {
+			e := &DQLExecutor{}
+			result := &DQLQueryResponse{Records: []map[string]interface{}{{"host": "h1"}}}
+			opts := envelopeFormat(DQLExecuteOptions{OutputFormat: format, AgentMode: true})
+
+			var printErr error
+			out := captureStdout(t, func() {
+				printErr = e.printResults("fetch logs", result, opts)
+			})
+			if printErr != nil {
+				t.Fatalf("printResults: %v", printErr)
+			}
+			var resp struct {
+				OK     bool `json:"ok"`
+				Result struct {
+					Records []map[string]interface{} `json:"records"`
+				} `json:"result"`
+				Context *output.ResponseContext `json:"context"`
+			}
+			if err := json.Unmarshal(out, &resp); err != nil {
+				t.Fatalf("stdout is not one envelope: %v\n%s", err, out)
+			}
+			if !resp.OK || len(resp.Result.Records) != 1 || resp.Result.Records[0]["host"] != "h1" {
+				t.Errorf("envelope = %s, want ok with the one record", out)
+			}
+			want := output.UnsupportedEnvelopeFormatWarning(format)
+			if resp.Context == nil || !slices.Contains(resp.Context.Warnings, want) {
+				t.Errorf("context.warnings = %v, want %q", resp.Context, want)
+			}
+		})
+	}
+}
+
+func TestEnvelopeFormat_LeavesOtherInvocationsAlone(t *testing.T) {
+	for _, opts := range []DQLExecuteOptions{
+		{OutputFormat: "csv"},
+		{OutputFormat: "json", AgentMode: true},
+		{OutputFormat: "toon", AgentMode: true},
+	} {
+		got := envelopeFormat(opts)
+		if got.OutputFormat != opts.OutputFormat || got.Decorate != nil {
+			t.Errorf("envelopeFormat(%+v) changed the options", opts)
+		}
 	}
 }

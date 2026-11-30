@@ -18,9 +18,6 @@ func TestGetWorkflowsCmd_ListWithFilters(t *testing.T) {
 			if r.URL.Query().Get("type") != "STANDARD" {
 				t.Errorf("expected type=STANDARD, got %q", r.URL.Query().Get("type"))
 			}
-			if r.URL.Query().Get("triggerType") != "Schedule" {
-				t.Errorf("expected triggerType=Schedule, got %q", r.URL.Query().Get("triggerType"))
-			}
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(map[string]any{"count": 1, "results": []any{
 				map[string]any{"id": "wf-1", "title": "Deploy", "owner": "u1", "ownerType": "USER"},
@@ -46,9 +43,8 @@ func TestGetWorkflowsCmd_ListWithFilters(t *testing.T) {
 	gFlags.chunkSize = 500
 
 	testutil.ResetCommandFlags(getWorkflowsCmd)
-	_ = getWorkflowsCmd.Flags().Set("filter", "deploy")
+	_ = getWorkflowsCmd.Flags().Set("search", "deploy")
 	_ = getWorkflowsCmd.Flags().Set("type", "standard")
-	_ = getWorkflowsCmd.Flags().Set("trigger", "schedule")
 
 	if err := getWorkflowsCmd.RunE(getWorkflowsCmd, nil); err != nil {
 		t.Fatalf("RunE() error = %v", err)
@@ -266,6 +262,7 @@ func TestParseExecTime(t *testing.T) {
 		{name: "date-only start of day", in: "2026-06-10", endOfDay: false, want: "2026-06-10T00:00:00Z"},
 		{name: "date-only end of day", in: "2026-06-10", endOfDay: true, want: "2026-06-10T23:59:59Z"},
 		{name: "invalid input errors", in: "notadate", wantErr: true},
+		{name: "explicit zero instant is a bound, not an omission", in: "0001-01-01T00:00:00Z", endOfDay: true, want: "0001-01-01T00:00:00Z"},
 	}
 
 	for _, tt := range tests {

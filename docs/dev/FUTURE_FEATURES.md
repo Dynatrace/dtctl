@@ -181,7 +181,6 @@ type Fieldset struct {
 
 ```bash
 # List all filter segments
-dtctl get filter-segments
 dtctl get segments
 
 # Get a specific segment

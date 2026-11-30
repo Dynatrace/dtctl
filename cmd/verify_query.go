@@ -110,18 +110,12 @@ Examples:
     exit 1
   fi
 `,
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			outputFmt, _ := cmd.Flags().GetString("output")
 			if !isSupportedVerifyOutputFormat(outputFmt) {
 				return fmt.Errorf("unsupported output format %q for verify query (supported: json, yaml, toon)", outputFmt)
 			}
-
-			_, c, err := setupClient(cmdContext(cmd))
-			if err != nil {
-				return err
-			}
-
-			executor := newDQLExecutor(cmdContext(cmd), c)
 
 			queryFile, _ := cmd.Flags().GetString("file")
 			setFlags, _ := cmd.Flags().GetStringArray("set")
@@ -145,6 +139,13 @@ Examples:
 
 				query = rendered
 			}
+
+			_, c, err := setupClient(cmdContext(cmd))
+			if err != nil {
+				return err
+			}
+
+			executor := newDQLExecutor(cmdContext(cmd), c)
 
 			// Get verify options
 			canonical, _ := cmd.Flags().GetBool("canonical")
@@ -171,8 +172,14 @@ Examples:
 				// Exit with the mapped code; nothing further is printed (the
 				// verify contract encodes the failure class in the exit code).
 				if exitCode != 0 {
-					return &silentExitError{code: exitCode, reason: err.Error()}
+					return &silentExitError{code: exitCode, reason: err.Error(), cause: err}
 				}
+				return err
+			}
+
+			// Agent mode: the verdict is the result of one envelope, ok:false
+			// when the exit code reports a failure.
+			if handled, err := agentVerdict(cmdContext(cmd), "query", result, exitCode, "query verification failed"); handled {
 				return err
 			}
 
@@ -224,6 +231,7 @@ Examples:
 useful for AI agents or scripts to declare their intent (e.g. "root-cause-analysis")`)
 	stability.MarkStable(c)
 	rejectEmptyFlag(c, "file")
+	markScopesDQL(c)
 	return c
 }
 

@@ -7,9 +7,12 @@ import (
 	"net"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Dynatrace/dtctl/pkg/util/template"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -200,7 +203,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 
 		expanded, isShell, err := resolveAlias(cmdContext(root), argv, cfg)
 		if err != nil {
-			output.FprintHumanError(currentStderr(cmdContext(root)), "%s", err)
+			output.FprintHumanError(currentStderr(cmdContext(root)), "%s", errorText(err))
 			return 1
 		}
 
@@ -223,7 +226,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 	// --- End alias resolution ---
 
 	if code, err := applySurface(root, spanArgs, devEnabled); err != nil {
-		output.FprintHumanError(currentStderr(cmdContext(root)), "%s", err)
+		output.FprintHumanError(currentStderr(cmdContext(root)), "%s", errorText(err))
 		return code
 	}
 
@@ -249,7 +252,17 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		fmt.Fprintf(currentStderr(cmdContext(root)), "dtctl: tracing: %v (check OTEL_EXPORTER_OTLP_ENDPOINT or unset it to disable export)\n", tracingErr)
 	}
 
-	if err := root.ExecuteContext(cmdContext(root)); err != nil {
+	// The process stdout is the same writer for every serialized run, so
+	// whether an envelope reached it is reset per invocation.
+	output.ForgetEnvelopeWriter(currentStdout(cmdContext(root)))
+	defer output.ForgetEnvelopeWriter(currentStdout(cmdContext(root)))
+
+	var executed *cobra.Command
+	err := removedAliasError(root, spanArgs)
+	if err == nil {
+		executed, err = root.ExecuteContextC(cmdContext(root))
+	}
+	if err != nil {
 		// cobra stops before the root's PersistentPreRunE when the arguments
 		// do not validate; the error is still reported under the invocation's
 		// settings, which that hook is what establishes for a concurrent tree.
@@ -259,6 +272,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		// and return without re-printing.
 		var silent *silentExitError
 		if errors.As(err, &silent) {
+			ensureAgentEnvelope(cmdContext(root), executed, silent)
 			if silent.code == 0 {
 				rootSpan.SetStatus(codes.Ok, "")
 			} else {
@@ -275,12 +289,13 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		// the suggestion enhancer: `dtctl foo` execs dtctl-foo from PATH if
 		// present (kubectl semantics; built-ins always win because they never
 		// reach this error path). See docs/dev/PLUGIN_CONVENTIONS.md.
-		if strings.Contains(err.Error(), "unknown command") {
+		var typedUsage *invalidInputError
+		if !errors.As(err, &typedUsage) && strings.Contains(err.Error(), "unknown command") {
 			if code, handled := tryPluginDispatch(cmdContext(root), spanArgs); handled {
 				return code
 			}
 		}
-		err = classifyCommandLineError(root, err, devSignpost)
+		err = classifyCommandLineError(root, executed, err, devSignpost)
 
 		// Check for URL-related hints (e.g., wrong domain like live.dynatrace.com)
 		urlHints := getURLHintsForError(cmdContext(root), err)
@@ -317,10 +332,16 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 			var unknownCmd *suggest.CommandError
 			if errors.As(err, &maskedProfile) || errors.As(err, &maskedUnsupported) ||
 				errors.As(err, &maskedStability) || errors.As(err, &unknownFlag) ||
-				errors.As(err, &unknownCmd) || errors.Is(err, errEmptyFlagValue) {
-				structuredError = hasRawFlag(spanArgs, "--agent") ||
-					hasShortFlagLetter(spanArgs, 'A') ||
-					hasRawFlag(spanArgs, "--plain") ||
+				errors.As(err, &unknownCmd) || errors.Is(err, errEmptyFlagValue) ||
+				isTimeoutValueError(err) || isFlagValueError(err) ||
+				// A command that parses no flags of its own never reads
+				// --agent either (update settings, the redirect to apply).
+				(executed != nil && executed.DisableFlagParsing) {
+				flagsOf := executed
+				if flagsOf == nil {
+					flagsOf = root
+				}
+				structuredError = rawModeFlagOn(flagsOf, spanArgs, "agent", "plain") ||
 					agentModeAutoDetectedFromArgs(cmdContext(root), spanArgs)
 			}
 		}
@@ -332,11 +353,18 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 			// machine consumers read all structured output — success and failure — from
 			// stdout. Relying on stderr for structured error data is unreliable in these
 			// modes; consumers must parse stdout for the full response envelope.
-			_ = output.PrintError(currentStdout(cmdContext(root)), detail)
+			// A command that failed with part of its result in hand hands it
+			// over here, so the data and the error share one envelope.
+			var partial *partialResultError
+			var result interface{}
+			if errors.As(err, &partial) {
+				result = partial.result
+			}
+			_ = output.PrintPartialError(currentStdout(cmdContext(root)), detail, result)
 			return exitCodeForError(err)
 		}
 
-		output.FprintHumanError(currentStderr(cmdContext(root)), "%s", err)
+		output.FprintHumanError(currentStderr(cmdContext(root)), "%s", errorText(err))
 		if len(allHints) > 0 {
 			fmt.Fprintln(currentStderr(cmdContext(root)))
 			for _, hint := range allHints {
@@ -345,6 +373,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		}
 		return exitCodeForError(err)
 	}
+	ensureAgentEnvelope(cmdContext(root), executed, nil)
 	rootSpan.SetStatus(codes.Ok, "")
 	return 0
 }
@@ -397,6 +426,18 @@ func enhanceFlagError(cmd *cobra.Command, err error) error {
 		return suggest.ParseFlagError(errStr, flags)
 	}
 
+	// A bad --timeout value: the error already carries the fix.
+	if tv, ok := asTimeoutValueError(err); ok {
+		return tv
+	}
+	// A plain duration --timeout flag (wait query, exec workflow) rejecting a
+	// value such as `60`: same message, same classification.
+	var badValue *pflag.InvalidValueError
+	if errors.As(err, &badValue) && badValue.GetFlag() != nil &&
+		badValue.GetFlag().Name == "timeout" && badValue.GetFlag().Value.Type() == "duration" {
+		return &timeoutValueError{flag: "timeout", value: badValue.GetValue()}
+	}
+
 	// An explicitly empty value for a flag that requires one (see
 	// rejectEmptyFlag). pflag names the offending flag in the error it wraps
 	// around errEmptyFlagValue, so the flag comes from the error, not from the
@@ -408,7 +449,23 @@ func enhanceFlagError(cmd *cobra.Command, err error) error {
 		return emptyFlagValueError(invalidValue.GetFlag().Name)
 	}
 
+	// Any other value pflag refused (`--limit=abc`), a flag given without its
+	// value, or a malformed flag (`---x`) is a usage error too. pflag types
+	// these errors, so they are recognised without reading the message.
+	if isFlagValueError(err) {
+		return &invalidInputError{err: err}
+	}
+
 	return err
+}
+
+// isFlagValueError reports whether err is one of pflag's typed parse errors
+// for a flag that exists but was given wrongly.
+func isFlagValueError(err error) bool {
+	var invalidValue *pflag.InvalidValueError
+	var valueRequired *pflag.ValueRequiredError
+	var badSyntax *pflag.InvalidSyntaxError
+	return errors.As(err, &invalidValue) || errors.As(err, &valueRequired) || errors.As(err, &badSyntax)
 }
 
 // adviseFlag handles flags agents carry over from other CLIs, where the
@@ -427,8 +484,60 @@ func adviseFlag(cmd *cobra.Command, flag string) *suggest.FlagError {
 			Message: "unknown flag --query — pass the DQL text as the positional argument: dtctl query 'fetch ...'"}
 	case flag == "dry-run":
 		return &suggest.FlagError{Flag: flag, Message: dryRunUnavailableMessage(cmd)}
+	case flag == "wait" && cmd.Flags().Lookup("no-wait") != nil:
+		// The closest name, --no-wait, is the opposite of what the caller asked
+		// for, so say what replaced --wait instead of suggesting it.
+		return &suggest.FlagError{Flag: flag,
+			Message: fmt.Sprintf("unknown flag --wait — --wait was removed: %s waits by default; use --no-wait to return immediately", cmd.CommandPath())}
+	}
+	if to, ok := renamedCloudFlag(cmd, flag); ok {
+		return &suggest.FlagError{Flag: flag,
+			Message:    fmt.Sprintf("unknown flag: --%s (renamed to --%s)", flag, to),
+			Suggestion: &suggest.Suggestion{Value: to}}
+	}
+	if flag == "filter" && cmd.Flags().Lookup("search") != nil {
+		return &suggest.FlagError{Flag: flag,
+			Message: "unknown flag: --filter (renamed to --search; " +
+				"--filter is for server-side filter expressions, this command matches a substring)",
+			Suggestion: &suggest.Suggestion{Value: "search"}}
 	}
 	return nil
+}
+
+// renamedCloudFlags maps the camelCase flags (and their spelling aliases) the
+// aws, azure and gcp commands used before 1.0 to their kebab-case names. Keys
+// are lower-case, so every capitalization a caller might still type matches
+// (--roleArn, --rolearn, --applicationID, ...). The aliases were removed
+// outright; this table only turns the resulting "unknown flag" into a pointer.
+var renamedCloudFlags = map[string]string{
+	"rolearn":           "role-arn",
+	"featuresets":       "feature-sets",
+	"locationfiltering": "locations",
+	"applicationid":     "application-id",
+	"aplicationid":      "application-id", // shipped typo, removed with the rest
+	"directoryid":       "directory-id",
+	"clientsecret":      "client-secret",
+	"serviceaccountid":  "service-account-id",
+}
+
+// renamedCloudFlag reports the kebab-case replacement for a removed cloud
+// flag. It applies only below an aws, azure or gcp command (the same word on
+// `auth login` was never a cloud flag) and only when the command defines the
+// replacement, so a command that never took the flag (get aws monitoring
+// --featureSets) keeps cobra's plain error instead of a pointer to a flag it
+// also rejects.
+func renamedCloudFlag(cmd *cobra.Command, flag string) (string, bool) {
+	to, ok := renamedCloudFlags[strings.ToLower(flag)]
+	if !ok || cmd.Flags().Lookup(to) == nil {
+		return "", false
+	}
+	for c := cmd; c != nil; c = c.Parent() {
+		switch c.Name() {
+		case "aws", "azure", "gcp":
+			return to, true
+		}
+	}
+	return "", false
 }
 
 // verbSynonyms maps verbs agents guess from other CLIs to the dtctl verb that
@@ -453,6 +562,16 @@ var verbSynonyms = map[string]struct{ verb, hint string }{
 // pristine-tree restore undoes it.
 func hideMaskedCommand(c *cobra.Command) {
 	c.Hidden = true
+	hideCommandBody(c)
+	if c.Annotations == nil {
+		c.Annotations = map[string]string{}
+	}
+	c.Annotations[commands.MaskedAnnotation] = "true"
+}
+
+// hideCommandBody hides c's own flags and argument completion. Subcommands and
+// persistent flags stay. The pristine-tree restore undoes it.
+func hideCommandBody(c *cobra.Command) {
 	// Only c's non-persistent flags: a persistent one, c's or an ancestor's,
 	// also serves commands that may stay visible. (Not c.LocalFlags(): it
 	// merges the ancestors' flag sets on every call, which is slow.)
@@ -466,10 +585,6 @@ func hideMaskedCommand(c *cobra.Command) {
 	})
 	c.ValidArgs = nil
 	c.ValidArgsFunction = cobra.NoFileCompletions
-	if c.Annotations == nil {
-		c.Annotations = map[string]string{}
-	}
-	c.Annotations[commands.MaskedAnnotation] = "true"
 }
 
 // prepareHelpCommand creates cobra's help command before the surface stages
@@ -556,9 +671,25 @@ func applySurface(root *cobra.Command, args []string, devEnabled map[string]bool
 
 // classifyCommandLineError turns the errors cobra raises about a command line
 // into dtctl's typed ones, so they carry suggestions and the usage exit code.
-// Execute and Parse share it, so both report a command line the same way.
-func classifyCommandLineError(root *cobra.Command, err error, devSignpost bool) error {
+// Execute, Parse and the standalone serve dispatch share it, so all report a
+// command line the same way.
+// executed is the command cobra resolved (ExecuteC's first result); nil when
+// none was.
+func classifyCommandLineError(root, executed *cobra.Command, err error, devSignpost bool) error {
 	errStr := err.Error()
+	// On a leaf command no subcommand can be meant, so an argument its Args
+	// validator refuses is an argument-count error even when cobra words it
+	// "unknown command" (cobra.NoArgs). Checked before the unknown-command
+	// enhancement, which would otherwise answer it with verb suggestions.
+	// A usage error dtctl already typed keeps its type, whatever its message
+	// quotes (`commands howto 'unknown command'`).
+	var typedUsage *invalidInputError
+	if errors.As(err, &typedUsage) {
+		return err
+	}
+	if executed != nil && !executed.HasSubCommands() && isCobraUsageError(executed, err) {
+		return &invalidInputError{err: err}
+	}
 	if strings.Contains(errStr, "unknown command") {
 		// A disabled development feature explains itself only to a caller who
 		// has already demonstrated knowledge of the mechanism, and never in
@@ -579,7 +710,54 @@ func classifyCommandLineError(root *cobra.Command, err error, devSignpost bool) 
 		(strings.Contains(errStr, "unknown flag") || strings.Contains(errStr, "unknown shorthand flag")) {
 		return enhanceFlagError(root, err)
 	}
+	// A group's required flags, flag groups and count validators.
+	if isCobraUsageError(executed, err) {
+		return &invalidInputError{err: err}
+	}
 	return err
+}
+
+// ExecuteStandalone executes a command tree outside Execute (main's
+// standalone `dtctl serve`) and returns the exit code Execute would give its
+// error: flag and command-line errors are classified the same way. cobra
+// prints the error, as before.
+func ExecuteStandalone(root *cobra.Command) int {
+	setupErrorHandlers(root)
+	executed, err := root.ExecuteC()
+	if err == nil {
+		return 0
+	}
+	return exitCodeForError(classifyCommandLineError(root, executed, err, false))
+}
+
+// isCobraUsageError reports whether err is an error cobra raised itself about
+// c's command line: a positional-argument count c's Args validator refused, a
+// required flag left out, or a flag-group rule (MarkFlagsMutuallyExclusive,
+// MarkFlagsRequiredTogether, MarkFlagsOneRequired) broken. Cobra returns these
+// untyped, so they are recognised by running the same check again on the
+// resolved command and comparing its answer with err, never by reading the
+// message: an error from the command body passed all three checks before the
+// body ran, so none of them can reproduce it.
+func isCobraUsageError(c *cobra.Command, err error) bool {
+	if c == nil || c.DisableFlagParsing {
+		return false
+	}
+	// Already a usage error (the usageArgs validators, copilotMessageArgs).
+	var typed *invalidInputError
+	if errors.As(err, &typed) {
+		return false
+	}
+	checks := []func() error{
+		func() error { return c.ValidateArgs(c.Flags().Args()) },
+		c.ValidateRequiredFlags,
+		c.ValidateFlagGroups,
+	}
+	for _, check := range checks {
+		if again := check(); again != nil && again.Error() == err.Error() {
+			return true
+		}
+	}
+	return false
 }
 
 // enhanceCommandError adds suggestions to unknown command errors
@@ -889,8 +1067,7 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 		}
 	}
 
-	// HeaderRefusedError — the embedding caller's header policy refused an
-	// `exec api -H` header.
+	// HeaderRefusedError — a request header was refused.
 	var headerErr *HeaderRefusedError
 	if errors.As(err, &headerErr) {
 		return &output.ErrorDetail{
@@ -939,7 +1116,7 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 		}
 		detail := &output.ErrorDetail{
 			Code:       code,
-			Message:    queryErr.Error(),
+			Message:    errorText(queryErr),
 			StatusCode: queryErr.StatusCode,
 		}
 		addQueryErrorHints(detail, queryErr)
@@ -985,10 +1162,19 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 		}
 	}
 
+	// A bad --timeout value is invalid input, not a timeout.
+	if isTimeoutValueError(err) {
+		return &output.ErrorDetail{
+			Code:    "validation_error",
+			Message: err.Error(),
+		}
+	}
+
 	// A value the command itself found invalid, typed so the code does not
 	// depend on how the message happens to be worded.
 	var invalidInput *invalidInputError
-	if errors.As(err, &invalidInput) {
+	var templateVar *template.VariableError
+	if errors.As(err, &invalidInput) || errors.As(err, &templateVar) {
 		return &output.ErrorDetail{
 			Code:    "validation_error",
 			Message: err.Error(),
@@ -1085,13 +1271,17 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 	var taskLogErr *workflow.TaskLogError
 	if errors.As(err, &taskLogErr) {
 		suggestions := make([]string, 0, len(taskLogErr.Failed)+1)
-		suggestions = append(suggestions, "the logs that could be fetched were printed before this error; the output is incomplete")
+		if agentMode(ctx) {
+			suggestions = append(suggestions, "result.tasks holds the logs that could be fetched; the entries with an error field are missing")
+		} else {
+			suggestions = append(suggestions, "the logs that could be fetched were printed before this error; the output is incomplete")
+		}
 		for _, f := range taskLogErr.Failed {
 			suggestions = append(suggestions, fmt.Sprintf("retry one task: dtctl logs wfe %s --task %s", taskLogErr.ExecutionID, f.Task))
 		}
 		return &output.ErrorDetail{
 			Code:        "task_log_unavailable",
-			Message:     taskLogErr.Error(),
+			Message:     taskLogErrorText(taskLogErr),
 			Suggestions: suggestions,
 		}
 	}
@@ -1103,7 +1293,7 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 	if errors.As(err, &apiErr) {
 		return &output.ErrorDetail{
 			Code:       output.ClassifyHTTPError(apiErr.StatusCode),
-			Message:    err.Error(),
+			Message:    errorText(err),
 			StatusCode: apiErr.StatusCode,
 			// The same troubleshooting advice a diagnostic.Error carries for the
 			// same status: without it an SDK failure reaches a caller with a code
@@ -1354,10 +1544,15 @@ func exitCodeForError(err error) int {
 		return client.ExitUsageError
 	}
 
+	if isTimeoutValueError(err) {
+		return client.ExitUsageError
+	}
+
 	// A bad value the caller passed: the same exit as any other usage error,
 	// to match the validation_error code agent mode reports for it.
 	var invalidInput *invalidInputError
-	if errors.As(err, &invalidInput) {
+	var templateVar *template.VariableError
+	if errors.As(err, &invalidInput) || errors.As(err, &templateVar) {
 		return client.ExitUsageError
 	}
 
@@ -1459,6 +1654,114 @@ func requireSubcommand(cmd *cobra.Command, args []string) error {
 		UsageHint: fmt.Sprintf("Run '%s --help' for available resources", cmd.CommandPath()),
 		Runnable:  []string{"dtctl commands"},
 	}
+}
+
+// removedAliases are aliases dtctl removed because they named something else
+// (#851), keyed by "<verb> <alias>" and mapped to the command they reached. An
+// alias is a shortening of its command's name or a singular/plural variant of
+// it; the alias tests in test/stability guard the rule. This
+// table only turns the resulting failure into a pointer (removedAliasError).
+var removedAliases = map[string]string{
+	"get az":       "analyzers",
+	"describe az":  "analyzer",
+	"exec az":      "analyzer",
+	"verify az":    "analyzer",
+	"exec cp":      "copilot",
+	"describe set": "settings",
+	"claim share":  "environment-share",
+
+	"get filter-segment":       "segments",
+	"get filter-segments":      "segments",
+	"describe filter-segment":  "segment",
+	"describe filter-segments": "segment",
+	"create filter-segment":    "segment",
+	"create filter-segments":   "segment",
+	"edit filter-segment":      "segment",
+	"edit filter-segments":     "segment",
+	"delete filter-segment":    "segment",
+	"delete filter-segments":   "segment",
+}
+
+// removedAliasError answers a command line that names a removed alias before
+// cobra parses it. Parsing would fail first on a flag the verb does not know
+// (`create filter-segment -f x.yaml` dies on -f) or run a verb that has no
+// refusal of its own (`verify az` prints verify's help), so the pointer would
+// never be reached. The correction is the caller's own argv with only the
+// alias replaced: every flag stays where it was typed, --context included, so
+// running it targets the same environment.
+func removedAliasError(root *cobra.Command, argv []string) error {
+	verb, _, err := root.Find(argv)
+	if err != nil || verb == nil || verb.Parent() != root {
+		return nil
+	}
+	idx := positionalIndexes(verb, argv)
+	if len(idx) < 2 || (argv[idx[0]] != verb.Name() && !slices.Contains(verb.Aliases, argv[idx[0]])) {
+		return nil
+	}
+	alias := argv[idx[1]]
+	to, ok := removedAliases[verb.Name()+" "+alias]
+	if !ok {
+		return nil
+	}
+	// The surface guards (profile, blocked commands, stability floor,
+	// deprecated surface) answer first: a masked verb or a masked target gets
+	// its own refusal from cobra, never a hint that names the hidden command.
+	if surfaceMasked(verb) {
+		return nil
+	}
+	if target, _, err := verb.Find([]string{to}); err != nil || target == verb || surfaceMasked(target) {
+		return nil
+	}
+	corrected := slices.Clone(argv)
+	corrected[idx[1]] = to
+	return &suggest.CommandError{
+		Command:    alias,
+		Message:    fmt.Sprintf("unknown resource type %q (alias removed)", alias),
+		Suggestion: &suggest.Suggestion{Value: to},
+		Runnable:   []string{"dtctl " + strings.Join(quoteCommandArgs(corrected), " ")},
+	}
+}
+
+// surfaceMasked reports whether a surface stage masked c or replaced its body
+// with a guard (which is what turns flag parsing off on a command).
+func surfaceMasked(c *cobra.Command) bool {
+	return c.DisableFlagParsing || c.Annotations[commands.MaskedAnnotation] == "true"
+}
+
+// positionalIndexes returns the argv positions cobra would read as arguments
+// rather than flags or flag values, judging flags as cmd (and its parents)
+// declare them. A flag cmd does not know is assumed to take a value, as
+// cobra's own command lookup assumes.
+func positionalIndexes(cmd *cobra.Command, argv []string) []int {
+	takesValue := func(f *pflag.Flag) bool { return f == nil || f.NoOptDefVal == "" }
+	var idx []int
+	for i := 0; i < len(argv); i++ {
+		a := argv[i]
+		switch {
+		case a == "--":
+			for j := i + 1; j < len(argv); j++ {
+				idx = append(idx, j)
+			}
+			return idx
+		case strings.HasPrefix(a, "--"):
+			if !strings.Contains(a, "=") && takesValue(cmd.Flag(a[2:])) {
+				i++
+			}
+		case strings.HasPrefix(a, "-") && len(a) > 1:
+			if len(a) == 2 {
+				f := cmd.Flags().ShorthandLookup(a[1:])
+				if f == nil {
+					f = cmd.InheritedFlags().ShorthandLookup(a[1:])
+				}
+				if takesValue(f) {
+					i++
+				}
+			}
+		default:
+			idx = append(idx, i)
+		}
+	}
+	return idx
 }
 
 func quoteCommandArgs(args []string) []string {
@@ -1769,6 +2072,22 @@ func loadConfig(ctx context.Context) (*config.Config, error) {
 	return withInvocationEnv(ctx, cfg), nil
 }
 
+// requestedContext is the context name this invocation asked for: the global
+// --context flag, else DTCTL_CONTEXT, the same precedence loadConfig applies. It
+// is for commands that create a context and so must know the name before (or
+// without) loading a config.
+//
+// A session-backed invocation (see Session) is pinned to its own context and
+// ignores both sources in loadConfig; this helper does not, so it is only for
+// the host-local commands (config init, auth login), which an embedded service
+// does not offer.
+func requestedContext(cmd *cobra.Command) string {
+	if name, _ := cmd.Flags().GetString("context"); name != "" {
+		return name
+	}
+	return getenv(cmdContext(cmd), "DTCTL_CONTEXT")
+}
+
 // NewClientFromConfig creates a new client from config with verbose mode configured
 //
 // It resolves the process-level state. Code that runs inside an invocation uses
@@ -1791,6 +2110,10 @@ func newClientFromConfig(ctx context.Context, cfg *config.Config) (*client.Clien
 	// only; see Session.Transport.
 	if s := currentSession(ctx); s != nil && s.Transport != nil {
 		c.HTTP().SetTransport(s.Transport)
+	}
+	// Send the session's headers to its environment; see Session.Headers.
+	if s := currentSession(ctx); s != nil && len(s.Headers) > 0 {
+		withSessionHeaders(c, s.EnvironmentURL, s.Headers)
 	}
 	// If --debug flag is set, force verbosity to 2 (full debug mode)
 	if debugMode(ctx) {

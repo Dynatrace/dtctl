@@ -20,7 +20,7 @@ var describeSegmentCmd = newDescribeSegmentCmd()
 func newDescribeSegmentCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:     "segment <uid>",
-		Aliases: []string{"seg", "filter-segment", "filter-segments"},
+		Aliases: []string{"seg"},
 		Short:   "Show details of a Grail filter segment",
 		Long: `Show detailed information about a Grail filter segment.
 
@@ -29,7 +29,7 @@ Examples:
   dtctl describe segment <uid>
   dtctl describe seg <uid>
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			uid := args[0]
 
@@ -46,7 +46,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				printSegmentDescribeTable(currentStdout(cmdContext(cmd)), seg)
 				return nil
 			}

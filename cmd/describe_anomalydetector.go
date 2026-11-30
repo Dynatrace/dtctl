@@ -35,7 +35,7 @@ Examples:
   # Output as JSON
   dtctl describe anomaly-detector <object-id> -o json
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			identifier := args[0]
 
@@ -52,7 +52,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				printAnomalyDetectorDescribe(cmdContext(cmd), c, ad)
 				return nil
 			}
@@ -70,6 +70,7 @@ Examples:
 		},
 	}
 	stability.MarkStable(c)
+	markRunsDQL(c)
 	return c
 }
 

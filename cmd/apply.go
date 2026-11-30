@@ -153,6 +153,7 @@ Examples:
 Note: The 'create' command always creates new resources. Use 'apply' to keep
 resources in sync with their file definitions.
 `,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			file, _ := cmd.Flags().GetString("file")
 
@@ -321,7 +322,6 @@ resources in sync with their file definitions.
 	c.Flags().StringP("file", "f", "", "file containing resource definition, or - for stdin (required)")
 	markFileFlag(c, "file", fileValuePath)
 	c.Flags().StringArray("set", []string{}, "set template variable (key=value)")
-	c.Flags().Bool("dry-run", false, "preview changes without applying")
 	c.Flags().Bool("show-diff", false, "show diff of changes when updating existing resources")
 	c.Flags().Bool("no-hooks", false, "skip pre-apply and post-apply hooks")
 	c.Flags().String("id", "", "override or inject resource ID (use with --write-id to stamp ID into file)")
@@ -388,7 +388,7 @@ func ensureEnvironmentShareForResults(ctx context.Context, c *client.Client, res
 			continue
 		}
 		if err := shareAppliedDocument(handler, base.ID, access); err != nil {
-			output.FprintWarning(currentStderr(ctx), "failed to share %s %q with environment: %v", base.ResourceType, base.ID, err)
+			output.FprintWarning(currentStderr(ctx), "failed to share %s %q with environment: %s", base.ResourceType, base.ID, errorText(err))
 			errs = append(errs, fmt.Errorf("document %q: %w", base.ID, err))
 			continue
 		}

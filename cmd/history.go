@@ -47,7 +47,7 @@ Examples:
   # Output as JSON
   dtctl history workflow "My Workflow" -o json
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			identifier := args[0]
 
@@ -70,7 +70,7 @@ Examples:
 				return err
 			}
 
-			if len(history.Results) == 0 {
+			if len(history.Results) == 0 && !agentMode(cmdContext(cmd)) {
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), "No history found for this workflow")
 				return nil
 			}
@@ -107,7 +107,7 @@ Examples:
   # Output as JSON
   dtctl history dashboard "Production Dashboard" -o json
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			identifier := args[0]
 
@@ -130,7 +130,7 @@ Examples:
 				return err
 			}
 
-			if len(snapshots.Snapshots) == 0 {
+			if len(snapshots.Snapshots) == 0 && !agentMode(cmdContext(cmd)) {
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), "No snapshots found for this dashboard")
 				if !plainMode(cmdContext(cmd)) {
 					fmt.Fprintln(currentStdout(cmdContext(cmd)), "Snapshots are opt-in: pass --create-snapshot when updating to capture the pre-update content")
@@ -170,7 +170,7 @@ Examples:
   # Output as JSON
   dtctl history notebook "Analysis Notebook" -o json
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			identifier := args[0]
 
@@ -193,7 +193,7 @@ Examples:
 				return err
 			}
 
-			if len(snapshots.Snapshots) == 0 {
+			if len(snapshots.Snapshots) == 0 && !agentMode(cmdContext(cmd)) {
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), "No snapshots found for this notebook")
 				if !plainMode(cmdContext(cmd)) {
 					fmt.Fprintln(currentStdout(cmdContext(cmd)), "Snapshots are opt-in: pass --create-snapshot when updating to capture the pre-update content")
@@ -235,7 +235,7 @@ Examples:
   # Output as JSON
   dtctl history document "My Launchpad" -o json
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			identifier := args[0]
 
@@ -258,7 +258,7 @@ Examples:
 				return err
 			}
 
-			if len(snapshots.Snapshots) == 0 {
+			if len(snapshots.Snapshots) == 0 && !agentMode(cmdContext(cmd)) {
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), "No snapshots found for this document")
 				if !plainMode(cmdContext(cmd)) {
 					fmt.Fprintln(currentStdout(cmdContext(cmd)), "Snapshots are opt-in: pass --create-snapshot when updating to capture the pre-update content")

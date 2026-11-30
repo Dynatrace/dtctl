@@ -51,9 +51,9 @@ Examples:
   dtctl restore workflow "My Workflow" 3
 
   # Restore without confirmation
-  dtctl restore workflow "My Workflow" 3 --force
+  dtctl restore workflow "My Workflow" 3 --yes
 `,
-		Args: cobra.ExactArgs(2),
+		Args: exactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			identifier := args[0]
 			version, err := strconv.Atoi(args[1])
@@ -92,7 +92,7 @@ Examples:
 				return newDryRunReport(cmd).Linef("Dry run: would restore workflow %q to version %d", wf.Title, version).Print()
 			}
 
-			// Confirm restore unless --force or --plain
+			// Confirm restore unless --yes or --plain
 			if !forceDelete && !plainMode(cmdContext(cmd)) {
 				confirmMsg := fmt.Sprintf("Restore workflow %q to version %d?", wf.Title, version)
 				if !prompt.ConfirmWith(currentStdin(cmdContext(cmd)), currentStdout(cmdContext(cmd)), confirmMsg) {
@@ -110,10 +110,11 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().BoolVarP(&forceDelete, "force", "f", false, "Skip confirmation prompt")
-	markPrompts(c, "force", "dry-run")
-	stability.MarkFlag(c, "force", stability.Experimental, pre10Since)
+	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
+	markPrompts(c, "yes", "dry-run")
+	stability.MarkFlagStable(c, "yes")
 	stability.MarkStable(c)
+	markResolvesUser(c)
 	return c
 }
 
@@ -142,9 +143,9 @@ Examples:
   dtctl restore dashboard "Production Dashboard" 3
 
   # Restore without confirmation
-  dtctl restore dashboard "Production Dashboard" 3 --force
+  dtctl restore dashboard "Production Dashboard" 3 --yes
 `,
-		Args: cobra.ExactArgs(2),
+		Args: exactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			identifier := args[0]
 			version, err := strconv.Atoi(args[1])
@@ -186,7 +187,7 @@ Examples:
 				return newDryRunReport(cmd).Linef("Dry run: would restore dashboard %q from snapshot %d", metadata.Name, version).Print()
 			}
 
-			// Confirm restore unless --force or --plain
+			// Confirm restore unless --yes or --plain
 			if !forceDelete && !plainMode(cmdContext(cmd)) {
 				confirmMsg := fmt.Sprintf("Restore dashboard %q from snapshot %d?", metadata.Name, version)
 				if !prompt.ConfirmWith(currentStdin(cmdContext(cmd)), currentStdout(cmdContext(cmd)), confirmMsg) {
@@ -204,10 +205,11 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().BoolVarP(&forceDelete, "force", "f", false, "Skip confirmation prompt")
-	markPrompts(c, "force", "dry-run")
-	stability.MarkFlag(c, "force", stability.Experimental, pre10Since)
+	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
+	markPrompts(c, "yes", "dry-run")
+	stability.MarkFlagStable(c, "yes")
 	stability.MarkStable(c)
+	markResolvesUser(c)
 	return c
 }
 
@@ -236,9 +238,9 @@ Examples:
   dtctl restore notebook "Analysis Notebook" 3
 
   # Restore without confirmation
-  dtctl restore notebook "Analysis Notebook" 3 --force
+  dtctl restore notebook "Analysis Notebook" 3 --yes
 `,
-		Args: cobra.ExactArgs(2),
+		Args: exactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			identifier := args[0]
 			version, err := strconv.Atoi(args[1])
@@ -280,7 +282,7 @@ Examples:
 				return newDryRunReport(cmd).Linef("Dry run: would restore notebook %q from snapshot %d", metadata.Name, version).Print()
 			}
 
-			// Confirm restore unless --force or --plain
+			// Confirm restore unless --yes or --plain
 			if !forceDelete && !plainMode(cmdContext(cmd)) {
 				confirmMsg := fmt.Sprintf("Restore notebook %q from snapshot %d?", metadata.Name, version)
 				if !prompt.ConfirmWith(currentStdin(cmdContext(cmd)), currentStdout(cmdContext(cmd)), confirmMsg) {
@@ -298,10 +300,11 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().BoolVarP(&forceDelete, "force", "f", false, "Skip confirmation prompt")
-	markPrompts(c, "force", "dry-run")
-	stability.MarkFlag(c, "force", stability.Experimental, pre10Since)
+	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
+	markPrompts(c, "yes", "dry-run")
+	stability.MarkFlagStable(c, "yes")
 	stability.MarkStable(c)
+	markResolvesUser(c)
 	return c
 }
 
@@ -332,9 +335,9 @@ Examples:
   dtctl restore document "My Launchpad" 3
 
   # Restore without confirmation
-  dtctl restore document "My Launchpad" 3 --force
+  dtctl restore document "My Launchpad" 3 --yes
 `,
-		Args: cobra.ExactArgs(2),
+		Args: exactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			identifier := args[0]
 			version, err := strconv.Atoi(args[1])
@@ -373,7 +376,7 @@ Examples:
 				return newDryRunReport(cmd).Linef("Dry run: would restore document %q (%s) from snapshot %d", metadata.Name, metadata.Type, version).Print()
 			}
 
-			// Confirm restore unless --force or --plain
+			// Confirm restore unless --yes or --plain
 			if !forceDelete && !plainMode(cmdContext(cmd)) {
 				confirmMsg := fmt.Sprintf("Restore document %q (%s) from snapshot %d?", metadata.Name, metadata.Type, version)
 				if !prompt.ConfirmWith(currentStdin(cmdContext(cmd)), currentStdout(cmdContext(cmd)), confirmMsg) {
@@ -391,10 +394,11 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().BoolVarP(&forceDelete, "force", "f", false, "Skip confirmation prompt")
-	markPrompts(c, "force", "dry-run")
-	stability.MarkFlag(c, "force", stability.Experimental, pre10Since)
+	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
+	markPrompts(c, "yes", "dry-run")
+	stability.MarkFlagStable(c, "yes")
 	stability.MarkStable(c)
+	markResolvesUser(c)
 	return c
 }
 
@@ -421,10 +425,13 @@ Examples:
   # Restore with a new name (to avoid conflicts)
   dtctl restore trash <id> --new-name "Recovered Dashboard"
 
-  # Force restore (overwrite if name conflict exists)
+  # Restore without confirmation
+  dtctl restore trash <id> --yes
+
+  # Force restore (overwrite if name conflict exists; also skips confirmation)
   dtctl restore trash <id> --force
 `,
-		Args: cobra.MinimumNArgs(1),
+		Args: minimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_, c, err := setupWithSafety(cmdContext(cmd), safety.OperationUpdate)
 			if err != nil {
@@ -435,6 +442,7 @@ Examples:
 
 			// Get flags
 			forceRestore, _ := cmd.Flags().GetBool("force")
+			skipConfirm, _ := cmd.Flags().GetBool("yes")
 			newName, _ := cmd.Flags().GetString("new-name")
 
 			if dryRun(cmdContext(cmd)) {
@@ -455,12 +463,12 @@ Examples:
 				// Get document info first
 				doc, err := handler.Get(docID)
 				if err != nil {
-					fmt.Fprintf(currentStdout(cmdContext(cmd)), "Error getting document %s: %v\n", docID, err)
+					fmt.Fprintf(currentStdout(cmdContext(cmd)), "Error getting document %s: %s\n", docID, errorText(err))
 					continue
 				}
 
-				// Confirm restore unless --force or --plain or restoring multiple
-				if !forceRestore && !plainMode(cmdContext(cmd)) && len(args) == 1 {
+				// Confirm restore unless --yes, --force or --plain or restoring multiple
+				if !skipConfirm && !forceRestore && !plainMode(cmdContext(cmd)) && len(args) == 1 {
 					confirmMsg := fmt.Sprintf("Restore %s %q from trash?", doc.Type, doc.Name)
 					if !prompt.ConfirmWith(currentStdin(cmdContext(cmd)), currentStdout(cmdContext(cmd)), confirmMsg) {
 						fmt.Fprintln(currentStdout(cmdContext(cmd)), "Restore cancelled")
@@ -470,7 +478,7 @@ Examples:
 
 				err = handler.Restore(docID, opts)
 				if err != nil {
-					fmt.Fprintf(currentStderr(cmdContext(cmd)), "Failed to restore document %s: %v\n", docID, err)
+					fmt.Fprintf(currentStderr(cmdContext(cmd)), "Failed to restore document %s: %s\n", docID, errorText(err))
 					continue
 				}
 
@@ -490,7 +498,9 @@ Examples:
 		},
 	}
 	c.Flags().Bool("force", false, "Restore even if name conflicts exist")
-	markPromptsOneArgument(c, "force", "dry-run")
+	c.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
+	markPromptsOneArgument(c, "yes", "force", "dry-run")
+	stability.MarkFlagStable(c, "yes")
 	c.Flags().String("new-name", "", "Restore with a new name")
 	stability.MarkStable(c)
 	return c
@@ -504,10 +514,6 @@ func init() {
 	restoreCmd.AddCommand(restoreNotebookCmd)
 	restoreCmd.AddCommand(restoreDocumentCmd)
 	restoreCmd.AddCommand(restoreTrashCmd)
-
-	// Add --force flag to restore commands
-	// -f is reserved for --file in 1.0 (contrib breaking-changes/short-flag-f.md).
-	// Restore trash flags
 }
 
 // Declared stable: the invocation and output contract of these commands is

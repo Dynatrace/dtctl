@@ -83,6 +83,7 @@ Examples:
   # Get results as JSON when condition is met
   dtctl wait query "..." --for=count=1 -o json > result.json
 `,
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Parse the condition
 			conditionStr, _ := cmd.Flags().GetString("for")
@@ -132,7 +133,7 @@ Examples:
 
 			// Parse output flags
 			quiet, _ := cmd.Flags().GetBool("quiet")
-			verbose, _ := cmd.Flags().GetBool("verbose")
+			verbose := verbosity(cmdContext(cmd)) > 0
 
 			// Build backoff config
 			backoffConfig := wait.BackoffConfig{
@@ -234,8 +235,6 @@ Examples:
 	c.Flags().Duration("max-interval", 10*time.Second, "maximum interval between retries")
 	c.Flags().Float64("backoff-multiplier", 2.0, "exponential backoff multiplier (must be > 1.0)")
 	c.Flags().BoolP("quiet", "q", false, "suppress progress messages")
-	c.Flags().BoolP("verbose", "v", false, "show detailed progress")
-	stability.MarkFlag(c, "verbose", stability.Experimental, pre10Since)
 	c.Flags().Int64("max-result-records", 0, "maximum number of result records")
 	c.Flags().Int64("max-result-bytes", 0, "maximum result size in bytes")
 	c.Flags().Float64("default-scan-limit-gbytes", 0, "scan limit in gigabytes")
@@ -249,6 +248,7 @@ Examples:
 	markFlagRequiredNonEmpty(c, "for")
 	addQueryLimitFlags(c)
 	rejectEmptyFlag(c, "file")
+	markScopesDQL(c)
 	return c
 }
 
@@ -259,8 +259,6 @@ func init() {
 	// Query input flags
 	// Timing flags
 	// Output control flags
-	// Renamed or removed in 1.0 because it hides a global flag
-	// (contrib breaking-changes/unshadow-global-flags.md).
 	// Query execution flags (inherited from query command)
 }
 

@@ -23,7 +23,7 @@ func newDescribeGCPConnectionCmd() *cobra.Command {
 		Use:     "connection <id>",
 		Aliases: []string{"connections", "gcpconn"},
 		Short:   "Show details of a GCP connection",
-		Args:    cobra.ExactArgs(1),
+		Args:    exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_, c, printer, err := setup(cmdContext(cmd))
 			if err != nil {
@@ -37,7 +37,7 @@ func newDescribeGCPConnectionCmd() *cobra.Command {
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 6
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "ID:", w, "%s", item.ObjectID)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Name:", w, "%s", item.Value.Name)
@@ -67,7 +67,7 @@ func newDescribeGCPMonitoringConfigCmd() *cobra.Command {
 		Use:     "monitoring <id-or-name>",
 		Aliases: []string{"monitoring-config", "monitoring-configs", "gcpmon"},
 		Short:   "Show details of a GCP monitoring configuration",
-		Args:    cobra.ExactArgs(1),
+		Args:    exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			identifier := args[0]
 
@@ -92,7 +92,7 @@ func newDescribeGCPMonitoringConfigCmd() *cobra.Command {
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 13
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "ID:", w, "%s", item.ObjectID)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Description:", w, "%s", item.Value.Description)
@@ -132,6 +132,7 @@ func newDescribeGCPMonitoringConfigCmd() *cobra.Command {
 		},
 	}
 	stability.MarkStable(c)
+	markRunsDQL(c)
 	return c
 }
 

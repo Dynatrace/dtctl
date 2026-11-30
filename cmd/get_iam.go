@@ -24,13 +24,17 @@ Examples:
   # Get a specific user by UUID
   dtctl get user <user-uuid>
 
-  # Filter users by email or name
-  dtctl get users --filter "john"
+  # Users whose email or name contains "john"
+  dtctl get users --search john
 
   # Output as JSON
   dtctl get users -o json
 `,
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := rejectFiltersWithID(cmd, args, "search", "limit"); err != nil {
+				return err
+			}
 			_, c, printer, err := setup(cmdContext(cmd))
 			if err != nil {
 				return err
@@ -47,9 +51,9 @@ Examples:
 				return printer.Print(user)
 			}
 
-			// List all users with optional filter
-			filterStr, _ := cmd.Flags().GetString("filter")
-			list, err := handler.ListUsers(filterStr, nil, getChunkSize(cmdContext(cmd)))
+			// List all users, optionally narrowed by a substring
+			search, _ := cmd.Flags().GetString("search")
+			list, err := handler.ListUsers(search, nil, getChunkSize(cmdContext(cmd)))
 			if err != nil {
 				return err
 			}
@@ -57,8 +61,9 @@ Examples:
 			return printer.PrintList(list.Results)
 		},
 	}
-	c.Flags().String("filter", "", "Filter users by email or name (partial match)")
+	c.Flags().String("search", "", "Show only users whose email or name contains this text")
 	stability.MarkStable(c)
+	stability.MarkFlagStable(c, "search") // replaces the substring --filter (#847)
 	return c
 }
 
@@ -67,7 +72,7 @@ var getGroupsCmd = newGetGroupsCmd()
 
 func newGetGroupsCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "groups [uuid]",
+		Use:     "groups",
 		Aliases: []string{"group"},
 		Short:   "Get IAM groups",
 		Long: `Get groups from Identity and Access Management.
@@ -76,12 +81,13 @@ Examples:
   # List all groups
   dtctl get groups
 
-  # Filter groups by name
-  dtctl get groups --filter "admin"
+  # Groups whose name contains "admin"
+  dtctl get groups --search admin
 
   # Output as JSON
   dtctl get groups -o json
 `,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_, c, printer, err := setup(cmdContext(cmd))
 			if err != nil {
@@ -90,9 +96,9 @@ Examples:
 
 			handler := iam.NewHandler(c)
 
-			// List all groups with optional filter
-			filterStr, _ := cmd.Flags().GetString("filter")
-			list, err := handler.ListGroups(filterStr, nil, getChunkSize(cmdContext(cmd)))
+			// List all groups, optionally narrowed by a substring
+			search, _ := cmd.Flags().GetString("search")
+			list, err := handler.ListGroups(search, nil, getChunkSize(cmdContext(cmd)))
 			if err != nil {
 				return err
 			}
@@ -100,8 +106,9 @@ Examples:
 			return printer.PrintList(list.Results)
 		},
 	}
-	c.Flags().String("filter", "", "Filter groups by name (partial match)")
+	c.Flags().String("search", "", "Show only groups whose name contains this text")
 	stability.MarkStable(c)
+	stability.MarkFlagStable(c, "search") // replaces the substring --filter (#847)
 	return c
 }
 

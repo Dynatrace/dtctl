@@ -25,82 +25,45 @@ type pre10Demotion struct {
 // is exactly why this list is a test: the mark has to be provably in effect,
 // not merely written down.
 var pre10Demotions = []pre10Demotion{
-	// breaking-changes/cloud-flags-kebab-case.md — every cloud flag becomes
-	// kebab-case and the spelling aliases (including the `aplicationID` typo)
-	// are removed.
-	{"create aws connection", "--roleArn", "cloud-flags-kebab-case"},
-	{"update aws connection", "--roleArn", "cloud-flags-kebab-case"},
-	{"enable aws monitoring", "--roleArn", "cloud-flags-kebab-case"},
-	{"create aws monitoring", "--featureSets", "cloud-flags-kebab-case"},
-	{"update aws monitoring", "--featureSets", "cloud-flags-kebab-case"},
+	// breaking-changes/cloud-flags-kebab-case.md — the cloud flags are the
+	// kebab-case names that first shipped in 0.48.0 (the camelCase names and
+	// the spelling aliases, including the `aplicationID` typo, are gone). They
+	// are new and not yet proven, so they are experimental, not stable.
+	{"create aws connection", "--role-arn", "cloud-flags-kebab-case"},
+	{"update aws connection", "--role-arn", "cloud-flags-kebab-case"},
+	{"enable aws monitoring", "--role-arn", "cloud-flags-kebab-case"},
+	{"create aws monitoring", "--feature-sets", "cloud-flags-kebab-case"},
+	{"update aws monitoring", "--feature-sets", "cloud-flags-kebab-case"},
 
-	{"create azure connection", "--directoryId", "cloud-flags-kebab-case"},
-	{"create azure connection", "--applicationId", "cloud-flags-kebab-case"},
-	{"create azure connection", "--clientSecret", "cloud-flags-kebab-case"},
-	{"update azure connection", "--directoryId", "cloud-flags-kebab-case"},
-	{"update azure connection", "--directoryID", "cloud-flags-kebab-case"},
-	{"update azure connection", "--applicationId", "cloud-flags-kebab-case"},
-	{"update azure connection", "--applicationID", "cloud-flags-kebab-case"},
-	{"update azure connection", "--aplicationID", "cloud-flags-kebab-case"},
-	{"update azure connection", "--clientSecret", "cloud-flags-kebab-case"},
-	{"enable azure monitoring", "--directoryId", "cloud-flags-kebab-case"},
-	{"enable azure monitoring", "--applicationId", "cloud-flags-kebab-case"},
-	{"create azure monitoring", "--locationFiltering", "cloud-flags-kebab-case"},
-	{"create azure monitoring", "--featureSets", "cloud-flags-kebab-case"},
-	{"create azure monitoring", "--featuresets", "cloud-flags-kebab-case"},
-	{"update azure monitoring", "--locationFiltering", "cloud-flags-kebab-case"},
-	{"update azure monitoring", "--featureSets", "cloud-flags-kebab-case"},
-	{"update azure monitoring", "--featuresets", "cloud-flags-kebab-case"},
+	{"create azure connection", "--directory-id", "cloud-flags-kebab-case"},
+	{"create azure connection", "--application-id", "cloud-flags-kebab-case"},
+	{"create azure connection", "--client-secret", "cloud-flags-kebab-case"},
+	{"update azure connection", "--directory-id", "cloud-flags-kebab-case"},
+	{"update azure connection", "--application-id", "cloud-flags-kebab-case"},
+	{"update azure connection", "--client-secret", "cloud-flags-kebab-case"},
+	{"enable azure monitoring", "--directory-id", "cloud-flags-kebab-case"},
+	{"enable azure monitoring", "--application-id", "cloud-flags-kebab-case"},
+	{"create azure monitoring", "--locations", "cloud-flags-kebab-case"},
+	{"create azure monitoring", "--feature-sets", "cloud-flags-kebab-case"},
+	{"update azure monitoring", "--locations", "cloud-flags-kebab-case"},
+	{"update azure monitoring", "--feature-sets", "cloud-flags-kebab-case"},
 
-	{"create gcp connection", "--serviceAccountId", "cloud-flags-kebab-case"},
-	{"create gcp connection", "--serviceaccountid", "cloud-flags-kebab-case"},
-	{"update gcp connection", "--serviceAccountId", "cloud-flags-kebab-case"},
-	{"update gcp connection", "--serviceaccountid", "cloud-flags-kebab-case"},
-	{"enable gcp monitoring", "--serviceAccountId", "cloud-flags-kebab-case"},
-	{"create gcp monitoring", "--locationFiltering", "cloud-flags-kebab-case"},
-	{"create gcp monitoring", "--featureSets", "cloud-flags-kebab-case"},
-	{"create gcp monitoring", "--featuresets", "cloud-flags-kebab-case"},
-	{"update gcp monitoring", "--locationFiltering", "cloud-flags-kebab-case"},
-	{"update gcp monitoring", "--featureSets", "cloud-flags-kebab-case"},
-	{"update gcp monitoring", "--featuresets", "cloud-flags-kebab-case"},
+	{"create gcp connection", "--service-account-id", "cloud-flags-kebab-case"},
+	{"update gcp connection", "--service-account-id", "cloud-flags-kebab-case"},
+	{"enable gcp monitoring", "--service-account-id", "cloud-flags-kebab-case"},
+	{"create gcp monitoring", "--locations", "cloud-flags-kebab-case"},
+	{"create gcp monitoring", "--feature-sets", "cloud-flags-kebab-case"},
+	{"update gcp monitoring", "--locations", "cloud-flags-kebab-case"},
+	{"update gcp monitoring", "--feature-sets", "cloud-flags-kebab-case"},
 
 	// breaking-changes/short-flag-f.md — `-f` means `--file` on every command,
 	// so these lose their short form or the whole flag.
-	{"restore workflow", "--force", "short-flag-f"},
-	{"restore dashboard", "--force", "short-flag-f"},
-	{"restore notebook", "--force", "short-flag-f"},
-	{"restore document", "--force", "short-flag-f"},
 	{"logs workflow-execution", "--follow", "short-flag-f"},
 
 	// breaking-changes/timeout-duration.md — every --timeout takes a Go
 	// duration and a bare integer becomes an error.
 	{"exec analyzer", "--timeout", "timeout-duration"},
 	{"exec slo", "--timeout", "timeout-duration"},
-
-	// breaking-changes/unshadow-global-flags.md — a local flag may not hide a
-	// global one, so these are renamed or removed.
-	{"diff", "--context", "unshadow-global-flags"},
-	{"diff", "--output", "unshadow-global-flags"},
-	{"exec copilot", "--context", "unshadow-global-flags"},
-	{"verify openpipeline-matcher", "--context", "unshadow-global-flags"},
-	{"wait query", "--verbose", "unshadow-global-flags"},
-
-	// The three documents below are accepted but not yet merged. They are
-	// pre-empted anyway: the cost of demoting early is a badge and an
-	// exception entry, the cost of demoting late is having shipped `stable` on
-	// a flag we already knew would break.
-
-	// breaking-changes/exec-wait-default.md — exec commands wait for the run.
-	// Only this one loses something a caller can type: `--wait=false` is valid
-	// today and has no successor.
-	{"exec analyzer", "--wait", "exec-wait-default"},
-
-	// breaking-changes/reject-unusable-input.md — the only row of that
-	// document that removes a flag dtctl actually has. (Its other removal row,
-	// `-y`/`--force` on a command with no prompt, matches nothing today.) The
-	// rest reject input dtctl already ignores; see
-	// pre10RejectUnusableInputSpared.
-	{"get workflows", "--trigger", "reject-unusable-input"},
 }
 
 // TestPre10DemotionsAreInEffect asserts every audited flag really carries the
@@ -135,13 +98,8 @@ func TestPre10StableExclusionsStayStable(t *testing.T) {
 		// short-flag-f.md: not a confirmation flag, no short form.
 		"restore trash --force": "not a confirmation flag",
 		// timeout-duration.md: already a duration.
-		//
-		// `exec workflow --timeout` belongs in this list on its own merits and
-		// is deliberately absent: exec-wait-default.md demoted the whole
-		// command, and the manifest reports a flag's *effective* tier, so every
-		// flag on an experimental command reads experimental. Asserting stable
-		// here would assert that `exec workflow` is stable, which it is not.
-		"wait query --timeout": "already a duration",
+		"exec workflow --timeout": "already a duration",
+		"wait query --timeout":    "already a duration",
 		// timeout-duration.md: the name states the unit.
 		"query --fetch-timeout-seconds": "unit is in the name",
 		// timeout-duration.md changes this flag's declared type from string to
@@ -150,10 +108,6 @@ func TestPre10StableExclusionsStayStable(t *testing.T) {
 		// can type changes meaning, so demoting it would refuse a working
 		// command line under a stable floor to guard against a non-break.
 		"auth login --timeout": "only the declared type changes",
-		// unshadow-global-flags.md: the local flag goes away but the global one
-		// has the same effect, so no command line changes meaning.
-		"apply --dry-run":           "global --dry-run is equivalent",
-		"update document --dry-run": "global --dry-run is equivalent",
 		// cloud-flags-kebab-case.md: already kebab-case or unchanged.
 		"create aws connection --name":    "no change",
 		"create aws monitoring --regions": "no change",
@@ -268,46 +222,45 @@ func manifestFlagLevels(t *testing.T, manifest string) map[string]string {
 }
 
 // pre10DemotedCommands are the commands the audit demoted whole, because every
-// path through them requires a flag an accepted breaking change takes away.
+// path through them requires a flag that is experimental (an accepted breaking
+// change takes it away, or it is a new name not yet proven stable).
 //
 // A flag-level mark is the right tool when a usable stable invocation survives
 // it — `create azure connection --type federatedIdentityCredential` still works
 // with the three clientSecret flags hidden. It is the wrong tool here: with the
 // flags hidden, `dtctl update azure connection --help` offers only `--name`,
-// and every invocation then fails with "at least one of --directoryId,
-// --applicationId, or --clientSecret is required" — three flags the floor just
+// and every invocation then fails with "at least one of --directory-id,
+// --application-id, or --client-secret is required" — three flags the floor just
 // removed from the help. Demoting the command turns that dead end into a
 // `stability_blocked` error that names the exception which would admit it.
 var pre10DemotedCommands = map[string]string{
-	"update aws connection":   "--roleArn is required",
-	"update azure connection": "needs one of --directoryId/--applicationId/--clientSecret",
-	"update azure monitoring": "needs one of --locationFiltering/--featureSets",
-	"update gcp connection":   "--serviceAccountId is required",
-	"update gcp monitoring":   "needs one of --locationFiltering/--featureSets",
+	"update aws connection":   "--role-arn is required",
+	"update azure connection": "needs one of --directory-id/--application-id/--client-secret",
+	"update azure monitoring": "needs one of --locations/--feature-sets",
+	"update gcp connection":   "--service-account-id is required",
+	"update gcp monitoring":   "needs one of --locations/--feature-sets",
 
 	// The other reason to demote a command: the break is not in any flag but
 	// in what the command does with no flags at all, so there is nothing
 	// narrower to mark.
-	"exec workflow":           "exec-wait-default.md flips the default to waiting, silently",
-	"logs workflow-execution": "agent-output-envelope.md reshapes its entire output",
 }
 
 // pre10SurvivingCommands are commands that keep a usable stable invocation even
 // with their demoted flags hidden, so they stay stable on purpose. Pinning them
 // stops a well-meaning blanket demotion of everything the cloud rename touches.
 var pre10SurvivingCommands = map[string]string{
-	"create aws connection":   "--roleArn is optional",
+	"create aws connection":   "--role-arn is optional",
 	"create azure connection": "the federatedIdentityCredential path needs none of them",
-	"create gcp connection":   "--serviceAccountId is optional",
+	"create gcp connection":   "--service-account-id is optional",
 	"create aws monitoring":   "--regions is not renamed",
 	"update aws monitoring":   "--regions satisfies the one-of",
-	"enable aws monitoring":   "--roleArn is optional",
+	"enable aws monitoring":   "--role-arn is optional",
 	"enable azure monitoring": "the credential flags are optional",
-	"enable gcp monitoring":   "--serviceAccountId is optional",
-	"diff":                    "--format replaces the removed -o",
-	"wait query":              "--verbose only adds progress output",
-	"exec copilot":            "--context only adds conversation context",
-	"restore workflow":        "--force only skips a prompt",
+	"enable gcp monitoring":   "--service-account-id is optional",
+	"diff":                    "--format replaces the removed -o; --context-lines is the renamed flag",
+	"wait query":              "progress output follows the global -v",
+	"exec copilot":            "--chat-context only adds conversation context",
+	"restore workflow":        "--yes only skips a prompt",
 	"exec analyzer":           "--timeout has a default",
 	"exec slo":                "--timeout has a default",
 }

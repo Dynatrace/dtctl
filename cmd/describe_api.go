@@ -56,7 +56,7 @@ Examples:
   # The unprojected specification (large — spills to a file in agent mode)
   dtctl describe api document --raw
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, c, printer, err := setup(cmdContext(cmd))
 			if err != nil {
@@ -333,6 +333,8 @@ func emitRawSpec(cmd *cobra.Command, cfg *config.Config, entry resapi.Entry, doc
 	spill := opts.Mode == exec.SpillAlways ||
 		(opts.Mode == exec.SpillAuto && size > opts.Threshold)
 	if !spill {
+		// --raw is the document byte for byte, in agent mode too.
+		output.MarkPassthrough(currentStdout(cmdContext(cmd)))
 		if _, werr := currentStdout(cmdContext(cmd)).Write(doc); werr != nil {
 			return werr
 		}

@@ -40,8 +40,9 @@ undeclared resolves to ` + "`experimental`" + `, never to ` + "`stable`" + `.
 The strongest promise dtctl makes is not one a command can acquire by nobody
 having thought about it.
 
-Deprecation is not a tier: a deprecated command is still stable in shape and is
-merely scheduled for removal. It is recorded on the same line.
+Deprecation is not a tier: a deprecated command or flag is still stable in shape
+and is merely scheduled for removal. It is recorded on the same line, naming the
+release that deprecated it, the release it is removed in, and what to use instead.
 
 A flag line ending in ` + "`(declared)`" + ` carries a tier declaration of its own; any
 other flag inherits its command's. The flags that predate this rule may keep
@@ -368,9 +369,10 @@ func collect(root *cobra.Command) []entry {
 				flag: f.name,
 				// The flag's own promise is capped by its command's: a stable
 				// flag on an experimental command is stable in name only.
-				level:    session.Weakest(e.level, f.level),
-				since:    f.since,
-				declared: f.declared,
+				level:       session.Weakest(e.level, f.level),
+				since:       f.since,
+				declared:    f.declared,
+				deprecation: f.deprecation,
 			})
 		})
 	})
@@ -420,7 +422,10 @@ func globalFlagEntries(root *cobra.Command) []entry {
 	entries := []entry{{path: globalFlagPath, level: Stable}}
 
 	visitFlags(root, func(f flagInfo) {
-		if f.hidden {
+		// pflag hides a deprecated flag from help, but it is still a flag every
+		// command accepts until the removal release, so it stays on the record
+		// with its deprecation -- dropping it would read as a withdrawal.
+		if f.hidden && f.deprecation == nil {
 			return
 		}
 		if f.name == "help" {
@@ -430,11 +435,12 @@ func globalFlagEntries(root *cobra.Command) []entry {
 			return
 		}
 		entries = append(entries, entry{
-			path:     globalFlagPath,
-			flag:     f.name,
-			level:    f.level,
-			since:    f.since,
-			declared: f.declared,
+			path:        globalFlagPath,
+			flag:        f.name,
+			level:       f.level,
+			since:       f.since,
+			declared:    f.declared,
+			deprecation: f.deprecation,
 		})
 	})
 	return entries

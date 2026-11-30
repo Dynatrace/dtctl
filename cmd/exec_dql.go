@@ -37,6 +37,7 @@ Examples:
   # Output as JSON (use 'dtctl query -o json' instead)
   dtctl query "fetch logs" -o json
 `,
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Show deprecation warning
 			output.FprintWarning(currentStderr(cmdContext(cmd)), "'dtctl exec dql' is deprecated. Use 'dtctl query' instead.")
@@ -71,6 +72,7 @@ Examples:
 	// The query can be the positional argument instead: reject only an
 	// explicitly empty --file.
 	rejectEmptyFlag(c, "file")
+	markScopesDQL(c)
 	return c
 }
 

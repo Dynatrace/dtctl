@@ -61,7 +61,7 @@ Examples:
 
   # LLM-optimized markdown guide
   dtctl commands howto`,
-		Args: cobra.MaximumNArgs(1),
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCommandsListing(cmd, args, briefMode, fullMode, requiredScopesMode)
 		},
@@ -71,6 +71,7 @@ Examples:
 	c.Flags().BoolVar(&requiredScopesMode, "required-scopes", false, "print the minimal token scope union for the (optionally filtered) command set")
 	c.MarkFlagsMutuallyExclusive("brief", "full")
 	stability.MarkStable(c)
+	markLocal(c)
 	return c
 }
 
@@ -90,6 +91,7 @@ an AI agent's system prompt or context.
 Examples:
   dtctl commands howto
   dtctl commands howto | pbcopy    # Copy to clipboard on macOS`,
+		Args: noArgs,
 		RunE: runHowto,
 	}
 	stability.MarkStable(c)
@@ -142,12 +144,28 @@ func runCommandsListing(cmd *cobra.Command, args []string, briefMode, fullMode, 
 	//   default → minimal overview, --brief → brief, --full → full.
 	switch {
 	case fullMode:
-		return commands.WriteValue(currentStdout(cmdContext(cmd)), listing, format)
+		return writeCatalog(cmd, listing, format)
 	case briefMode:
-		return commands.WriteValue(currentStdout(cmdContext(cmd)), commands.NewBrief(listing), format)
+		return writeCatalog(cmd, commands.NewBrief(listing), format)
 	default:
-		return commands.WriteValue(currentStdout(cmdContext(cmd)), commands.NewMinimal(listing), format)
+		return writeCatalog(cmd, commands.NewMinimal(listing), format)
 	}
+}
+
+// writeCatalog prints a catalog variant in format, or in agent mode wraps it
+// in the envelope. The catalog keeps its TOON default there: with no -o the
+// result is a TOON string, as `-o toon` gives every other command.
+func writeCatalog(cmd *cobra.Command, v any, format string) error {
+	ctx := cmdContext(cmd)
+	if agentMode(ctx) {
+		printer := newPrinterCtx(ctx)
+		ap := enrichAgent(printer, "commands", "")
+		if !cmd.Flags().Changed("output") {
+			ap.SetResultFormat("toon")
+		}
+		return printer.Print(v)
+	}
+	return commands.WriteValue(currentStdout(ctx), v, format)
 }
 
 // commandsFormat returns the output format for the commands catalog. It defaults
@@ -193,6 +211,12 @@ func annotateListingContext(ctx context.Context, l *commands.Listing) {
 
 // writeRequiredScopes prints a scope union in the requested output format.
 func writeRequiredScopes(ctx context.Context, scopes []string, format string) error {
+	if scopes == nil {
+		scopes = []string{}
+	}
+	if ok, err := printAgentResult(ctx, "commands", "", map[string][]string{"required_scopes": scopes}); ok {
+		return err
+	}
 	switch format {
 	case "json":
 		enc := json.NewEncoder(currentStdout(ctx))
@@ -215,6 +239,14 @@ func writeRequiredScopes(ctx context.Context, scopes []string, format string) er
 
 func runHowto(cmd *cobra.Command, args []string) error {
 	listing := commands.Build(cmd.Root())
+	if agentMode(cmdContext(cmd)) {
+		var b strings.Builder
+		if err := commands.GenerateHowto(&b, listing); err != nil {
+			return err
+		}
+		_, err := printAgentResult(cmdContext(cmd), "commands", "howto", map[string]string{"markdown": b.String()})
+		return err
+	}
 	return commands.GenerateHowto(currentStdout(cmdContext(cmd)), listing)
 }
 

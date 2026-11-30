@@ -16,9 +16,8 @@ var verifyAnalyzerCmd = newVerifyAnalyzerCmd()
 
 func newVerifyAnalyzerCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "analyzer <name>",
-		Aliases: []string{"az"},
-		Short:   "Validate a Davis analyzer input without executing it",
+		Use:   "analyzer <name>",
+		Short: "Validate a Davis analyzer input without executing it",
 		Long: `Validate an input for a Davis AI analyzer without executing it.
 
 This calls the analyzer's validate endpoint and reports whether the input is
@@ -45,7 +44,7 @@ Examples:
   # Structured output
   dtctl verify analyzer dt.statistics.GenericForecastAnalyzer -f input.json -o json
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 
@@ -76,7 +75,11 @@ Examples:
 			// (getAnalyzerValidateExitCode always returns non-zero when err != nil).
 			if err != nil {
 				fmt.Fprintln(currentStderr(cmdContext(cmd)), err)
-				return &silentExitError{code: exitCode, reason: err.Error()}
+				return &silentExitError{code: exitCode, reason: err.Error(), cause: err}
+			}
+
+			if handled, err := agentVerdict(cmdContext(cmd), "analyzer", result, exitCode, "analyzer validation failed"); handled {
+				return err
 			}
 
 			switch outputFmt {

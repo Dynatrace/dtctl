@@ -21,7 +21,7 @@ var editSegmentCmd = newEditSegmentCmd()
 func newEditSegmentCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:     "segment <uid>",
-		Aliases: []string{"seg", "filter-segment", "filter-segments"},
+		Aliases: []string{"seg"},
 		Short:   "Edit a filter segment",
 		Long: `Edit a filter segment by opening it in your default editor.
 
@@ -38,7 +38,7 @@ Examples:
   # Edit a segment in JSON
   dtctl edit segment <uid> --format=json
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			uid := args[0]
 
@@ -149,6 +149,7 @@ Examples:
 	}
 	c.Flags().StringP("format", "", "yaml", "edit format (yaml|json)")
 	stability.MarkStable(c)
+	markResolvesUser(c)
 	return c
 }
 

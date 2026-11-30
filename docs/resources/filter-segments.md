@@ -170,8 +170,8 @@ Segments support multiple aliases for convenience:
 
 | Context | Primary | Aliases |
 | --- | --- | --- |
-| `get` | `segments` | `segment`, `seg`, `filter-segments`, `filter-segment` |
-| `describe` | `segment` | `seg`, `filter-segment` |
-| `create` | `segment` | `seg`, `filter-segment` |
-| `edit` | `segment` | `seg`, `filter-segment` |
-| `delete` | `segment` | `segments`, `seg`, `filter-segment`, `filter-segments` |
+| `get` | `segments` | `segment`, `seg` |
+| `describe` | `segment` | `seg` |
+| `create` | `segment` | `seg` |
+| `edit` | `segment` | `seg` |
+| `delete` | `segment` | `segments`, `seg` |

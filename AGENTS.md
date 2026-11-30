@@ -113,6 +113,8 @@ stability.MarkStable(getWorkflowsCmd)                        // yes, this is req
 stability.Mark(ingestCmd, stability.Experimental, "0.39.0")  // since-version required
 stability.MarkFlag(queryCmd, "spill", stability.Experimental, "0.39.0")
 stability.MarkFlagStable(queryCmd, "limit")                  // a new flag on a stable command
+stability.DeprecateFlag(c, "deleted-after", stability.Deprecation{ // renamed flag: record, not bare MarkDeprecated
+	Since: "0.48.0", RemoveIn: "1.0.0", Replacement: "--deleted-since"})
 addDevelopmentCommand(rootCmd, accountCmd, "account")        // top-level, in cmd/
 cmd.AddDevelopmentCommand(serve.NewCommand(), "serve")       // wired from main
 ```
@@ -137,6 +139,10 @@ make every `stable` badge worthless. dtctl carves the tier out of that policy:
 does next, and the only exit is a deprecation whose removal lands **at least two
 minor releases** later, so there is always a release that both warns and works.
 `stability.Lint` fails the build on a shorter window or an incomplete record.
+A flag is deprecated with `stability.DeprecateFlag`, which records the schedule
+on the flag *and* calls cobra's `MarkDeprecated` (the warning, the hiding,
+`DTCTL_NO_DEPRECATED`); a bare `MarkDeprecated` leaves no record, so Lint
+rejects it.
 The policy is user-facing in the manifest header ("What `stable` promises before
 1.0"); `pkg/stability/manifest.go` is where you edit it.
 
@@ -203,8 +209,9 @@ surface is a broken promise, not a cleanup** — and because a drift gate only
 compares the manifest to the tree it was generated from, a PR that demotes a
 command *and* regenerates looks perfectly clean to it. `make stability-compat`
 closes that: it diffs the manifest against `origin/main` and refuses a stable
-entry that vanished (unless it was already deprecated there) or came back
-weaker. CI runs it on every PR.
+entry that vanished (unless it was already deprecated there, or is a flag of
+a command deprecated there and removed with it, and the release it ships in has
+reached the recorded removal version) or came back weaker. CI runs it on every PR.
 
 The manifest also lists the root command's persistent flags under a synthetic
 `(global)` group. A flag that appears nowhere in the file would be stable by
@@ -288,17 +295,16 @@ fails if the flag is gone but the entry stays.
 survives with the flag hidden. `create azure connection` keeps one (the
 `federatedIdentityCredential` path needs none of the renamed credential flags),
 so the flag mark is right. `update azure connection` does not: it requires one
-of `--directoryId`/`--applicationId`/`--clientSecret`, so at a stable floor
+of `--directory-id`/`--application-id`/`--client-secret`, so at a stable floor
 `--help` offers only `--name` and every invocation fails demanding three flags
 the floor just hid. Demote the *command* there — a `stability_blocked` error
 that names the exception which would admit it beats a dead end. The split is
 pinned by `pre10DemotedCommands` / `pre10SurvivingCommands` in the same test.
 
 The other reason to mark the command is that the break lives in no flag at all:
-`exec workflow` starts waiting by default, so there is nothing narrower to
-annotate. `logs workflow-execution` was demoted for reshaping its agent-mode
-output before the agent-mode exception above existed. A reshape of agent-mode
-output alone no longer demotes a command. Note that
+`exec workflow` was demoted until it started waiting by default, because there
+was nothing narrower to annotate. A reshape of agent-mode output alone does not
+demote a command. Note that
 the manifest reports a flag's *effective* tier, so demoting a command shows up
 on every flag underneath it.
 
@@ -307,6 +313,20 @@ on every flag underneath it.
 1. **SDK layer** (`sdk/api/<name>/`): Create typed API wrapper with CRUD functions using `httpclient.Client`. No file I/O, no display logic.
 2. **CLI layer** (`pkg/resources/<name>/`): Create resource handler that delegates to SDK. Handle file reading, display fields, name resolution here. Read user-supplied paths through `pkg/vfs`, never `os` directly (see [Embedding Invariants](#-critical-embedding-invariants-)).
 3. **Commands**: Add to `cmd/get.go`, `cmd/describe.go`, etc. Mutating verbs need a safety check; `-f`/`--file` flags go through `vfs` and are declared with `markFileFlag` (rule 1); no `os.Exit`, no ungated subprocess. Build each command in a `newXCmd()` constructor (flags bound to variables local to it, stability tier declared inside), attach it in `init()` as usual **and** list it in `newCommandTree` in `cmd/root_factory.go`; read the run's state through `cmdContext(cmd)` (see [Embedding Invariants](#-critical-embedding-invariants-) rule 7).
+3b. **Scopes**: `engine.Parse` reports a command's scope bounds from its
+   `auth.ResourceScopes` entry (`pkg/auth/resource_scopes.go`): the entry
+   at the verb's access level is the minimum (without a list that has
+   alternatives); that entry, its alternatives and the read scopes are the
+   maximum. For a nested command, see the scope bounds section of
+   [SERVICE_ENGINE_DESIGN.md](docs/dev/SERVICE_ENGINE_DESIGN.md). A command that never reaches the platform is `markLocal`; one
+   that calls only Grail storage APIs (DQL, filter segments), whose scopes
+   all match `storage:*:read`, is `markScopesDQL`; one that runs DQL besides
+   its resource's API `markRunsDQL`; one that finds the current user
+   `markResolvesUser` (`markResolvesUserWithFlag` when a flag such as
+   `--mine` makes it do so); one whose payload or target decides what is
+   called (caller code, an analyzer) `markScopesAny`. A command with neither
+   entry nor declaration fails the build.
+   *Guard*: `go test ./cmd/ -run 'TestScopeBoundsOverTheTree|TestLocalCommandsArePinned|TestDQLStatementCommandsAreDeclared|TestScopesDQLCoversFilterSegments|TestReadAlternativesKeepTheVerbsOwnScopes|TestDQLRunnersAreDeclared|TestPackageDQLRunnersAreDeclared|TestUserResolversAreDeclared|TestPinnedBounds' && go test ./pkg/engine/ -run TestParse_ScopeBounds`
 4. Register in resolver
 5. Add tests: `sdk/api/<name>/*_test.go` (SDK unit tests) + `test/e2e/<name>_test.go` (E2E)
 5b. **Declare the stability tier** — every command, stable ones included; the

@@ -14,11 +14,11 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	toon "github.com/toon-format/toon-go"
-	"gopkg.in/yaml.v3"
 
 	"github.com/Dynatrace/dtctl/pkg/auth"
 	"github.com/Dynatrace/dtctl/pkg/plugin"
 	"github.com/Dynatrace/dtctl/pkg/stability"
+	dtformat "github.com/Dynatrace/dtctl/pkg/util/format"
 	"github.com/Dynatrace/dtctl/pkg/version"
 )
 
@@ -656,8 +656,8 @@ func visitOwnFlags(cmd *cobra.Command, fn func(*pflag.Flag)) {
 //
 // The comparison is by identity, not by name: a command may redefine a name an
 // ancestor already uses persistently, and cobra then binds the command's own
-// flag (`dtctl diff --context` is an int line count, not the global string
-// context). Matching on the name alone would drop every such flag from the
+// flag (a local flag that reuses a global name binds to the command's own value,
+// not the global one). Matching on the name alone would drop every such flag from the
 // catalog. Only the nearest ancestor that declares the name matters — that is
 // the one cobra would have merged in.
 func inheritedFlag(cmd *cobra.Command, f *pflag.Flag) bool {
@@ -1110,12 +1110,8 @@ func WriteTo(w io.Writer, l *Listing, format string) error {
 func WriteValue(w io.Writer, v any, format string) error {
 	switch format {
 	case "yaml", "yml":
-		enc := yaml.NewEncoder(w)
-		enc.SetIndent(2)
-		if err := enc.Encode(v); err != nil {
-			return err
-		}
-		return enc.Close()
+		// The JSON shape, so YAML names every field as JSON does.
+		return dtformat.EncodeJSONShapedYAML(w, v)
 	case "toon":
 		// Round-trip through JSON to get a generic representation that
 		// respects json struct tags, then encode as TOON.
