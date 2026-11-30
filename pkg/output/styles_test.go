@@ -284,3 +284,28 @@ func TestDemoVisualizations(t *testing.T) {
 	// Print to test output
 	t.Log(buf.String())
 }
+
+func TestTrueColorEnabled(t *testing.T) {
+	defer ResetColorCache()
+	os.Unsetenv("NO_COLOR")
+	t.Setenv("FORCE_COLOR", "1")
+	for _, tc := range []struct {
+		colorterm string
+		want      bool
+	}{{"truecolor", true}, {"24bit", true}, {"", false}, {"256color", false}} {
+		ResetColorCache()
+		t.Setenv("COLORTERM", tc.colorterm)
+		if got := TrueColorEnabled(); got != tc.want {
+			t.Errorf("COLORTERM=%q: TrueColorEnabled() = %v", tc.colorterm, got)
+		}
+	}
+	ResetColorCache()
+	t.Setenv("NO_COLOR", "1")
+	t.Setenv("COLORTERM", "truecolor")
+	if TrueColorEnabled() {
+		t.Error("NO_COLOR must turn 24-bit color off too")
+	}
+	if got := RGB(46, 91, 214); got != "\033[38;2;46;91;214m" {
+		t.Errorf("RGB = %q", got)
+	}
+}

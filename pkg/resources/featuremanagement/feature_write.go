@@ -52,7 +52,6 @@ type FeatureCreateSpec struct {
 	FlagValues []string
 }
 
-// Body builds the create request.
 // variantKeyPattern is the service's own constraint on a variant key, checked
 // here only so the error names the rule instead of echoing the regex after a
 // round trip. It must never be stricter than the service's.
@@ -65,6 +64,7 @@ func checkVariantKey(flag, key string) error {
 	return fmt.Errorf("%s: invalid variant key %q: use 2-256 lowercase letters, digits, '-', '_' or '.', starting and ending with a letter or digit", flag, key)
 }
 
+// Body builds the create request.
 func (s FeatureCreateSpec) Body() (FeatureCreate, error) {
 	keys := s.Variants
 	if len(keys) == 0 {

@@ -202,10 +202,13 @@ Examples:
 			if useActionDescribeTextView(ctx) {
 				newFMUserNames(c).modificationInfo(&ft.ModificationInfo)
 				// The feature's variant order picks the colors, as in describe
-				// fm feature; without it (no read access) variants print plain.
+				// fm feature; without it (no read access) variants print plain,
+				// and with color off it is not fetched at all.
 				var colors fmVariantColors
-				if f, err := featuremanagement.NewHandler(c).GetFeature(project, args[0]); err == nil {
-					colors = newFMVariantColors(f.Variants)
+				if output.ColorEnabled() {
+					if f, err := featuremanagement.NewHandler(c).GetFeature(project, args[0]); err == nil {
+						colors = newFMVariantColors(f.Variants)
+					}
 				}
 				printFMTargetingDescribe(currentStdout(ctx), ft, colors, fmProjectArg(cmd))
 				for _, w := range featuremanagement.ShadowedRules(ft.Targeting.Rules) {
