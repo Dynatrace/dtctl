@@ -109,7 +109,7 @@ Dynatrace Account Management console (myaccount.dynatrace.com).`,
 			if ctx.AccountUUID == "" {
 				if nc, err := cfg.GetContext(cfg.CurrentContext); err == nil {
 					nc.Context.AccountUUID = accountUUID
-					if saveErr := cfg.Save(); saveErr != nil {
+					if saveErr := keyringCleanupAsWarning(cmdContext(cmd), cfg.Save()); saveErr != nil {
 						output.FprintWarning(currentStderr(cmdContext(cmd)), "Could not persist account-uuid to context: %v", saveErr)
 					}
 				}

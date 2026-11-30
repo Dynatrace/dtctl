@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -39,6 +40,21 @@ func loadRawConfig(ctx context.Context) (*config.Config, error) {
 // DTCTL_CONFIG would be written to a different file (global or a local
 // .dtctl.yaml), silently clobbering it.
 func saveConfig(ctx context.Context, cfg *config.Config) error {
+	return keyringCleanupAsWarning(ctx, saveConfigTo(ctx, cfg))
+}
+
+// keyringCleanupAsWarning turns a *config.KeyringCleanupError into a warning:
+// the file was written, only a stale keyring entry could not be removed.
+func keyringCleanupAsWarning(ctx context.Context, err error) error {
+	var warn *config.KeyringCleanupError
+	if errors.As(err, &warn) {
+		output.FprintWarning(currentStderr(ctx), "%v", warn)
+		return nil
+	}
+	return err
+}
+
+func saveConfigTo(ctx context.Context, cfg *config.Config) error {
 	if cfgFile(ctx) != "" {
 		return cfg.SaveTo(cfgFile(ctx))
 	}
@@ -72,7 +88,7 @@ func loadConfigForWrite(ctx context.Context, global bool) (*config.Config, error
 // round-trips a single file.
 func saveConfigForWrite(ctx context.Context, cfg *config.Config, global bool) error {
 	if global {
-		return cfg.Save()
+		return keyringCleanupAsWarning(ctx, cfg.Save())
 	}
 	return saveConfig(ctx, cfg)
 }
@@ -121,8 +137,10 @@ func newConfigViewCmd() *cobra.Command {
 				return err
 			}
 
+			// A token loaded from ${VAR} is shown as the reference, never as
+			// the secret it resolved to.
 			printer := newPrinterCtx(cmdContext(cmd))
-			return printer.Print(cfg)
+			return printer.Print(cfg.TokensAsStored())
 		},
 	}
 	stability.MarkStable(c)
@@ -387,9 +405,12 @@ func newConfigSetCredentialsCmd() *cobra.Command {
 				return err
 			}
 
-			if config.IsKeyringAvailable() {
+			switch {
+			case config.IsEnvReference(token):
+				output.FprintSuccess(currentStderr(cmdContext(cmd)), "Credentials %q set as a reference to %s, resolved from the environment at runtime", name, token)
+			case config.IsKeyringAvailable():
 				output.FprintSuccess(currentStderr(cmdContext(cmd)), "Credentials %q stored securely in %s", name, config.KeyringBackend())
-			} else {
+			default:
 				output.FprintWarning(currentStderr(cmdContext(cmd)), "Credentials %q set (stored in plaintext, keyring not available)", name)
 			}
 			if !global {
@@ -463,10 +484,9 @@ Examples:
 
 // deleteCredentials removes a stored credential and every cached derivative.
 func deleteCredentials(cmd *cobra.Command, name string) error {
-	// loadRawConfig, not loadConfigRaw: this command rewrites the config file,
-	// and the expanding loader would resolve every ${VAR} in it and save the
-	// resolved values back — writing a *different* credential's secret into the
-	// file in plaintext. See CONFIG_CONTRACT.md, "Write rules".
+	// loadRawConfig: this command only rewrites the config file and needs no
+	// resolved value, so it reads the file as written. See CONFIG_CONTRACT.md,
+	// "Write rules".
 	cfg, err := loadRawConfig(cmdContext(cmd))
 	if err != nil {
 		return err
