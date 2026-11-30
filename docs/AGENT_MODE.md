@@ -83,7 +83,7 @@ Error codes are stable identifiers that agents can match on programmatically:
 | `header_refused` | The embedding host's policy refuses a header passed to `exec api -H` | Don't retry; drop the header, the message says why |
 | `capability_disabled` | A host ability (plugin, alias, hook, editor, browser) isn't granted | Don't retry; use an in-process alternative |
 | `hook_rejected` | A pre-apply hook rejected the resource | Fix the resource, or apply with `--no-hooks` |
-| `validation_error` | Local input validation failed | Fix the file or flags |
+| `validation_error` | Local input validation failed, including a command line dtctl refuses: a missing required flag, the wrong number of arguments, flags that may not be combined, an empty or invalid flag value | Fix the file, flags or arguments; check `--help` |
 | `unknown_command` | Unknown command, resource type or flag | Follow the suggestion (a runnable command where dtctl can name one); re-read `dtctl commands` |
 | `context_error` | No active context, or the named context is missing | Select a context (`dtctl ctx <name>`) |
 | `config_error` | The dtctl config could not be read or is invalid | Report it; needs human repair |
@@ -152,7 +152,7 @@ that do not parse the envelope:
 |---|---|---|
 | `0` | Success | -- |
 | `1` | General failure | every code not listed below |
-| `2` | Usage error | `unknown_command`, `profile_blocked`, `stability_blocked`, `deprecated_surface`, `development_disabled`, `unsupported_in_service`, `header_refused`, and `validation_error` for an empty flag value |
+| `2` | Usage error | `unknown_command`, `profile_blocked`, `stability_blocked`, `deprecated_surface`, `development_disabled`, `unsupported_in_service`, `header_refused`, and `validation_error` for a malformed command line (missing required flag, wrong number of arguments, flags that may not be combined, empty or invalid flag value) |
 | `3` | Not authenticated (HTTP 401) | `auth_required` |
 | `4` | Resource does not exist (HTTP 404) | `not_found` |
 | `5` | Not allowed (HTTP 403) | `permission_denied`, `insufficient_scope` |
