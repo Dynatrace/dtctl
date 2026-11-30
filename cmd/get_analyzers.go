@@ -14,7 +14,7 @@ var getAnalyzersCmd = newGetAnalyzersCmd()
 func newGetAnalyzersCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:     "analyzers [name]",
-		Aliases: []string{"analyzer", "az"},
+		Aliases: []string{"analyzer"},
 		Short:   "Get Davis AI analyzers",
 		Long: `Get available Davis AI analyzers.
 

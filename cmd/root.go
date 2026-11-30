@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -256,7 +257,11 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 	output.ForgetEnvelopeWriter(currentStdout(cmdContext(root)))
 	defer output.ForgetEnvelopeWriter(currentStdout(cmdContext(root)))
 
-	executed, err := root.ExecuteContextC(cmdContext(root))
+	var executed *cobra.Command
+	err := removedAliasError(root, spanArgs)
+	if err == nil {
+		executed, err = root.ExecuteContextC(cmdContext(root))
+	}
 	if err != nil {
 		// cobra stops before the root's PersistentPreRunE when the arguments
 		// do not validate; the error is still reported under the invocation's
@@ -1649,6 +1654,114 @@ func requireSubcommand(cmd *cobra.Command, args []string) error {
 		UsageHint: fmt.Sprintf("Run '%s --help' for available resources", cmd.CommandPath()),
 		Runnable:  []string{"dtctl commands"},
 	}
+}
+
+// removedAliases are aliases dtctl removed because they named something else
+// (#851), keyed by "<verb> <alias>" and mapped to the command they reached. An
+// alias is a shortening of its command's name or a singular/plural variant of
+// it; the alias tests in test/stability guard the rule. This
+// table only turns the resulting failure into a pointer (removedAliasError).
+var removedAliases = map[string]string{
+	"get az":       "analyzers",
+	"describe az":  "analyzer",
+	"exec az":      "analyzer",
+	"verify az":    "analyzer",
+	"exec cp":      "copilot",
+	"describe set": "settings",
+	"claim share":  "environment-share",
+
+	"get filter-segment":       "segments",
+	"get filter-segments":      "segments",
+	"describe filter-segment":  "segment",
+	"describe filter-segments": "segment",
+	"create filter-segment":    "segment",
+	"create filter-segments":   "segment",
+	"edit filter-segment":      "segment",
+	"edit filter-segments":     "segment",
+	"delete filter-segment":    "segment",
+	"delete filter-segments":   "segment",
+}
+
+// removedAliasError answers a command line that names a removed alias before
+// cobra parses it. Parsing would fail first on a flag the verb does not know
+// (`create filter-segment -f x.yaml` dies on -f) or run a verb that has no
+// refusal of its own (`verify az` prints verify's help), so the pointer would
+// never be reached. The correction is the caller's own argv with only the
+// alias replaced: every flag stays where it was typed, --context included, so
+// running it targets the same environment.
+func removedAliasError(root *cobra.Command, argv []string) error {
+	verb, _, err := root.Find(argv)
+	if err != nil || verb == nil || verb.Parent() != root {
+		return nil
+	}
+	idx := positionalIndexes(verb, argv)
+	if len(idx) < 2 || (argv[idx[0]] != verb.Name() && !slices.Contains(verb.Aliases, argv[idx[0]])) {
+		return nil
+	}
+	alias := argv[idx[1]]
+	to, ok := removedAliases[verb.Name()+" "+alias]
+	if !ok {
+		return nil
+	}
+	// The surface guards (profile, blocked commands, stability floor,
+	// deprecated surface) answer first: a masked verb or a masked target gets
+	// its own refusal from cobra, never a hint that names the hidden command.
+	if surfaceMasked(verb) {
+		return nil
+	}
+	if target, _, err := verb.Find([]string{to}); err != nil || target == verb || surfaceMasked(target) {
+		return nil
+	}
+	corrected := slices.Clone(argv)
+	corrected[idx[1]] = to
+	return &suggest.CommandError{
+		Command:    alias,
+		Message:    fmt.Sprintf("unknown resource type %q (alias removed)", alias),
+		Suggestion: &suggest.Suggestion{Value: to},
+		Runnable:   []string{"dtctl " + strings.Join(quoteCommandArgs(corrected), " ")},
+	}
+}
+
+// surfaceMasked reports whether a surface stage masked c or replaced its body
+// with a guard (which is what turns flag parsing off on a command).
+func surfaceMasked(c *cobra.Command) bool {
+	return c.DisableFlagParsing || c.Annotations[commands.MaskedAnnotation] == "true"
+}
+
+// positionalIndexes returns the argv positions cobra would read as arguments
+// rather than flags or flag values, judging flags as cmd (and its parents)
+// declare them. A flag cmd does not know is assumed to take a value, as
+// cobra's own command lookup assumes.
+func positionalIndexes(cmd *cobra.Command, argv []string) []int {
+	takesValue := func(f *pflag.Flag) bool { return f == nil || f.NoOptDefVal == "" }
+	var idx []int
+	for i := 0; i < len(argv); i++ {
+		a := argv[i]
+		switch {
+		case a == "--":
+			for j := i + 1; j < len(argv); j++ {
+				idx = append(idx, j)
+			}
+			return idx
+		case strings.HasPrefix(a, "--"):
+			if !strings.Contains(a, "=") && takesValue(cmd.Flag(a[2:])) {
+				i++
+			}
+		case strings.HasPrefix(a, "-") && len(a) > 1:
+			if len(a) == 2 {
+				f := cmd.Flags().ShorthandLookup(a[1:])
+				if f == nil {
+					f = cmd.InheritedFlags().ShorthandLookup(a[1:])
+				}
+				if takesValue(f) {
+					i++
+				}
+			}
+		default:
+			idx = append(idx, i)
+		}
+	}
+	return idx
 }
 
 func quoteCommandArgs(args []string) []string {

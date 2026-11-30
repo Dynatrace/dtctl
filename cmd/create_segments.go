@@ -32,7 +32,7 @@ Examples:
   # Dry run to preview
   dtctl create segment -f segment.yaml --dry-run
 `,
-		Aliases: []string{"seg", "filter-segment", "filter-segments"},
+		Aliases: []string{"seg"},
 		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			file, _ := cmd.Flags().GetString("file")
