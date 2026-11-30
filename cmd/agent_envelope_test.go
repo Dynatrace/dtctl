@@ -216,3 +216,21 @@ func TestAliasList_AgentModeHasJSONKeys(t *testing.T) {
 	isolatedConfig(t, envelopeTestConfig)
 	require.JSONEq(t, `[]`, string(runAgent(t, "alias", "list").Result))
 }
+
+// A failing verdict honours --jq and -o toon, as a passing one does.
+func TestVerify_FailingVerdictKeepsJQAndFormat(t *testing.T) {
+	const invalid = `{"valid":false,"notifications":[{"severity":"ERROR","message":"bad"}]}`
+
+	code, resp, _ := runAgentAgainst(t, invalid, nil, "verify", "query", "fetch nope", "--jq", ".valid")
+	require.Equal(t, 1, code)
+	require.False(t, resp.OK)
+	require.Equal(t, "verification_failed", resp.Error.Code)
+	require.Equal(t, false, resp.Result, "--jq applies to the result")
+
+	code, resp, _ = runAgentAgainst(t, invalid, nil, "verify", "query", "fetch nope", "-o", "toon")
+	require.Equal(t, 1, code)
+	require.False(t, resp.OK)
+	toon, ok := resp.Result.(string)
+	require.True(t, ok, "-o toon encodes the result as a TOON string, got %#v", resp.Result)
+	require.Contains(t, toon, "valid: false")
+}

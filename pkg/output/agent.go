@@ -472,6 +472,18 @@ func (p *AgentPrinter) UseAutoByDefault() {
 
 // Print writes a single result wrapped in the agent envelope.
 func (p *AgentPrinter) Print(data interface{}) error {
+	return p.print(data, nil)
+}
+
+// PrintFailure writes one ok:false envelope with detail and data as its
+// result, transformed and encoded exactly as Print would (--jq, the clip,
+// -o toon/auto): a failing verdict that carries its data is shaped like the
+// passing one.
+func (p *AgentPrinter) PrintFailure(detail *ErrorDetail, data interface{}) error {
+	return p.print(data, detail)
+}
+
+func (p *AgentPrinter) print(data interface{}, detail *ErrorDetail) error {
 	transformed, err := ApplyJQ(p.jqFilter, data)
 	if err != nil {
 		return err
@@ -487,8 +499,9 @@ func (p *AgentPrinter) Print(data interface{}) error {
 		return err
 	}
 	resp := Response{
-		OK:       true,
+		OK:       detail == nil,
 		Result:   result,
+		Error:    detail,
 		Context:  p.ctx,
 		Metadata: p.metadata,
 	}

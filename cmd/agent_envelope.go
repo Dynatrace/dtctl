@@ -145,11 +145,7 @@ func ensureAgentEnvelope(ctx context.Context, executed *cobra.Command, silent *s
 			}
 			cause = errors.New(reason)
 		}
-		detail := errorToDetail(ctx, cause)
-		if silent.errCode != "" {
-			detail.Code = silent.errCode
-		}
-		_ = output.PrintPartialError(w, detail, silent.result)
+		_ = output.PrintError(w, errorToDetail(ctx, cause))
 		return
 	}
 	_ = output.EncodeEnvelope(w, output.Response{
@@ -199,13 +195,18 @@ func agentVerdict(ctx context.Context, resource string, result interface{}, exit
 	if exitCode == 0 {
 		return printAgentResult(ctx, "verify", resource, result)
 	}
-	return true, &silentExitError{
-		code:    exitCode,
-		reason:  reason,
-		cause:   errors.New(reason),
-		result:  result,
-		errCode: "verification_failed",
+	printer := newPrinterCtx(ctx)
+	ap := enrichAgent(printer, "verify", resource)
+	if ap == nil {
+		return true, fmt.Errorf("verify %s: no agent printer in agent mode", resource)
 	}
+	detail := errorToDetail(ctx, errors.New(reason))
+	detail.Code = "verification_failed"
+	if err := ap.PrintFailure(detail, result); err != nil {
+		return true, err
+	}
+	// The envelope is out; the code still reports the failure class.
+	return true, &silentExitError{code: exitCode, reason: reason}
 }
 
 // humanView reports whether to render a command's human text view: the
