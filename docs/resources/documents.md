@@ -131,6 +131,7 @@ dtctl restore document doc-123 5
 
 dtctl delete document doc-123
 dtctl get trash
+dtctl get trash --deleted-since 7d
 dtctl describe trash doc-123
 dtctl restore trash doc-123
 dtctl delete trash doc-123 --permanent
