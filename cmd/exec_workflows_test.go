@@ -77,6 +77,7 @@ func TestExecWorkflowRunE_SendsWorkflowInputRequest(t *testing.T) {
 
 	cmd := newExecWorkflowRunCmdForTest()
 	_ = cmd.Flags().Set("input", `{"enabled":true,"count":2}`)
+	_ = cmd.Flags().Set("no-wait", "true")
 
 	err := cmd.RunE(cmd, []string{"wf-123"})
 	if err != nil {
@@ -87,7 +88,7 @@ func TestExecWorkflowRunE_SendsWorkflowInputRequest(t *testing.T) {
 	}
 }
 
-func TestExecWorkflowRunE_SetsMonitorQueryParamWhenWaiting(t *testing.T) {
+func TestExecWorkflowRunE_WaitsByDefault(t *testing.T) {
 	ms := testutil.NewMockServer(t, map[string]http.HandlerFunc{
 		"/platform/automation/v1/workflows/wf-123/run": func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodPost {
@@ -116,8 +117,8 @@ func TestExecWorkflowRunE_SetsMonitorQueryParamWhenWaiting(t *testing.T) {
 	}()
 	gFlags.cfgFile = configPath
 
+	// No flag: exec workflow waits by default.
 	cmd := newExecWorkflowRunCmdForTest()
-	_ = cmd.Flags().Set("wait", "true")
 
 	err := cmd.RunE(cmd, []string{"wf-123"})
 	if err != nil {
@@ -128,9 +129,8 @@ func TestExecWorkflowRunE_SetsMonitorQueryParamWhenWaiting(t *testing.T) {
 	}
 }
 
-// TestExecWorkflowWaitFlags pins the interim wait controls: --no-wait exists
-// and defaults to false, and --wait still works but is hidden and deprecated
-// until the default flips to waiting (#528) and removes it.
+// TestExecWorkflowWaitFlags pins the wait control: --no-wait exists and
+// defaults to false (so exec workflow waits), and --wait is gone.
 func TestExecWorkflowWaitFlags(t *testing.T) {
 	f := execWorkflowCmd.Flags().Lookup("no-wait")
 	if f == nil {
@@ -139,22 +139,31 @@ func TestExecWorkflowWaitFlags(t *testing.T) {
 	if f.DefValue != "false" {
 		t.Errorf("--no-wait default = %q, want false", f.DefValue)
 	}
-	w := execWorkflowCmd.Flags().Lookup("wait")
-	if w == nil {
-		t.Fatal("exec workflow --wait must keep working until the default flips")
-	}
-	if w.DefValue != "false" || !w.Hidden || !strings.Contains(w.Deprecated, "--no-wait") {
-		t.Errorf("--wait: default=%q hidden=%v deprecated=%q, want false, hidden, deprecated naming --no-wait", w.DefValue, w.Hidden, w.Deprecated)
+	if execWorkflowCmd.Flags().Lookup("wait") != nil {
+		t.Error("exec workflow --wait must be removed")
 	}
 }
 
-func TestExecWorkflowRejectsContradictoryWaitFlags(t *testing.T) {
+// TestExecWorkflowWaitFlagIsUnknown: a script still passing --wait stops with
+// an error that names the flag and says waiting is now the default. It must
+// not suggest --no-wait, which is the opposite of what the caller asked for.
+func TestExecWorkflowWaitFlagIsUnknown(t *testing.T) {
+	isolatedConfig(t, "contexts: []\n")
+	code, out := captureRun(t, []string{"exec", "workflow", "wf", "--wait", "-A"}, RunOptions{})
+	if code != client.ExitUsageError {
+		t.Errorf("exit = %d, want %d", code, client.ExitUsageError)
+	}
+	env := parseErrorEnvelope(t, out)
+	want := "unknown flag --wait — --wait was removed: dtctl exec workflow waits by default; use --no-wait to return immediately"
+	if env.Error.Message != want || strings.Contains(strings.Join(env.Error.Suggestions, " "), "did you mean") {
+		t.Errorf("envelope = %+v", env.Error)
+	}
+}
+
+func TestExecWorkflowRejectsWaitOnlyFlagsWithNoWait(t *testing.T) {
 	for _, args := range [][]string{
-		{"exec", "workflow", "wf", "--wait", "--no-wait", "-A"},
 		{"exec", "workflow", "wf", "--no-wait", "--timeout", "10m", "-A"},
 		{"exec", "workflow", "wf", "--no-wait", "--show-results", "-A"},
-		{"exec", "workflow", "wf", "--show-results", "-A"},
-		{"exec", "workflow", "wf", "--timeout", "10m", "-A"},
 	} {
 		isolatedConfig(t, "contexts: []\n")
 		code, out := captureRun(t, args, RunOptions{})
@@ -239,7 +248,7 @@ func TestExecWorkflowRunE_SendsLegacyParamsCompatibilityRequestAndWarning(t *tes
 	cmd.SetErr(&stderr)
 	cmd.Flags().SetOutput(&stderr)
 
-	err := cmd.ParseFlags([]string{"--params", "severity=high"})
+	err := cmd.ParseFlags([]string{"--params", "severity=high", "--no-wait"})
 	if err != nil {
 		t.Fatalf("ParseFlags() error = %v", err)
 	}
@@ -379,5 +388,54 @@ func TestExecWorkflowExampleFormatting(t *testing.T) {
 	_ = help
 	if strings.Contains(execWorkflowCmd.Example, "\n\t# Execute with workflow input") {
 		t.Fatalf("expected workflow example to avoid tab indentation, got: %q", execWorkflowCmd.Example)
+	}
+}
+
+// TestExecWorkflowRunE_NonSuccessTerminalStatesFail: a waited run that ends in
+// ERROR or is cancelled (both spellings) fails, so the exit code means "the
+// workflow succeeded".
+func TestExecWorkflowRunE_NonSuccessTerminalStatesFail(t *testing.T) {
+	for state, want := range map[string]string{
+		"ERROR":     "workflow execution failed",
+		"CANCELED":  "workflow execution was cancelled",
+		"CANCELLED": "workflow execution was cancelled",
+		"SUCCESS":   "",
+	} {
+		t.Run(state, func(t *testing.T) {
+			ms := testutil.NewMockServer(t, map[string]http.HandlerFunc{
+				"/platform/automation/v1/workflows/wf-123/run": func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write([]byte(`{"id":"exec-123","workflow":"wf-123","state":"RUNNING"}`))
+				},
+				"/platform/automation/v1/executions/exec-123": func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write([]byte(`{"id":"exec-123","workflow":"wf-123","state":"` + state + `","runtime":1}`))
+				},
+			})
+			defer ms.Close()
+
+			configPath, cleanup := testutil.SetupTestConfig(t, ms.URL)
+			defer cleanup()
+			origCfgFile := cfgFile(context.Background())
+			defer func() { gFlags.cfgFile = origCfgFile }()
+			gFlags.cfgFile = configPath
+			// Human mode: the agent path is covered by TestExecWorkflowAgent_*.
+			clearAgentEnvVars(t)
+			origAgent, origNoAgent := gFlags.agentMode, gFlags.noAgent
+			defer func() { gFlags.agentMode, gFlags.noAgent = origAgent, origNoAgent }()
+			gFlags.agentMode, gFlags.noAgent = false, true
+
+			cmd := newExecWorkflowRunCmdForTest()
+			err := cmd.RunE(cmd, []string{"wf-123"})
+			if want == "" {
+				if err != nil {
+					t.Fatalf("RunE() error = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil || err.Error() != want {
+				t.Fatalf("RunE() error = %v, want %q", err, want)
+			}
+		})
 	}
 }

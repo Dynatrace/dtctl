@@ -297,9 +297,9 @@ that names the exception which would admit it beats a dead end. The split is
 pinned by `pre10DemotedCommands` / `pre10SurvivingCommands` in the same test.
 
 The other reason to mark the command is that the break lives in no flag at all:
-`exec workflow` starts waiting by default, so there is nothing narrower to
-annotate. A reshape of agent-mode output alone does not demote a command.
-Note that
+`exec workflow` was demoted until it started waiting by default, because there
+was nothing narrower to annotate. A reshape of agent-mode output alone does not
+demote a command. Note that
 the manifest reports a flag's *effective* tier, so demoting a command shows up
 on every flag underneath it.
 

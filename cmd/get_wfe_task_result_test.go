@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -318,8 +317,10 @@ func TestExecWorkflowAgent_ErrorState(t *testing.T) {
 	ap := output.NewAgentPrinter(&buf, ctx)
 
 	err = execWorkflowAgent(cmd, c, executor, execResult, ap, true)
-	if err != nil {
-		t.Fatalf("execWorkflowAgent should not return error (it sets warnings): %v", err)
+	// The envelope stays ok:true with a warning; the exit code reports the failure.
+	var silent *silentExitError
+	if !errors.As(err, &silent) || silent.code != client.ExitError {
+		t.Fatalf("execWorkflowAgent error = %v, want silentExitError with ExitError", err)
 	}
 
 	var envelope map[string]any
@@ -340,32 +341,85 @@ func TestExecWorkflowAgent_ErrorState(t *testing.T) {
 	}
 }
 
+func TestExecWorkflowAgent_CancelledState(t *testing.T) {
+	ms := testutil.NewMockServer(t, map[string]http.HandlerFunc{
+		"/platform/automation/v1/executions/exec-cxl": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]any{
+				"id":        "exec-cxl",
+				"workflow":  "wf-cxl",
+				"state":     "CANCELLED",
+				"stateInfo": "cancelled by user",
+				"runtime":   3,
+			})
+		},
+	})
+	defer ms.Close()
+
+	c, err := client.NewForTesting(ms.URL, "dt0c01.ST.test.secret")
+	if err != nil {
+		t.Fatalf("NewForTesting: %v", err)
+	}
+
+	executor := exec.NewWorkflowExecutor(c)
+	execResult := &exec.WorkflowExecutionResponse{
+		ID:       "exec-cxl",
+		Workflow: "wf-cxl",
+		State:    "RUNNING",
+	}
+
+	cmd := newExecWorkflowCmdForTest()
+
+	var buf bytes.Buffer
+	ctx := &output.ResponseContext{}
+	ap := output.NewAgentPrinter(&buf, ctx)
+
+	err = execWorkflowAgent(cmd, c, executor, execResult, ap, true)
+	// The envelope stays ok:true with a warning; the exit code reports the failure.
+	var silent *silentExitError
+	if !errors.As(err, &silent) || silent.code != client.ExitError {
+		t.Fatalf("execWorkflowAgent error = %v, want silentExitError with ExitError", err)
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &envelope); err != nil {
+		t.Fatalf("failed to parse: %v", err)
+	}
+
+	resultData := envelope["result"].(map[string]any)
+	if resultData["state"] != "CANCELLED" {
+		t.Errorf("expected state=CANCELLED, got %v", resultData["state"])
+	}
+
+	// Verify warnings are set for error state
+	agentCtx := envelope["context"].(map[string]any)
+	warnings, ok := agentCtx["warnings"].([]any)
+	if !ok || len(warnings) == 0 {
+		t.Error("expected warnings for CANCELLED state")
+	} else if warnings[0] != "workflow execution was cancelled" {
+		t.Errorf("warning = %v", warnings[0])
+	}
+	if envelope["ok"] != true {
+		t.Errorf("expected ok=true for a cancelled run, got %v", envelope["ok"])
+	}
+}
+
 func TestExecWorkflowShowResults_PreRunE(t *testing.T) {
-	// --show-results without waiting is a validation error.
+	// Waiting is the default, so --show-results is accepted on its own.
 	cmd := newExecWorkflowCmdForTest()
 	_ = cmd.Flags().Set("show-results", "true")
+	if err := cmd.PreRunE(cmd, []string{"wf-123"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
+	// --show-results with --no-wait is a validation error naming --no-wait.
+	_ = cmd.Flags().Set("no-wait", "true")
 	err := cmd.PreRunE(cmd, []string{"wf-123"})
 	var invalid *invalidInputError
 	if !errors.As(err, &invalid) {
-		t.Fatalf("expected a validation error for --show-results without waiting, got %v", err)
+		t.Fatalf("expected a validation error, got %v", err)
 	}
-	if err.Error() != "--show-results requires --wait" {
-		t.Errorf("unexpected error message: %s", err.Error())
-	}
-
-	// --show-results with --no-wait names the conflicting flag.
-	_ = cmd.Flags().Set("no-wait", "true")
-	err = cmd.PreRunE(cmd, []string{"wf-123"})
-	if err == nil || !strings.Contains(err.Error(), "cannot be combined with --no-wait") {
-		t.Fatalf("expected --no-wait conflict, got %v", err)
-	}
-
-	// --show-results with the deprecated --wait is accepted.
-	waiting := newExecWorkflowCmdForTest()
-	_ = waiting.Flags().Set("wait", "true")
-	_ = waiting.Flags().Set("show-results", "true")
-	if err := waiting.PreRunE(waiting, []string{"wf-123"}); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if want := "--show-results needs the execution to complete and cannot be combined with --no-wait"; err.Error() != want {
+		t.Errorf("error = %q, want %q", err.Error(), want)
 	}
 }
