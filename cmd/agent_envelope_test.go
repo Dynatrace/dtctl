@@ -1,10 +1,19 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/pkg/output"
+	"github.com/Dynatrace/dtctl/pkg/vfs"
 )
 
 const envelopeTestConfig = `apiVersion: v1
@@ -86,4 +95,116 @@ func TestCtxCurrentAndVersion_AgentModeAreData(t *testing.T) {
 	var v map[string]string
 	require.NoError(t, json.Unmarshal(runAgent(t, "version").Result, &v))
 	require.Contains(t, v, "version")
+}
+
+// runAgentAgainst runs argv in agent mode against a mock answering every
+// request with body, and returns the exit code, the decoded single envelope,
+// and how many requests reached the server.
+func runAgentAgainst(t *testing.T, body string, files map[string][]byte, argv ...string) (int, output.Response, int32) {
+	t.Helper()
+	clearAgentEnvVars(t)
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	var stdout, stderr bytes.Buffer
+	code := Run(append(argv, "--agent"), RunOptions{
+		Concurrent:   true,
+		Session:      &Session{EnvironmentURL: srv.URL, Token: "t", MinStability: "experimental"},
+		Capabilities: &Capabilities{},
+		FS:           vfs.NewMapFS(files),
+		Stdin:        strings.NewReader(""),
+		Stdout:       &stdout,
+		Stderr:       &stderr,
+	})
+	require.Empty(t, decodeOneEnvelope(stdout.String()), "stdout:\n%s\nstderr:\n%s", stdout.String(), stderr.String())
+	var resp output.Response
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &resp))
+	return code, resp, requests.Load()
+}
+
+// `diff -A` used to print the patch and then an envelope after it.
+func TestDiff_AgentModeIsOneEnvelope(t *testing.T) {
+	files := map[string][]byte{"a.yaml": []byte("title: a\n"), "b.yaml": []byte("title: b\n")}
+
+	code, resp, _ := runAgentAgainst(t, `{}`, files, "diff", "-f", "a.yaml", "-f", "b.yaml")
+
+	require.Equal(t, ExitCodeHasDiff, code, "differences still exit 1, as diff(1) does")
+	require.True(t, resp.OK)
+	result := resp.Result.(map[string]any)
+	require.Equal(t, true, result["has_changes"])
+	require.Contains(t, result["patch"], "title")
+
+	code, resp, _ = runAgentAgainst(t, `{}`, files, "diff", "-f", "a.yaml", "-f", "b.yaml", "-o", "json")
+	require.Equal(t, ExitCodeHasDiff, code)
+	require.IsType(t, []any{}, resp.Result.(map[string]any)["patch"], "a JSON patch is data, not text")
+}
+
+// `verify analyzer -A -o json` used to print bare JSON and then an envelope.
+func TestVerifyAnalyzer_AgentModeIsOneEnvelope(t *testing.T) {
+	files := map[string][]byte{"in.json": []byte(`{"timeSeriesData":"x"}`)}
+
+	code, resp, _ := runAgentAgainst(t, `{"valid":true}`, files, "verify", "analyzer", "a.b", "-f", "in.json", "-o", "json")
+
+	require.Zero(t, code)
+	require.True(t, resp.OK)
+	require.Equal(t, true, resp.Result.(map[string]any)["valid"])
+}
+
+// A failing verdict is one ok:false envelope carrying the verification
+// result, and the verify exit code is kept.
+func TestVerify_FailingVerdictIsOneErrorEnvelope(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		argv []string
+	}{
+		{"query", `{"valid":false,"notifications":[{"severity":"ERROR","message":"bad"}]}`, []string{"verify", "query", "fetch nope"}},
+		{"query --fail-on-warn", `{"valid":true,"notifications":[{"severity":"WARN","message":"meh"}]}`, []string{"verify", "query", "fetch logs", "--fail-on-warn"}},
+		{"analyzer", `{"valid":false}`, []string{"verify", "analyzer", "a.b", "--input", `{"x":1}`}},
+		{"openpipeline matcher", `{"valid":false}`, []string{"verify", "openpipeline-matcher", "true"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			code, resp, _ := runAgentAgainst(t, tc.body, nil, tc.argv...)
+
+			require.Equal(t, 1, code)
+			require.False(t, resp.OK)
+			require.Equal(t, "verification_failed", resp.Error.Code)
+			require.Contains(t, resp.Result, "valid", "the verdict travels with the error")
+		})
+	}
+}
+
+// Every streaming mode is a usage error in agent mode, before any request.
+func TestAgentMode_StreamingFlagsAreUsageErrors(t *testing.T) {
+	for _, argv := range [][]string{
+		{"get", "workflows", "--watch"},
+		{"query", "fetch logs", "--live"},
+		{"exec", "copilot", "hi", "--stream"},
+		{"logs", "workflow-execution", "exec-1", "--follow"},
+	} {
+		t.Run(strings.Join(argv, " "), func(t *testing.T) {
+			code, resp, requests := runAgentAgainst(t, `{}`, nil, argv...)
+
+			require.Equal(t, client.ExitUsageError, code)
+			require.False(t, resp.OK)
+			require.Equal(t, "validation_error", resp.Error.Code)
+			require.Contains(t, resp.Error.Message, argv[len(argv)-1])
+			require.Zero(t, requests, "rejected before anything is requested")
+		})
+	}
+}
+
+func TestAliasList_AgentModeHasJSONKeys(t *testing.T) {
+	isolatedConfig(t, envelopeTestConfig+"aliases:\n    wf: get workflows\n")
+
+	env := runAgent(t, "alias", "list")
+
+	require.JSONEq(t, `[{"name":"wf","expansion":"get workflows"}]`, string(env.Result))
+	isolatedConfig(t, envelopeTestConfig)
+	require.JSONEq(t, `[]`, string(runAgent(t, "alias", "list").Result))
 }

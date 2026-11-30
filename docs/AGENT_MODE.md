@@ -597,14 +597,19 @@ A few consequences worth knowing when you parse the output:
   only; text for people goes to `context` or stderr, and "no data" is an empty
   value (`""`, `[]`), never a sentence. A command whose only report is an `OK ...`
   line on stderr (most mutations) answers `{"ok": true, "result": null}` with its
-  verb and resource; a verdict command that fails (`verify`, `--check-scopes`)
-  answers with the error envelope. A failure that still produced data, such as
+  verb and resource. A `verify` command whose verdict fails answers one
+  `ok: false` envelope, `error.code` `verification_failed`, with the
+  verification result in `result`, and keeps its exit code. `diff` answers
+  `{"has_changes", "left", "right", "patch"}` (a JSON patch with `-o json`)
+  and still exits 1 when the sides differ. A failure that still produced data, such as
   `logs workflow-execution --tasks` with one unreadable task log, is one envelope
   with `ok: false`, the `error`, and the partial `result`. The exceptions are
   output meant for another program: `completion` scripts, `exec api` responses
   that are not JSON, and `describe api --raw`.
-- **Streams are not available.** `logs workflow-execution --follow` is a usage
-  error in agent mode; poll without `--follow` until `dtctl get
+- **Streams are not available.** `logs workflow-execution --follow`, `get ...
+  --watch`, `query --live` and `exec copilot --stream` are usage errors in agent
+  mode (`validation_error`, exit 2), before any request is sent. Repeat the
+  command without the flag instead; for an execution, poll until `dtctl get
   workflow-execution <id>` reports a terminal state.
 - **Bare values are enveloped too.** `ctx token`, `ctx current`, `config
   current-context` and `version` answer `{"token": ...}`, `{"name": ...}` and so

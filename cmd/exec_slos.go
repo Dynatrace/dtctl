@@ -55,7 +55,7 @@ Examples:
 			handler := slo.NewHandler(c)
 
 			// Start the evaluation
-			fmt.Fprintf(currentStderr(cmdContext(cmd)), "Starting SLO evaluation for %q...\n", sloID)
+			fmt.Fprintf(statusWriter(cmdContext(cmd)), "Starting SLO evaluation for %q...\n", sloID)
 			evalResult, err := handler.Evaluate(sloID)
 			if err != nil {
 				return err
@@ -63,7 +63,7 @@ Examples:
 
 			// Check if results are already available (immediate response)
 			if len(evalResult.EvaluationResults) > 0 {
-				fmt.Fprintf(currentStderr(cmdContext(cmd)), "SLO Evaluation Complete\n")
+				fmt.Fprintf(statusWriter(cmdContext(cmd)), "SLO Evaluation Complete\n")
 
 				// Check output format
 				if humanView(cmdContext(cmd)) {
@@ -90,7 +90,7 @@ Examples:
 			timeoutMs := int(math.Ceil(float64(timeout) / float64(time.Millisecond)))
 
 			// Poll for results with exponential backoff
-			fmt.Fprintf(currentStderr(cmdContext(cmd)), "Polling for evaluation results...\n")
+			fmt.Fprintf(statusWriter(cmdContext(cmd)), "Polling for evaluation results...\n")
 
 			ctx, cancel := context.WithTimeout(cmdContext(cmd), timeout)
 			defer cancel()
@@ -114,7 +114,7 @@ Examples:
 
 					// Check if we have results
 					if len(result.EvaluationResults) > 0 {
-						fmt.Fprintf(currentStderr(cmdContext(cmd)), "\nSLO Evaluation Complete\n")
+						fmt.Fprintf(statusWriter(cmdContext(cmd)), "\nSLO Evaluation Complete\n")
 
 						// Check output format
 						if humanView(cmdContext(cmd)) {

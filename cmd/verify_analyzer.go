@@ -79,6 +79,10 @@ Examples:
 				return &silentExitError{code: exitCode, reason: err.Error(), cause: err}
 			}
 
+			if handled, err := agentVerdict(cmdContext(cmd), "analyzer", result, exitCode, "analyzer validation failed"); handled {
+				return err
+			}
+
 			switch outputFmt {
 			case "json", "yaml", "yml", "toon":
 				printer := newPrinter(cmdContext(cmd), outputFmt)

@@ -22,21 +22,66 @@ func EncodeEnvelope(w io.Writer, resp Response) error {
 	return encodeEnvelopeTo(w, resp, EnvelopeIndented(w))
 }
 
-// envelopeWriters records the writers EncodeEnvelope has written to, so the
-// invocation that owns a writer can tell, once its command returns, whether
-// agent mode received its envelope (EnvelopeWritten) and supply one if not.
-var envelopeWriters sync.Map
+// StdoutRecorder is an invocation's own stdout: it passes every write through
+// to the caller's writer and records whether an envelope (or a passthrough
+// body) went out, so the invocation can tell, once its command returns, whether
+// agent mode received its envelope. Each embedded invocation gets its own, so
+// concurrent runs that share a writer, or hand in one whose type is not
+// comparable, are tracked apart.
+type StdoutRecorder struct {
+	w        io.Writer
+	mu       sync.Mutex
+	envelope bool
+}
 
-func markEnvelopeWritten(w io.Writer) {
-	if trackableWriter(w) {
-		envelopeWriters.Store(w, struct{}{})
+// NewStdoutRecorder wraps w for one invocation.
+func NewStdoutRecorder(w io.Writer) *StdoutRecorder { return &StdoutRecorder{w: w} }
+
+func (r *StdoutRecorder) Write(p []byte) (int, error) { return r.w.Write(p) }
+
+// Unwrap returns the caller's writer, for the terminal checks.
+func (r *StdoutRecorder) Unwrap() io.Writer { return r.w }
+
+func (r *StdoutRecorder) markEnvelope() {
+	r.mu.Lock()
+	r.envelope = true
+	r.mu.Unlock()
+}
+
+func (r *StdoutRecorder) envelopeWritten() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.envelope
+}
+
+// UnwrapWriter returns the writer under any StdoutRecorder, so a check for a
+// terminal sees the caller's stream.
+func UnwrapWriter(w io.Writer) io.Writer {
+	for {
+		u, ok := w.(interface{ Unwrap() io.Writer })
+		if !ok {
+			return w
+		}
+		w = u.Unwrap()
 	}
 }
 
-// trackableWriter reports whether w can key envelopeWriters. A writer whose
-// dynamic type is not comparable would panic as a map key; it is not tracked,
-// and EnvelopeWritten reports true for it so no caller adds a second envelope.
-func trackableWriter(w io.Writer) bool {
+// processStdoutEnvelope records an envelope on a writer that is not a
+// StdoutRecorder: the process stdout of the serialized path, which runs one
+// invocation at a time and resets it with ForgetEnvelopeWriter.
+var processStdoutEnvelope sync.Map
+
+func markEnvelopeWritten(w io.Writer) {
+	if r, ok := w.(*StdoutRecorder); ok {
+		r.markEnvelope()
+		return
+	}
+	if comparableWriter(w) {
+		processStdoutEnvelope.Store(w, struct{}{})
+	}
+}
+
+func comparableWriter(w io.Writer) bool {
 	return w != nil && reflect.TypeOf(w).Comparable()
 }
 
@@ -49,21 +94,31 @@ func MarkPassthrough(w io.Writer) {
 }
 
 // EnvelopeWritten reports whether EncodeEnvelope has written to w, or
-// MarkPassthrough marked it, since the last ForgetEnvelopeWriter(w).
+// MarkPassthrough marked it: for a StdoutRecorder, in its invocation; for the
+// process stdout, since the last ForgetEnvelopeWriter(w). Any other writer
+// whose type is not comparable cannot be tracked and reports true, so no
+// caller adds a second envelope; Run never hands one to a command.
 func EnvelopeWritten(w io.Writer) bool {
-	if !trackableWriter(w) {
+	if r, ok := w.(*StdoutRecorder); ok {
+		return r.envelopeWritten()
+	}
+	if !comparableWriter(w) {
 		return true
 	}
-	_, ok := envelopeWriters.Load(w)
+	_, ok := processStdoutEnvelope.Load(w)
 	return ok
 }
 
-// ForgetEnvelopeWriter clears what EnvelopeWritten knows about w. An
-// invocation calls it when it starts and when it ends, since the process
-// stdout is the same writer for every run.
+// ForgetEnvelopeWriter clears what EnvelopeWritten knows about the process
+// stdout w. A serialized invocation calls it when it starts and when it ends,
+// since the process stdout is the same writer for every run. A StdoutRecorder
+// needs no reset: it lives for one invocation.
 func ForgetEnvelopeWriter(w io.Writer) {
-	if trackableWriter(w) {
-		envelopeWriters.Delete(w)
+	if _, ok := w.(*StdoutRecorder); ok {
+		return
+	}
+	if comparableWriter(w) {
+		processStdoutEnvelope.Delete(w)
 	}
 }
 
@@ -138,7 +193,7 @@ func encodeEnvelopeTo(w io.Writer, resp Response, indent bool) error {
 // can be one; buffers, pipes, and redirected files are not — so machine and test
 // output is always compact and deterministic.
 func isTerminalWriter(w io.Writer) bool {
-	f, ok := w.(*os.File)
+	f, ok := UnwrapWriter(w).(*os.File)
 	return ok && term.IsTerminal(int(f.Fd()))
 }
 
@@ -495,7 +550,17 @@ func (p *AgentPrinter) addWarning(msg string) {
 // PrintList writes a list result wrapped in the agent envelope.
 // If Total has been set via SetTotal, it is included in the context.
 func (p *AgentPrinter) PrintList(data interface{}) error {
-	return p.Print(data)
+	return p.Print(emptyListNotNull(data))
+}
+
+// emptyListNotNull turns a nil slice into an empty one, so a list with no
+// items is "result": [] rather than null.
+func emptyListNotNull(data interface{}) interface{} {
+	v := reflect.ValueOf(data)
+	if v.Kind() == reflect.Slice && v.IsNil() {
+		return reflect.MakeSlice(v.Type(), 0, 0).Interface()
+	}
+	return data
 }
 
 // SetJQFilter applies a jq transform to the result before envelope encoding.

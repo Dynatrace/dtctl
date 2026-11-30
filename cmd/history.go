@@ -70,7 +70,7 @@ Examples:
 				return err
 			}
 
-			if len(history.Results) == 0 {
+			if len(history.Results) == 0 && !agentMode(cmdContext(cmd)) {
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), "No history found for this workflow")
 				return nil
 			}

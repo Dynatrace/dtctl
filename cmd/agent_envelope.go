@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/Dynatrace/dtctl/pkg/output"
 )
@@ -49,6 +51,45 @@ func isAgentRawOutput(c *cobra.Command) bool {
 	return c.Annotations[annotationAgentRawOutput] == "true"
 }
 
+// annotationAgentStream marks a flag that turns a command's output into a
+// stream (--follow, --watch, --live, --stream). The value is the hint for
+// getting the same data without it.
+const annotationAgentStream = "dtctl/agent-stream"
+
+// markAgentStreamFlag declares that flag name streams c's output. A stream is
+// many documents over time and cannot be one envelope, so agent mode rejects
+// the flag before the command runs (rejectAgentStream); hint tells the agent
+// how to get the data instead.
+func markAgentStreamFlag(c *cobra.Command, name, hint string) {
+	f := c.Flags().Lookup(name)
+	if f == nil {
+		panic(fmt.Sprintf("markAgentStreamFlag: %s has no flag --%s", c.CommandPath(), name))
+	}
+	if f.Annotations == nil {
+		f.Annotations = map[string][]string{}
+	}
+	f.Annotations[annotationAgentStream] = []string{hint}
+}
+
+// rejectAgentStream returns a usage error (validation_error, exit 2) when c
+// runs in agent mode with a stream flag set, before anything is requested.
+func rejectAgentStream(c *cobra.Command) error {
+	if !agentMode(cmdContext(c)) {
+		return nil
+	}
+	var err error
+	c.Flags().Visit(func(f *pflag.Flag) {
+		hint, ok := f.Annotations[annotationAgentStream]
+		if !ok || err != nil || f.Value.String() == "false" {
+			return
+		}
+		err = &invalidInputError{err: fmt.Errorf(
+			"--%s streams output and cannot be used in agent mode, where stdout is one JSON envelope; %s",
+			f.Name, hint[0])}
+	})
+	return err
+}
+
 // partialResultError is a failure that comes with part of the command's
 // result. In agent mode the central error handler puts result into the error
 // envelope's result, so the data obtained and the error that cut it short
@@ -89,7 +130,11 @@ func ensureAgentEnvelope(ctx context.Context, executed *cobra.Command, silent *s
 			}
 			cause = errors.New(reason)
 		}
-		_ = output.PrintError(w, errorToDetail(ctx, cause))
+		detail := errorToDetail(ctx, cause)
+		if silent.errCode != "" {
+			detail.Code = silent.errCode
+		}
+		_ = output.PrintPartialError(w, detail, silent.result)
 		return
 	}
 	_ = output.EncodeEnvelope(w, output.Response{
@@ -110,6 +155,42 @@ func commandVerbResource(c *cobra.Command) (verb, resource string) {
 		return "", ""
 	}
 	return parts[1], strings.Join(parts[2:], " ")
+}
+
+// statusWriter is where a command writes progress and status lines: stdout
+// for the human views (table, wide), where they always went, and stderr when
+// stdout carries machine-readable output (agent mode, -o json/yaml/csv/...),
+// which a status line would corrupt.
+func statusWriter(ctx context.Context) io.Writer {
+	if !agentMode(ctx) {
+		switch outputFormat(ctx) {
+		case "", "table", "wide":
+			return currentStdout(ctx)
+		}
+	}
+	return currentStderr(ctx)
+}
+
+// agentVerdict prints a verify command's verdict in agent mode and reports
+// true with the error to return, or reports false outside agent mode so the
+// caller renders its own output. A passing verdict is an ok:true envelope with
+// the verification result; a failing one (exitCode non-zero) is one ok:false
+// envelope, error code verification_failed, carrying the same result, and the
+// command still exits with exitCode.
+func agentVerdict(ctx context.Context, resource string, result interface{}, exitCode int, reason string) (bool, error) {
+	if !agentMode(ctx) {
+		return false, nil
+	}
+	if exitCode == 0 {
+		return printAgentResult(ctx, "verify", resource, result)
+	}
+	return true, &silentExitError{
+		code:    exitCode,
+		reason:  reason,
+		cause:   errors.New(reason),
+		result:  result,
+		errCode: "verification_failed",
+	}
 }
 
 // humanView reports whether to render a command's human text view: the

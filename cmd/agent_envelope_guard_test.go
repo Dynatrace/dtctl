@@ -46,6 +46,7 @@ func guardArgv(c *cobra.Command) []string {
 			path = append(path, "x")
 		}
 	}
+	path = append(path, envelopeGuardInputs[strings.Join(strings.Fields(c.CommandPath())[1:], " ")]...)
 	return append(path, "--agent")
 }
 
@@ -68,10 +69,17 @@ func leafCommands(root *cobra.Command) []*cobra.Command {
 }
 
 // decodeOneEnvelope reports why stdout is not exactly one agent envelope, or
-// "" when it is.
+// "" when it is. Exactly means byte for byte: one JSON object and its
+// trailing newline, with nothing before or after it.
 func decodeOneEnvelope(stdout string) string {
 	if strings.TrimSpace(stdout) == "" {
 		return "stdout is empty"
+	}
+	if !strings.HasPrefix(stdout, "{") {
+		return "stdout has bytes before the envelope"
+	}
+	if !strings.HasSuffix(stdout, "}\n") || strings.Count(stdout, "\n") != 1 {
+		return "stdout is not one compact envelope and its newline"
 	}
 	dec := json.NewDecoder(strings.NewReader(stdout))
 	var env map[string]json.RawMessage
@@ -113,27 +121,56 @@ func TestAgentModeEveryCommandEmitsOneEnvelope(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	t.Setenv("DTCTL_CONFIG", filepath.Join(home, "config.yaml"))
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{}`))
-	}))
-	t.Cleanup(srv.Close)
+	// Two passes over the catalog. The empty object takes most commands down
+	// their failure path; the second body is one that commands with a verdict
+	// or a text answer (verify, exec copilot, ...) accept, so their success
+	// path prints too, where an envelope used to follow a bare document.
+	bodies := map[string]string{
+		"":      `{}`,
+		"valid": `{"valid":true,"text":"answer","notifications":[],"records":[],"types":[]}`,
+	}
 	t.Cleanup(func() { restorePristineTree(context.Background()) })
 
 	// Each command runs with no -o, and with the two formats that used to
 	// slip past the envelope (`query -A -o csv` printed bare CSV).
 	formats := [][]string{nil, {"-o", "csv"}, {"-o", "yaml"}}
-	for _, c := range leafCommands(rootCmd) {
-		name := strings.Join(strings.Fields(c.CommandPath())[1:], " ")
-		if why, ok := envelopeGuardSkipped[name]; ok {
-			t.Logf("skip %s: %s", name, why)
-			continue
-		}
-		for _, format := range formats {
-			argv := append(guardArgv(c), format...)
-			runEnvelopeGuard(t, srv.URL, strings.Join(append([]string{name}, format...), " "), argv)
+	for pass, body := range bodies {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(srv.Close)
+		for _, c := range leafCommands(rootCmd) {
+			name := strings.Join(strings.Fields(c.CommandPath())[1:], " ")
+			if why, ok := envelopeGuardSkipped[name]; ok {
+				t.Logf("skip %s: %s", name, why)
+				continue
+			}
+			for _, format := range formats {
+				argv := append(guardArgv(c), format...)
+				label := strings.TrimSpace(strings.Join(append([]string{pass, name}, format...), " "))
+				runEnvelopeGuard(t, srv.URL, label, argv)
+			}
 		}
 	}
+}
+
+// envelopeGuardInputs are the arguments the guard adds for a command so it
+// reaches its success path with valid input, and the files they name.
+var envelopeGuardInputs = map[string][]string{
+	"diff":                        {"-f", "a.yaml", "-f", "b.yaml"},
+	"verify analyzer":             {"-f", "input.json"},
+	"verify query":                {"fetch logs"},
+	"exec copilot":                {"hello"},
+	"exec analyzer":               {"-f", "input.json"},
+	"apply":                       {"-f", "a.yaml"},
+	"verify openpipeline-matcher": {"true"},
+}
+
+var envelopeGuardFiles = map[string][]byte{
+	"a.yaml":     []byte("kind: workflow\ntitle: a\n"),
+	"b.yaml":     []byte("kind: workflow\ntitle: b\n"),
+	"input.json": []byte(`{"timeSeriesData":"timeseries avg(dt.host.cpu.usage)"}`),
 }
 
 // runEnvelopeGuard runs argv as a subtest named name and asserts its stdout
@@ -145,11 +182,15 @@ func runEnvelopeGuard(t *testing.T, envURL, name string, argv []string) {
 		defer cancel()
 		var stdout, stderr bytes.Buffer
 		Run(argv, RunOptions{
+			// Concurrent, with a writer whose type cannot key a map: the
+			// shape an embedding server hands in. Whether the command printed
+			// its envelope is tracked per invocation, not per writer.
+			Concurrent:   true,
 			Session:      &Session{EnvironmentURL: envURL, Token: "dt0c01.EXAMPLE", MinStability: "experimental"},
 			Capabilities: &Capabilities{},
-			FS:           vfs.NewMapFS(nil),
+			FS:           vfs.NewMapFS(envelopeGuardFiles),
 			Stdin:        strings.NewReader(""),
-			Stdout:       &stdout,
+			Stdout:       uncomparableWriter{to: []io.Writer{&stdout}},
 			Stderr:       &stderr,
 			Context:      ctx,
 		})
@@ -159,6 +200,14 @@ func runEnvelopeGuard(t *testing.T, envURL, name string, argv []string) {
 		}
 	})
 }
+
+// uncomparableWriter is an io.Writer whose dynamic type is not comparable.
+// uncomparableWriter's slice field makes its type unusable as a map key.
+type uncomparableWriter struct {
+	to []io.Writer
+}
+
+func (u uncomparableWriter) Write(p []byte) (int, error) { return u.to[0].Write(p) }
 
 func clip(s string) string {
 	if len(s) > 600 {

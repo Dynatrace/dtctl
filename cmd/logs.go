@@ -77,14 +77,6 @@ Examples:
 			if taskName != "" && (allTaskLogs || tasksOnlyLogs) {
 				return fmt.Errorf("cannot use --task with --all or --tasks flags")
 			}
-			// A stream cannot be one envelope. An agent polls without
-			// --follow until the execution reaches a terminal state.
-			if followLogs && agentMode(cmdContext(cmd)) {
-				return &invalidInputError{err: errors.New("--follow streams text and cannot be used in agent mode; " +
-					"run the command without --follow and repeat it until 'dtctl get workflow-execution " + executionID +
-					"' reports a terminal state")}
-			}
-
 			_, c, err := setupClient(cmdContext(cmd))
 			if err != nil {
 				return err
@@ -151,6 +143,8 @@ Examples:
 	c.Flags().StringVarP(&taskName, "task", "t", "", "Get logs for a specific task")
 	c.Flags().BoolVar(&followLogs, "follow", false, "Follow logs in real-time until execution completes")
 	stability.MarkFlag(c, "follow", stability.Experimental, pre10Since)
+	markAgentStreamFlag(c, "follow", "run the command without --follow and repeat it until "+
+		"'dtctl get workflow-execution <id>' reports a terminal state")
 	c.Flags().BoolVarP(&allTaskLogs, "all", "a", false, "Get all logs (workflow execution log + all task logs)")
 	c.Flags().BoolVar(&tasksOnlyLogs, "tasks", false, "Get task logs only (all tasks with headers)")
 	stability.MarkStable(c)

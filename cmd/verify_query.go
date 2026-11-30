@@ -177,21 +177,14 @@ Examples:
 				return err
 			}
 
-			// Agent mode: the verdict is the result, in the envelope; the exit
-			// code below still carries the failure class.
-			if agentMode(cmdContext(cmd)) {
-				printer := newPrinterCtx(cmdContext(cmd))
-				enrichAgent(printer, "verify", "query")
-				if err := printer.Print(result); err != nil {
-					return err
-				}
-				outputFmt = "agent"
+			// Agent mode: the verdict is the result of one envelope, ok:false
+			// when the exit code reports a failure.
+			if handled, err := agentVerdict(cmdContext(cmd), "query", result, exitCode, "query verification failed"); handled {
+				return err
 			}
 
 			// Format output based on --output flag (already validated above)
 			switch outputFmt {
-			case "agent":
-				// Printed above, in the agent envelope.
 			case "json":
 				// Print full DQLVerifyResponse as JSON
 				printer := newPrinter(cmdContext(cmd), "json")

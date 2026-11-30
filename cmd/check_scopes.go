@@ -72,6 +72,11 @@ type silentExitError struct {
 	// cause is the failure behind a non-zero code, when there is one. Agent
 	// mode reports it in the error envelope if the command printed none.
 	cause error
+	// result, when set, is the data behind a non-zero verdict (a verify
+	// command's verification result). Agent mode reports it as the result of
+	// the ok:false envelope, under errCode.
+	result  interface{}
+	errCode string
 }
 
 func (e *silentExitError) Error() string { return "" }
@@ -110,6 +115,10 @@ func installScopePreflight(cmd *cobra.Command) {
 		markRefusalOnly(cmd)
 	}
 	cmd.RunE = func(c *cobra.Command, args []string) error {
+		// Before the preflight, which may already call the server.
+		if err := rejectAgentStream(c); err != nil {
+			return err
+		}
 		skip, err := scopePreflight(c, args)
 		if err != nil {
 			return err

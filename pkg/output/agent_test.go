@@ -3,6 +3,8 @@ package output
 import (
 	"bytes"
 	"encoding/json"
+	"io"
+	"strings"
 	"testing"
 )
 
@@ -405,5 +407,47 @@ func TestPrintPartialError(t *testing.T) {
 	}
 	if !EnvelopeWritten(&buf) {
 		t.Error("EnvelopeWritten = false after PrintPartialError")
+	}
+}
+
+// uncomparableWriter's slice field makes its type unusable as a map key.
+type uncomparableWriter struct {
+	to []io.Writer
+}
+
+func (u uncomparableWriter) Write(p []byte) (int, error) { return u.to[0].Write(p) }
+
+// Each invocation's recorder tracks its own envelope, even when two share a
+// writer, and even when that writer's type cannot key a map.
+func TestStdoutRecorder_TracksPerInvocation(t *testing.T) {
+	var buf bytes.Buffer
+	shared := uncomparableWriter{to: []io.Writer{&buf}}
+	first, second := NewStdoutRecorder(shared), NewStdoutRecorder(shared)
+
+	if EnvelopeWritten(first) || EnvelopeWritten(second) {
+		t.Fatal("a fresh recorder reports an envelope")
+	}
+	if err := EncodeEnvelope(first, Response{OK: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !EnvelopeWritten(first) {
+		t.Error("the recorder that got the envelope does not report it")
+	}
+	if EnvelopeWritten(second) {
+		t.Error("an envelope on one invocation leaked into another sharing its writer")
+	}
+	if buf.String() != "{\"ok\":true,\"result\":null}\n" {
+		t.Errorf("writes do not pass through: %q", buf.String())
+	}
+}
+
+func TestAgentPrinter_PrintListNilIsEmptyList(t *testing.T) {
+	var buf bytes.Buffer
+	var none []string
+	if err := NewAgentPrinter(&buf, &ResponseContext{}).PrintList(none); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), `"result":[]`) {
+		t.Errorf("got %s, want result []", buf.String())
 	}
 }
