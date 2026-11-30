@@ -161,7 +161,11 @@ func runDiff(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	if !quiet {
+	if agentMode(cmdContext(cmd)) {
+		if err := printDiffAgent(cmdContext(cmd), result, format == "json-patch", quiet); err != nil {
+			return err
+		}
+	} else if !quiet {
 		fmt.Fprint(currentStdout(cmdContext(cmd)), result.Patch)
 	}
 
@@ -348,4 +352,32 @@ func normalizeResourceType(resourceType string) string {
 // Declared stable: the invocation and output contract of this command is
 // additive-only. Stable is never implied -- see AGENTS.md "Stability Tiers".
 func init() {
+}
+
+// diffAgentResult is diff's result in agent mode: whether the sides differ,
+// which sides were compared, and the patch as data (a JSON patch decoded,
+// any other format as text). --quiet leaves the patch out.
+type diffAgentResult struct {
+	HasChanges bool        `json:"has_changes"`
+	Left       string      `json:"left"`
+	Right      string      `json:"right"`
+	Patch      interface{} `json:"patch,omitempty"`
+}
+
+// printDiffAgent prints result as one agent envelope. The exit code still
+// reports differences (1), as diff(1) does; the envelope is ok:true because
+// finding differences is the answer, not a failure.
+func printDiffAgent(ctx context.Context, result *diff.DiffResult, jsonPatch, quiet bool) error {
+	out := diffAgentResult{HasChanges: result.HasChanges, Left: result.LeftLabel, Right: result.RightLabel}
+	if !quiet {
+		out.Patch = result.Patch
+		if jsonPatch {
+			var ops []interface{}
+			if err := json.Unmarshal([]byte(result.Patch), &ops); err == nil {
+				out.Patch = ops
+			}
+		}
+	}
+	_, err := printAgentResult(ctx, "diff", "", out)
+	return err
 }

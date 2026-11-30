@@ -446,6 +446,9 @@ func emitAPIResponse(ctx context.Context, method, requestPath string, status int
 	var decoded any
 	if json.Unmarshal(trimmed, &decoded) != nil {
 		// Not JSON: verbatim passthrough (the declared raw protocol class).
+		// It is the one agent-mode output that is not an envelope: wrapping
+		// a CSV export or an archive would corrupt it.
+		output.MarkPassthrough(currentStdout(ctx))
 		if _, err := currentStdout(ctx).Write(body); err != nil {
 			return err
 		}
