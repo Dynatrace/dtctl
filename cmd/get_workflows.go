@@ -60,10 +60,13 @@ Examples:
 
   # List only my workflows
   dtctl get workflows --mine
+
+  # Workflows whose title contains "deploy"
+  dtctl get workflows --search deploy
 `,
 		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := rejectFiltersWithID(cmd, args, "mine", "filter", "type", "limit"); err != nil {
+			if err := rejectFiltersWithID(cmd, args, "mine", "search", "type", "limit"); err != nil {
 				return err
 			}
 			workflowType, err := enumFlagValue(cmd, "type", workflowTypes)
@@ -96,7 +99,7 @@ Examples:
 
 			// List workflows with filters
 			mineOnly, _ := cmd.Flags().GetBool("mine")
-			filterStr, _ := cmd.Flags().GetString("filter")
+			search, _ := cmd.Flags().GetString("search")
 			limit, _ := cmd.Flags().GetInt64("limit")
 			limit = agentPageLimit(cmd, limit)
 
@@ -106,7 +109,7 @@ Examples:
 			}
 
 			filters := workflow.WorkflowFilters{
-				Search: filterStr,
+				Search: search,
 				Type:   workflowType,
 			}
 
@@ -163,11 +166,12 @@ Examples:
 		},
 	}
 	c.Flags().Bool("mine", false, "Show only workflows owned by current user")
-	c.Flags().String("filter", "", "Search workflows by title")
+	c.Flags().String("search", "", "Show only workflows whose title contains this text")
 	c.Flags().String("type", "", "Filter by workflow type: "+strings.ToLower(strings.Join(workflowTypes, " or ")))
 	c.Flags().Int64("limit", 0, "Maximum number of workflows to return (0 = unlimited)")
 	stability.MarkStable(c)
 	markResolvesUserWithFlag(c, "mine")
+	stability.MarkFlagStable(c, "search") // replaces the substring --filter (#847)
 	addWatchFlags(c)
 	return c
 }

@@ -497,7 +497,7 @@ dtctl restore notebook "My Notebook" 3 --yes     # Skip confirmation
 ```bash
 # Resource name: slo/slos
 dtctl get slos                                   # List all SLOs
-dtctl get slos --filter 'name~my-service'        # Filter by name
+dtctl get slos --filter "name contains 'my-service'"   # Filter by name
 dtctl describe slo <id>                          # Show SLO details
 dtctl create slo -f slo-definition.yaml          # Create SLO
 dtctl delete slo <id>                            # Delete SLO
@@ -1059,7 +1059,7 @@ The Hub catalog lets users browse available extensions before installing them. A
 dtctl get hub-extensions
 
 # Filter by keyword (client-side, case-insensitive substring match on name, ID, description)
-dtctl get hub-extensions --filter kafka
+dtctl get hub-extensions --search kafka
 
 # Wide output (includes description)
 dtctl get hub-extensions -o wide
@@ -1075,7 +1075,7 @@ dtctl get hub-extension-releases com.dynatrace.extension.host-monitoring
 ```
 
 **Behavior notes**:
-- The Hub API does not support server-side filtering; `--filter` fetches all pages and applies a case-insensitive substring match against `id`, `name`, and `description` fields.
+- The Hub API does not support server-side filtering; `--search` fetches all pages and applies a case-insensitive substring match against `id`, `name`, and `description` fields.
 - Pagination follows `PaginationDefault` style (`page-key` / `page-size`).
 - Extension IDs are URL-path-escaped to handle dots and special characters safely.
 - These commands are read-only and do not require safety checks.
@@ -1459,7 +1459,7 @@ dtctl get notebooks -o wide
 
 # (not implemented yet)
 # dtctl get dashboards --sort-by=.metadata.modified  # Sort results
-# dtctl get slos --filter 'name~production'          # Advanced filters
+# dtctl get slos --filter "name contains 'production'"   # Advanced filters
 # dtctl get dashboards --output custom-columns=NAME:.name,TYPE:.type,OWNER:.owner
 ```
 
@@ -1953,7 +1953,7 @@ dtctl apply -f notebook.yaml --set environment=prod
 
 ```bash
 # Create SLO from template
-dtctl get slo-templates --filter 'name~availability'
+dtctl get slo-templates --filter "name contains 'availability'"
 dtctl describe slo-template template-id
 dtctl create slo --from-template template-id \
   --name "API Availability" \

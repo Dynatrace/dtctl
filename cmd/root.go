@@ -448,6 +448,12 @@ func adviseFlag(cmd *cobra.Command, flag string) *suggest.FlagError {
 			Message:    fmt.Sprintf("unknown flag: --%s (renamed to --%s)", flag, to),
 			Suggestion: &suggest.Suggestion{Value: to}}
 	}
+	if flag == "filter" && cmd.Flags().Lookup("search") != nil {
+		return &suggest.FlagError{Flag: flag,
+			Message: "unknown flag: --filter (renamed to --search; " +
+				"--filter is for server-side filter expressions, this command matches a substring)",
+			Suggestion: &suggest.Suggestion{Value: "search"}}
+	}
 	return nil
 }
 

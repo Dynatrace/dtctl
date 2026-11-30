@@ -67,7 +67,7 @@ dtctl get workflows --watch
 
 # Filter by type (standard or simple) or title
 dtctl get workflows --type simple
-dtctl get workflows --filter deploy
+dtctl get workflows --search deploy
 
 # Executions of one workflow, in one state (RUNNING, SUCCESS, ERROR, CANCELLED, UNKNOWN)
 dtctl get workflow-executions --workflow workflow-123 --state ERROR

@@ -816,10 +816,10 @@ get gcp monitoring                   stable
 get gcp monitoring-feature-sets      stable
 get gcp monitoring-locations         stable
 get groups                           stable
-  --filter                           stable
+  --search                           stable  (declared)
 get hub-extension-releases           stable
 get hub-extensions                   stable
-  --filter                           stable
+  --search                           stable  (declared)
 get intents                          stable
   --app                              stable
 get license                          stable
@@ -869,7 +869,7 @@ get trash                            stable
   --watch                            stable
   --watch-only                       stable
 get users                            stable
-  --filter                           stable
+  --search                           stable  (declared)
 get wfe-task-result                  stable
   --task                             stable
 get workflow-executions              stable
@@ -880,10 +880,10 @@ get workflow-executions              stable
   --trigger                          stable
   --workflow                         stable
 get workflows                        stable
-  --filter                           stable
   --interval                         stable
   --limit                            stable
   --mine                             stable
+  --search                           stable  (declared)
   --type                             stable
   --watch                            stable
   --watch-only                       stable

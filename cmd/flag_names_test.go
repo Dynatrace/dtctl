@@ -73,3 +73,45 @@ func TestRenamedCloudFlagHintIsStructuredInAgentMode(t *testing.T) {
 	require.Contains(t, stdout.String(), `"suggestions"`)
 	require.Contains(t, stdout.String(), "did you mean --role-arn?")
 }
+
+// TestSubstringFilterRenamedToSearch holds #847: the substring commands took
+// --filter before 1.0 and now take --search, so --filter fails as an unknown
+// flag that names the replacement (an expression would otherwise have matched
+// nothing and exited 0).
+func TestSubstringFilterRenamedToSearch(t *testing.T) {
+	for _, args := range [][]string{
+		{"get", "workflows"},
+		{"get", "users"},
+		{"get", "groups"},
+		{"get", "hub-extensions"},
+	} {
+		t.Run(args[1], func(t *testing.T) {
+			isolatedConfig(t, "contexts: []\n")
+			var stderr bytes.Buffer
+			code := Run(append(args, "--filter", "name=='x'", "--no-agent"), RunOptions{Stderr: &stderr})
+			require.Equal(t, 2, code, stderr.String())
+			require.Contains(t, stderr.String(), "unknown flag: --filter (renamed to --search")
+		})
+	}
+}
+
+// TestFilterHintOnlyWhereSearchExists: a command without --search (and so
+// without the old substring --filter) keeps cobra's plain error.
+func TestFilterHintOnlyWhereSearchExists(t *testing.T) {
+	isolatedConfig(t, "contexts: []\n")
+	var stderr bytes.Buffer
+	code := Run([]string{"get", "buckets", "--filter", "x", "--no-agent"}, RunOptions{Stderr: &stderr})
+	require.NotZero(t, code)
+	require.Contains(t, stderr.String(), "unknown flag")
+	require.NotContains(t, stderr.String(), "renamed to --search")
+}
+
+// TestFilterHintIsStructuredInAgentMode: the envelope carries --search as a suggestion.
+func TestFilterHintIsStructuredInAgentMode(t *testing.T) {
+	isolatedConfig(t, "contexts: []\n")
+	var stdout bytes.Buffer
+	code := Run([]string{"get", "workflows", "--filter", "deploy", "--agent"}, RunOptions{Stdout: &stdout})
+	require.NotZero(t, code)
+	require.Contains(t, stdout.String(), "renamed to --search")
+	require.Contains(t, stdout.String(), "did you mean --search?")
+}
