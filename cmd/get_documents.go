@@ -322,9 +322,17 @@ const deletedBeforeWarning = "since 0.48.0, removal planned in 1.0.0; use --dele
 // parseTrashTime parses a --deleted-since/--deleted-until value with the
 // grammar get workflow-executions uses for its time bounds, at full
 // precision: a fractional second is kept, and a date-only --deleted-until
-// covers the whole day, through 23:59:59.999999999.
+// covers the whole day, through 23:59:59.999999999. The callers only reach it
+// for a flag that was set. The document options read a zero time as "no
+// bound", so an explicit 0001-01-01T00:00:00Z moves one nanosecond later.
+// That keeps the bound with an identical result, since nothing was deleted in
+// that nanosecond.
 func parseTrashTime(s string, endOfDay bool) (time.Time, error) {
-	return parseExecInstant(s, endOfDay)
+	t, err := parseExecInstant(s, endOfDay)
+	if err == nil && t.IsZero() {
+		t = t.Add(time.Nanosecond)
+	}
+	return t, err
 }
 
 // deleteDashboardCmd deletes a dashboard

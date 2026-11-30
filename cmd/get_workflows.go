@@ -390,8 +390,13 @@ Examples:
 // parseExecTime parses a date string as YYYY-MM-DD or ISO 8601 and returns RFC3339.
 // When endOfDay is true and input is date-only, the time is set to 23:59:59.
 func parseExecTime(s string, endOfDay bool) (string, error) {
+	// Omission is decided by the input, not the instant: an explicit
+	// 0001-01-01T00:00:00Z is the zero time.Time but still a bound.
+	if s == "" {
+		return "", nil
+	}
 	t, err := parseExecInstant(s, endOfDay)
-	if err != nil || t.IsZero() {
+	if err != nil {
 		return "", err
 	}
 	return t.Format(time.RFC3339), nil

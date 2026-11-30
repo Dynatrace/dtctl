@@ -39,6 +39,12 @@ func TestGetTrashDeletedTimeFlags(t *testing.T) {
 			wantFilter: "deletionInfo.deletedTime>='2024-06-01T10:00:00.25Z' and deletionInfo.deletedTime<='2024-06-01T10:00:00.75Z'",
 		},
 		{
+			// The zero instant is a bound like any other, not an omitted flag.
+			name:       "explicit zero instant still filters",
+			flags:      []string{"--deleted-until", "0001-01-01T00:00:00Z"},
+			wantFilter: "deletionInfo.deletedTime<='0001-01-01T00:00:00.000000001Z'",
+		},
+		{
 			name:       "explicit midnight reproduces deleted-before",
 			flags:      []string{"--deleted-until", "2024-12-31T00:00:00Z"},
 			wantFilter: "deletionInfo.deletedTime<='2024-12-31T00:00:00Z'",
