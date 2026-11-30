@@ -42,8 +42,11 @@ func newUpdateAzureConnectionCmd() *cobra.Command {
 Examples:
   dtctl update azure connection --name "siwek" --directory-id "XYZ" --application-id "ZUZ"
   dtctl update azure connection <id> --directory-id "XYZ" --application-id "ZUZ"`,
-		Args: cobra.MaximumNArgs(1),
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
+				return err
+			}
 			if updateAzureConnectionDirectoryID == "" && updateAzureConnectionApplicationID == "" && updateAzureConnectionClientSecret == "" {
 				return fmt.Errorf("at least one of --directory-id, --application-id, or --client-secret is required")
 			}
@@ -163,8 +166,11 @@ Examples:
   dtctl update azure monitoring --name "siwek" --locations "eastus,westeurope"
   dtctl update azure monitoring --name "siwek" --feature-sets "microsoft_compute.virtualmachines_essential,microsoft_web.sites_functionapp_essential"
   dtctl update azure monitoring <id> --locations "eastus,westeurope"`,
-		Args: cobra.MaximumNArgs(1),
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
+				return err
+			}
 			if strings.TrimSpace(updateAzureMonitoringConfigLocationFiltering) == "" &&
 				strings.TrimSpace(updateAzureMonitoringConfigFeatureSets) == "" {
 				return fmt.Errorf("at least one of --locations or --feature-sets is required")
