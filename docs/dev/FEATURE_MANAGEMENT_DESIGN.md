@@ -38,13 +38,7 @@ project (--project or context default)
 
 ### Management API
 
-Base path: `/platform/feature-management/v0.1`, from the public OpenAPI spec.
-
-Properties that matter for dtctl:
-
-- **Keys are canonical.** Projects, features, release stages and context attributes (and flags within a feature) are addressed by tenant-unique, user-chosen keys. Targeting rules are the exception: they have only a service-generated `id`.
-- **Optimistic locking.** Every update and delete takes an `optimistic-locking-version` query parameter and returns 409 when it is stale.
-- **Lists** take `filter`, `sort` and `page-size` / `page-key`.
+Base path: `/platform/feature-management/v0.1`, from the public OpenAPI spec. Everything is addressed by tenant-unique, user-chosen keys except targeting rules, which have only a service-generated `id`. Every update and delete takes an `optimistic-locking-version` and returns 409 when it is stale.
 
 ---
 
@@ -90,10 +84,8 @@ dtctl describe fm feature new-checkout                     # variants, flags[], 
 dtctl create fm feature new-checkout --name "New checkout" --type RELEASE --variants baseline,variation-a
 dtctl create fm feature new-checkout -f feature.yaml       # variants and flags[] from the file
 dtctl update fm feature new-checkout --add-variant variation-b --variant-value new-checkout=true --variant-value checkout-layout=express
-dtctl update fm feature new-checkout --remove-variant variation-b   # fails while an enabled stage serves it
 dtctl update fm feature new-checkout --add-flag checkout-layout --flag-type STRING \
   --flag-value baseline=classic --flag-value variation-a=express
-dtctl update fm feature new-checkout --remove-flag checkout-layout
 dtctl get fm feature new-checkout -o yaml > feature.yaml   # change several things, then
 dtctl apply fm feature -f feature.yaml --show-diff         # one write (decision 4)
 dtctl update fm feature new-checkout --status ARCHIVED
@@ -223,10 +215,10 @@ contexts:
 Targeting changes are the riskiest FM writes, so each one is an explicit command that says what it changes and in which stage, rather than a whole-stage file: `create` / `update` / `delete fm feature-targeting <feature> --stage <s> --position <#|id>` change one rule, and `enable` / `disable fm feature --stage <s>` turn a release stage's targeting on or off. `apply fm feature-targeting -f` covers anything else (decision 4).
 
 - **One resource.** A stage's targeting always exists and the API has no create or delete for it, so the stage and its rules are one resource rather than a parent and a rule child; `feature-targeting-rule` is an alias. `delete --all` clears every rule, asks first, and keeps the stage on or off as it was.
-- **Addressing.** Rules have no key, so `--position` takes a 0-based position, a rule id or a unique id prefix, like `--config-id` on `describe extension-config`. On `create` it is where the new rule goes (an id means in that rule's place; the default is last), and `update --move-position` moves a rule. `update` and `delete` without `--position` (or `--all` on delete) are an error; when `update` is missing `--position` or names one past the last rule, the error points at `create fm feature-targeting`. The UI numbers rules from 1, so `get` and `describe` show the 0-based position dtctl takes. Positions shift on reorder, so scripts and agents should use ids.
+- **Addressing.** Rules have no key, so `--position` takes a 0-based position, a rule id or a unique id prefix, like `--config-id` on `describe extension-config`. On `create` it is where the new rule goes (default last), and `update --move-position` moves a rule. `get` and `describe` show the 0-based position (the UI numbers from 1). Positions shift on reorder, so scripts and agents should use ids.
 - **Safety.** Every write is a read-modify-write of the whole stage that preserves every rule `id`, since a new id re-buckets users. `--stage` (`-s`) is required and never defaulted, so the stage is always visible in the command. Rollback (`--rollout now=0`) is safe unattended: a no-op exits 0, and a 409 is retried once.
-- **Conditions.** A rule's conditions are rows that must all match, named after the API's `conditions[]`, and a rule can hold several rows on one key (`targetingKey = a,b` plus `targetingKey != c`). A row is `'<context-key> <op> <values>'`, with operators by value type taken from the context attribute; symbolic operators need no spaces (`country!=us`), word operators do. `--condition` sets a new rule's rows on `create`. `update` changes rows only through the row flags, and has no `--condition`, since `--clear-conditions` plus `--add-condition` does the same; `--condition` and the removed `--condition-add` / `--condition-remove` / `--condition-clear` fail there as unknown flags with a hint naming the replacement. `--add-condition` appends a row; `--remove-condition 'k' | 'k op' | 'k op v'` removes the matching rows and fails if none match; `--clear-conditions` drops them all; `--add-condition-values` / `--remove-condition-values 'k op v'` change the values of the one row with that key and operator, fail if there are none or several, and removing its last value removes the row. Removes run before adds.
-- **Flags.** `--variant` serves a variant, and a split (`--variant a=50,b=50`) once the service supports it (today it returns `INVALID_SERVE`, which dtctl passes through); `--rollout <time>=<pct>[,linear]` accepts `now`, exact-duration offsets like `+1d`, RFC 3339 times that carry a zone (`2026-12-01T09:00Z`), and Unix seconds (`1796115600`), all resolved to UTC client-side (rollouts and `--bucketing-key` are enabled per tenant, and dtctl passes the service's 412 through where they are not); a time with no zone is an error, and so is a number of 13 or more digits, with a hint that it looks like milliseconds. `DATE_TIME` condition values take the same forms.
+- **Conditions.** A rule's conditions are rows that must all match (the API's `conditions[]`), and a rule can hold several rows on one key. A row is `'<context-key> <op> <values>'`, with operators by the attribute's value type. `create` takes `--condition`; `update` changes rows with `--add-condition`, `--remove-condition 'k' | 'k op' | 'k op v'`, `--clear-conditions`, and `--add-condition-values` / `--remove-condition-values 'k op v'` for the values in one row. Removes run before adds.
+- **Serve and rollout.** `--variant` serves a variant, or a split (`--variant a=50,b=50`) once the service supports it. `--rollout <time>=<pct>[,linear]` takes `now`, an offset like `+1d`, an RFC 3339 time with a zone, or Unix seconds, resolved to UTC client-side; a time with no zone is an error. `DATE_TIME` condition values take the same forms.
 - **Output.** `get` and `describe` print rules as the UI does, with conditions in `--condition` syntax, so what an agent reads is what it can write. `-o json` is the API's rules unchanged.
 
 ### 3. Resource names (needs sign-off)
@@ -253,18 +245,13 @@ Not chosen: a kubectl-style `--local -f`, a client-side draft, and change-reques
 | Identifiers | Keys, with names accepted on a 404 | Keys are user-chosen and tenant-unique. Never dispatched on shape, since the key pattern also matches a UUID. |
 | Optimistic locking | `update` reads, merges and sends the version it read, and `apply -f` sends the file's; `--version` asserts one | Every FM write takes a version. A 409 maps to a typed "changed since read; re-run" error. |
 | Merge | On the raw JSON from the GET, not generated structs | Full-replace endpoints clear omitted fields, so an older dtctl would silently drop fields added later. |
-| Errors | Read `error.message` from the nested error envelope | FM errors are `{"error": {"code", "message", "details"}}`. |
-| Variant keys | `--variants` and `--add-variant` keys are checked locally against the service's pattern, `^[a-z0-9][-a-z0-9_.]{0,254}[a-z0-9]$` | It is the service's own rule, so it adds no restriction; it only gives a plain-language error before the write. |
-| `describe fm feature` | No `--stage`; each stage's row says what it serves, and the output ends with `Rules: dtctl describe fm feature-targeting <key> --stage <stage>` | One stage's rules are `describe fm feature-targeting`. A stage serves "the code default" when targeting is off or it has no rules; otherwise its served variants, plus the code default unless a rule matches every request (a rollout rule doesn't). |
-| Text output | People and colors in text views only; `-o json`, `-o yaml` and `--agent` are unchanged | Owner, maintainers and created or modified by show as "Name (8-char id)", looked up through IAM best effort, with the id alone when a lookup fails. Targeting on and off is green and red. Variant keys are never status-colored; in `describe` each variant gets its own color by display order, from the Strato categorical palette with `COLORTERM=truecolor` and ANSI colors otherwise. A variant's name shows only when it differs from its key. |
-| `update` vs `apply` | `update` sets fields from flags; `apply -f` writes an exported object | Status (`--status`), stage order (`update fm release-stages --order`) and adding or removing variants and flags are `update` flags; several changes to other fields are `apply -f`. `edit` (`$EDITOR`) arrives in phase 4. |
-| Descriptive feature edits | `update fm feature --name/--description/--owner/--maintainers` use the metadata endpoint | It has its own `features.metadata:write` scope. Mixing with `--status` or the variant and flag options is an error. |
-| SDK key values | `get` masks the secret part unless `--reveal`; `create` prints the full key | The list endpoint returns full keys. The public identifier (the first two dot-separated parts) is log-safe and the secret is not, so output shows only the identifier by default. `delete` takes either and resolves the identifier through the list, since the API path needs the full key. `--reveal` needs only the read scope, so it works at `readonly`. dtctl never stores a key. |
+| `update` vs `apply` | `update` sets fields from flags; `apply -f` writes an exported object | Status, stage order and adding or removing variants and flags are `update` flags; several changes to other fields are `apply -f`. `edit` arrives in phase 4. |
+| Descriptive feature edits | `update fm feature --name/--description/--owner/--maintainers` use the metadata endpoint | It has its own `features.metadata:write` scope, so it can't be mixed with `--status` or the variant and flag options. |
+| Variants and flags | `update fm feature --add-variant` / `--remove-variant` / `--add-flag` / `--remove-flag`, combinable in one write | One full feature update. Every flag needs a value for every variant, since update fills nothing. dtctl adds no rules of its own: the service refuses `--remove-variant` only while an enabled stage serves it, and dtctl warns about disabled stages that still name it. |
+| SDK key values | `get` masks the secret part unless `--reveal`; `create` prints the full key | The list endpoint returns full keys, and only the public identifier is log-safe. `delete` takes either. dtctl never stores a key. |
 | Overrides | Writes need read scopes only, but still go through `SetupWithSafety` | They change only the caller's own state. `update fm override` keeps the other stages, since the API's `PUT` replaces them all. |
 | Guarded stages | Direct writes fail with a hint | They need a change request, which arrives in phase 3. |
-| Flag values | `--flag-value` on `create fm feature` takes one value per variant or none; `update --add-flag` (`--flag-value`), `update --add-variant` (`--variant-value`) and `apply fm feature -f` need one for every flag on every variant | With none, the service fills type defaults on create; update fills nothing, so dtctl doesn't either. A flag with a schema must carry values, so it is added with `apply fm feature -f`. A partial set is rejected client-side, since create stores it as given and update returns a 400. |
-| Adding and removing variants and flags | `update fm feature --remove-variant`, `--add-flag <key>` (with `--flag-type`, default `BOOLEAN`, `--flag-name`, default the key, `--flag-description` and `--flag-value`), `--add-variant` with `--variant-value` and `--variant-display-order`, and `--remove-flag`, combinable in one write | All four are one full update of the feature, so they need `features:write`, need no new endpoint, and can be combined; values are checked against the resulting variants and flags. Mixing them with `--status` or the descriptive flags is an error, since those use other endpoints. dtctl adds no rules of its own on top of the API: `--add-flag` fails if the key exists only because a flag's type is fixed after create, and `--remove-flag` may remove the last flag. The service refuses `--remove-variant` (409) only while an enabled stage serves the variant; a disabled stage keeps rules that name it, and its next targeting write, including `enable`, fails with `UNKNOWN_VARIANT_KEY`, so dtctl warns with those stages after the removal. |
-| Safety levels | `readwrite-mine` allows only your own overrides; project, release-stage and SDK key delete need `dangerously-unrestricted` | FM config is shared: a new stage gets a targeting for every feature, and a new rule rewrites a stage. So FM creates are checked as shared updates, and the three deletes use the `delete bucket` gate (`OperationDeleteBucket`). `dtctl auth login` picks the OAuth scopes from the level, so the deletes need `dtctl auth login --safety-level dangerously-unrestricted`; raising the context's level afterwards doesn't add the delete scopes. Levels gate dtctl only; the hard boundary is the scopes a token is granted. |
+| Safety levels | `readwrite-mine` allows only your own overrides; project, release-stage and SDK key delete need `dangerously-unrestricted` | FM config is shared, so FM creates are checked as shared updates, and the three deletes use the `delete bucket` gate (`OperationDeleteBucket`). Login picks the OAuth scopes from the level, so those deletes need `dtctl auth login --safety-level dangerously-unrestricted`. |
 
 ---
 
@@ -284,17 +271,7 @@ The `sdk/api/featuremanagement` Go API stays stable across releases even while t
 
 Tracked in [AI-1674](https://dt-rnd.atlassian.net/browse/AI-1674).
 
-`pkg/auth/resource_scopes.go` gets one entry per resource, keyed by the group-qualified name:
-
-```go
-"fm/project":           {Read: []string{"feature-management:projects:read"}, Write: []string{"feature-management:projects:write"}, Delete: []string{"feature-management:projects:delete"}},
-"fm/feature":           {Read: []string{"feature-management:features:read"}, Write: []string{"feature-management:features:write"}, Delete: []string{"feature-management:features:delete"}},
-"fm/release-stage":     {Read: []string{"feature-management:release-stages:read"}, Write: []string{"feature-management:release-stages:write"}, Delete: []string{"feature-management:release-stages:delete"}},
-"fm/sdk-key":           {Read: []string{"feature-management:sdk-keys:read"}, Write: []string{"feature-management:sdk-keys:write"}, Delete: []string{"feature-management:sdk-keys:delete"}},
-"fm/context-attribute": {Read: []string{"feature-management:context-attributes:read"}, Write: []string{"feature-management:context-attributes:write"}, Delete: []string{"feature-management:context-attributes:delete"}},
-"fm/feature-targeting": {Read: []string{"feature-management:release-stage-targetings:read"}, Write: []string{"feature-management:release-stage-targetings:write"}, Delete: []string{"feature-management:release-stage-targetings:write"}}, // a rule delete is a targeting update
-"fm/override":          {Read: overrideScopes, Write: overrideScopes, Delete: overrideScopes}, // projects:read, features:read, release-stages:read
-```
+`pkg/auth/resource_scopes.go` gets one entry per resource, keyed by the group-qualified name (`fm/project`, `fm/feature`, ...), mapping to the matching `feature-management:<resource>:read|write|delete` scopes. A targeting rule delete is a targeting update, so it needs `release-stage-targetings:write`, and overrides need only `projects:read`, `features:read` and `release-stages:read`.
 
 `readonly` and `readwrite-mine` request the read scopes only, `readwrite-all` adds write and delete, and the project, release-stage and SDK key delete scopes are added only for `dangerously-unrestricted`, like `bucket`. `features.metadata:write` covers the descriptive `update fm feature` path. The dtctl OAuth clients already allow these scopes. [docs/TOKEN_SCOPES.md](../TOKEN_SCOPES.md) is updated in phase 1 for platform tokens.
 
@@ -319,10 +296,10 @@ Jira: [AI-1676](https://dt-rnd.atlassian.net/browse/AI-1676)
 
 **Goal**: every write, targeting first; promotion to `experimental` once the write path is working and tested.
 
-- `create` / `update` / `delete fm feature-targeting` with `--variant`, `--rollout`, `--condition` with `=` on string keys, and the row flags (`--add-condition`, `--remove-condition`, `--clear-conditions`, `--add-condition-values`, `--remove-condition-values`), plus `enable` / `disable fm feature` (decision 2). The other operators and value types follow.
-- `create`, `update`, `delete` for every resource with read-modify-write and safety checks, including `update fm feature --status`, the metadata flags, field flags on `update fm project`, `release-stage` and `context-attribute`, `update fm release-stages --order`, `update fm feature --add-variant` / `--remove-variant` / `--add-flag` / `--remove-flag`, `create fm sdk-key`, and override writes.
+- The targeting rule commands and `enable` / `disable fm feature` first (decision 2), starting with `=` on string keys; the other operators and value types follow.
+- `create`, `update` and `delete` for every resource with read-modify-write and safety checks, including override writes.
 - `apply fm feature -f` and `apply fm feature-targeting -f` with `--dry-run` and `--show-diff` (decision 4).
-- `destructivePatterns` entries in `pkg/resources/api/classify.go` mapping project, release-stage and SDK key `DELETE` to `OperationDeleteBucket`.
+- `classify.go` entries mapping project, release-stage and SDK key `DELETE` to `OperationDeleteBucket`.
 
 ### Later Phases
 
