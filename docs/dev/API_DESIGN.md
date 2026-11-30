@@ -532,7 +532,7 @@ dtctl apply -f workflow.yaml                     # Create or update
 
 # Workflow execution
 dtctl exec workflow <id>                         # Run workflow and wait for completion
-dtctl exec workflow <id> --params key=value      # Run with parameters
+dtctl exec workflow <id> --input '{"key":"value"}'  # Run with input
 dtctl exec workflow <id> --timeout 10m           # Wait with a custom timeout (default 30m)
 dtctl exec workflow <id> --no-wait               # Return the execution ID without waiting
 
@@ -1985,7 +1985,7 @@ dtctl apply -f workflow.yaml --set environment=prod
 
 # Execute workflow
 dtctl exec workflow <workflow-id>
-dtctl exec workflow <workflow-id> --params severity=high --params env=prod
+dtctl exec workflow <workflow-id> --input '{"severity":"high","env":"prod"}'
 
 # Waits for completion by default; custom timeout, or return immediately
 dtctl exec workflow <workflow-id> --timeout 10m

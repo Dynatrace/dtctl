@@ -254,7 +254,7 @@ would gate each of them one level too low. Two mechanisms close this:
 
 This is advice about where an integration should end up, which is a native
 command (`dtctl get apis --uncovered` is the backlog). It is **not** a statement
-about the command's stability contract. `exec api` (and `exec dql`) are
+about the command's stability contract. `exec api` is
 declared `stable`: the command's shape (path argument, `-X`, `-d`, `-H`,
 `--dry-run`, the safety gate, the refusal behaviour) is additive-only like any
 other stable command. What it *reaches* is whatever the environment's APIs

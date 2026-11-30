@@ -153,7 +153,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 	// (rather than hiding) is what makes an un-opted-in development feature
 	// unreachable by accident: `dtctl <it>` is an unknown command like any
 	// other, and it is absent from help, completion and the catalog.
-	devEnabled, devSignpost := resolveDevelopmentFeatures(cmdContext(root), argv)
+	devEnabled, devSignpost := resolveDevelopmentFeatures(cmdContext(root), root, argv)
 	// Development commands use singleton parent pointers; only apply them to
 	// the singleton tree. Fresh trees (concurrent path) skip this stage —
 	// development commands are blocked via RunOptions.BlockedCommands anyway.
@@ -328,10 +328,12 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 			var maskedProfile *ProfileError
 			var maskedUnsupported *UnsupportedCommandError
 			var maskedStability *StabilityError
+			var devDisabled *DevelopmentError
 			var unknownFlag *suggest.FlagError
 			var unknownCmd *suggest.CommandError
 			if errors.As(err, &maskedProfile) || errors.As(err, &maskedUnsupported) ||
-				errors.As(err, &maskedStability) || errors.As(err, &unknownFlag) ||
+				errors.As(err, &maskedStability) || errors.As(err, &devDisabled) ||
+				errors.As(err, &unknownFlag) ||
 				errors.As(err, &unknownCmd) || errors.Is(err, errEmptyFlagValue) ||
 				isTimeoutValueError(err) || isFlagValueError(err) ||
 				// A command that parses no flags of its own never reads

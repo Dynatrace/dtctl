@@ -231,7 +231,7 @@ a payload:
 | Command | Minimum | Maximum |
 |---|---|---|
 | local (`markLocal`: `commands`, `version`, `ctx`, ...), or `--help` | `[]` | `[]` |
-| `query`, `exec dql`, `verify query`, `wait query`, `inventory` (`markScopesDQL`: calls only Grail storage APIs, DQL and filter segments, whose scopes all match `storage:*:read`) | `[]` | `["storage:*:read"]` |
+| `query`, `verify query`, `wait query`, `inventory` (`markScopesDQL`: calls only Grail storage APIs, DQL and filter segments, whose scopes all match `storage:*:read`) | `[]` | `["storage:*:read"]` |
 | `apply`, `diff` (input file decides), `exec api` (per call) | `[]` | `["*"]` |
 | `exec function`, `exec analyzer`, `create`/`edit anomaly-detector` (`markScopesAny`: the payload or target decides what is called, with the caller's token) | its catalog scope | `["*"]` |
 | any other command | its catalog entry at the verb's access level, plus what a set flag adds | the minimum plus the resource's read scopes, plus `storage:*:read` for a `markRunsDQL` command (one that runs DQL itself or through the server: `exec slo`, `get lookups`), plus `app-engine:apps:run` for a `markResolvesUser` command (one that finds the current user: an ownership check, `--mine`) |

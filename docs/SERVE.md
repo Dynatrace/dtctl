@@ -33,8 +33,8 @@ appear in `--help` or in the `dtctl commands` catalog. That is the
 `development` tier's defining property; see [the stability
 manifest](STABILITY.md) for what each tier promises, and
 `dtctl config list-development` for every feature this build carries.
-(`DTCTL_EXPERIMENTAL_SERVE=1` still works as a deprecated alias, as does
-`DTCTL_EXPERIMENTAL_ACCOUNT` for `account`.) The gate covers the *command* only:
+The pre-tier `DTCTL_EXPERIMENTAL_SERVE` and `DTCTL_EXPERIMENTAL_ACCOUNT`
+variables were removed; they enable nothing. The gate covers the *command* only:
 [`pkg/engine`](#embedding-pkgengine-instead) is importable Go API, and embedding
 it is a compile-time choice rather than something an operator can trip over.
 

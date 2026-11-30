@@ -290,7 +290,6 @@ SLOs, queries, and other Dynatrace platform capabilities.`,
 	execCopilot := newExecCopilotCmd()
 	execCopilot.AddCommand(newExecCopilotNl2DqlCmd(), newExecCopilotDql2NlCmd(), newExecCopilotDocSearchCmd())
 	exec.AddCommand(
-		newExecDQLCmd(),
 		newExecWorkflowCmd(),
 		newExecFunctionCmd(),
 		newExecAnalyzerCmd(),
