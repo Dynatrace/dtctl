@@ -32,27 +32,19 @@ func newUpdateAzureConnectionCmd() *cobra.Command {
 	var updateAzureConnectionApplicationID string
 	var updateAzureConnectionClientSecret string
 	var updateAzureConnectionDirectoryID string
-	var updateAzureConnectionName string
 	c := &cobra.Command{
-		Use:     "connection [id]",
+		Use:     "connection <id-or-name>",
 		Aliases: []string{"connections"},
 		Short:   "Update Azure connection from flags",
-		Long: `Update Azure connection by ID argument or by --name.
+		Long: `Update an Azure connection, selected by ID or name.
 
 Examples:
-  dtctl update azure connection --name "siwek" --directory-id "XYZ" --application-id "ZUZ"
+  dtctl update azure connection "my-azure" --directory-id "XYZ" --application-id "ZUZ"
   dtctl update azure connection <id> --directory-id "XYZ" --application-id "ZUZ"`,
-		Args: maximumNArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
-				return err
-			}
 			if updateAzureConnectionDirectoryID == "" && updateAzureConnectionApplicationID == "" && updateAzureConnectionClientSecret == "" {
 				return fmt.Errorf("at least one of --directory-id, --application-id, or --client-secret is required")
-			}
-
-			if len(args) == 0 && updateAzureConnectionName == "" {
-				return fmt.Errorf("provide connection ID argument or --name")
 			}
 
 			_, c, err := setupWithSafety(cmdContext(cmd), safety.OperationUpdate)
@@ -62,17 +54,9 @@ Examples:
 
 			handler := azureconnection.NewHandler(c)
 
-			var existing *azureconnection.AzureConnection
-			if len(args) > 0 {
-				existing, err = handler.Get(args[0])
-				if err != nil {
-					return err
-				}
-			} else {
-				existing, err = handler.FindByName(updateAzureConnectionName)
-				if err != nil {
-					return err
-				}
+			existing, err := resolveCloudObjectByIDOrName("Azure connection", args[0], handler.Get, handler.FindByName)
+			if err != nil {
+				return err
 			}
 
 			value := existing.Value
@@ -133,7 +117,6 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().StringVar(&updateAzureConnectionName, "name", "", "Azure connection name (used when ID argument is not provided)")
 	c.Flags().StringVar(&updateAzureConnectionDirectoryID, "directory-id", "", "Directory ID to set")
 	c.Flags().StringVar(&updateAzureConnectionApplicationID, "application-id", "", "Application ID to set")
 	c.Flags().StringVar(&updateAzureConnectionClientSecret, "client-secret", "", "Client secret value (clientSecret type only); prefer passing via env var to keep out of shell history (note: expanded value can still be visible in process arguments)")
@@ -155,22 +138,18 @@ var updateAzureMonitoringConfigCmd = newUpdateAzureMonitoringConfigCmd()
 func newUpdateAzureMonitoringConfigCmd() *cobra.Command {
 	var updateAzureMonitoringConfigFeatureSets string
 	var updateAzureMonitoringConfigLocationFiltering string
-	var updateAzureMonitoringConfigName string
 	c := &cobra.Command{
-		Use:     "monitoring [id]",
+		Use:     "monitoring <id-or-name>",
 		Aliases: []string{"monitoring-config"},
 		Short:   "Update Azure monitoring config from flags",
-		Long: `Update Azure monitoring configuration by ID argument or by --name.
+		Long: `Update a Azure monitoring configuration, selected by ID or name/description.
 
 Examples:
-  dtctl update azure monitoring --name "siwek" --locations "eastus,westeurope"
-  dtctl update azure monitoring --name "siwek" --feature-sets "microsoft_compute.virtualmachines_essential,microsoft_web.sites_functionapp_essential"
+  dtctl update azure monitoring "my-azure" --locations "eastus,westeurope"
+  dtctl update azure monitoring "my-azure" --feature-sets "microsoft_compute.virtualmachines_essential,microsoft_web.sites_functionapp_essential"
   dtctl update azure monitoring <id> --locations "eastus,westeurope"`,
-		Args: maximumNArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
-				return err
-			}
 			if strings.TrimSpace(updateAzureMonitoringConfigLocationFiltering) == "" &&
 				strings.TrimSpace(updateAzureMonitoringConfigFeatureSets) == "" {
 				return fmt.Errorf("at least one of --locations or --feature-sets is required")
@@ -183,23 +162,12 @@ Examples:
 
 			handler := azuremonitoringconfig.NewHandler(c)
 
-			var existing *azuremonitoringconfig.AzureMonitoringConfig
-			if len(args) > 0 {
-				identifier := args[0]
-				existing, err = handler.FindByName(identifier)
+			identifier := args[0]
+			existing, err := handler.FindByName(identifier)
+			if err != nil {
+				existing, err = handler.Get(identifier)
 				if err != nil {
-					existing, err = handler.Get(identifier)
-					if err != nil {
-						return fmt.Errorf("monitoring config with name/description or ID %q not found", identifier)
-					}
-				}
-			} else {
-				if updateAzureMonitoringConfigName == "" {
-					return fmt.Errorf("provide config ID argument or --name")
-				}
-				existing, err = handler.FindByName(updateAzureMonitoringConfigName)
-				if err != nil {
-					return err
+					return fmt.Errorf("monitoring config with name/description or ID %q not found", identifier)
 				}
 			}
 
@@ -243,7 +211,6 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().StringVar(&updateAzureMonitoringConfigName, "name", "", "Monitoring config name/description (used when ID argument is not provided)")
 	c.Flags().StringVar(&updateAzureMonitoringConfigLocationFiltering, "locations", "", "Comma-separated locations")
 	c.Flags().StringVar(&updateAzureMonitoringConfigFeatureSets, "feature-sets", "", "Comma-separated feature sets")
 	stability.Mark(c, stability.Experimental, pre10Since)

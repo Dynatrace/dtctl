@@ -32,7 +32,7 @@ func newEnableGCPMonitoringCmd() *cobra.Command {
 	var enableGCPMonitoringName string
 	var enableGCPMonitoringServiceAccountID string
 	c := &cobra.Command{
-		Use:     "monitoring [id]",
+		Use:     "monitoring [id-or-name]",
 		Aliases: []string{"monitoring-config"},
 		Short:   "Enable GCP monitoring configuration",
 		Long: `Enable a GCP monitoring configuration by updating the linked connection
@@ -49,9 +49,9 @@ monitoring config is enabled. Passing --service-account-id always overwrites the
 service account on the linked connection.
 
 Examples:
-  dtctl enable gcp monitoring --name "my-gcp-monitoring" --service-account-id "sa@project.iam.gserviceaccount.com"
+  dtctl enable gcp monitoring "my-gcp-monitoring" --service-account-id "sa@project.iam.gserviceaccount.com"
   dtctl enable gcp monitoring <id> --service-account-id "sa@project.iam.gserviceaccount.com"
-  dtctl enable gcp monitoring --name "my-gcp-monitoring"`,
+  dtctl enable gcp monitoring "my-gcp-monitoring"`,
 		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
@@ -59,7 +59,7 @@ Examples:
 			}
 			// Early flag validation — before any auth/network calls
 			if len(args) == 0 && enableGCPMonitoringName == "" {
-				return fmt.Errorf("provide monitoring config ID argument or --name")
+				return fmt.Errorf("provide the monitoring config ID or name as an argument")
 			}
 
 			if dryRun(cmdContext(cmd)) {
@@ -180,7 +180,8 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().StringVar(&enableGCPMonitoringName, "name", "", "Monitoring config name/description (used when ID argument is not provided)")
+	c.Flags().StringVar(&enableGCPMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
+	_ = c.Flags().MarkDeprecated("name", monitoringNameSelectorDeprecation)
 	c.Flags().StringVar(&enableGCPMonitoringServiceAccountID, "service-account-id", "", "Service account email to set on the linked connection (optional)")
 	stability.MarkFlag(c, "service-account-id", stability.Experimental, cloudFlagsKebabSince)
 	stability.MarkStable(c)

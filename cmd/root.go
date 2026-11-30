@@ -462,6 +462,11 @@ func adviseFlag(cmd *cobra.Command, flag string) *suggest.FlagError {
 	case flag == "dry-run":
 		return &suggest.FlagError{Flag: flag, Message: dryRunUnavailableMessage(cmd)}
 	}
+	if flag == "name" && isCloudNameSelector(cmd) {
+		return &suggest.FlagError{Flag: flag,
+			Message: fmt.Sprintf("unknown flag: --name (select by argument instead: dtctl %s <id-or-name>)",
+				strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" "))}
+	}
 	if to, ok := renamedCloudFlag(cmd, flag); ok {
 		return &suggest.FlagError{Flag: flag,
 			Message:    fmt.Sprintf("unknown flag: --%s (renamed to --%s)", flag, to),
@@ -474,6 +479,23 @@ func adviseFlag(cmd *cobra.Command, flag string) *suggest.FlagError {
 			Suggestion: &suggest.Suggestion{Value: "search"}}
 	}
 	return nil
+}
+
+// isCloudNameSelector reports whether --name used to select the object on cmd:
+// an aws, azure or gcp command that takes a positional <id-or-name> and no
+// longer defines --name (#848). Commands where --name sets the name on create
+// still define the flag and never reach this.
+func isCloudNameSelector(cmd *cobra.Command) bool {
+	if cmd.Flags().Lookup("name") != nil || !strings.Contains(cmd.Use, "<id-or-name>") {
+		return false
+	}
+	for c := cmd.Parent(); c != nil; c = c.Parent() {
+		switch c.Name() {
+		case "aws", "azure", "gcp":
+			return true
+		}
+	}
+	return false
 }
 
 // renamedCloudFlags maps the camelCase flags (and their spelling aliases) the

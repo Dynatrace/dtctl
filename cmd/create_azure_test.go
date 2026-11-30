@@ -93,13 +93,13 @@ func TestUpdateAzureConnectionFlagValidation(t *testing.T) {
 	}{
 		{
 			name:    "no credential flags",
-			args:    []string{"update", "azure", "connection", "--name", "my-conn"},
+			args:    []string{"update", "azure", "connection", "my-conn"},
 			wantErr: "at least one of --directory-id, --application-id, or --client-secret is required",
 		},
 		{
 			name:    "no name and no id arg",
 			args:    []string{"update", "azure", "connection", "--client-secret", "s"},
-			wantErr: "provide connection ID argument or --name",
+			wantErr: "accepts 1 arg(s), received 0",
 		},
 	}
 

@@ -17,22 +17,19 @@ import (
 var updateAWSConnectionCmd = newUpdateAWSConnectionCmd()
 
 func newUpdateAWSConnectionCmd() *cobra.Command {
-	var updateAWSConnectionName string
 	var updateAWSConnectionRoleArn string
 	c := &cobra.Command{
-		Use:     "connection [id]",
+		Use:     "connection <id-or-name>",
 		Aliases: []string{"connections"},
 		Short:   "Update AWS connection from flags",
-		Long: `Patch an existing AWS connection. Currently supports updating the IAM role ARN.
+		Long: `Patch an existing AWS connection, selected by ID or name. Currently supports
+updating the IAM role ARN.
 
 Examples:
-  dtctl update aws connection --name "my-aws" --role-arn arn:aws:iam::123456789012:role/DynatraceMonitoringRole
+  dtctl update aws connection "my-aws" --role-arn arn:aws:iam::123456789012:role/DynatraceMonitoringRole
   dtctl update aws connection <id> --role-arn arn:aws:iam::123456789012:role/DynatraceMonitoringRole`,
-		Args: maximumNArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
-				return err
-			}
 			if err := awsconnection.ValidateRoleArn(updateAWSConnectionRoleArn); err != nil {
 				return err
 			}
@@ -44,20 +41,9 @@ Examples:
 
 			handler := awsconnection.NewHandler(c)
 
-			var existing *awsconnection.AWSConnection
-			if len(args) > 0 {
-				existing, err = handler.Get(args[0])
-				if err != nil {
-					return err
-				}
-			} else {
-				if updateAWSConnectionName == "" {
-					return fmt.Errorf("provide connection ID argument or --name")
-				}
-				existing, err = handler.FindByName(updateAWSConnectionName)
-				if err != nil {
-					return err
-				}
+			existing, err := resolveCloudObjectByIDOrName("AWS connection", args[0], handler.Get, handler.FindByName)
+			if err != nil {
+				return err
 			}
 
 			value := existing.Value
@@ -91,7 +77,6 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().StringVar(&updateAWSConnectionName, "name", "", "AWS connection name (used when ID argument is not provided)")
 	c.Flags().StringVar(&updateAWSConnectionRoleArn, "role-arn", "", "AWS IAM role ARN (required)")
 	stability.Mark(c, stability.Experimental, pre10Since)
 	stability.MarkFlag(c, "role-arn", stability.Experimental, cloudFlagsKebabSince)
@@ -106,14 +91,14 @@ func newUpdateAWSMonitoringConfigCmd() *cobra.Command {
 	var updateAWSMonitoringConfigName string
 	var updateAWSMonitoringConfigRegions string
 	c := &cobra.Command{
-		Use:     "monitoring [id]",
+		Use:     "monitoring [id-or-name]",
 		Aliases: []string{"monitoring-config"},
 		Short:   "Update AWS monitoring config from flags",
-		Long: `Update an AWS monitoring configuration by ID argument or by --name.
+		Long: `Update an AWS monitoring configuration by ID or name/description.
 
 Examples:
-  dtctl update aws monitoring --name "my-aws" --regions us-east-1,eu-central-1
-  dtctl update aws monitoring --name "my-aws" --feature-sets EC2_essential,RDS_essential`,
+  dtctl update aws monitoring "my-aws" --regions us-east-1,eu-central-1
+  dtctl update aws monitoring "my-aws" --feature-sets EC2_essential,RDS_essential`,
 		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
@@ -143,7 +128,7 @@ Examples:
 				}
 			} else {
 				if updateAWSMonitoringConfigName == "" {
-					return fmt.Errorf("provide config ID argument or --name")
+					return fmt.Errorf("provide the monitoring config ID or name as an argument")
 				}
 				existing, err = handler.FindByName(updateAWSMonitoringConfigName)
 				if err != nil {
@@ -196,7 +181,8 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().StringVar(&updateAWSMonitoringConfigName, "name", "", "Monitoring config name/description (used when ID argument is not provided)")
+	c.Flags().StringVar(&updateAWSMonitoringConfigName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
+	_ = c.Flags().MarkDeprecated("name", monitoringNameSelectorDeprecation)
 	c.Flags().StringVar(&updateAWSMonitoringConfigRegions, "regions", "", "Comma-separated AWS regions")
 	c.Flags().StringVar(&updateAWSMonitoringConfigFeatureSets, "feature-sets", "", "Comma-separated feature sets")
 	stability.MarkFlag(c, "feature-sets", stability.Experimental, cloudFlagsKebabSince)

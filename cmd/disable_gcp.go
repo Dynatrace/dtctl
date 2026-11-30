@@ -30,7 +30,7 @@ var disableGCPMonitoringCmd = newDisableGCPMonitoringCmd()
 func newDisableGCPMonitoringCmd() *cobra.Command {
 	var disableGCPMonitoringName string
 	c := &cobra.Command{
-		Use:     "monitoring [id]",
+		Use:     "monitoring [id-or-name]",
 		Aliases: []string{"monitoring-config"},
 		Short:   "Disable GCP monitoring configuration",
 		Long: `Disable a GCP monitoring configuration by setting it and all its credentials
@@ -40,7 +40,7 @@ The monitoring configuration and linked connection are preserved — only the
 enabled flag is toggled off.
 
 Examples:
-  dtctl disable gcp monitoring --name "my-gcp-monitoring"
+  dtctl disable gcp monitoring "my-gcp-monitoring"
   dtctl disable gcp monitoring <id>`,
 		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -48,7 +48,7 @@ Examples:
 				return err
 			}
 			if len(args) == 0 && disableGCPMonitoringName == "" {
-				return fmt.Errorf("provide monitoring config ID argument or --name")
+				return fmt.Errorf("provide the monitoring config ID or name as an argument")
 			}
 
 			if dryRun(cmdContext(cmd)) {
@@ -114,7 +114,8 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().StringVar(&disableGCPMonitoringName, "name", "", "Monitoring config name/description (used when ID argument is not provided)")
+	c.Flags().StringVar(&disableGCPMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
+	_ = c.Flags().MarkDeprecated("name", monitoringNameSelectorDeprecation)
 	stability.MarkStable(c)
 	return c
 }

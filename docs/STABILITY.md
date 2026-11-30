@@ -212,7 +212,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 269 stable, 22 experimental, 16 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 968
+- entries below (commands + flags): 963
 
 ## Surface
 
@@ -1078,7 +1078,6 @@ update                               stable
 update aws                           stable
 update aws connection                experimental  since 0.39.0
   --dry-run                          experimental
-  --name                             experimental
   --role-arn                         experimental  since 0.48.0  (declared)
 update aws monitoring                stable
   --dry-run                          stable
@@ -1091,12 +1090,10 @@ update azure connection              experimental  since 0.39.0
   --client-secret                    experimental  since 0.48.0  (declared)
   --directory-id                     experimental  since 0.48.0  (declared)
   --dry-run                          experimental
-  --name                             experimental
 update azure monitoring              experimental  since 0.39.0
   --dry-run                          experimental
   --feature-sets                     experimental  since 0.48.0  (declared)
   --locations                        experimental  since 0.48.0  (declared)
-  --name                             experimental
 update breakpoint                    experimental  since 0.39.0
   --condition                        experimental
   --dry-run                          experimental
@@ -1129,13 +1126,11 @@ update extensions                    stable
 update gcp                           stable
 update gcp connection                experimental  since 0.39.0
   --dry-run                          experimental
-  --name                             experimental
   --service-account-id               experimental  since 0.48.0  (declared)
 update gcp monitoring                experimental  since 0.39.0
   --dry-run                          experimental
   --feature-sets                     experimental  since 0.48.0  (declared)
   --locations                        experimental  since 0.48.0  (declared)
-  --name                             experimental
 update settings                      stable
 usage                                experimental  since 0.43.0
   --all-contexts                     experimental

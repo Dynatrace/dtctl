@@ -291,7 +291,7 @@ survives with the flag hidden. `create azure connection` keeps one (the
 `federatedIdentityCredential` path needs none of the renamed credential flags),
 so the flag mark is right. `update azure connection` does not: it requires one
 of `--directory-id`/`--application-id`/`--client-secret`, so at a stable floor
-`--help` offers only `--name` and every invocation fails demanding three flags
+`--help` offers only `--dry-run` and every invocation fails demanding three flags
 the floor just hid. Demote the *command* there — a `stability_blocked` error
 that names the exception which would admit it beats a dead end. The split is
 pinned by `pre10DemotedCommands` / `pre10SurvivingCommands` in the same test.

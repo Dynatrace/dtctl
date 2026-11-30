@@ -32,7 +32,7 @@ var editAWSMonitoringCmd = newEditAWSMonitoringCmd()
 func newEditAWSMonitoringCmd() *cobra.Command {
 	var editAWSMonitoringName string
 	c := &cobra.Command{
-		Use:     "monitoring [id]",
+		Use:     "monitoring [id-or-name]",
 		Aliases: []string{"monitoring-config"},
 		Short:   "Edit an AWS monitoring configuration",
 		Long: `Edit an AWS monitoring configuration by opening it in your default editor.
@@ -45,15 +45,15 @@ Use --format=json to edit in JSON format.
 
 Examples:
   dtctl edit aws monitoring <id>
-  dtctl edit aws monitoring --name "my-aws-monitoring"
-  dtctl edit aws monitoring --name "my-aws-monitoring" --format=json`,
+  dtctl edit aws monitoring "my-aws-monitoring"
+  dtctl edit aws monitoring "my-aws-monitoring" --format=json`,
 		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
 				return err
 			}
 			if len(args) == 0 && editAWSMonitoringName == "" {
-				return fmt.Errorf("provide monitoring config ID argument or --name")
+				return fmt.Errorf("provide the monitoring config ID or name as an argument")
 			}
 
 			cfg, c, err := setupWithSafety(cmdContext(cmd), safety.OperationUpdate)
@@ -170,7 +170,8 @@ Examples:
 		},
 	}
 	c.Flags().StringP("format", "", "yaml", "edit format (yaml|json)")
-	c.Flags().StringVar(&editAWSMonitoringName, "name", "", "Monitoring config name/description (used when ID argument is not provided)")
+	c.Flags().StringVar(&editAWSMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
+	_ = c.Flags().MarkDeprecated("name", monitoringNameSelectorDeprecation)
 	stability.MarkStable(c)
 	return c
 }

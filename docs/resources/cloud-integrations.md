@@ -64,7 +64,7 @@ There is no dedicated `aws`/`azure`/`gcp` resource type in the command catalog. 
 
 ## Flags
 
-Resource commands take dtctl's **global flags** (`-o/--output`, `--context`, `--jq`, `-v`, ...). Cloud-integration commands add their own noun-specific flags, such as `--name`, `--regions`, `--feature-sets`, `--credentials`, `--role-arn` (AWS), `--type`, `--directory-id`, `--application-id`, `--client-secret`, `--locations` (Azure), and `--service-account-id` (GCP connections), plus `--credentials`, `--locations`, and `--feature-sets` (GCP monitoring). See the examples below for their usage in context.
+Resource commands take dtctl's **global flags** (`-o/--output`, `--context`, `--jq`, `-v`, ...). Cloud-integration commands add their own noun-specific flags, such as `--name` (sets the name on `create`), `--regions`, `--feature-sets`, `--credentials`, `--role-arn` (AWS), `--type`, `--directory-id`, `--application-id`, `--client-secret`, `--locations` (Azure), and `--service-account-id` (GCP connections), plus `--credentials`, `--locations`, and `--feature-sets` (GCP monitoring). See the examples below for their usage in context.
 
 **Renamed in 0.48.0 (before 1.0).** From 0.48.0 the camelCase flags and their spelling aliases no longer exist; the old names are not accepted. An old name fails with `unknown flag: --roleArn (renamed to --role-arn)`.
 
@@ -77,6 +77,8 @@ Resource commands take dtctl's **global flags** (`-o/--output`, `--context`, `--
 | `--directoryId`, `--directoryID` | `--directory-id` |
 | `--clientSecret` | `--client-secret` |
 | `--serviceAccountId`, `--serviceaccountid` | `--service-account-id` |
+
+**Select by argument (0.48.0).** Commands that act on an existing connection or monitoring config take it as the positional `<id-or-name>`. `--name` no longer selects on `update <cloud> connection` and `update azure|gcp monitoring` (it fails with `unknown flag: --name (select by argument instead: ...)`). On `update aws monitoring` and `enable|disable|edit <cloud> monitoring` it still works but is deprecated, with removal planned in 0.50.0. `create … --name` still sets the name.
 
 ## Required token scopes
 
@@ -105,7 +107,7 @@ dtctl create aws connection --name "my-aws-connection"
 The command prints a copy-paste `aws cloudformation deploy` snippet that creates the IAM role using the connection's `objectId` as `sts:ExternalId`. Run it in AWS CloudShell, then patch the resulting role ARN into the connection:
 
 ```bash
-dtctl update aws connection --name "my-aws-connection" --role-arn "$ROLE_ARN"
+dtctl update aws connection "my-aws-connection" --role-arn "$ROLE_ARN"
 ```
 
 Create a monitoring configuration (`--regions` is required; `--feature-sets` is optional and defaults to the extension's default set). Monitoring configurations are created disabled:
@@ -122,17 +124,17 @@ Discover regions and feature sets, then enable:
 dtctl get aws monitoring-regions
 dtctl get aws monitoring-feature-sets
 
-dtctl enable aws monitoring --name "my-aws-monitoring"
+dtctl enable aws monitoring "my-aws-monitoring"
 
 # Or patch the role ARN and enable in one step:
-dtctl enable aws monitoring --name "my-aws-monitoring" \
+dtctl enable aws monitoring "my-aws-monitoring" \
   --role-arn arn:aws:iam::123456789012:role/DynatraceMonitoringRole
 ```
 
 Update and delete:
 
 ```bash
-dtctl update aws monitoring --name "my-aws-monitoring" \
+dtctl update aws monitoring "my-aws-monitoring" \
   --regions us-east-1,eu-central-1,ap-southeast-2 \
   --feature-sets EC2_essential,RDS_essential
 
@@ -156,8 +158,7 @@ dtctl create azure connection --name "$CONNECTION_NAME" --type federatedIdentity
 `dtctl create azure connection` prints the Issuer, Subject, and Audiences values (and a ready-to-run `az` command) to add as a federated credential in Entra ID. Then finalize:
 
 ```bash
-dtctl update azure connection \
-  --name "$CONNECTION_NAME" \
+dtctl update azure connection "$CONNECTION_NAME" \
   --directory-id "$TENANT_ID" \
   --application-id "$CLIENT_ID"
 ```
@@ -182,7 +183,7 @@ dtctl create azure monitoring \
   --locations westeurope,northeurope \
   --feature-sets microsoft_compute.virtualmachines_essential
 
-dtctl enable azure monitoring --name "$CONNECTION_NAME"
+dtctl enable azure monitoring "$CONNECTION_NAME"
 ```
 
 Rotate an expired client secret with `--append`, so the old secret stays valid until you cut over:
@@ -191,7 +192,7 @@ Rotate an expired client secret with `--append`, so the old secret stays valid u
 NEW_SECRET=$(az ad app credential reset --id "$CLIENT_ID" --append \
   --display-name "dtctl-$(date +%Y-%m-%d)" --query password -o tsv)
 
-dtctl update azure connection --name "$CONNECTION_NAME" --client-secret "$NEW_SECRET"
+dtctl update azure connection "$CONNECTION_NAME" --client-secret "$NEW_SECRET"
 ```
 
 Update and delete:
@@ -217,8 +218,7 @@ gcloud projects add-iam-policy-binding <project-id> \
   --role "roles/monitoring.viewer"
 
 # Set the service account email on the connection
-dtctl update gcp connection \
-  --name "my-gcp-connection" \
+dtctl update gcp connection "my-gcp-connection" \
   --service-account-id "dynatrace-monitoring@<project-id>.iam.gserviceaccount.com"
 
 # Create a monitoring configuration against the connection (created disabled).
@@ -230,17 +230,17 @@ dtctl get gcp monitoring-locations
 dtctl get gcp monitoring-feature-sets
 
 # Enable
-dtctl enable gcp monitoring --name "my-gcp-monitoring"
+dtctl enable gcp monitoring "my-gcp-monitoring"
 ```
 
 Update and delete:
 
 ```bash
-dtctl update gcp monitoring --name "my-gcp-monitoring" \
+dtctl update gcp monitoring "my-gcp-monitoring" \
   --locations us-central1,europe-west1
 
 # Remove the location filter again (monitor every location)
-dtctl update gcp monitoring --name "my-gcp-monitoring" --locations all
+dtctl update gcp monitoring "my-gcp-monitoring" --locations all
 
 dtctl delete gcp monitoring my-gcp-monitoring
 dtctl delete gcp connection my-gcp-connection
