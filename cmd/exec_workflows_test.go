@@ -154,6 +154,7 @@ func TestExecWorkflowRejectsContradictoryWaitFlags(t *testing.T) {
 		{"exec", "workflow", "wf", "--no-wait", "--timeout", "10m", "-A"},
 		{"exec", "workflow", "wf", "--no-wait", "--show-results", "-A"},
 		{"exec", "workflow", "wf", "--show-results", "-A"},
+		{"exec", "workflow", "wf", "--timeout", "10m", "-A"},
 	} {
 		isolatedConfig(t, "contexts: []\n")
 		code, out := captureRun(t, args, RunOptions{})

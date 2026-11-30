@@ -202,6 +202,8 @@ func validateExecWorkflowWaitFlags(cmd *cobra.Command) error {
 		return &invalidInputError{err: errors.New("--timeout only applies when waiting and cannot be combined with --no-wait")}
 	case showResults && !wait:
 		return &invalidInputError{err: errors.New("--show-results requires --wait")}
+	case cmd.Flags().Changed("timeout") && !wait:
+		return &invalidInputError{err: errors.New("--timeout only applies when waiting and requires --wait")}
 	}
 	return nil
 }
@@ -383,7 +385,7 @@ func registerWorkflowExecFlags(cmd *cobra.Command) {
 	cmd.Flags().StringSlice("params", []string{}, "workflow parameters (key=value)")
 	cmd.Flags().Bool("no-wait", false, "return the execution ID without waiting; already the default, so it changes nothing until a later release makes exec workflow wait by default")
 	cmd.Flags().Bool("wait", false, "wait for workflow execution to complete")
-	cmd.Flags().Duration("timeout", 30*time.Minute, "timeout when waiting for completion (not valid with --no-wait)")
+	cmd.Flags().Duration("timeout", 30*time.Minute, "timeout when waiting for completion (needs the deprecated --wait in this release; not valid with --no-wait)")
 	cmd.Flags().Bool("show-results", false, "print the result of each task after the execution completes (needs the deprecated --wait in this release; not valid with --no-wait)")
 	_ = cmd.Flags().MarkDeprecated("wait", "a later release makes exec workflow wait by default and removes --wait; drop it then, and use --no-wait for scripts that must return immediately.")
 	_ = cmd.Flags().MarkDeprecated("params", "It targets legacy execution metadata. Workflow input must be provided as a JSON object via --input.")
