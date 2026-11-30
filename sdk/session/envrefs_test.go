@@ -495,3 +495,35 @@ tokens:
 		})
 	}
 }
+
+// Removing the first of two same-named tokens shifts the second onto the
+// first one's path; its resolved value must still not reach the disk.
+func TestSaveToDuplicateNamesRemoveFirstKeepsEnvRef(t *testing.T) {
+	t.Setenv("SEC_A", "secretA")
+	t.Setenv("SEC_B", "secretB")
+	path := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(path, []byte(`apiVersion: v1
+tokens:
+    - name: t
+      token: ${SEC_A}
+    - name: t
+      token: ${SEC_B}
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadFrom(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Tokens = cfg.Tokens[1:]
+	if got := cfg.TokensAsStored().Tokens[0].Token; got != "${SEC_B}" {
+		t.Errorf("TokensAsStored = %q, want ${SEC_B}", got)
+	}
+	got := saveAndRead(t, cfg, path)
+	if strings.Contains(got, "secret") {
+		t.Errorf("resolved secret written to disk:\n%s", got)
+	}
+	if !strings.Contains(got, "token: ${SEC_B}") || strings.Contains(got, "${SEC_A}") {
+		t.Errorf("want only ${SEC_B} after removing the first entry:\n%s", got)
+	}
+}

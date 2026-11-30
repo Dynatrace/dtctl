@@ -244,13 +244,40 @@ func (c *Config) restoreEnvRefs(fresh []byte) []byte {
 		return fresh
 	}
 
+	// A value whose path moved (removing the first of two same-named entries
+	// shifts the occurrence index of the next) no longer matches the reference
+	// at its path. Fall back to the reference that resolved to this exact value
+	// under the same key, so a resolved secret is never written just because
+	// its entry moved. Ambiguous values (two different references that
+	// resolved to the same value under one key) are left alone.
+	byValue := map[string]string{}
+	ambiguous := map[string]bool{}
+	for _, ref := range c.envRefs {
+		if !ref.present || ref.loaded == "" || len(ref.segments) == 0 {
+			continue
+		}
+		k := ref.segments[len(ref.segments)-1] + "\x00" + ref.loaded
+		if prev, seen := byValue[k]; seen && prev != ref.raw {
+			ambiguous[k] = true
+		}
+		byValue[k] = ref.raw
+	}
+
 	changed := false
 	walkScalars(root, nil, nil, func(segs []string, n *yaml.Node) {
-		ref, ok := c.envRefs[envRefPath(segs...)]
-		if !ok || !ref.present || n.Value != ref.loaded || n.Value == ref.raw {
+		raw := ""
+		if ref, ok := c.envRefs[envRefPath(segs...)]; ok && ref.present && n.Value == ref.loaded {
+			raw = ref.raw
+		} else if n.Value != "" && len(segs) > 0 {
+			k := segs[len(segs)-1] + "\x00" + n.Value
+			if r, ok := byValue[k]; ok && !ambiguous[k] {
+				raw = r
+			}
+		}
+		if raw == "" || n.Value == raw {
 			return
 		}
-		n.Value, n.Tag, n.Style = ref.raw, "!!str", 0
+		n.Value, n.Tag, n.Style = raw, "!!str", 0
 		changed = true
 	})
 	// Sorted, so re-created blocks come out in the same order on every save.
@@ -321,9 +348,32 @@ func (c *Config) TokensAsStored() *Config {
 	for i, nt := range out.Tokens {
 		if ref, ok := c.envRefs[tokenValuePath(nt.Name, c.tokenOccurrence(i))]; ok && nt.Token == ref.loaded {
 			out.Tokens[i].Token = ref.raw
+		} else if raw, ok := c.tokenRefByValue(nt.Token); ok {
+			out.Tokens[i].Token = raw
 		}
 	}
 	return &out
+}
+
+// tokenRefByValue finds the one token reference that resolved to value, for an
+// entry whose path moved since load. It reports false when none or several
+// different references resolved to it.
+func (c *Config) tokenRefByValue(value string) (string, bool) {
+	if value == "" {
+		return "", false
+	}
+	found := ""
+	for _, ref := range c.envRefs {
+		n := len(ref.segments)
+		if !ref.present || ref.loaded != value || n < 3 || ref.segments[0] != "tokens" || ref.segments[n-1] != "token" {
+			continue
+		}
+		if found != "" && found != ref.raw {
+			return "", false
+		}
+		found = ref.raw
+	}
+	return found, found != ""
 }
 
 // IsEnvReference reports whether s names an environment variable for dtctl to
