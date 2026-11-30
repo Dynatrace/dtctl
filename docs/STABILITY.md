@@ -861,8 +861,8 @@ get snapshots                        experimental  since 0.39.0
   --metadata                         experimental
   --no-progress                      experimental
 get trash                            stable
-  --deleted-after                    stable  deprecated 0.48.0 → remove 0.50.0, use `--deleted-since`
-  --deleted-before                   stable  deprecated 0.48.0 → remove 0.50.0, use `--deleted-until`
+  --deleted-after                    stable  deprecated 0.48.0 → remove 1.0.0, use `--deleted-since`
+  --deleted-before                   stable  deprecated 0.48.0 → remove 1.0.0, use `--deleted-until`
   --deleted-by                       stable
   --deleted-since                    stable  (declared)
   --deleted-until                    stable  (declared)

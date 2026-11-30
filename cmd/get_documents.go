@@ -288,9 +288,9 @@ Examples:
 	c.Flags().String("type", "", "Filter by type: dashboard, notebook")
 	c.Flags().String("deleted-by", "", "Filter by who deleted it")
 	c.Flags().String("deleted-since", "", "Show documents deleted at or after this time (a duration ago such as 7d, YYYY-MM-DD or ISO 8601)")
-	c.Flags().String("deleted-until", "", "Show documents deleted at or before this time (YYYY-MM-DD = end of day 23:59:59, or ISO 8601)")
+	c.Flags().String("deleted-until", "", "Show documents deleted at or before this time (YYYY-MM-DD includes that whole day, or ISO 8601)")
 	c.Flags().String("deleted-after", "", "Show documents deleted after date (YYYY-MM-DD)")
-	c.Flags().String("deleted-before", "", "Show documents deleted before date (YYYY-MM-DD)")
+	c.Flags().String("deleted-before", "", "Show documents deleted up to midnight at the start of date (YYYY-MM-DD)")
 	c.MarkFlagsMutuallyExclusive("deleted-since", "deleted-after")
 	c.MarkFlagsMutuallyExclusive("deleted-until", "deleted-before")
 	stability.MarkStable(c)
@@ -301,25 +301,30 @@ Examples:
 	stability.MarkFlagStable(c, "deleted-until")
 	stability.DeprecateFlag(c, "deleted-after", trashDateFlagDeprecation("--deleted-since"))
 	stability.DeprecateFlag(c, "deleted-before", trashDateFlagDeprecation("--deleted-until"))
+	_ = c.Flags().MarkDeprecated("deleted-before", deletedBeforeWarning)
 	addWatchFlags(c)
 	return c
 }
 
 // trashDateFlagDeprecation is the record for get trash's pre-rename date
-// flags: deprecated in 0.48.0, removed two minors later, the earliest release
-// stability.Lint allows.
+// flags: deprecated in 0.48.0, kept until 1.0 as #849 asks.
 func trashDateFlagDeprecation(replacement string) stability.Deprecation {
-	return stability.Deprecation{Since: "0.48.0", RemoveIn: "0.50.0", Replacement: replacement}
+	return stability.Deprecation{Since: "0.48.0", RemoveIn: "1.0.0", Replacement: replacement}
 }
 
+// deletedBeforeWarning replaces the generic deprecation warning of
+// --deleted-before: substituting --deleted-until with the same date is not
+// equivalent, so the warning names the value that is.
+const deletedBeforeWarning = "since 0.48.0, removal planned in 1.0.0; use --deleted-until instead. " +
+	"--deleted-before DATE stops at midnight at the start of DATE, while --deleted-until DATE " +
+	"includes the whole day: --deleted-until DATET00:00:00Z keeps the old bound"
+
 // parseTrashTime parses a --deleted-since/--deleted-until value with the
-// grammar get workflow-executions uses for its time bounds.
+// grammar get workflow-executions uses for its time bounds, at full
+// precision: a fractional second is kept, and a date-only --deleted-until
+// covers the whole day, through 23:59:59.999999999.
 func parseTrashTime(s string, endOfDay bool) (time.Time, error) {
-	formatted, err := parseExecTime(s, endOfDay)
-	if err != nil {
-		return time.Time{}, err
-	}
-	return time.Parse(time.RFC3339, formatted)
+	return parseExecInstant(s, endOfDay)
 }
 
 // deleteDashboardCmd deletes a dashboard

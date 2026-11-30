@@ -28,7 +28,20 @@ func TestGetTrashDeletedTimeFlags(t *testing.T) {
 		{
 			name:       "since and until",
 			flags:      []string{"--deleted-since", "2024-01-01", "--deleted-until", "2024-12-31"},
-			wantFilter: "deletionInfo.deletedTime>='2024-01-01T00:00:00Z' and deletionInfo.deletedTime<='2024-12-31T23:59:59Z'",
+			wantFilter: "deletionInfo.deletedTime>='2024-01-01T00:00:00Z' and deletionInfo.deletedTime<='2024-12-31T23:59:59.999999999Z'",
+		},
+		{
+			// A date-only upper bound covers its whole day, the last
+			// fractional second included, and an explicit fractional
+			// second reaches the filter as typed.
+			name:       "fractional seconds survive",
+			flags:      []string{"--deleted-since", "2024-06-01T10:00:00.25Z", "--deleted-until", "2024-06-01T10:00:00.75Z"},
+			wantFilter: "deletionInfo.deletedTime>='2024-06-01T10:00:00.25Z' and deletionInfo.deletedTime<='2024-06-01T10:00:00.75Z'",
+		},
+		{
+			name:       "explicit midnight reproduces deleted-before",
+			flags:      []string{"--deleted-until", "2024-12-31T00:00:00Z"},
+			wantFilter: "deletionInfo.deletedTime<='2024-12-31T00:00:00Z'",
 		},
 		{
 			name:       "since takes ISO 8601",
@@ -113,7 +126,12 @@ func TestGetTrashDeprecatedFlagsCarryARecord(t *testing.T) {
 		require.True(t, ok, "--%s has no deprecation record", old)
 		require.Equal(t, replacement, d.Replacement)
 		require.NotEmpty(t, f.Deprecated, "--%s is not deprecated in pflag, so help still shows it", old)
+		require.Equal(t, "1.0.0", d.RemoveIn, "#849 keeps the old names until 1.0")
 	}
+	// --deleted-until DATE is not --deleted-before DATE: the warning names the
+	// value that keeps the old midnight bound.
+	require.Contains(t, c.Flags().Lookup("deleted-before").Deprecated,
+		"--deleted-until DATET00:00:00Z keeps the old bound")
 	for _, name := range []string{"deleted-since", "deleted-until"} {
 		require.Equal(t, stability.Stable, stability.OfFlag(c, name),
 			"--%s replaces a stable flag, so it declares stable itself", name)

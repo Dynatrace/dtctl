@@ -390,8 +390,20 @@ Examples:
 // parseExecTime parses a date string as YYYY-MM-DD or ISO 8601 and returns RFC3339.
 // When endOfDay is true and input is date-only, the time is set to 23:59:59.
 func parseExecTime(s string, endOfDay bool) (string, error) {
+	t, err := parseExecInstant(s, endOfDay)
+	if err != nil || t.IsZero() {
+		return "", err
+	}
+	return t.Format(time.RFC3339), nil
+}
+
+// parseExecInstant is parseExecTime's parser, returning the instant at full
+// precision (UTC): fractional seconds survive, and a date-only upper bound is
+// the last instant of that day, 23:59:59.999999999. A caller that formats the
+// result to whole seconds, as parseExecTime does, sees 23:59:59.
+func parseExecInstant(s string, endOfDay bool) (time.Time, error) {
 	if s == "" {
-		return "", nil
+		return time.Time{}, nil
 	}
 	// Common ISO 8601 date-time forms (with/without seconds, with/without zone).
 	for _, layout := range []string{
@@ -401,22 +413,22 @@ func parseExecTime(s string, endOfDay bool) (string, error) {
 		"2006-01-02T15:04",       // no seconds, no zone
 	} {
 		if t, err := time.Parse(layout, s); err == nil {
-			return t.UTC().Format(time.RFC3339), nil
+			return t.UTC(), nil
 		}
 	}
 	// A duration ago ("7d", "12h"), as --from takes it elsewhere.
 	if d, err := parseAgo(s); err == nil {
-		return time.Now().Add(-d).UTC().Format(time.RFC3339), nil
+		return time.Now().Add(-d).UTC(), nil
 	}
 	// Fall back to date-only
 	t, err := time.Parse("2006-01-02", s)
 	if err != nil {
-		return "", fmt.Errorf("use a duration ago (7d, 12h), YYYY-MM-DD or ISO 8601 (e.g. 2006-01-02T15:04:05Z)")
+		return time.Time{}, fmt.Errorf("use a duration ago (7d, 12h), YYYY-MM-DD or ISO 8601 (e.g. 2006-01-02T15:04:05Z)")
 	}
 	if endOfDay {
-		t = t.Add(23*time.Hour + 59*time.Minute + 59*time.Second)
+		t = t.AddDate(0, 0, 1).Add(-time.Nanosecond)
 	}
-	return t.UTC().Format(time.RFC3339), nil
+	return t.UTC(), nil
 }
 
 // Declared stable: the invocation and output contract of these commands is
