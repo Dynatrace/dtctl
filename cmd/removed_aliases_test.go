@@ -58,6 +58,12 @@ func TestRemovedAliasCorrectionKeepsFlags(t *testing.T) {
 		{[]string{"verify", "az", "dt.statistics.GenericForecastAnalyzer", "--context", "prod"},
 			"dtctl verify analyzer dt.statistics.GenericForecastAnalyzer --context prod --agent"},
 		{[]string{"-A", "get", "az"}, "dtctl -A get analyzers --agent"},
+		// Echoed values are shell-escaped: pasting the correction must not
+		// run what a value spells, and an empty value stays one word.
+		{[]string{"--context", "$(touch${IFS}/tmp/pwn)", "get", "az"},
+			"dtctl --context '$(touch${IFS}/tmp/pwn)' get analyzers --agent"},
+		{[]string{"--context", "", "describe", "set", "a;b"},
+			"dtctl --context '' describe settings 'a;b' --agent"},
 	}
 	for _, tc := range cases {
 		t.Run(strings.Join(tc.argv, " "), func(t *testing.T) {
@@ -78,6 +84,57 @@ func TestRemovedAliasLeavesValidLinesAlone(t *testing.T) {
 		{"get", "segments", "filter-segment"},
 	} {
 		require.Nil(t, removedAliasError(rootCmd, argv), "%v", argv)
+	}
+}
+
+// TestRemovedAliasYieldsToSurfaceGuards: a profile, a blocked command or
+// another surface mask answers before the hint, in Run and in Parse, so the
+// hint never names a command the caller's surface hides.
+func TestRemovedAliasYieldsToSurfaceGuards(t *testing.T) {
+	queryProfile := map[string]string{"DTCTL_PROFILE": "query"}
+	cases := []struct {
+		name     string
+		argv     []string
+		opts     RunOptions
+		wantCode string // "" = the alias hint is expected
+	}{
+		{"blocked verb", []string{"get", "az"},
+			RunOptions{BlockedCommands: map[string]string{"get": "not here"}}, "unsupported_in_service"},
+		{"masked verb", []string{"delete", "filter-segment", "seg-1"},
+			RunOptions{Env: queryProfile}, "profile_blocked"},
+		{"masked target", []string{"exec", "cp", "hello"},
+			RunOptions{Env: queryProfile}, "unknown_command"},
+		{"allowed target", []string{"get", "az"}, RunOptions{Env: queryProfile}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			isolatedConfig(t, "contexts: []\n")
+			t.Setenv("DTCTL_PROFILE", "")
+			var stdout bytes.Buffer
+			opts := tc.opts
+			opts.Stdout = &stdout
+			opts.Stderr = &bytes.Buffer{}
+			require.NotZero(t, Run(append(tc.argv, "--agent"), opts))
+			var env removedAliasEnvelope
+			require.NoError(t, json.Unmarshal(stdout.Bytes(), &env), stdout.String())
+
+			_, perr := Parse(tc.argv, ParseOptions{Env: tc.opts.Env, BlockedCommands: tc.opts.BlockedCommands})
+			var pe *ParseError
+			require.ErrorAs(t, perr, &pe)
+
+			if tc.wantCode == "" {
+				require.Contains(t, env.Error.Message, "alias removed")
+				require.Contains(t, pe.Message, "alias removed")
+				return
+			}
+			require.Equal(t, tc.wantCode, env.Error.Code, env.Error.Message)
+			require.NotContains(t, env.Error.Message, "alias removed")
+			require.Equal(t, tc.wantCode, pe.Code, pe.Message)
+			require.NotContains(t, pe.Message, "alias removed")
+			for _, s := range append(env.Error.Suggestions, pe.Suggestions...) {
+				require.NotContains(t, s, "copilot", "the hint must not name a masked command")
+			}
+		})
 	}
 }
 

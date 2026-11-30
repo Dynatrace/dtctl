@@ -1677,6 +1677,15 @@ func removedAliasError(root *cobra.Command, argv []string) error {
 	if !ok {
 		return nil
 	}
+	// The surface guards (profile, blocked commands, stability floor,
+	// deprecated surface) answer first: a masked verb or a masked target gets
+	// its own refusal from cobra, never a hint that names the hidden command.
+	if surfaceMasked(verb) {
+		return nil
+	}
+	if target, _, err := verb.Find([]string{to}); err != nil || target == verb || surfaceMasked(target) {
+		return nil
+	}
 	corrected := slices.Clone(argv)
 	corrected[idx[1]] = to
 	return &suggest.CommandError{
@@ -1685,6 +1694,12 @@ func removedAliasError(root *cobra.Command, argv []string) error {
 		Suggestion: &suggest.Suggestion{Value: to},
 		Runnable:   []string{"dtctl " + strings.Join(quoteCommandArgs(corrected), " ")},
 	}
+}
+
+// surfaceMasked reports whether a surface stage masked c or replaced its body
+// with a guard (which is what turns flag parsing off on a command).
+func surfaceMasked(c *cobra.Command) bool {
+	return c.DisableFlagParsing || c.Annotations[commands.MaskedAnnotation] == "true"
 }
 
 // positionalIndexes returns the argv positions cobra would read as arguments
