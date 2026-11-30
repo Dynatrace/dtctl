@@ -77,17 +77,27 @@ func newExecWorkflowCmd() *cobra.Command {
 		Use:     "workflow <workflow-id>",
 		Aliases: []string{"wf"},
 		Short:   "Execute a workflow",
-		Long:    "Execute an automation workflow. Workflow input must be provided as a JSON object via --input.",
+		Long: `Execute an automation workflow and wait for the execution to complete.
+
+The command waits until the execution reaches a terminal state or --timeout
+(default 30m) expires, and its exit code reflects the execution's result: it
+fails when the execution ends in ERROR. Use --no-wait to return the execution
+ID immediately, without waiting. Workflow input must be provided as a JSON
+object via --input.`,
 		Example: strings.Join([]string{
-			"  # Execute workflow and print the execution ID",
+			"  # Execute workflow and wait for completion",
 			"  dtctl exec workflow my-workflow-id",
 			"",
 			"  # Execute with workflow input",
 			"  dtctl exec workflow my-workflow-id --input '{\"foo\":\"bar\", \"baz\":3}'",
 			"",
-			"  # Return the execution ID without waiting. This is already the default;",
-			"  # pass it in scripts so they keep returning immediately when a later",
-			"  # release makes exec workflow wait by default",
+			"  # Execute with custom timeout",
+			"  dtctl exec workflow my-workflow-id --timeout 10m",
+			"",
+			"  # Execute, wait, and print each task's return value when done",
+			"  dtctl exec workflow my-workflow-id --show-results",
+			"",
+			"  # Return the execution ID immediately, without waiting",
 			"  dtctl exec workflow my-workflow-id --no-wait",
 		}, "\n"),
 		Args: exactArgs(1),
@@ -169,39 +179,30 @@ func newExecWorkflowCmd() *cobra.Command {
 			return nil
 		},
 	}
-	stability.Mark(c, stability.Experimental, pre10Since)
 	registerWorkflowExecFlags(c)
+	stability.MarkFlagStable(c, "no-wait")
+	stability.MarkStable(c)
 	return c
 }
 
-// execWorkflowWaits reports whether this invocation waits for the execution.
-//
-// In this release exec workflow still does not wait by default, and the
-// deprecated, hidden --wait still opts in, so no release is left without a way
-// to wait. --no-wait is accepted already (it changes nothing yet) so callers
-// can adopt it before the default flips to waiting and --wait is removed, in
-// the same later release (#528).
+// execWorkflowWaits reports whether this invocation waits for the execution:
+// it does unless --no-wait is given.
 func execWorkflowWaits(cmd *cobra.Command) bool {
-	wait, _ := cmd.Flags().GetBool("wait")
 	noWait, _ := cmd.Flags().GetBool("no-wait")
-	return wait && !noWait
+	return !noWait
 }
 
-// validateExecWorkflowWaitFlags rejects contradictory wait flags and the flags
-// that only mean something while waiting when the invocation does not wait.
+// validateExecWorkflowWaitFlags rejects the flags that only mean something
+// while waiting when they are combined with --no-wait.
 func validateExecWorkflowWaitFlags(cmd *cobra.Command) error {
-	wait, _ := cmd.Flags().GetBool("wait")
-	noWait, _ := cmd.Flags().GetBool("no-wait")
-	showResults, _ := cmd.Flags().GetBool("show-results")
-	switch {
-	case wait && noWait:
-		return &invalidInputError{err: errors.New("--wait and --no-wait cannot be combined")}
-	case noWait && showResults:
+	if execWorkflowWaits(cmd) {
+		return nil
+	}
+	if showResults, _ := cmd.Flags().GetBool("show-results"); showResults {
 		return &invalidInputError{err: errors.New("--show-results needs the execution to complete and cannot be combined with --no-wait")}
-	case noWait && cmd.Flags().Changed("timeout"):
+	}
+	if cmd.Flags().Changed("timeout") {
 		return &invalidInputError{err: errors.New("--timeout only applies when waiting and cannot be combined with --no-wait")}
-	case showResults && !wait:
-		return &invalidInputError{err: errors.New("--show-results requires --wait")}
 	}
 	return nil
 }
@@ -296,7 +297,16 @@ func execWorkflowAgent(
 		fmt.Sprintf("Run 'dtctl logs wfe %s' to view execution logs", result.ID),
 	})
 
-	return ap.Print(resp)
+	if err := ap.Print(resp); err != nil {
+		return err
+	}
+	// The exit code reflects the execution's result in every mode. A failed
+	// execution is a successful call, so the ok:true envelope above stays the
+	// sole output; silentExitError only sets the exit code.
+	if resp.State == "ERROR" {
+		return &silentExitError{code: client.ExitError, reason: "workflow execution failed"}
+	}
+	return nil
 }
 
 // formatExecutionDuration formats seconds into a human-readable duration
@@ -381,11 +391,9 @@ func registerWorkflowExecFlags(cmd *cobra.Command) {
 	var inputJSON string
 	cmd.Flags().Var(&singleUseStringValue{value: &inputJSON}, "input", "workflow input as a JSON object")
 	cmd.Flags().StringSlice("params", []string{}, "workflow parameters (key=value)")
-	cmd.Flags().Bool("no-wait", false, "return the execution ID without waiting; already the default, so it changes nothing until a later release makes exec workflow wait by default")
-	cmd.Flags().Bool("wait", false, "wait for workflow execution to complete")
+	cmd.Flags().Bool("no-wait", false, "return the execution ID immediately instead of waiting for the execution to complete")
 	cmd.Flags().Duration("timeout", 30*time.Minute, "timeout when waiting for completion (not valid with --no-wait)")
-	cmd.Flags().Bool("show-results", false, "print the result of each task after the execution completes (needs the deprecated --wait in this release; not valid with --no-wait)")
-	_ = cmd.Flags().MarkDeprecated("wait", "a later release makes exec workflow wait by default and removes --wait; drop it then, and use --no-wait for scripts that must return immediately.")
+	cmd.Flags().Bool("show-results", false, "print the result of each task after the execution completes (not valid with --no-wait)")
 	_ = cmd.Flags().MarkDeprecated("params", "It targets legacy execution metadata. Workflow input must be provided as a JSON object via --input.")
 	_ = cmd.Flags().MarkHidden("params")
 }

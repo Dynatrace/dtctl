@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -318,8 +317,10 @@ func TestExecWorkflowAgent_ErrorState(t *testing.T) {
 	ap := output.NewAgentPrinter(&buf, ctx)
 
 	err = execWorkflowAgent(cmd, c, executor, execResult, ap, true)
-	if err != nil {
-		t.Fatalf("execWorkflowAgent should not return error (it sets warnings): %v", err)
+	// The envelope stays ok:true with a warning; the exit code reports the failure.
+	var silent *silentExitError
+	if !errors.As(err, &silent) || silent.code != client.ExitError {
+		t.Fatalf("execWorkflowAgent error = %v, want silentExitError with ExitError", err)
 	}
 
 	var envelope map[string]any
@@ -341,31 +342,21 @@ func TestExecWorkflowAgent_ErrorState(t *testing.T) {
 }
 
 func TestExecWorkflowShowResults_PreRunE(t *testing.T) {
-	// --show-results without waiting is a validation error.
+	// Waiting is the default, so --show-results is accepted on its own.
 	cmd := newExecWorkflowCmdForTest()
 	_ = cmd.Flags().Set("show-results", "true")
+	if err := cmd.PreRunE(cmd, []string{"wf-123"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
+	// --show-results with --no-wait is a validation error naming --no-wait.
+	_ = cmd.Flags().Set("no-wait", "true")
 	err := cmd.PreRunE(cmd, []string{"wf-123"})
 	var invalid *invalidInputError
 	if !errors.As(err, &invalid) {
-		t.Fatalf("expected a validation error for --show-results without waiting, got %v", err)
+		t.Fatalf("expected a validation error, got %v", err)
 	}
-	if err.Error() != "--show-results requires --wait" {
-		t.Errorf("unexpected error message: %s", err.Error())
-	}
-
-	// --show-results with --no-wait names the conflicting flag.
-	_ = cmd.Flags().Set("no-wait", "true")
-	err = cmd.PreRunE(cmd, []string{"wf-123"})
-	if err == nil || !strings.Contains(err.Error(), "cannot be combined with --no-wait") {
-		t.Fatalf("expected --no-wait conflict, got %v", err)
-	}
-
-	// --show-results with the deprecated --wait is accepted.
-	waiting := newExecWorkflowCmdForTest()
-	_ = waiting.Flags().Set("wait", "true")
-	_ = waiting.Flags().Set("show-results", "true")
-	if err := waiting.PreRunE(waiting, []string{"wf-123"}); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if want := "--show-results needs the execution to complete and cannot be combined with --no-wait"; err.Error() != want {
+		t.Errorf("error = %q, want %q", err.Error(), want)
 	}
 }
