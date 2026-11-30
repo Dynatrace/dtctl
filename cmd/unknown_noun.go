@@ -88,6 +88,10 @@ func getResourcesNamed(root *cobra.Command, n string) []string {
 			prefixed = append(prefixed, c.Name())
 		}
 	}
+	// Shortest first among the prefixed: the general listing
+	// (workflow-executions) before its narrow companions
+	// (workflow-execution-task-result), since only two are named.
+	slices.SortStableFunc(prefixed, func(a, b string) int { return len(a) - len(b) })
 	exact = append(exact, prefixed...)
 	return exact[:min(len(exact), 2)]
 }

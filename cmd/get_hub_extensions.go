@@ -52,7 +52,7 @@ Examples:
 				ap := enrichAgent(printer, "get", "hub-extension")
 				if ap != nil {
 					ap.SetSuggestions([]string{
-						"dtctl describe hub-extensions " + args[0] + " -- view full extension details",
+						"dtctl describe hub-extension " + args[0] + " -- view full extension details",
 						"dtctl get hub-extension-releases " + args[0] + " -- list available releases",
 						"dtctl get hub-extensions -- list all Hub extensions",
 					})
@@ -69,7 +69,7 @@ Examples:
 				ap.SetTotal(len(list.Items))
 				ap.Context().Suggestions = []string{
 					"dtctl get hub-extensions --search <keyword> -- narrow by name, ID, or description",
-					"dtctl describe hub-extensions <id> -- view full extension details",
+					"dtctl describe hub-extension <id> -- view full extension details",
 					"dtctl get hub-extension-releases <id> -- list releases for an extension",
 				}
 			}
@@ -118,7 +118,7 @@ Examples:
 			if ap != nil {
 				ap.SetTotal(len(list.Items))
 				ap.Context().Suggestions = []string{
-					"dtctl describe hub-extensions " + id + " -- view full extension details",
+					"dtctl describe hub-extension " + id + " -- view full extension details",
 					"dtctl get hub-extensions -- list all Hub extensions",
 				}
 			}

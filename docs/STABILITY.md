@@ -585,7 +585,7 @@ describe gcp                         stable
 describe gcp connection              stable
 describe gcp monitoring              stable
 describe group                       stable
-describe hub-extensions              stable
+describe hub-extension               stable
 describe intent                      stable
 describe license                     stable
 describe lookup                      stable
@@ -654,7 +654,7 @@ edit notebook                        stable
   --snapshot-description             stable
 edit segment                         stable
   --format                           stable
-edit setting                         stable
+edit settings                        stable
   --format                           stable
   --validate-only                    stable
 edit workflow                        stable
@@ -764,12 +764,12 @@ get apis                             stable
 get apps                             stable
 get aws                              stable
 get aws connections                  stable
-get aws monitoring                   stable
+get aws monitoring-configs           stable
 get aws monitoring-feature-sets      stable
 get aws monitoring-regions           stable
 get azure                            stable
 get azure connections                stable
-get azure monitoring                 stable
+get azure monitoring-configs         stable
 get azure monitoring-feature-sets    stable
 get azure monitoring-locations       stable
 get breakpoints                      experimental  since 0.39.0
@@ -809,7 +809,7 @@ get functions                        stable
 get gcp                              stable
 get gcp connections                  stable
 get gcp connections principal        stable
-get gcp monitoring                   stable
+get gcp monitoring-configs           stable
 get gcp monitoring-feature-sets      stable
 get gcp monitoring-locations         stable
 get groups                           stable
@@ -869,7 +869,7 @@ get trash                            stable
   --watch-only                       stable
 get users                            stable
   --search                           stable  (declared)
-get wfe-task-result                  stable
+get workflow-execution-task-result   stable
   --task                             stable
 get workflow-executions              stable
   --limit                            stable

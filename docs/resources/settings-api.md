@@ -16,7 +16,7 @@ The Dynatrace Settings API provides a unified way to manage configuration object
 | create | settings | `dtctl create settings` | Create resources from files | yes | write |
 | delete | settings | `dtctl delete settings` | Delete resources | yes | delete |
 | describe | settings | `dtctl describe settings` | Show details of a specific resource | no | read |
-| edit | setting | `dtctl edit setting` | Edit a resource | yes | write |
+| edit | settings | `dtctl edit settings` | Edit a resource | yes | write |
 | get | settings | `dtctl get settings` | Display one or many resources | no | read |
 | describe | settings-schema | `dtctl describe settings-schema` | Show details of a specific resource | no | read |
 | get | settings-schemas | `dtctl get settings-schemas` | Display one or many resources | no | read |

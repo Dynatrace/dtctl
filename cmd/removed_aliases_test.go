@@ -159,3 +159,40 @@ func runRemovedAlias(t *testing.T, argv ...string) removedAliasEnvelope {
 	require.Equal(t, "unknown_command", env.Error.Code)
 	return env
 }
+
+// TestRenamedCommandsPointToTheirNewName checks each command name #850
+// replaced: the old name no longer resolves under its parent (no deprecated
+// alias survives), the new name does, and typing the old one is answered
+// with the caller's own line using the new name, flags kept, including under
+// a provider (`get aws monitoring`) and with a flag only the old command had.
+func TestRenamedCommandsPointToTheirNewName(t *testing.T) {
+	for key, to := range renamedCommands {
+		t.Run(key, func(t *testing.T) {
+			words := strings.Fields(key)
+			old := words[len(words)-1]
+			parent, rest, err := rootCmd.Find(words[:len(words)-1])
+			require.NoError(t, err)
+			require.Empty(t, rest)
+			require.Equal(t, strings.Join(words[:len(words)-1], " "), commandPathRelative(parent, rootCmd))
+
+			var target bool
+			for _, sub := range parent.Commands() {
+				require.False(t, sub.Name() == old || slices.Contains(sub.Aliases, old),
+					"%s still resolves to %s", key, sub.CommandPath())
+				target = target || sub.Name() == to
+			}
+			require.True(t, target, "%s points to %q, which is not a %s command", key, to, parent.CommandPath())
+
+			argv := append(slices.Clone(words), "x", "--context", "staging")
+			env := runRemovedAlias(t, argv...)
+			require.Contains(t, env.Error.Message, "renamed")
+			want := "dtctl " + strings.Join(words[:len(words)-1], " ") + " " + to + " x --context staging --agent"
+			require.Contains(t, env.Error.Suggestions, want)
+		})
+	}
+
+	// A flag the parent does not know must not beat the hint.
+	env := runRemovedAlias(t, "get", "wfe-task-result", "exec-1", "--task", "t1")
+	require.Contains(t, env.Error.Suggestions,
+		"dtctl get workflow-execution-task-result exec-1 --task t1 --agent")
+}

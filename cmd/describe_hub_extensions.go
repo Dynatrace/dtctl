@@ -12,17 +12,16 @@ var describeHubExtensionCmd = newDescribeHubExtensionCmd()
 
 func newDescribeHubExtensionCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "hub-extensions <id>",
-		Aliases: []string{"hub-extension"},
-		Short:   "Show details of a Dynatrace Hub extension",
+		Use:   "hub-extension <id>",
+		Short: "Show details of a Dynatrace Hub extension",
 		Long: `Show detailed information about a Dynatrace Hub catalog extension.
 
 Examples:
   # Describe a Hub extension
-  dtctl describe hub-extensions my-extension-id
+  dtctl describe hub-extension my-extension-id
 
   # Output as YAML
-  dtctl describe hub-extensions my-extension-id -o yaml
+  dtctl describe hub-extension my-extension-id -o yaml
 `,
 		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
