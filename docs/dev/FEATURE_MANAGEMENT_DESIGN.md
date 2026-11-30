@@ -274,8 +274,8 @@ FM commands start in the `development` tier, like `account`: each verb gets an `
 
 | Tier | When |
 |---|---|
-| `development` | While phase 1 is being built |
-| `experimental` | Once the read path (phase 1) is complete; phase 2 writes land there as they are built |
+| `development` | While phases 1 and 2 are being built |
+| `experimental` | Once the write path (phase 2) is working and tested |
 | `stable` | After the FM API reaches GA (targeted for February 2027), with the `nativeCoverage` entry |
 
 The `sdk/api/featuremanagement` Go API stays stable across releases even while the CLI is `experimental`, since other Go code imports it.
@@ -306,7 +306,7 @@ Tracked in [AI-1674](https://dt-rnd.atlassian.net/browse/AI-1674).
 
 Jira: [AI-1675](https://dt-rnd.atlassian.net/browse/AI-1675)
 
-**Goal**: `get` and `describe` for every resource; promotion to `experimental`.
+**Goal**: `get` and `describe` for every resource.
 
 - `sdk/api/featuremanagement`, one package for the whole surface, types generated from the public OpenAPI document.
 - `pkg/resources/featuremanagement` handlers, `get` / `describe` for project, release-stage, feature (with `flags[]`), feature-targeting (with its rules), context-attribute, sdk-key (secret masked unless `--reveal`) and override.
@@ -317,7 +317,7 @@ Jira: [AI-1675](https://dt-rnd.atlassian.net/browse/AI-1675)
 
 Jira: [AI-1676](https://dt-rnd.atlassian.net/browse/AI-1676)
 
-**Goal**: every write, targeting first.
+**Goal**: every write, targeting first; promotion to `experimental` once the write path is working and tested.
 
 - `create` / `update` / `delete fm feature-targeting` with `--variant`, `--rollout`, `--condition` with `=` on string keys, and the row flags (`--add-condition`, `--remove-condition`, `--clear-conditions`, `--add-condition-values`, `--remove-condition-values`), plus `enable` / `disable fm feature` (decision 2). The other operators and value types follow.
 - `create`, `update`, `delete` for every resource with read-modify-write and safety checks, including `update fm feature --status`, the metadata flags, field flags on `update fm project`, `release-stage` and `context-attribute`, `update fm release-stages --order`, `update fm feature --add-variant` / `--remove-variant` / `--add-flag` / `--remove-flag`, `create fm sdk-key`, and override writes.
