@@ -139,8 +139,24 @@ func newConfigViewCmd() *cobra.Command {
 
 			// A token loaded from ${VAR} is shown as the reference, never as
 			// the secret it resolved to.
-			printer := newPrinterCtx(cmdContext(cmd))
-			return printer.Print(cfg.TokensAsStored())
+			stored := cfg.TokensAsStored()
+
+			// `-o yaml` shows the config in the config file's own format
+			// (current-context, query-limits, ...). The config model carries
+			// yaml tags, not json tags, so the printer's JSON-shaped YAML
+			// would rename every key.
+			ctx := cmdContext(cmd)
+			if f := outputFormat(ctx); (f == "yaml" || f == "yml") && jqFilter(ctx) == "" && !agentMode(ctx) {
+				enc := yaml.NewEncoder(currentStdout(ctx))
+				enc.SetIndent(2)
+				if err := enc.Encode(stored); err != nil {
+					return err
+				}
+				return enc.Close()
+			}
+
+			printer := newPrinterCtx(ctx)
+			return printer.Print(stored)
 		},
 	}
 	stability.MarkStable(c)

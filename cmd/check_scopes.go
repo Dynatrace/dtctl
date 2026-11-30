@@ -11,7 +11,6 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
-	"gopkg.in/yaml.v3"
 
 	"github.com/Dynatrace/dtctl/pkg/auth"
 	"github.com/Dynatrace/dtctl/pkg/client"
@@ -19,6 +18,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/output"
 	resapi "github.com/Dynatrace/dtctl/pkg/resources/api"
+	"github.com/Dynatrace/dtctl/pkg/util/format"
 )
 
 // scope-check verdict statuses.
@@ -735,10 +735,7 @@ func printScopeVerdict(ctx context.Context, r ScopeCheckResult) {
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(r)
 	case "yaml", "yml":
-		enc := yaml.NewEncoder(currentStdout(ctx))
-		enc.SetIndent(2)
-		_ = enc.Encode(r)
-		_ = enc.Close()
+		_ = format.EncodeJSONShapedYAML(currentStdout(ctx), r)
 	default:
 		printScopeVerdictHuman(ctx, r)
 	}

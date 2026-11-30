@@ -87,6 +87,20 @@ func TestConfigViewShowsTokenReference(t *testing.T) {
 	require.Contains(t, stdout.String(), "${DT_TEST_SECRET}")
 }
 
+// TestConfigViewYAMLKeepsConfigFileKeys: `config view -o yaml` prints the
+// config in its file format (current-context, token), not the JSON-shaped
+// YAML every other command prints (#623): the config model has no json tags.
+func TestConfigViewYAMLKeepsConfigFileKeys(t *testing.T) {
+	isolatedEnvRefConfig(t, true)
+
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"config", "view", "-o", "yaml"}, RunOptions{Stdout: &stdout, Stderr: &stderr})
+	require.Zero(t, code, "stderr: %s", stderr.String())
+	require.Contains(t, stdout.String(), "current-context:")
+	require.Contains(t, stdout.String(), "apiVersion:")
+	require.NotContains(t, stdout.String(), "CurrentContext")
+}
+
 // isolatedEnvRefConfig installs envRefTestConfig as the DTCTL_CONFIG file, with
 // the variables it references set or unset, and returns its path.
 func isolatedEnvRefConfig(t *testing.T, varsSet bool) string {

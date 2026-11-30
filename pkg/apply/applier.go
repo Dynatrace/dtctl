@@ -629,7 +629,7 @@ func detectResourceType(data []byte) (ResourceType, bool, error) {
 	}
 
 	// Settings objects have "schemaId"/"schemaid", "scope", and "value" fields
-	// Check both camelCase (API format) and lowercase (YAML format)
+	// Check both camelCase (API and current YAML format) and lowercase (YAML saved before 1.0)
 	var schemaIDValue string
 	hasSchemaID := false
 	if v, ok := raw["schemaId"].(string); ok {
@@ -821,8 +821,8 @@ func (a *Applier) dryRun(resourceType ResourceType, data []byte, opts ApplyOptio
 }
 
 // objectIDFromDoc reads the settings-style object id out of a decoded payload.
-// The field is spelled "objectId" by the API and "objectid" by a YAML
-// round-trip, and neither is ever an "id".
+// The field is spelled "objectId" by the API and by `-o yaml`, and "objectid"
+// in YAML saved before 1.0; neither is ever an "id".
 func objectIDFromDoc(doc map[string]interface{}) string {
 	if id, _ := doc["objectId"].(string); id != "" {
 		return id

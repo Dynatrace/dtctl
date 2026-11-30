@@ -40,6 +40,16 @@ Output as YAML, useful for round-tripping with `dtctl apply`:
 dtctl get workflow wf-123 -o yaml
 ```
 
+YAML carries exactly what `-o json` carries: the same field names
+(`bucketName`, `objectId`, `modificationInfo`), in the same order, with the same
+fields left out when empty. Timestamps and other strings that YAML would read
+as another type are quoted, so they stay strings. The one exception is
+`dtctl config view -o yaml`, which prints the config in its file format
+(`current-context`, ...).
+
+Before 1.0, YAML lowercased field names (`bucketname`, `objectid`) and printed
+empty fields. `apply -f` still accepts files saved in that form.
+
 ## TOON
 
 Output as [TOON](https://github.com/toon-format/toon) (Token-Oriented Object Notation), a compact format for LLM token efficiency:
