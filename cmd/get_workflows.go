@@ -60,10 +60,13 @@ Examples:
 
   # List only my workflows
   dtctl get workflows --mine
+
+  # Workflows whose title contains "deploy"
+  dtctl get workflows --search deploy
 `,
 		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := rejectFiltersWithID(cmd, args, "mine", "filter", "type", "limit"); err != nil {
+			if err := rejectFiltersWithID(cmd, args, "mine", "search", "type", "limit"); err != nil {
 				return err
 			}
 			workflowType, err := enumFlagValue(cmd, "type", workflowTypes)
@@ -96,7 +99,7 @@ Examples:
 
 			// List workflows with filters
 			mineOnly, _ := cmd.Flags().GetBool("mine")
-			filterStr, _ := cmd.Flags().GetString("filter")
+			search, _ := cmd.Flags().GetString("search")
 			limit, _ := cmd.Flags().GetInt64("limit")
 			limit = agentPageLimit(cmd, limit)
 
@@ -106,7 +109,7 @@ Examples:
 			}
 
 			filters := workflow.WorkflowFilters{
-				Search: filterStr,
+				Search: search,
 				Type:   workflowType,
 			}
 
@@ -163,10 +166,12 @@ Examples:
 		},
 	}
 	c.Flags().Bool("mine", false, "Show only workflows owned by current user")
-	c.Flags().String("filter", "", "Search workflows by title")
+	c.Flags().String("search", "", "Show only workflows whose title contains this text")
 	c.Flags().String("type", "", "Filter by workflow type: "+strings.ToLower(strings.Join(workflowTypes, " or ")))
 	c.Flags().Int64("limit", 0, "Maximum number of workflows to return (0 = unlimited)")
 	stability.MarkStable(c)
+	markResolvesUserWithFlag(c, "mine")
+	stability.MarkFlagStable(c, "search") // replaces the substring --filter (#847)
 	addWatchFlags(c)
 	return c
 }
@@ -384,14 +389,32 @@ Examples:
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
 	stability.MarkStable(c)
+	markResolvesUser(c)
 	return c
 }
 
 // parseExecTime parses a date string as YYYY-MM-DD or ISO 8601 and returns RFC3339.
 // When endOfDay is true and input is date-only, the time is set to 23:59:59.
 func parseExecTime(s string, endOfDay bool) (string, error) {
+	// Omission is decided by the input, not the instant: an explicit
+	// 0001-01-01T00:00:00Z is the zero time.Time but still a bound.
 	if s == "" {
 		return "", nil
+	}
+	t, err := parseExecInstant(s, endOfDay)
+	if err != nil {
+		return "", err
+	}
+	return t.Format(time.RFC3339), nil
+}
+
+// parseExecInstant is parseExecTime's parser, returning the instant at full
+// precision (UTC): fractional seconds survive, and a date-only upper bound is
+// the last instant of that day, 23:59:59.999999999. A caller that formats the
+// result to whole seconds, as parseExecTime does, sees 23:59:59.
+func parseExecInstant(s string, endOfDay bool) (time.Time, error) {
+	if s == "" {
+		return time.Time{}, nil
 	}
 	// Common ISO 8601 date-time forms (with/without seconds, with/without zone).
 	for _, layout := range []string{
@@ -401,22 +424,22 @@ func parseExecTime(s string, endOfDay bool) (string, error) {
 		"2006-01-02T15:04",       // no seconds, no zone
 	} {
 		if t, err := time.Parse(layout, s); err == nil {
-			return t.UTC().Format(time.RFC3339), nil
+			return t.UTC(), nil
 		}
 	}
 	// A duration ago ("7d", "12h"), as --from takes it elsewhere.
 	if d, err := parseAgo(s); err == nil {
-		return time.Now().Add(-d).UTC().Format(time.RFC3339), nil
+		return time.Now().Add(-d).UTC(), nil
 	}
 	// Fall back to date-only
 	t, err := time.Parse("2006-01-02", s)
 	if err != nil {
-		return "", fmt.Errorf("use a duration ago (7d, 12h), YYYY-MM-DD or ISO 8601 (e.g. 2006-01-02T15:04:05Z)")
+		return time.Time{}, fmt.Errorf("use a duration ago (7d, 12h), YYYY-MM-DD or ISO 8601 (e.g. 2006-01-02T15:04:05Z)")
 	}
 	if endOfDay {
-		t = t.Add(23*time.Hour + 59*time.Minute + 59*time.Second)
+		t = t.AddDate(0, 0, 1).Add(-time.Nanosecond)
 	}
-	return t.UTC().Format(time.RFC3339), nil
+	return t.UTC(), nil
 }
 
 // Declared stable: the invocation and output contract of these commands is

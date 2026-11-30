@@ -185,13 +185,12 @@ func TestTimeoutErrorRespectsAgentOptOut(t *testing.T) {
 			t.Errorf("%s: got a structured envelope: %s", flag, out)
 		}
 	}
-	if !rawBoolFlagEnabled([]string{"--agent"}, "--agent") || !rawBoolFlagEnabled([]string{"--agent=true"}, "--agent") ||
-		rawBoolFlagEnabled([]string{"--agent=false"}, "--agent") || rawBoolFlagEnabled(nil, "--agent") {
-		t.Error("rawBoolFlagEnabled misparses")
+	on := func(args ...string) bool { return rawModeFlagOn(rootCmd, args, "agent") }
+	if !on("--agent") || !on("--agent=true") || on("--agent=false") || on() {
+		t.Error("rawModeFlagOn misparses")
 	}
 	// A positional after the "--" terminator is not a flag.
-	if !rawBoolFlagEnabled([]string{"--agent", "--", "--agent=false"}, "--agent") ||
-		rawBoolFlagEnabled([]string{"--", "--agent"}, "--agent") {
-		t.Error("rawBoolFlagEnabled scans past --")
+	if !on("--agent", "--", "--agent=false") || on("--", "--agent") {
+		t.Error("rawModeFlagOn scans past --")
 	}
 }

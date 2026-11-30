@@ -56,8 +56,20 @@ func (d Document) MarshalJSON() ([]byte, error) {
 
 // MarshalYAML delegates to the SDK Document marshaler so that the document
 // Content is rendered as structured YAML rather than a list of raw byte values.
+// The content is then re-rendered with its keys in stored order: the SDK
+// decodes it into a map, which sorts them, and apps such as Notebooks derive
+// behaviour (table column order) from that order (#804).
 func (d Document) MarshalYAML() (any, error) {
-	return toSDKDocument(&d).MarshalYAML()
+	out, err := toSDKDocument(&d).MarshalYAML()
+	if err != nil {
+		return nil, err
+	}
+	if m, ok := out.(map[string]interface{}); ok && len(d.Content) > 0 && json.Valid(d.Content) {
+		if node, err := format.OrderedYAMLNodeFromJSON(d.Content); err == nil {
+			m["content"] = node
+		}
+	}
+	return out, nil
 }
 
 // fromSDKDocument converts an SDK Document to the CLI Document.

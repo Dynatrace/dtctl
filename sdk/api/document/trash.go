@@ -112,10 +112,10 @@ func (h *TrashHandler) List(ctx context.Context, opts TrashListOptions) ([]Trash
 		conditions = append(conditions, fmt.Sprintf("deletionInfo.deletedBy=='%s'", escapeFilterValue(opts.DeletedBy)))
 	}
 	if !opts.DeletedAfter.IsZero() {
-		conditions = append(conditions, fmt.Sprintf("deletionInfo.deletedTime>='%s'", opts.DeletedAfter.Format(time.RFC3339)))
+		conditions = append(conditions, fmt.Sprintf("deletionInfo.deletedTime>='%s'", opts.DeletedAfter.Format(time.RFC3339Nano)))
 	}
 	if !opts.DeletedBefore.IsZero() {
-		conditions = append(conditions, fmt.Sprintf("deletionInfo.deletedTime<='%s'", opts.DeletedBefore.Format(time.RFC3339)))
+		conditions = append(conditions, fmt.Sprintf("deletionInfo.deletedTime<='%s'", opts.DeletedBefore.Format(time.RFC3339Nano)))
 	}
 
 	if len(conditions) > 0 {

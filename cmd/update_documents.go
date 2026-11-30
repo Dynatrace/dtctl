@@ -90,6 +90,7 @@ See also:
 	c.Flags().String("snapshot-description", "", "description for the snapshot created by --create-snapshot (max 128 characters)")
 	c.Flags().Bool("show-diff", false, "show a diff of the change")
 	stability.MarkStable(c)
+	markResolvesUser(c)
 	markFlagRequiredNonEmpty(c, "file")
 	return c
 }

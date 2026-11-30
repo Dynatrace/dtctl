@@ -30,7 +30,7 @@ Examples:
   dtctl get slo <slo-id>
 
   # Filter SLOs by name
-  dtctl get slos --filter "name~'production'"
+  dtctl get slos --filter "name contains 'production'"
 
   # Output as JSON
   dtctl get slos -o json
@@ -71,7 +71,7 @@ Examples:
 			return printer.PrintList(list.SLOs)
 		},
 	}
-	c.Flags().String("filter", "", "Filter SLOs (e.g., \"name~'production'\")")
+	c.Flags().String("filter", "", "Filter SLOs by a server-side expression (e.g., \"name contains 'production'\")")
 	stability.MarkStable(c)
 	return c
 }

@@ -92,6 +92,7 @@ Examples:
 		},
 	}
 	stability.MarkStable(c)
+	markResolvesUserWithFlag(c, "mine")
 	addWatchFlags(c)
 	addDocumentListFlags(c, false)
 	return c
@@ -173,6 +174,7 @@ Examples:
 		},
 	}
 	stability.MarkStable(c)
+	markResolvesUserWithFlag(c, "mine")
 	addWatchFlags(c)
 	addDocumentListFlags(c, false)
 	return c
@@ -203,9 +205,9 @@ Examples:
   # Filter by who deleted it
   dtctl get trash --deleted-by user@example.com
 
-  # Filter by deletion date
-  dtctl get trash --deleted-after 2024-01-01
-  dtctl get trash --deleted-before 2024-12-31
+  # Filter by deletion time (a duration ago, YYYY-MM-DD or ISO 8601)
+  dtctl get trash --deleted-since 7d
+  dtctl get trash --deleted-since 2024-01-01 --deleted-until 2024-12-31
 
   # Output as JSON
   dtctl get trash -o json
@@ -222,6 +224,8 @@ Examples:
 			// Build filter options from flags
 			typeFilter, _ := cmd.Flags().GetString("type")
 			deletedBy, _ := cmd.Flags().GetString("deleted-by")
+			deletedSince, _ := cmd.Flags().GetString("deleted-since")
+			deletedUntil, _ := cmd.Flags().GetString("deleted-until")
 			deletedAfter, _ := cmd.Flags().GetString("deleted-after")
 			deletedBefore, _ := cmd.Flags().GetString("deleted-before")
 
@@ -231,7 +235,25 @@ Examples:
 				ChunkSize: getChunkSize(cmdContext(cmd)),
 			}
 
-			// Parse date filters if provided
+			// --deleted-since/--deleted-until take the value grammar of
+			// get workflow-executions --started-since/--started-until.
+			if deletedSince != "" {
+				t, err := parseTrashTime(deletedSince, false)
+				if err != nil {
+					return fmt.Errorf("invalid --deleted-since: %w", err)
+				}
+				opts.DeletedAfter = t
+			}
+			if deletedUntil != "" {
+				t, err := parseTrashTime(deletedUntil, true)
+				if err != nil {
+					return fmt.Errorf("invalid --deleted-until: %w", err)
+				}
+				opts.DeletedBefore = t
+			}
+
+			// The deprecated spellings keep their exact meaning: a date only,
+			// read as midnight UTC on both ends.
 			if deletedAfter != "" {
 				t, err := time.Parse("2006-01-02", deletedAfter)
 				if err != nil {
@@ -267,11 +289,52 @@ Examples:
 	}
 	c.Flags().String("type", "", "Filter by type: dashboard, notebook")
 	c.Flags().String("deleted-by", "", "Filter by who deleted it")
+	c.Flags().String("deleted-since", "", "Show documents deleted at or after this time (a duration ago such as 7d, YYYY-MM-DD or ISO 8601)")
+	c.Flags().String("deleted-until", "", "Show documents deleted at or before this time (YYYY-MM-DD includes that whole day, or ISO 8601)")
 	c.Flags().String("deleted-after", "", "Show documents deleted after date (YYYY-MM-DD)")
-	c.Flags().String("deleted-before", "", "Show documents deleted before date (YYYY-MM-DD)")
+	c.Flags().String("deleted-before", "", "Show documents deleted up to midnight at the start of date (YYYY-MM-DD)")
+	c.MarkFlagsMutuallyExclusive("deleted-since", "deleted-after")
+	c.MarkFlagsMutuallyExclusive("deleted-until", "deleted-before")
 	stability.MarkStable(c)
+	// The replacements are new flags on a stable command, so they declare
+	// their tier (AGENTS.md "Stability Tiers"); the old names are deprecated
+	// aliases, so one vocabulary covers --started-since/--started-until too.
+	stability.MarkFlagStable(c, "deleted-since")
+	stability.MarkFlagStable(c, "deleted-until")
+	stability.DeprecateFlag(c, "deleted-after", trashDateFlagDeprecation("--deleted-since"))
+	stability.DeprecateFlag(c, "deleted-before", trashDateFlagDeprecation("--deleted-until"))
+	_ = c.Flags().MarkDeprecated("deleted-before", deletedBeforeWarning)
 	addWatchFlags(c)
 	return c
+}
+
+// trashDateFlagDeprecation is the record for get trash's pre-rename date
+// flags: deprecated in 0.48.0, kept until 1.0 as #849 asks.
+func trashDateFlagDeprecation(replacement string) stability.Deprecation {
+	return stability.Deprecation{Since: "0.48.0", RemoveIn: "1.0.0", Replacement: replacement}
+}
+
+// deletedBeforeWarning replaces the generic deprecation warning of
+// --deleted-before: substituting --deleted-until with the same date is not
+// equivalent, so the warning names the value that is.
+const deletedBeforeWarning = "since 0.48.0, removal planned in 1.0.0; use --deleted-until instead. " +
+	"--deleted-before DATE stops at midnight at the start of DATE, while --deleted-until DATE " +
+	"includes the whole day: --deleted-until DATET00:00:00Z keeps the old bound"
+
+// parseTrashTime parses a --deleted-since/--deleted-until value with the
+// grammar get workflow-executions uses for its time bounds, at full
+// precision: a fractional second is kept, and a date-only --deleted-until
+// covers the whole day, through 23:59:59.999999999. The callers only reach it
+// for a flag that was set. The document options read a zero time as "no
+// bound", so an explicit 0001-01-01T00:00:00Z moves one nanosecond later.
+// That keeps the bound with an identical result, since nothing was deleted in
+// that nanosecond.
+func parseTrashTime(s string, endOfDay bool) (time.Time, error) {
+	t, err := parseExecInstant(s, endOfDay)
+	if err == nil && t.IsZero() {
+		t = t.Add(time.Nanosecond)
+	}
+	return t, err
 }
 
 // deleteDashboardCmd deletes a dashboard
@@ -352,6 +415,7 @@ Examples:
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
 	stability.MarkStable(c)
+	markResolvesUser(c)
 	return c
 }
 
@@ -433,6 +497,7 @@ Examples:
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
 	stability.MarkStable(c)
+	markResolvesUser(c)
 	return c
 }
 
@@ -652,6 +717,7 @@ Examples:
 	}
 	c.Flags().Bool("types", false, "List distinct document types and counts")
 	stability.MarkStable(c)
+	markResolvesUserWithFlag(c, "mine")
 	addWatchFlags(c)
 	addDocumentListFlags(c, true)
 	return c
@@ -739,6 +805,7 @@ Examples:
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
 	stability.MarkStable(c)
+	markResolvesUser(c)
 	return c
 }
 
