@@ -396,13 +396,16 @@ func setupDescribeWorkflowTest(t *testing.T, url string) {
 	origCfgFile := cfgFile(context.Background())
 	origOutputFormat := outputFormat(context.Background())
 	origPlain := plainMode(context.Background())
+	origAgent := agentMode(context.Background())
 	t.Cleanup(func() {
 		gFlags.cfgFile = origCfgFile
 		gFlags.outputFormat = origOutputFormat
 		gFlags.plainMode = origPlain
+		gFlags.agentMode = origAgent
 	})
 
 	gFlags.cfgFile = configPath
 	gFlags.outputFormat = "table"
 	gFlags.plainMode = true
+	gFlags.agentMode = false // an earlier test can leave agent mode on
 }
