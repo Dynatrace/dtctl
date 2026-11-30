@@ -22,7 +22,15 @@ import (
 // the JSON key order. Numbers keep their JSON token (no float64 rounding);
 // every other scalar is encoded by yaml.v3 exactly as the decoded Go value
 // would be, so quoting and string styles are unchanged.
+//
+// Input is held to json.Unmarshal's rules first: it enforces the 10,000-level
+// nesting limit (the token walk below does not and recurses per level), and
+// rejects trailing data with the same error messages as before.
 func OrderedYAMLNodeFromJSON(data []byte) (*yaml.Node, error) {
+	var raw json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, err
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	node, err := yamlNodeFromJSONTokens(dec)
@@ -45,6 +53,10 @@ func yamlNodeFromJSONTokens(dec *json.Decoder) (*yaml.Node, error) {
 		switch t {
 		case '{':
 			node := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+			// A repeated key keeps its first position and its last value, as
+			// json.Unmarshal does; emitting it twice would produce YAML that
+			// yaml.Unmarshal rejects.
+			index := map[string]int{}
 			for dec.More() {
 				keyTok, err := dec.Token()
 				if err != nil {
@@ -62,6 +74,11 @@ func yamlNodeFromJSONTokens(dec *json.Decoder) (*yaml.Node, error) {
 				if err != nil {
 					return nil, err
 				}
+				if i, dup := index[key]; dup {
+					node.Content[i+1] = value
+					continue
+				}
+				index[key] = len(node.Content)
 				node.Content = append(node.Content, keyNode, value)
 			}
 			if _, err := dec.Token(); err != nil { // '}'

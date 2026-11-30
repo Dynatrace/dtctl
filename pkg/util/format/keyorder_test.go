@@ -154,3 +154,29 @@ func TestJSONToYAML_RejectsInvalidJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONToYAML_DuplicateKeysLastValueWins(t *testing.T) {
+	got, err := JSONToYAML([]byte(`{"a":1,"b":{"x":1,"x":2},"a":3}`))
+	if err != nil {
+		t.Fatalf("JSONToYAML() error = %v", err)
+	}
+	if want := "a: 3\nb:\n  x: 2\n"; string(got) != want {
+		t.Errorf("JSONToYAML() =\n%s\nwant\n%s", got, want)
+	}
+	if _, err := YAMLToJSON(got); err != nil {
+		t.Errorf("output does not parse back: %v", err)
+	}
+}
+
+func TestJSONToYAML_RejectsExcessiveNesting(t *testing.T) {
+	// json.Unmarshal's limit is 10,000 levels; the conversion must not recurse
+	// past it.
+	in := strings.Repeat("[", 10001) + strings.Repeat("]", 10001)
+	if _, err := JSONToYAML([]byte(in)); err == nil {
+		t.Error("JSONToYAML() accepted 10,001 nesting levels, want an error")
+	}
+	ok := strings.Repeat("[", 100) + strings.Repeat("]", 100)
+	if _, err := JSONToYAML([]byte(ok)); err != nil {
+		t.Errorf("JSONToYAML() rejected 100 nesting levels: %v", err)
+	}
+}
