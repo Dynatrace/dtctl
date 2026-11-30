@@ -112,10 +112,11 @@ func TestRenamedCommandsReportTheReplacementsScopes(t *testing.T) {
 			if !strings.HasSuffix(rc.new, "monitoring-configs") {
 				// The cloud get commands have no catalog scope entry on
 				// either name; the others must not lose theirs.
-				require.Equal(t, "known", newRes.Scopes, "the new name has a catalog entry")
+				require.NotEmpty(t, newRes.MinimumScopes, "the new name has a catalog entry")
+				require.NotEqual(t, []string{"*"}, newRes.MaximumScopes, "the new name has a catalog entry")
 			}
-			require.Equal(t, newRes.Scopes, oldRes.Scopes)
-			require.Equal(t, newRes.RequiredScopes, oldRes.RequiredScopes)
+			require.Equal(t, newRes.MinimumScopes, oldRes.MinimumScopes)
+			require.Equal(t, newRes.MaximumScopes, oldRes.MaximumScopes)
 		})
 	}
 }
