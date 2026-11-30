@@ -227,8 +227,8 @@ func TestParse_ScopeBounds(t *testing.T) {
 
 // TestParse_ScopeBounds_CopilotMaximum holds the maximum of the CoPilot
 // commands. Each skill declares a scope of its own, not the conversation scope
-// of exec copilot. The minimum is not pinned: it depends on how the catalog
-// looks up a command nested below a resource.
+// of exec copilot, and it is also the minimum: the entry at the verb's access
+// level.
 func TestParse_ScopeBounds_CopilotMaximum(t *testing.T) {
 	for command, want := range map[string][]string{
 		"exec copilot 'hello'":                      {"davis-copilot:conversations:execute"},
@@ -240,6 +240,7 @@ func TestParse_ScopeBounds_CopilotMaximum(t *testing.T) {
 			got, err := Parse(context.Background(), ParseRequest{Command: command, MinStability: "experimental"})
 			require.NoError(t, err)
 			assert.Equal(t, want, got.MaximumScopes)
+			assert.Equal(t, want, got.MinimumScopes)
 		})
 	}
 }

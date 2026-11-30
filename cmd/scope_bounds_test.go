@@ -192,13 +192,13 @@ func TestReadAlternativesKeepTheVerbsOwnScopes(t *testing.T) {
 	// resource is checked through resourceScopes.
 	get, _, err := root.Find([]string{"get", "fakerule"})
 	require.NoError(t, err)
-	usable, optional := resourceScopes(get, "get")
+	usable, optional, _ := resourceScopes(get, "get")
 	assert.ElementsMatch(t, []string{"fake:rules:read", "fake:other:read"}, usable, "get usable")
 	assert.Equal(t, []string{"fake:rules:read"}, optional, "get optional")
 
 	del, _, err := root.Find([]string{"delete", "fakerule"})
 	require.NoError(t, err)
-	usable, optional = resourceScopes(del, "delete")
+	usable, optional, _ = resourceScopes(del, "delete")
 	assert.ElementsMatch(t, []string{"fake:rules:write", "fake:rules:read", "fake:other:read"}, usable, "delete usable")
 	assert.Empty(t, optional, "delete optional: the delete minimum keeps fake:rules:read")
 }

@@ -134,7 +134,10 @@ func scopeBounds(c *cobra.Command, verb, resource string) (minimum, maximum []st
 	if required, req := scopesForInvocation(c, verb, resource); req == scopeRequirementKnown {
 		minimum = append(minimum, required...)
 	}
-	usable, optional := resourceScopes(c, verb)
+	usable, optional, entryMinimum := resourceScopes(c, verb)
+	if len(entryMinimum) > 0 {
+		minimum = unionScopes(minimum, entryMinimum)
+	}
 	if c.Annotations[annotationScopes] == scopesAny || (len(minimum) == 0 && len(usable) == 0) {
 		return minimum, []string{anyScope}
 	}
@@ -154,14 +157,16 @@ func scopeBounds(c *cobra.Command, verb, resource string) (minimum, maximum []st
 // resolves a name with a list. usable also holds the scope sets the endpoint
 // accepts in place of a level's list (auth.AccessScopes.Alternatives). The
 // verb's own list is also in optional when it has alternatives, because the
-// command can run without it. The read list of a write or a delete is never
+// command can run without it; without alternatives it is the minimum, so a
+// command nested below a resource (exec copilot nl2dql) has the minimum its
+// entry gives. The read list of a write or a delete is never
 // optional: its alternatives must not drop a read scope the verb's own list
 // repeats (scheduling-rule deletes with its read scope). The
 // resource is the nearest of c and its ancestors below the verb that has a
 // catalog entry, so `create aws connection` uses the entry of aws. An
 // ancestor that runs a body of its own does not count: its entry is its own
 // requirement, so c has none.
-func resourceScopes(c *cobra.Command, verb string) (usable, optional []string) {
+func resourceScopes(c *cobra.Command, verb string) (usable, optional, minimum []string) {
 	access := auth.AccessForVerb(verb, commands.MutatingVerbs[verb])
 	for n := c; n.HasParent() && n.Parent().HasParent(); n = n.Parent() {
 		name := n.Name()
@@ -171,7 +176,7 @@ func resourceScopes(c *cobra.Command, verb string) (usable, optional []string) {
 		if n != c && n.Runnable() && !isRefusal(n) {
 			// The entry is the ancestor's own requirement (exec copilot),
 			// not a union that covers its subcommands (create aws).
-			return nil, nil
+			return nil, nil, nil
 		}
 		for _, level := range []auth.Access{access, auth.AccessRead} {
 			scopes := auth.ScopesForResource(name, level)
@@ -179,12 +184,16 @@ func resourceScopes(c *cobra.Command, verb string) (usable, optional []string) {
 			alternatives := auth.AlternativeScopesForResource(name, level)
 			if level == access && len(alternatives) > 0 {
 				optional = unionScopes(optional, scopes)
+			} else if level == access && n == c {
+				// Only the command's own entry is its requirement; an
+				// ancestor's entry may join APIs the command does not all use.
+				minimum = unionScopes(minimum, scopes)
 			}
 			for _, set := range alternatives {
 				usable = unionScopes(usable, set)
 			}
 		}
-		return usable, optional
+		return usable, optional, minimum
 	}
-	return nil, nil
+	return nil, nil, nil
 }
