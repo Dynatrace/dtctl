@@ -43,7 +43,7 @@ func TestGetWorkflowsCmd_ListWithFilters(t *testing.T) {
 	gFlags.chunkSize = 500
 
 	testutil.ResetCommandFlags(getWorkflowsCmd)
-	_ = getWorkflowsCmd.Flags().Set("filter", "deploy")
+	_ = getWorkflowsCmd.Flags().Set("search", "deploy")
 	_ = getWorkflowsCmd.Flags().Set("type", "standard")
 
 	if err := getWorkflowsCmd.RunE(getWorkflowsCmd, nil); err != nil {

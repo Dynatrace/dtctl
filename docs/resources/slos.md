@@ -46,7 +46,7 @@ These commands take dtctl's **global flags** (`-o/--output`, `--context`, `--jq`
 dtctl get slos
 
 # Filter by name
-dtctl get slos --filter 'name~production'
+dtctl get slos --filter "name contains 'production'"
 
 # Wide output with target, warning, and current status
 dtctl get slos -o wide

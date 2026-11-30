@@ -44,11 +44,17 @@ These commands take dtctl's **global flags** (`-o/--output`, `--context`, `--jq`
 # List all IAM users
 dtctl get users
 
+# Users whose email or name contains "john"
+dtctl get users --search john
+
 # Describe a specific user
 dtctl describe user <user-uuid>
 
 # List all IAM groups
 dtctl get groups
+
+# Groups whose name contains "admin"
+dtctl get groups --search admin
 
 # Describe a specific group
 dtctl describe group <group-uuid>

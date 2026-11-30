@@ -21,8 +21,8 @@ Examples:
   # List all Hub extensions
   dtctl get hub-extensions
 
-  # Filter by name, ID, or description (case-insensitive substring)
-  dtctl get hub-extensions --filter kafka
+  # Extensions whose name, ID, or description contains "kafka" (case-insensitive)
+  dtctl get hub-extensions --search kafka
 
   # Get a specific Hub extension by ID
   dtctl get hub-extensions my-extension-id
@@ -32,10 +32,10 @@ Examples:
 `,
 		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := rejectFiltersWithID(cmd, args, "filter", "limit"); err != nil {
+			if err := rejectFiltersWithID(cmd, args, "search", "limit"); err != nil {
 				return err
 			}
-			filter, _ := cmd.Flags().GetString("filter")
+			search, _ := cmd.Flags().GetString("search")
 
 			_, c, printer, err := setup(cmdContext(cmd))
 			if err != nil {
@@ -60,7 +60,7 @@ Examples:
 				return printer.Print(ext)
 			}
 
-			list, err := handler.ListExtensions(filter, getChunkSize(cmdContext(cmd)))
+			list, err := handler.ListExtensions(search, getChunkSize(cmdContext(cmd)))
 			if err != nil {
 				return err
 			}
@@ -68,7 +68,7 @@ Examples:
 			if ap != nil {
 				ap.SetTotal(len(list.Items))
 				ap.Context().Suggestions = []string{
-					"dtctl get hub-extensions --filter <keyword> -- filter by name, ID, or description",
+					"dtctl get hub-extensions --search <keyword> -- narrow by name, ID, or description",
 					"dtctl describe hub-extensions <id> -- view full extension details",
 					"dtctl get hub-extension-releases <id> -- list releases for an extension",
 				}
@@ -76,8 +76,9 @@ Examples:
 			return printer.PrintList(list.Items)
 		},
 	}
-	c.Flags().String("filter", "", "Filter by name, ID, or description (case-insensitive substring)")
+	c.Flags().String("search", "", "Show only extensions whose name, ID, or description contains this text (case-insensitive)")
 	stability.MarkStable(c)
+	stability.MarkFlagStable(c, "search") // replaces the substring --filter (#847)
 	return c
 }
 
