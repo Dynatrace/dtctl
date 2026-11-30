@@ -107,6 +107,10 @@ Enable one for a single process:
 				enabled = cfg.EnabledDevelopmentFeatures()
 			}
 
+			if ok, err := printAgentResult(cmdContext(cmd), "config", "list-development", developmentRows(features, enabled)); ok {
+				return err
+			}
+
 			switch outputFormat(cmdContext(cmd)) {
 			case "json":
 				enc := json.NewEncoder(currentStdout(cmdContext(cmd)))

@@ -533,8 +533,8 @@ dtctl apply -f workflow.yaml                     # Create or update
 # Workflow execution
 dtctl exec workflow <id>                         # Run workflow
 dtctl exec workflow <id> --input '{"key":"value"}'  # Run with input
-dtctl exec workflow <id> --wait                  # Run and wait for completion
-dtctl exec workflow <id> --wait --timeout 10m    # Run with custom timeout
+dtctl exec workflow <id> --no-wait               # Return the execution ID (already the default)
+dtctl exec workflow <id> --wait                  # Deprecated: wait for completion (the default in a later release)
 
 # Workflow Executions (sub-resource)
 dtctl get workflow-executions                    # List all executions
@@ -1987,9 +1987,8 @@ dtctl apply -f workflow.yaml --set environment=prod
 dtctl exec workflow <workflow-id>
 dtctl exec workflow <workflow-id> --input '{"severity":"high","env":"prod"}'
 
-# Execute and wait for completion
-dtctl exec workflow <workflow-id> --wait
-dtctl exec workflow <workflow-id> --wait --timeout 10m
+# Return the execution ID without waiting (already the default; --wait is deprecated)
+dtctl exec workflow <workflow-id> --no-wait
 
 # Monitor executions
 dtctl get workflow-executions
@@ -2292,7 +2291,7 @@ Exit code: 4
 ### Rate Limiting
 - Implement exponential backoff for rate-limited requests
 - Show progress for long-running operations
-- Support `--wait` flag for async operations
+- Wait for async operations by default; `--no-wait` returns immediately (no `--wait` flag)
 
 ### Caching
 - Cache SLO templates locally

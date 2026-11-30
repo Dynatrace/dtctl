@@ -251,7 +251,13 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		fmt.Fprintf(currentStderr(cmdContext(root)), "dtctl: tracing: %v (check OTEL_EXPORTER_OTLP_ENDPOINT or unset it to disable export)\n", tracingErr)
 	}
 
-	if executed, err := root.ExecuteContextC(cmdContext(root)); err != nil {
+	// The process stdout is the same writer for every serialized run, so
+	// whether an envelope reached it is reset per invocation.
+	output.ForgetEnvelopeWriter(currentStdout(cmdContext(root)))
+	defer output.ForgetEnvelopeWriter(currentStdout(cmdContext(root)))
+
+	executed, err := root.ExecuteContextC(cmdContext(root))
+	if err != nil {
 		// cobra stops before the root's PersistentPreRunE when the arguments
 		// do not validate; the error is still reported under the invocation's
 		// settings, which that hook is what establishes for a concurrent tree.
@@ -261,6 +267,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		// and return without re-printing.
 		var silent *silentExitError
 		if errors.As(err, &silent) {
+			ensureAgentEnvelope(cmdContext(root), executed, silent)
 			if silent.code == 0 {
 				rootSpan.SetStatus(codes.Ok, "")
 			} else {
@@ -323,7 +330,10 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 				errors.As(err, &maskedStability) || errors.As(err, &devDisabled) ||
 				errors.As(err, &unknownFlag) ||
 				errors.As(err, &unknownCmd) || errors.Is(err, errEmptyFlagValue) ||
-				isTimeoutValueError(err) || isFlagValueError(err) {
+				isTimeoutValueError(err) || isFlagValueError(err) ||
+				// A command that parses no flags of its own never reads
+				// --agent either (update settings, the redirect to apply).
+				(executed != nil && executed.DisableFlagParsing) {
 				flagsOf := executed
 				if flagsOf == nil {
 					flagsOf = root
@@ -340,7 +350,14 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 			// machine consumers read all structured output — success and failure — from
 			// stdout. Relying on stderr for structured error data is unreliable in these
 			// modes; consumers must parse stdout for the full response envelope.
-			_ = output.PrintError(currentStdout(cmdContext(root)), detail)
+			// A command that failed with part of its result in hand hands it
+			// over here, so the data and the error share one envelope.
+			var partial *partialResultError
+			var result interface{}
+			if errors.As(err, &partial) {
+				result = partial.result
+			}
+			_ = output.PrintPartialError(currentStdout(cmdContext(root)), detail, result)
 			return exitCodeForError(err)
 		}
 
@@ -353,6 +370,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		}
 		return exitCodeForError(err)
 	}
+	ensureAgentEnvelope(cmdContext(root), executed, nil)
 	rootSpan.SetStatus(codes.Ok, "")
 	return 0
 }
@@ -463,6 +481,11 @@ func adviseFlag(cmd *cobra.Command, flag string) *suggest.FlagError {
 			Message: "unknown flag --query — pass the DQL text as the positional argument: dtctl query 'fetch ...'"}
 	case flag == "dry-run":
 		return &suggest.FlagError{Flag: flag, Message: dryRunUnavailableMessage(cmd)}
+	case flag == "wait" && cmd.Flags().Lookup("no-wait") != nil:
+		// The closest name, --no-wait, is the opposite of what the caller asked
+		// for, so say what replaced --wait instead of suggesting it.
+		return &suggest.FlagError{Flag: flag,
+			Message: fmt.Sprintf("unknown flag --wait — --wait was removed: %s waits by default; use --no-wait to return immediately", cmd.CommandPath())}
 	}
 	if to, ok := renamedCloudFlag(cmd, flag); ok {
 		return &suggest.FlagError{Flag: flag,
@@ -1245,7 +1268,11 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 	var taskLogErr *workflow.TaskLogError
 	if errors.As(err, &taskLogErr) {
 		suggestions := make([]string, 0, len(taskLogErr.Failed)+1)
-		suggestions = append(suggestions, "the logs that could be fetched were printed before this error; the output is incomplete")
+		if agentMode(ctx) {
+			suggestions = append(suggestions, "result.tasks holds the logs that could be fetched; the entries with an error field are missing")
+		} else {
+			suggestions = append(suggestions, "the logs that could be fetched were printed before this error; the output is incomplete")
+		}
 		for _, f := range taskLogErr.Failed {
 			suggestions = append(suggestions, fmt.Sprintf("retry one task: dtctl logs wfe %s --task %s", taskLogErr.ExecutionID, f.Task))
 		}

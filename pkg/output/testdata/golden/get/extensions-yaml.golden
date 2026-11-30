@@ -1,9 +1,6 @@
-- extensionname: com.dynatrace.extension.host-monitoring
+- extensionName: com.dynatrace.extension.host-monitoring
   version: 1.2.3
-  activeversion: 1.2.0
-- extensionname: com.dynatrace.extension.jmx
+  activeVersion: 1.2.0
+- extensionName: com.dynatrace.extension.jmx
   version: 2.0.1
-  activeversion: ""
-- extensionname: custom:my-custom-extension
-  version: ""
-  activeversion: ""
+- extensionName: custom:my-custom-extension

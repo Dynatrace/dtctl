@@ -40,7 +40,7 @@ func newDescribeAWSConnectionCmd() *cobra.Command {
 				}
 			}
 
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 6
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "ID:", w, "%s", item.ObjectID)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Name:", w, "%s", item.Value.Name)
@@ -91,7 +91,7 @@ func newDescribeAWSMonitoringConfigCmd() *cobra.Command {
 				}
 			}
 
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 13
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "ID:", w, "%s", item.ObjectID)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Description:", w, "%s", item.Value.Description)

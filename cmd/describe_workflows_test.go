@@ -336,6 +336,7 @@ func TestTriggerSummaryNilTrigger(t *testing.T) {
 }
 
 func TestDescribeWorkflowCmd_TableOutputFetchesExecutions(t *testing.T) {
+	clearAgentEnvVars(t)
 	ms := testutil.NewMockServer(t, map[string]http.HandlerFunc{
 		"/platform/automation/v1/workflows/wf-describe-1": func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")

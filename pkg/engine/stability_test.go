@@ -234,9 +234,9 @@ func TestExecute_InvalidStabilityInputIsRejected(t *testing.T) {
 // The leak is the real risk here, not the refusal: the stage mutates the shared
 // command tree (Hidden, Args, DisableFlagParsing, RunE) exactly as the floor
 // does, so a request that switched it on must not leave the surface refused for
-// the next tenant that did not ask. The real tree carries no deprecated surface,
-// so a hidden probe command with a deprecated flag stands in for it; it runs
-// offline, so "allowed" is a clean exit.
+// the next tenant that did not ask. A hidden probe command with a deprecated
+// flag stands in for real deprecated surface, which comes and goes with each
+// removal release; it runs offline, so "allowed" is a clean exit.
 func TestExecute_NoDeprecatedIsPerRequestAndDoesNotLeak(t *testing.T) {
 	probe := &cobra.Command{
 		Use:    "engine-deprecated-probe",

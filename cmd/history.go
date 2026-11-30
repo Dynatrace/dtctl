@@ -70,7 +70,7 @@ Examples:
 				return err
 			}
 
-			if len(history.Results) == 0 {
+			if len(history.Results) == 0 && !agentMode(cmdContext(cmd)) {
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), "No history found for this workflow")
 				return nil
 			}
@@ -130,7 +130,7 @@ Examples:
 				return err
 			}
 
-			if len(snapshots.Snapshots) == 0 {
+			if len(snapshots.Snapshots) == 0 && !agentMode(cmdContext(cmd)) {
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), "No snapshots found for this dashboard")
 				if !plainMode(cmdContext(cmd)) {
 					fmt.Fprintln(currentStdout(cmdContext(cmd)), "Snapshots are opt-in: pass --create-snapshot when updating to capture the pre-update content")
@@ -193,7 +193,7 @@ Examples:
 				return err
 			}
 
-			if len(snapshots.Snapshots) == 0 {
+			if len(snapshots.Snapshots) == 0 && !agentMode(cmdContext(cmd)) {
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), "No snapshots found for this notebook")
 				if !plainMode(cmdContext(cmd)) {
 					fmt.Fprintln(currentStdout(cmdContext(cmd)), "Snapshots are opt-in: pass --create-snapshot when updating to capture the pre-update content")
@@ -258,7 +258,7 @@ Examples:
 				return err
 			}
 
-			if len(snapshots.Snapshots) == 0 {
+			if len(snapshots.Snapshots) == 0 && !agentMode(cmdContext(cmd)) {
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), "No snapshots found for this document")
 				if !plainMode(cmdContext(cmd)) {
 					fmt.Fprintln(currentStdout(cmdContext(cmd)), "Snapshots are opt-in: pass --create-snapshot when updating to capture the pre-update content")

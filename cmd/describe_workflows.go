@@ -47,7 +47,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				execList, err := execHandler.List(workflow.ExecutionFilters{WorkflowID: workflowID}, 10)
 				if err != nil {
 					execList = nil
@@ -231,7 +231,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 12
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "ID:", w, "%s", exec.ID)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Workflow:", w, "%s", exec.Workflow)
