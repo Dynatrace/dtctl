@@ -4,11 +4,13 @@ import (
 	"context"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Dynatrace/dtctl/cmd"
 	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/engine"
+	"github.com/Dynatrace/dtctl/pkg/stability"
 )
 
 // The tests here pin the third narrowing axis — the stability floor — as a
@@ -224,4 +226,58 @@ func TestExecute_InvalidStabilityInputIsRejected(t *testing.T) {
 	})
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "engine:")
+}
+
+// TestExecute_NoDeprecatedIsPerRequestAndDoesNotLeak pins the deprecated-surface
+// stage as request state, forwarded from engine.Request.NoDeprecated.
+//
+// The leak is the real risk here, not the refusal: the stage mutates the shared
+// command tree (Hidden, Args, DisableFlagParsing, RunE) exactly as the floor
+// does, so a request that switched it on must not leave the surface refused for
+// the next tenant that did not ask. The real tree carries no deprecated surface,
+// so a hidden probe command with a deprecated flag stands in for it; it runs
+// offline, so "allowed" is a clean exit.
+func TestExecute_NoDeprecatedIsPerRequestAndDoesNotLeak(t *testing.T) {
+	probe := &cobra.Command{
+		Use:    "engine-deprecated-probe",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE:   func(*cobra.Command, []string) error { return nil },
+	}
+	stability.MarkStable(probe)
+	probe.Flags().String("old", "", "legacy spelling")
+	_ = probe.Flags().MarkDeprecated("old", "in 0.1.0, removal planned in 9.0.0: use --new instead.")
+	cmd.AddCommand(probe)
+	t.Cleanup(func() { probe.Parent().RemoveCommand(probe) })
+
+	const deprecatedCode = `"code":"deprecated_surface"`
+	req := engine.Request{
+		Command:        "engine-deprecated-probe --old x --agent",
+		EnvironmentURL: unroutable,
+		Token:          "t",
+		NoDeprecated:   true,
+	}
+	res, err := engine.Execute(context.Background(), req)
+	require.NoError(t, err)
+	require.NotZero(t, res.ExitCode)
+	require.Contains(t, string(res.Stdout), deprecatedCode)
+	// Not the floor's error: the probe is stable, so the only thing that can
+	// refuse it is the deprecation.
+	require.NotContains(t, string(res.Stdout), blockedCode)
+
+	req.NoDeprecated = false
+	res, err = engine.Execute(context.Background(), req)
+	require.NoError(t, err)
+	require.Zero(t, res.ExitCode, "stdout: %s", res.Stdout)
+	require.NotContains(t, string(res.Stdout), deprecatedCode,
+		"the previous request's refusal survived into one that did not ask for it")
+
+	// And the host's own environment cannot decide it either: scrubbed like
+	// the floor, because which surface a tenant sees is the request's call.
+	t.Setenv(config.NoDeprecatedEnvVar, "1")
+	res, err = engine.Execute(context.Background(), req)
+	require.NoError(t, err)
+	require.Zero(t, res.ExitCode, "stdout: %s", res.Stdout)
+	require.NotContains(t, string(res.Stdout), deprecatedCode,
+		"DTCTL_NO_DEPRECATED from the host process reached a request")
 }

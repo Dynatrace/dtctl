@@ -244,7 +244,7 @@ func surfaceConfig(ctx context.Context, args []string) *config.Config {
 // itself.
 func resolveDevelopmentFeatures(ctx context.Context, args []string) (map[string]bool, bool) {
 	cfg := surfaceConfig(ctx, args)
-	return cfg.EnabledDevelopmentFeatures(), developmentSignposting(ctx, cfg)
+	return cfg.EnabledDevelopmentFeatures(), developmentSignposting(ctx, cfg, args)
 }
 
 // DevelopmentFeatureEnabled reports whether one development feature is opted
@@ -312,14 +312,30 @@ func retiredDevelopmentEnvSet(ctx context.Context) bool {
 // disappear" against its task; naming an opt-in in a machine-readable envelope
 // invites it to take the opt-in, and the resulting automation would be built on
 // surface with no contract at all.
-func developmentSignposting(ctx context.Context, cfg *config.Config) bool {
-	if agentMode(ctx) {
+//
+// Agent mode is read from the raw args too: signposting is decided before
+// cobra parses --agent, and an unknown command never gets that far at all.
+func developmentSignposting(ctx context.Context, cfg *config.Config, args []string) bool {
+	if agentMode(ctx) || rawAgentRequested(ctx, args) {
 		return false
 	}
 	if cfg.DevelopmentEnvSet() || retiredDevelopmentEnvSet(ctx) {
 		return true
 	}
 	return len(cfg.Development) > 0
+}
+
+// rawAgentRequested reports whether the unparsed args ask for agent mode
+// (--agent, -A) or the environment auto-detects it for them, read the way the
+// raw-argument error fallback in Execute reads them.
+func rawAgentRequested(ctx context.Context, args []string) bool {
+	// A detached command carrying the root's persistent flags: their
+	// definitions tell rawModeFlagOn which flags take a value, and looking
+	// them up through rootCmd itself would merge flag sets on a tree a
+	// concurrent invocation may be reading.
+	probe := &cobra.Command{Use: "dtctl"}
+	probe.Flags().AddFlagSet(rootCmd.PersistentFlags())
+	return rawModeFlagOn(probe, args, "agent") || agentModeAutoDetectedFromArgs(ctx, args)
 }
 
 // resolveStabilityPolicy resolves the active stability floor and its per-target

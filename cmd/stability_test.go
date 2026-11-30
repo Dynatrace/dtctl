@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Dynatrace/dtctl/pkg/aidetect"
 	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/stability"
 )
@@ -325,7 +326,7 @@ func TestDevelopmentSignpostingIsOffInAgentMode(t *testing.T) {
 	// An absolute override, not a heuristic. An agent cannot weigh "unfinished,
 	// may disappear" against its task, and naming an opt-in in a
 	// machine-readable envelope invites it to take the opt-in.
-	if developmentSignposting(context.Background(), cfg) {
+	if developmentSignposting(context.Background(), cfg, nil) {
 		t.Error("agent mode must never signpost a development feature")
 	}
 }
@@ -358,6 +359,7 @@ func TestRetiredExperimentalEnvVarsOnlySignpost(t *testing.T) {
 	t.Cleanup(func() { gFlags.agentMode = prev })
 
 	t.Setenv(config.EnvConfig, filepath.Join(t.TempDir(), "absent.yaml"))
+	clearAgentDetection(t)
 	t.Setenv(config.DevelopmentEnvVar, "")
 	if err := os.Unsetenv(config.DevelopmentEnvVar); err != nil {
 		t.Fatal(err)
@@ -395,6 +397,7 @@ func TestEnvironmentOptInSurvivesAMissingConfig(t *testing.T) {
 	t.Cleanup(func() { gFlags.agentMode = prev })
 
 	t.Setenv(config.EnvConfig, filepath.Join(t.TempDir(), "absent.yaml"))
+	clearAgentDetection(t)
 
 	t.Setenv(config.DevelopmentEnvVar, "serve")
 	enabled, signpost := resolveDevelopmentFeatures(context.Background(), nil)
@@ -493,5 +496,15 @@ func TestStabilityFloorBlocksAFlagShadowingAGlobal(t *testing.T) {
 	}
 	if blocked.Flag != "timeframe" || blocked.Command != "query" {
 		t.Errorf("the block should name the flag and the command a caller typed, got %+v", blocked)
+	}
+}
+
+// clearAgentDetection empties every AI-agent environment variable, so a test
+// that asserts human-mode behavior does not flip to agent mode when the suite
+// itself runs under an agent.
+func clearAgentDetection(t *testing.T) {
+	t.Helper()
+	for _, v := range aidetect.EnvVars() {
+		t.Setenv(v, "")
 	}
 }

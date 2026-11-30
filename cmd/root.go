@@ -316,10 +316,12 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 			var maskedProfile *ProfileError
 			var maskedUnsupported *UnsupportedCommandError
 			var maskedStability *StabilityError
+			var devDisabled *DevelopmentError
 			var unknownFlag *suggest.FlagError
 			var unknownCmd *suggest.CommandError
 			if errors.As(err, &maskedProfile) || errors.As(err, &maskedUnsupported) ||
-				errors.As(err, &maskedStability) || errors.As(err, &unknownFlag) ||
+				errors.As(err, &maskedStability) || errors.As(err, &devDisabled) ||
+				errors.As(err, &unknownFlag) ||
 				errors.As(err, &unknownCmd) || errors.Is(err, errEmptyFlagValue) ||
 				isTimeoutValueError(err) || isFlagValueError(err) {
 				flagsOf := executed

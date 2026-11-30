@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"strings"
@@ -9,7 +8,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/stability"
 )
 
@@ -164,62 +162,4 @@ func deprecatedSuggestions(t *testing.T, err error) []string {
 		t.Fatalf("not a DeprecatedError: %v", err)
 	}
 	return deprecated.Suggestions()
-}
-
-// TestRunNoDeprecatedIsPerRequestAndDoesNotLeak pins the deprecated-surface
-// stage as request state on the session path the engine uses.
-//
-// The leak is the real risk, not the refusal: the stage mutates the shared
-// command tree (Hidden, Args, DisableFlagParsing, RunE) exactly as the floor
-// does, so a request that switched it on must not leave the surface refused for
-// the next tenant that did not ask. The real tree carries no deprecated surface
-// any more, so a probe command with a deprecated flag stands in for it.
-func TestRunNoDeprecatedIsPerRequestAndDoesNotLeak(t *testing.T) {
-	probe := &cobra.Command{
-		Use:    "deprecated-probe",
-		Hidden: true,
-		Args:   cobra.NoArgs,
-		RunE:   func(*cobra.Command, []string) error { return nil },
-	}
-	stability.MarkStable(probe)
-	probe.Flags().String("old", "", "legacy spelling")
-	_ = probe.Flags().MarkDeprecated("old", "in 0.1.0, removal planned in 9.0.0: use --new instead.")
-	rootCmd.AddCommand(probe)
-	// Run leaves its last invocation's per-run mutations on the shared tree;
-	// later tests call commands directly and expect the as-registered one.
-	t.Cleanup(func() {
-		rootCmd.RemoveCommand(probe)
-		restorePristineTree(context.Background())
-	})
-
-	const deprecatedCode = `"code":"deprecated_surface"`
-	run := func(noDeprecated bool) (int, string) {
-		var stdout, stderr bytes.Buffer
-		code := Run([]string{"deprecated-probe", "--old", "x", "--agent"}, RunOptions{
-			Session: &Session{
-				EnvironmentURL: "https://env.example.invalid",
-				Token:          "t",
-				NoDeprecated:   noDeprecated,
-			},
-			Stdout: &stdout,
-			Stderr: &stderr,
-		})
-		return code, stdout.String() + stderr.String()
-	}
-
-	code, out := run(true)
-	if code == 0 || !strings.Contains(out, deprecatedCode) {
-		t.Fatalf("NoDeprecated request: code %d, output %q; want a %s refusal", code, out, deprecatedCode)
-	}
-
-	if code, out = run(false); code != 0 || strings.Contains(out, deprecatedCode) {
-		t.Fatalf("the previous request's refusal survived into one that did not ask for it: code %d, output %q", code, out)
-	}
-
-	// The host's own environment cannot decide it either: scrubbed like the
-	// floor, because which surface a tenant sees is the request's call.
-	t.Setenv(config.NoDeprecatedEnvVar, "1")
-	if code, out = run(false); code != 0 || strings.Contains(out, deprecatedCode) {
-		t.Fatalf("DTCTL_NO_DEPRECATED from the host process reached a request: code %d, output %q", code, out)
-	}
 }

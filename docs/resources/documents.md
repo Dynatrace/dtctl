@@ -121,7 +121,13 @@ dtctl unshare document my-launchpad --environment public
 dtctl unshare document my-launchpad --environment link,public   # undo both
 ```
 
-To share an applied notebook or dashboard with the environment, apply the file, then run `share document <id> --environment link,public` on the IDs `apply -o json` returns.
+To share an applied notebook or dashboard with the environment, apply the file, then run `share document <id> --environment link,public` on the IDs `apply -o json` returns. `--environment` is experimental: a context pinned to `--min-stability stable` (and every embedded request, whose floor defaults to `stable`) rejects it unless the flag is admitted as an exception. Admit it before applying, so the document is not left applied but unshared:
+
+```bash
+dtctl config set-context prod-agent --stability-exception 'share document --environment'
+```
+
+See [STABILITY.md](../STABILITY.md) for floors and exceptions.
 
 Version history and deletion (same commands work for `document` or `trash`):
 
