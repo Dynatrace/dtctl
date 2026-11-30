@@ -17,7 +17,7 @@ var describeSettingsCmd = newDescribeSettingsCmd()
 func newDescribeSettingsCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:     "settings <object-id>",
-		Aliases: []string{"setting", "set"},
+		Aliases: []string{"setting"},
 		Short:   "Show details of a settings object",
 		Long: `Show detailed information about a settings object including its value, scope, and metadata.
 

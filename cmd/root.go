@@ -1593,6 +1593,18 @@ func requireSubcommand(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	// An alias removed before 1.0: name its command, not the closest spelling
+	// (for `az` that would be `azure`, which is why the alias went).
+	if to, ok := removedAliases[commandPathRelative(cmd, cmd.Root())+" "+args[0]]; ok {
+		corrected := append([]string{cmd.CommandPath(), to}, quoteCommandArgs(args[1:])...)
+		return &suggest.CommandError{
+			Command:    args[0],
+			Message:    fmt.Sprintf("unknown resource type %q (alias removed)", args[0]),
+			Suggestion: &suggest.Suggestion{Value: to},
+			Runnable:   []string{strings.Join(corrected, " ")},
+		}
+	}
+
 	// A data domain or resource under another verb: name the commands that read it.
 	if advice := nounAdvice(cmd.Root(), args[0]); len(advice) > 0 {
 		return &suggest.CommandError{
@@ -1622,6 +1634,30 @@ func requireSubcommand(cmd *cobra.Command, args []string) error {
 		UsageHint: fmt.Sprintf("Run '%s --help' for available resources", cmd.CommandPath()),
 		Runnable:  []string{"dtctl commands"},
 	}
+}
+
+// removedAliases are aliases dtctl removed because they named something else
+// (#851), keyed by "<verb> <alias>" and mapped to the command they reached. An
+// alias is a shortening of its command's name or a singular/plural variant of
+// it; TestAliasesNameOnlyTheirOwnCommand guards the rest of the rule. This
+// table only turns the resulting "unknown resource type" into a pointer.
+var removedAliases = map[string]string{
+	"get az":       "analyzers",
+	"describe az":  "analyzer",
+	"exec az":      "analyzer",
+	"exec cp":      "copilot",
+	"describe set": "settings",
+
+	"get filter-segment":       "segments",
+	"get filter-segments":      "segments",
+	"describe filter-segment":  "segment",
+	"describe filter-segments": "segment",
+	"create filter-segment":    "segment",
+	"create filter-segments":   "segment",
+	"edit filter-segment":      "segment",
+	"edit filter-segments":     "segment",
+	"delete filter-segment":    "segment",
+	"delete filter-segments":   "segment",
 }
 
 func quoteCommandArgs(args []string) []string {

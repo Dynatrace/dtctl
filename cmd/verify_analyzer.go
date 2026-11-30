@@ -16,9 +16,8 @@ var verifyAnalyzerCmd = newVerifyAnalyzerCmd()
 
 func newVerifyAnalyzerCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "analyzer <name>",
-		Aliases: []string{"az"},
-		Short:   "Validate a Davis analyzer input without executing it",
+		Use:   "analyzer <name>",
+		Short: "Validate a Davis analyzer input without executing it",
 		Long: `Validate an input for a Davis AI analyzer without executing it.
 
 This calls the analyzer's validate endpoint and reports whether the input is

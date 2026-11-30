@@ -20,7 +20,7 @@ var describeSegmentCmd = newDescribeSegmentCmd()
 func newDescribeSegmentCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:     "segment <uid>",
-		Aliases: []string{"seg", "filter-segment", "filter-segments"},
+		Aliases: []string{"seg"},
 		Short:   "Show details of a Grail filter segment",
 		Long: `Show detailed information about a Grail filter segment.
 
