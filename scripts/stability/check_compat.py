@@ -136,9 +136,13 @@ def withdrawal_findings(base, head):
         if level != "stable":
             continue
         if key not in head:
-            if deprecated:
-                continue
             command, sep, flag = key.partition(FLAG_SEP)
+            # A flag goes with its command: removing a command that was
+            # deprecated on the base removes its flags too, and neither is a
+            # withdrawal (a renamed command's old name is the usual case).
+            if deprecated or (sep and command not in head
+                              and base.get(command, (None, False))[1]):
+                continue
             glob = head.get("(global) --" + flag) if sep and command != "(global)" else None
             if key in REPLACED_BY_GLOBAL and glob and glob[0] == "stable":
                 replaced.append(key)

@@ -106,7 +106,7 @@ func TestGetWfeTaskResult_AgentMode(t *testing.T) {
 	var buf bytes.Buffer
 	ctx := &output.ResponseContext{}
 	ap := output.NewAgentPrinter(&buf, ctx)
-	ap = enrichAgent(ap, "get", "wfe-task-result")
+	ap = enrichAgent(ap, "get", "workflow-execution-task-result")
 	if ap == nil {
 		t.Fatal("expected non-nil AgentPrinter")
 	}
@@ -143,7 +143,7 @@ func TestGetWfeTaskResult_AgentMode(t *testing.T) {
 	if context["verb"] != "get" {
 		t.Errorf("expected verb=get, got %v", context["verb"])
 	}
-	if context["resource"] != "wfe-task-result" {
+	if context["resource"] != "workflow-execution-task-result" {
 		t.Errorf("expected resource=wfe-task-result, got %v", context["resource"])
 	}
 }

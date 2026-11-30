@@ -263,9 +263,9 @@ This document tracks the current implementation status of dtctl. For future plan
 - [x] Apply from manifest (idempotent): `dtctl apply -f azure_connection.yaml`
 
 ### Azure Monitoring Configuration Features
-- [x] List configs: `dtctl get azure monitoring`
+- [x] List configs: `dtctl get azure monitoring-configs`
 - [ ] Filter config list with dedicated flags
-- [x] Get by description or ID: `dtctl get azure monitoring <description-or-id>`
+- [x] Get by description or ID: `dtctl get azure monitoring-configs <description-or-id>`
 - [x] Describe config: `dtctl describe azure monitoring <id-or-name>`
 - [x] Runtime status in describe (Smartscape, metrics, recent events)
 - [x] Create config (created as disabled): `dtctl create azure monitoring --name <name> --credentials <connection-name-or-id>`
@@ -287,9 +287,9 @@ This document tracks the current implementation status of dtctl. For future plan
 - [x] Apply from manifest (idempotent): `dtctl apply -f aws_connection.yaml`
 
 ### AWS Monitoring Configuration Features
-- [x] List configs: `dtctl get aws monitoring`
+- [x] List configs: `dtctl get aws monitoring-configs`
 - [ ] Filter config list with dedicated flags
-- [x] Get by description or ID: `dtctl get aws monitoring <description-or-id>`
+- [x] Get by description or ID: `dtctl get aws monitoring-configs <description-or-id>`
 - [x] Describe config: `dtctl describe aws monitoring <id-or-name>`
 - [x] Runtime status in describe (Smartscape, metrics, recent events)
 - [x] Create config (created as disabled): `dtctl create aws monitoring --name <name> --credentials <connection-name-or-id> --regions <csv>`
@@ -311,9 +311,9 @@ This document tracks the current implementation status of dtctl. For future plan
 - [x] Dynatrace GCP principal is auto-created by backend on first HAS connection
 
 ### GCP Monitoring Configuration Features (Preview)
-- [x] List monitoring configs: `dtctl get gcp monitoring`
+- [x] List monitoring configs: `dtctl get gcp monitoring-configs`
 - [ ] Filter monitoring configs
-- [x] Get by description or ID: `dtctl get gcp monitoring <description-or-id>`
+- [x] Get by description or ID: `dtctl get gcp monitoring-configs <description-or-id>`
 - [x] Describe config: `dtctl describe gcp monitoring <id-or-name>`
 - [x] Runtime status in describe (Smartscape, metrics, recent events)
 - [x] Create config (created as disabled): `dtctl create gcp monitoring --name <name> --credentials <connection-name-or-id>`

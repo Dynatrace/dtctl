@@ -116,8 +116,8 @@ var getAzureMonitoringConfigCmd = newGetAzureMonitoringConfigCmd()
 
 func newGetAzureMonitoringConfigCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "monitoring [id]",
-		Aliases: []string{"monitoring-config", "monitoring-configs"},
+		Use:     "monitoring-configs [id]",
+		Aliases: []string{"monitoring-config"},
 		Short:   "Get Azure monitoring configurations",
 		Long:    `Get one or more Azure monitoring configurations.`,
 		Args:    maximumNArgs(1),
@@ -225,7 +225,7 @@ func init() {
 	getCmd.AddCommand(getAzureProviderCmd)
 
 	getAzureProviderCmd.AddCommand(getAzureConnectionCmd)
-	getAzureProviderCmd.AddCommand(getAzureMonitoringConfigCmd)
+	getAzureProviderCmd.AddCommand(getAzureMonitoringConfigCmd, newGetAzureMonitoringDeprecatedCmd())
 	getAzureProviderCmd.AddCommand(getAzureMonitoringConfigLocationsCmd)
 	getAzureProviderCmd.AddCommand(getAzureMonitoringConfigFeatureSetsCmd)
 }

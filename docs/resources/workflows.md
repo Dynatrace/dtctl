@@ -17,7 +17,6 @@ Dynatrace Automation workflows let you orchestrate multi-step processes, from sc
 | delete | scheduling-rule | `dtctl delete scheduling-rule` | Delete resources | yes | delete |
 | describe | scheduling-rule | `dtctl describe scheduling-rule` | Show details of a specific resource | no | read |
 | get | scheduling-rules | `dtctl get scheduling-rules` | Display one or many resources | no | read |
-| get | wfe-task-result | `dtctl get wfe-task-result` | Display one or many resources | no | read |
 | create | workflow | `dtctl create workflow` | Create resources from files | yes | write |
 | delete | workflow | `dtctl delete workflow` | Delete resources | yes | delete |
 | describe | workflow | `dtctl describe workflow` | Show details of a specific resource | no | read |
@@ -122,7 +121,7 @@ dtctl describe wfe exec-456
 dtctl logs wfe exec-456 --follow
 
 # Retrieve the output of one task within an execution
-dtctl get wfe-task-result exec-456 --task my_task -o json
+dtctl get workflow-execution-task-result exec-456 --task my_task -o json
 ```
 
 `dtctl logs wfe <id> --tasks` and `--all` print every task log they can fetch. If a task log cannot be fetched, the command marks it inline, names the failed tasks on stderr, and exits non-zero. A single missing (404) task log does not fail the command when other task logs were fetched. With `--follow`, a failed fetch prints a warning and streaming continues; the command exits non-zero only if a task log is still missing after the execution has finished.

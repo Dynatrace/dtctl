@@ -19,6 +19,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/output"
 	resapi "github.com/Dynatrace/dtctl/pkg/resources/api"
+	"github.com/Dynatrace/dtctl/pkg/stability"
 )
 
 // scope-check verdict statuses.
@@ -217,6 +218,7 @@ func scopePreflight(c *cobra.Command, args []string) (skip bool, err error) {
 // the ancestor whose parent is the root command; the resource is the leaf
 // command name (empty when the leaf is the verb itself, e.g. `query`).
 func verbResource(c *cobra.Command) (verb, resource string) {
+	c = replacementOf(c)
 	// Stop below whichever root c's tree has: the singleton for the CLI, a
 	// per-invocation tree's own for a concurrent embedder. Comparing against
 	// rootCmd walked a fresh tree up to its root, so every command resolved to
@@ -235,6 +237,25 @@ func verbResource(c *cobra.Command) (verb, resource string) {
 		}
 	}
 	return verb, resource
+}
+
+// replacementOf returns the command a deprecated alias stands in for, or c.
+//
+// A renamed command keeps its old name as a hidden copy
+// (stability.DeprecatedAlias), and the catalog leaves hidden commands out, so
+// the old name would otherwise report no scope requirement at all even though
+// it needs exactly what the new name needs.
+func replacementOf(c *cobra.Command) *cobra.Command {
+	d, ok := stability.DeprecationOf(c)
+	if !ok || !c.Hidden || d.Replacement == "" {
+		return c
+	}
+	path := strings.Fields(d.Replacement)
+	r, rest, err := c.Root().Find(path)
+	if err != nil || len(rest) != 0 || r == c || r.Name() != path[len(path)-1] {
+		return c
+	}
+	return r
 }
 
 // scopeRequirement is what the catalog can say about a command's scopes.

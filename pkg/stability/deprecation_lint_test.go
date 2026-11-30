@@ -161,3 +161,47 @@ func TestDeprecateFlagRecordsAndMarks(t *testing.T) {
 	// A missing flag is a silent no-op, as MarkFlag is.
 	DeprecateFlag(child, "absent", Deprecation{Since: "0.48.0", RemoveIn: "0.50.0"})
 }
+
+// A renamed command keeps its old name as a hidden, deprecated copy built from
+// the same constructor: same flags, same body, its own manifest line with the
+// removal date, and nothing that resolves to the new name.
+func TestDeprecatedAlias(t *testing.T) {
+	ran := ""
+	build := func() *cobra.Command {
+		c := &cobra.Command{
+			Use:     "monitoring-configs [id]",
+			Aliases: []string{"monitoring-config"},
+			RunE:    func(c *cobra.Command, _ []string) error { ran = c.CalledAs(); return nil },
+		}
+		c.Flags().Int("limit", 0, "")
+		MarkStable(c)
+		return c
+	}
+	root := &cobra.Command{Use: "dtctl"}
+	get := &cobra.Command{Use: "get"}
+	MarkStable(get)
+	root.AddCommand(get)
+	get.AddCommand(build(), DeprecatedAlias(build, "monitoring",
+		Deprecation{Since: "0.48.0", RemoveIn: "0.50.0", Replacement: "get monitoring-configs"}))
+
+	old, _, err := root.Find([]string{"get", "monitoring"})
+	require.NoError(t, err)
+	require.Equal(t, "monitoring [id]", old.Use)
+	require.Empty(t, old.Aliases, "the old name must not claim the new name's aliases")
+	require.True(t, old.Hidden)
+	require.NotNil(t, old.Flags().Lookup("limit"), "the old name keeps every flag")
+	d, ok := DeprecationOf(old)
+	require.True(t, ok)
+	require.Equal(t, "get monitoring-configs", d.Replacement)
+	require.Equal(t, Stable, Effective(old), "a deprecation is not a demotion")
+
+	require.Empty(t, Lint(root))
+	manifest := Manifest(root)
+	require.Contains(t, manifest, "get monitoring")
+	require.Regexp(t, "(?m)^get monitoring +stable  deprecated 0\\.48\\.0 → remove 0\\.50\\.0, use `get monitoring-configs`$", manifest)
+	require.Regexp(t, `(?m)^get monitoring-configs +stable$`, manifest)
+
+	root.SetArgs([]string{"get", "monitoring", "--limit", "1"})
+	require.NoError(t, root.Execute())
+	require.Equal(t, "monitoring", ran)
+}

@@ -72,3 +72,4 @@
 | use-context |
 | view |
 | whoami |
+| workflow-execution-task-result |

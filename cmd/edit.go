@@ -88,7 +88,7 @@ func init() {
 	editCmd.AddCommand(editDashboardCmd)
 	editCmd.AddCommand(editNotebookCmd)
 	editCmd.AddCommand(editDocumentCmd)
-	editCmd.AddCommand(editSettingCmd)
+	editCmd.AddCommand(editSettingCmd, newEditSettingDeprecatedCmd())
 	editCmd.AddCommand(editSegmentCmd)
 	editCmd.AddCommand(editAnomalyDetectorCmd)
 

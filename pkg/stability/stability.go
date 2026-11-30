@@ -269,6 +269,27 @@ func (d Deprecation) flagMessage() string {
 	return msg
 }
 
+// DeprecatedAlias builds the command a rename leaves behind: the command build
+// returns, under its old name, hidden, without aliases, and deprecated with d.
+//
+// A cobra alias is only a string, so it cannot carry a deprecation of its own.
+// A renamed command therefore keeps its old name as a second command built from
+// the same constructor. That command behaves the same as the new one, so it
+// is the same contract under the old name until the removal release. Because it is
+// a real, declared, deprecated command, everything that already handles
+// deprecation covers it: the manifest lists it with its removal date (so the
+// old path does not vanish from the stable surface), Lint holds it to the
+// window, the help badge carries the note, and DTCTL_NO_DEPRECATED refuses it.
+func DeprecatedAlias(build func() *cobra.Command, oldName string, d Deprecation) *cobra.Command {
+	c := build()
+	c.Use = oldName + strings.TrimPrefix(c.Use, c.Name())
+	c.Aliases = nil
+	c.SuggestFor = nil
+	c.Hidden = true
+	Deprecate(c, d)
+	return c
+}
+
 // Of returns a command's own declared level, ignoring its ancestors. Absence of
 // an annotation is Undeclared -- the command states nothing, which is not the
 // same as stating stable. See Effective for what that resolves to.

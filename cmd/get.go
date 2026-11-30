@@ -138,7 +138,7 @@ func init() {
 	getCmd.AddCommand(getWorkflowsCmd)
 	getCmd.AddCommand(getSchedulingRulesCmd)
 	getCmd.AddCommand(getWorkflowExecutionsCmd)
-	getCmd.AddCommand(getWfeTaskResultCmd)
+	getCmd.AddCommand(getWfeTaskResultCmd, newGetWfeTaskResultDeprecatedCmd())
 	getCmd.AddCommand(getDashboardsCmd)
 	getCmd.AddCommand(getNotebooksCmd)
 	getCmd.AddCommand(getTrashCmd)

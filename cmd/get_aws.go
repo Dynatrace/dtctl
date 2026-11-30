@@ -100,8 +100,8 @@ var getAWSMonitoringConfigCmd = newGetAWSMonitoringConfigCmd()
 
 func newGetAWSMonitoringConfigCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "monitoring [id]",
-		Aliases: []string{"monitoring-config", "monitoring-configs"},
+		Use:     "monitoring-configs [id]",
+		Aliases: []string{"monitoring-config"},
 		Short:   "Get AWS monitoring configurations",
 		Long:    `Get one or more AWS monitoring configurations.`,
 		Args:    maximumNArgs(1),
@@ -194,7 +194,7 @@ func newGetAWSMonitoringConfigFeatureSetsCmd() *cobra.Command {
 
 func init() {
 	getAWSProviderCmd.AddCommand(getAWSConnectionCmd)
-	getAWSProviderCmd.AddCommand(getAWSMonitoringConfigCmd)
+	getAWSProviderCmd.AddCommand(getAWSMonitoringConfigCmd, newGetAWSMonitoringDeprecatedCmd())
 	getAWSProviderCmd.AddCommand(getAWSMonitoringConfigRegionsCmd)
 	getAWSProviderCmd.AddCommand(getAWSMonitoringConfigFeatureSetsCmd)
 }

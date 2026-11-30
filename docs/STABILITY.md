@@ -210,9 +210,9 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 ## Summary
 
-- commands: 269 stable, 22 experimental, 16 development
+- commands: 275 stable, 22 experimental, 16 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 968
+- entries below (commands + flags): 977
 
 ## Surface
 
@@ -585,7 +585,8 @@ describe gcp                         stable
 describe gcp connection              stable
 describe gcp monitoring              stable
 describe group                       stable
-describe hub-extensions              stable
+describe hub-extension               stable
+describe hub-extensions              stable  deprecated 0.48.0 → remove 0.50.0, use `describe hub-extension`
 describe intent                      stable
 describe license                     stable
 describe lookup                      stable
@@ -654,7 +655,10 @@ edit notebook                        stable
   --snapshot-description             stable
 edit segment                         stable
   --format                           stable
-edit setting                         stable
+edit setting                         stable  deprecated 0.48.0 → remove 0.50.0, use `edit settings`
+  --format                           stable
+  --validate-only                    stable
+edit settings                        stable
   --format                           stable
   --validate-only                    stable
 edit workflow                        stable
@@ -767,12 +771,14 @@ get apis                             stable
 get apps                             stable
 get aws                              stable
 get aws connections                  stable
-get aws monitoring                   stable
+get aws monitoring                   stable  deprecated 0.48.0 → remove 0.50.0, use `get aws monitoring-configs`
+get aws monitoring-configs           stable
 get aws monitoring-feature-sets      stable
 get aws monitoring-regions           stable
 get azure                            stable
 get azure connections                stable
-get azure monitoring                 stable
+get azure monitoring                 stable  deprecated 0.48.0 → remove 0.50.0, use `get azure monitoring-configs`
+get azure monitoring-configs         stable
 get azure monitoring-feature-sets    stable
 get azure monitoring-locations       stable
 get breakpoints                      experimental  since 0.39.0
@@ -812,7 +818,8 @@ get functions                        stable
 get gcp                              stable
 get gcp connections                  stable
 get gcp connections principal        stable
-get gcp monitoring                   stable
+get gcp monitoring                   stable  deprecated 0.48.0 → remove 0.50.0, use `get gcp monitoring-configs`
+get gcp monitoring-configs           stable
 get gcp monitoring-feature-sets      stable
 get gcp monitoring-locations         stable
 get groups                           stable
@@ -872,7 +879,9 @@ get trash                            stable
   --watch-only                       stable
 get users                            stable
   --search                           stable  (declared)
-get wfe-task-result                  stable
+get wfe-task-result                  stable  deprecated 0.48.0 → remove 0.50.0, use `get workflow-execution-task-result`
+  --task                             stable
+get workflow-execution-task-result   stable
   --task                             stable
 get workflow-executions              stable
   --limit                            stable

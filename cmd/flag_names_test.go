@@ -45,7 +45,7 @@ func TestRenamedCloudFlagsExplainThemselves(t *testing.T) {
 func TestRenamedCloudFlagHintOnlyWhereReplacementExists(t *testing.T) {
 	isolatedConfig(t, "contexts: []\n")
 	var stderr bytes.Buffer
-	code := Run([]string{"get", "aws", "monitoring", "--featureSets", "x", "--no-agent"}, RunOptions{Stderr: &stderr})
+	code := Run([]string{"get", "aws", "monitoring-configs", "--featureSets", "x", "--no-agent"}, RunOptions{Stderr: &stderr})
 	require.NotZero(t, code)
 	require.Contains(t, stderr.String(), "unknown flag")
 	require.NotContains(t, stderr.String(), "renamed to")

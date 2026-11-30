@@ -137,8 +137,8 @@ var getGCPMonitoringConfigCmd = newGetGCPMonitoringConfigCmd()
 
 func newGetGCPMonitoringConfigCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "monitoring [id]",
-		Aliases: []string{"monitoring-config", "monitoring-configs"},
+		Use:     "monitoring-configs [id]",
+		Aliases: []string{"monitoring-config"},
 		Short:   "Get GCP monitoring configurations",
 		Long:    `Get one or more GCP monitoring configurations.`,
 		Args:    maximumNArgs(1),
@@ -243,7 +243,7 @@ func newGetGCPMonitoringConfigFeatureSetsCmd() *cobra.Command {
 func init() {
 	getGCPConnectionCmd.AddCommand(getGCPConnectionPrincipalCmd)
 	getGCPProviderCmd.AddCommand(getGCPConnectionCmd)
-	getGCPProviderCmd.AddCommand(getGCPMonitoringConfigCmd)
+	getGCPProviderCmd.AddCommand(getGCPMonitoringConfigCmd, newGetGCPMonitoringDeprecatedCmd())
 	getGCPProviderCmd.AddCommand(getGCPMonitoringConfigLocationsCmd)
 	getGCPProviderCmd.AddCommand(getGCPMonitoringConfigFeatureSetsCmd)
 }
