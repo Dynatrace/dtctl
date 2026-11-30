@@ -43,12 +43,15 @@ dtctl get workflow wf-123 -o yaml
 YAML carries exactly what `-o json` carries: the same field names
 (`bucketName`, `objectId`, `modificationInfo`), in the same order, with the same
 fields left out when empty. Timestamps and other strings that YAML would read
-as another type are quoted, so they stay strings. The one exception is
-`dtctl config view -o yaml`, which prints the config in its file format
-(`current-context`, ...).
+as another type are quoted, so they stay strings. `dtctl config view` prints
+the config under its file keys (`current-context`, `token-ref`) in both formats.
 
 Before 1.0, YAML lowercased field names (`bucketname`, `objectid`) and printed
-empty fields. `apply -f` still accepts files saved in that form.
+empty fields. `apply -f` still recognizes files saved in that form. Resources
+that apply reads into dtctl's own model (buckets, settings, cloud connections
+and monitoring configs) use the lowercase keys as before. Resources that apply
+sends to the API as written (workflows, SLOs, segments) need the camelCase
+names, which was already true for these files.
 
 ## TOON
 

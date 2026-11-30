@@ -77,13 +77,13 @@ func (c *Config) ListAliases() []AliasEntry {
 
 // AliasEntry is a single alias for display purposes.
 type AliasEntry struct {
-	Name      string `table:"NAME"`
-	Expansion string `table:"EXPANSION"`
+	Name      string `json:"name" yaml:"name" table:"NAME"`
+	Expansion string `json:"expansion" yaml:"expansion" table:"EXPANSION"`
 }
 
 // AliasFile represents the YAML structure for import/export.
 type AliasFile struct {
-	Aliases map[string]string `yaml:"aliases"`
+	Aliases map[string]string `json:"aliases" yaml:"aliases"`
 }
 
 // ExportAliases writes aliases to a file in YAML format.

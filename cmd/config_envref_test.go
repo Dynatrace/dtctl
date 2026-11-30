@@ -2,12 +2,14 @@ package cmd
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/adrg/xdg"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 const envRefTestSecret = "dt0s16.NOT-A-REAL-TOKEN.VALUE"
@@ -87,18 +89,29 @@ func TestConfigViewShowsTokenReference(t *testing.T) {
 	require.Contains(t, stdout.String(), "${DT_TEST_SECRET}")
 }
 
-// TestConfigViewYAMLKeepsConfigFileKeys: `config view -o yaml` prints the
-// config in its file format (current-context, token), not the JSON-shaped
-// YAML every other command prints (#623): the config model has no json tags.
-func TestConfigViewYAMLKeepsConfigFileKeys(t *testing.T) {
+// TestConfigViewJSONAndYAMLUseConfigFileKeys: `config view` prints the config
+// under its file keys (current-context, token-ref) in both -o json and
+// -o yaml, and the two carry the same document (#623).
+func TestConfigViewJSONAndYAMLUseConfigFileKeys(t *testing.T) {
 	isolatedEnvRefConfig(t, true)
 
-	var stdout, stderr bytes.Buffer
-	code := Run([]string{"config", "view", "-o", "yaml"}, RunOptions{Stdout: &stdout, Stderr: &stderr})
-	require.Zero(t, code, "stderr: %s", stderr.String())
-	require.Contains(t, stdout.String(), "current-context:")
-	require.Contains(t, stdout.String(), "apiVersion:")
-	require.NotContains(t, stdout.String(), "CurrentContext")
+	view := func(format string) string {
+		var stdout, stderr bytes.Buffer
+		code := Run([]string{"config", "view", "-o", format}, RunOptions{Stdout: &stdout, Stderr: &stderr})
+		require.Zero(t, code, "stderr: %s", stderr.String())
+		return stdout.String()
+	}
+	yamlOut, jsonOut := view("yaml"), view("json")
+	require.Contains(t, yamlOut, "current-context:")
+	require.Contains(t, yamlOut, "token-ref:")
+	require.NotContains(t, yamlOut, "CurrentContext")
+	require.Contains(t, jsonOut, `"current-context"`)
+	require.NotContains(t, jsonOut, "CurrentContext")
+
+	var fromYAML, fromJSON any
+	require.NoError(t, yaml.Unmarshal([]byte(yamlOut), &fromYAML))
+	require.NoError(t, json.Unmarshal([]byte(jsonOut), &fromJSON))
+	require.Equal(t, fromJSON, fromYAML)
 }
 
 // isolatedEnvRefConfig installs envRefTestConfig as the DTCTL_CONFIG file, with
