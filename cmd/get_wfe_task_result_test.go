@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -185,16 +187,15 @@ func TestExecWorkflowAgent_Success(t *testing.T) {
 		State:    "RUNNING",
 	}
 
-	// Set up a command with --wait and --show-results flags
+	// Set up a waiting command with --show-results
 	cmd := newExecWorkflowCmdForTest()
-	_ = cmd.Flags().Set("wait", "true")
 	_ = cmd.Flags().Set("show-results", "true")
 
 	var buf bytes.Buffer
 	ctx := &output.ResponseContext{}
 	ap := output.NewAgentPrinter(&buf, ctx)
 
-	err = execWorkflowAgent(cmd, c, executor, execResult, ap)
+	err = execWorkflowAgent(cmd, c, executor, execResult, ap, true)
 	if err != nil {
 		t.Fatalf("execWorkflowAgent: %v", err)
 	}
@@ -257,14 +258,13 @@ func TestExecWorkflowAgent_NoWait(t *testing.T) {
 	}
 
 	cmd := newExecWorkflowCmdForTest()
-	// --wait defaults to false
 
 	var buf bytes.Buffer
 	ctx := &output.ResponseContext{}
 	ap := output.NewAgentPrinter(&buf, ctx)
 
-	// No mock server needed — without --wait we don't poll
-	err := execWorkflowAgent(cmd, nil, nil, execResult, ap)
+	// No mock server needed — without waiting we don't poll
+	err := execWorkflowAgent(cmd, nil, nil, execResult, ap, false)
 	if err != nil {
 		t.Fatalf("execWorkflowAgent: %v", err)
 	}
@@ -280,7 +280,7 @@ func TestExecWorkflowAgent_NoWait(t *testing.T) {
 	}
 	// tasks should be absent when not waiting
 	if resultData["tasks"] != nil {
-		t.Errorf("expected no tasks when --wait not set, got %v", resultData["tasks"])
+		t.Errorf("expected no tasks when not waiting, got %v", resultData["tasks"])
 	}
 }
 
@@ -312,13 +312,12 @@ func TestExecWorkflowAgent_ErrorState(t *testing.T) {
 	}
 
 	cmd := newExecWorkflowCmdForTest()
-	_ = cmd.Flags().Set("wait", "true")
 
 	var buf bytes.Buffer
 	ctx := &output.ResponseContext{}
 	ap := output.NewAgentPrinter(&buf, ctx)
 
-	err = execWorkflowAgent(cmd, c, executor, execResult, ap)
+	err = execWorkflowAgent(cmd, c, executor, execResult, ap, true)
 	if err != nil {
 		t.Fatalf("execWorkflowAgent should not return error (it sets warnings): %v", err)
 	}
@@ -342,22 +341,31 @@ func TestExecWorkflowAgent_ErrorState(t *testing.T) {
 }
 
 func TestExecWorkflowShowResults_PreRunE(t *testing.T) {
-	// --show-results without --wait should fail
+	// --show-results without waiting is a validation error.
 	cmd := newExecWorkflowCmdForTest()
 	_ = cmd.Flags().Set("show-results", "true")
 
 	err := cmd.PreRunE(cmd, []string{"wf-123"})
-	if err == nil {
-		t.Fatal("expected error when --show-results used without --wait")
+	var invalid *invalidInputError
+	if !errors.As(err, &invalid) {
+		t.Fatalf("expected a validation error for --show-results without waiting, got %v", err)
 	}
 	if err.Error() != "--show-results requires --wait" {
 		t.Errorf("unexpected error message: %s", err.Error())
 	}
 
-	// --show-results with --wait should pass
-	_ = cmd.Flags().Set("wait", "true")
+	// --show-results with --no-wait names the conflicting flag.
+	_ = cmd.Flags().Set("no-wait", "true")
 	err = cmd.PreRunE(cmd, []string{"wf-123"})
-	if err != nil {
+	if err == nil || !strings.Contains(err.Error(), "cannot be combined with --no-wait") {
+		t.Fatalf("expected --no-wait conflict, got %v", err)
+	}
+
+	// --show-results with the deprecated --wait is accepted.
+	waiting := newExecWorkflowCmdForTest()
+	_ = waiting.Flags().Set("wait", "true")
+	_ = waiting.Flags().Set("show-results", "true")
+	if err := waiting.PreRunE(waiting, []string{"wf-123"}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
