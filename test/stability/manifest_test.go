@@ -71,8 +71,32 @@ func TestManifestIsCurrent(t *testing.T) {
 // than degrade at runtime.
 func TestDeclarationsAreConsistent(t *testing.T) {
 	for _, problem := range cmd.StabilityLint() {
+		if rawDeprecationPendingRemoval(problem) {
+			continue
+		}
 		t.Errorf("stability declaration: %v", problem)
 	}
+}
+
+// rawDeprecationsPendingRemoval are the flags deprecated with a bare
+// MarkDeprecated before stability.DeprecateFlag existed. #857 deletes both, so
+// recording them now would only conflict with it; until it lands they are the
+// one exception to "a deprecated flag carries a record". Delete this list (and
+// rawDeprecationPendingRemoval) once they are gone. No entry may be added: a new
+// deprecation uses stability.DeprecateFlag.
+var rawDeprecationsPendingRemoval = []string{
+	"apply --share-environment",
+	"exec workflow --params",
+}
+
+func rawDeprecationPendingRemoval(problem error) bool {
+	msg := problem.Error()
+	for _, flag := range rawDeprecationsPendingRemoval {
+		if strings.HasPrefix(msg, flag+": deprecated with MarkDeprecated but has no deprecation record") {
+			return true
+		}
+	}
+	return false
 }
 
 // TestEveryCommandDeclaresItsTier is the gate behind "stable is explicit, not
