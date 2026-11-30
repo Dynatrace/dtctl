@@ -79,14 +79,20 @@ func TestDeclarationsAreConsistent(t *testing.T) {
 }
 
 // rawDeprecationsPendingRemoval are the flags deprecated with a bare
-// MarkDeprecated before stability.DeprecateFlag existed. #857 deletes both, so
-// recording them now would only conflict with it; until it lands they are the
-// one exception to "a deprecated flag carries a record". Delete this list (and
-// rawDeprecationPendingRemoval) once they are gone. No entry may be added: a new
+// MarkDeprecated before stability.DeprecateFlag existed: the one exception to
+// "a deprecated flag carries a record". No entry may be added; a new
 // deprecation uses stability.DeprecateFlag.
+//
+//   - --share-environment and --params: #857 deletes both, so recording them
+//     now would only conflict with it. Drop them when it lands.
+//   - exec workflow --wait (#855): its warning names no removal release yet.
+//     Convert it to DeprecateFlag once one is chosen.
+//
+// Delete this list (and rawDeprecationPendingRemoval) once it is empty.
 var rawDeprecationsPendingRemoval = []string{
 	"apply --share-environment",
 	"exec workflow --params",
+	"exec workflow --wait",
 }
 
 func rawDeprecationPendingRemoval(problem error) bool {
