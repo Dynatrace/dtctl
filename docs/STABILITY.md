@@ -26,7 +26,8 @@ The strongest promise dtctl makes is not one a command can acquire by nobody
 having thought about it.
 
 Deprecation is not a tier: a deprecated command or flag is still stable in shape
-and is merely scheduled for removal. It is recorded on the same line.
+and is merely scheduled for removal. It is recorded on the same line, naming the
+release that deprecated it, the release it is removed in, and what to use instead.
 
 A flag line ending in `(declared)` carries a tier declaration of its own; any
 other flag inherits its command's. The flags that predate this rule may keep
