@@ -277,7 +277,8 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		// the suggestion enhancer: `dtctl foo` execs dtctl-foo from PATH if
 		// present (kubectl semantics; built-ins always win because they never
 		// reach this error path). See docs/dev/PLUGIN_CONVENTIONS.md.
-		if strings.Contains(err.Error(), "unknown command") {
+		var typedUsage *invalidInputError
+		if !errors.As(err, &typedUsage) && strings.Contains(err.Error(), "unknown command") {
 			if code, handled := tryPluginDispatch(cmdContext(root), spanArgs); handled {
 				return code
 			}
@@ -321,9 +322,11 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 				errors.As(err, &maskedStability) || errors.As(err, &unknownFlag) ||
 				errors.As(err, &unknownCmd) || errors.Is(err, errEmptyFlagValue) ||
 				isTimeoutValueError(err) || isFlagValueError(err) {
-				structuredError = rawBoolFlagEnabled(spanArgs, "--agent") ||
-					hasShortFlagLetter(spanArgs, 'A') ||
-					rawBoolFlagEnabled(spanArgs, "--plain") ||
+				flagsOf := executed
+				if flagsOf == nil {
+					flagsOf = root
+				}
+				structuredError = rawModeFlagOn(flagsOf, spanArgs, "agent", "plain") ||
 					agentModeAutoDetectedFromArgs(cmdContext(root), spanArgs)
 			}
 		}
@@ -644,6 +647,12 @@ func classifyCommandLineError(root, executed *cobra.Command, err error, devSignp
 	// validator refuses is an argument-count error even when cobra words it
 	// "unknown command" (cobra.NoArgs). Checked before the unknown-command
 	// enhancement, which would otherwise answer it with verb suggestions.
+	// A usage error dtctl already typed keeps its type, whatever its message
+	// quotes (`commands howto 'unknown command'`).
+	var typedUsage *invalidInputError
+	if errors.As(err, &typedUsage) {
+		return err
+	}
 	if executed != nil && !executed.HasSubCommands() && isCobraUsageError(executed, err) {
 		return &invalidInputError{err: err}
 	}

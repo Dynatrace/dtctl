@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -28,8 +29,10 @@ func TestCommandLineErrorsAreUsageErrors(t *testing.T) {
 		"too few arguments":     {[]string{"describe", "workflow"}, "validation_error", "accepts 1 arg(s), received 0"},
 		"flag group":            {[]string{"commands", "--brief", "--full"}, "validation_error", "if any flags in the group [brief full] are set none of the others can be; [brief full] were all set"},
 		"stray argument":        {[]string{"version", "extra"}, "validation_error", ""},
-		"invalid flag value":    {[]string{"query", "fetch logs", "--max-output-tokens=bad"}, "validation_error", ""},
-		"flag missing value":    {[]string{"query", "fetch logs", "--width"}, "validation_error", ""},
+		// A typed usage error keeps its type whatever its message quotes.
+		"typed error quoting cobra": {[]string{"commands", "howto", "unknown command"}, "validation_error", `"dtctl commands howto" takes no arguments (got "unknown command")`},
+		"invalid flag value":        {[]string{"query", "fetch logs", "--max-output-tokens=bad"}, "validation_error", ""},
+		"flag missing value":        {[]string{"--agent", "query", "fetch logs", "--width"}, "validation_error", ""},
 		// Unchanged rows.
 		"unknown command":  {[]string{"bogusverb"}, "unknown_command", ""},
 		"unknown flag":     {[]string{"get", "workflows", "--bogus-flag"}, "unknown_command", ""},
@@ -132,4 +135,48 @@ func TestIsCobraUsageErrorIsStructural(t *testing.T) {
 	t.Run("no resolved command", func(t *testing.T) {
 		assert.False(t, isCobraUsageError(nil, errors.New("x")))
 	})
+}
+
+// TestRawModeFlagOn: the error-path scan for --agent/-A reads the line the way
+// pflag does. A flag's value is not a flag, and nothing after "--" is one.
+func TestRawModeFlagOn(t *testing.T) {
+	root := &cobra.Command{Use: "dtctl"}
+	root.PersistentFlags().BoolP("agent", "A", false, "")
+	root.PersistentFlags().Bool("plain", false, "")
+	root.PersistentFlags().StringP("output", "o", "", "")
+	root.PersistentFlags().CountP("verbose", "v", "")
+	leaf := &cobra.Command{Use: "query", RunE: func(*cobra.Command, []string) error { return nil }}
+	leaf.Flags().String("dql", "", "")
+	root.AddCommand(leaf)
+
+	for name, tc := range map[string]struct {
+		args []string
+		want bool
+	}{
+		"short":                 {[]string{"query", "-A"}, true},
+		"in a cluster":          {[]string{"query", "-vA"}, true},
+		"long":                  {[]string{"query", "--agent"}, true},
+		"plain":                 {[]string{"query", "--plain"}, true},
+		"opted out":             {[]string{"query", "--agent=false"}, false},
+		"after the terminator":  {[]string{"query", "--", "-A"}, false},
+		"long flag's value":     {[]string{"query", "--dql", "-A"}, false},
+		"short flag's value":    {[]string{"query", "-o", "-A"}, false},
+		"value in the cluster":  {[]string{"query", "-oA"}, false},
+		"after a flag's value":  {[]string{"query", "-o", "json", "-A"}, true},
+		"long value with equal": {[]string{"query", "--dql=-A"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, rawModeFlagOn(leaf, tc.args, "agent", "plain"))
+		})
+	}
+}
+
+// TestFlagErrorEnvelopeIgnoresPositionalA: -A after "--" is a positional, so a
+// flag error before it is reported as human text under --no-agent.
+func TestFlagErrorEnvelopeIgnoresPositionalA(t *testing.T) {
+	isolatedConfig(t, "contexts: []\n")
+	_, out := captureRun(t, []string{"--no-agent", "query", "fetch logs", "--max-output-tokens=bad", "--", "-A"}, RunOptions{})
+	assert.False(t, strings.HasPrefix(strings.TrimSpace(out), "{"), "got a structured envelope: %s", out)
+	_, out = captureRun(t, []string{"--no-agent", "query", "fetch logs", "--max-output-tokens=bad", "-A"}, RunOptions{})
+	assert.True(t, strings.HasPrefix(strings.TrimSpace(out), "{"), "want a structured envelope: %s", out)
 }
