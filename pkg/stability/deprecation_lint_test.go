@@ -96,3 +96,68 @@ func TestDeprecationDoesNotChangeTheTier(t *testing.T) {
 	require.Equal(t, Stable, Of(cmd))
 	require.Equal(t, Stable, Effective(cmd))
 }
+
+// A flag's deprecation is held to the same window as a command's, and the
+// problem names the flag so the author knows which record to fix.
+func TestFlagDeprecationLint(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		dep     Deprecation
+		wantErr string
+	}{
+		{name: "two minors out", dep: Deprecation{Since: "0.48.0", RemoveIn: "0.50.0", Replacement: "--new"}},
+		{name: "one minor out", dep: Deprecation{Since: "0.48.0", RemoveIn: "0.49.0"}, wantErr: "at least 2 minor releases"},
+		{name: "no removal version", dep: Deprecation{Since: "0.48.0"}, wantErr: "without a remove-in version"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := &cobra.Command{Use: "dtctl"}
+			child := &cobra.Command{Use: "get", RunE: func(*cobra.Command, []string) error { return nil }}
+			child.Flags().String("old", "", "")
+			MarkStable(child)
+			DeprecateFlag(child, "old", tt.dep)
+			root.AddCommand(child)
+
+			var found []string
+			for _, err := range Lint(root) {
+				found = append(found, err.Error())
+			}
+			if tt.wantErr == "" {
+				require.Empty(t, found)
+				return
+			}
+			joined := strings.Join(found, "\n")
+			require.Contains(t, joined, tt.wantErr)
+			require.Contains(t, joined, "get --old", "the problem must name the flag")
+		})
+	}
+}
+
+// DeprecateFlag leaves a record the manifest renders, and also sets pflag's
+// deprecation, which hides the flag from help, warns when it is used and is
+// what DTCTL_NO_DEPRECATED refuses. The flag keeps its tier.
+func TestDeprecateFlagRecordsAndMarks(t *testing.T) {
+	root := &cobra.Command{Use: "dtctl"}
+	child := &cobra.Command{Use: "get", RunE: func(*cobra.Command, []string) error { return nil }}
+	child.Flags().String("old", "", "")
+	child.Flags().String("new", "", "")
+	MarkStable(child)
+	DeprecateFlag(child, "old", Deprecation{Since: "0.48.0", RemoveIn: "0.50.0", Replacement: "--new"})
+	root.AddCommand(child)
+
+	f := child.Flags().Lookup("old")
+	d, ok := FlagDeprecationOf(f)
+	require.True(t, ok)
+	require.Equal(t, Deprecation{Since: "0.48.0", RemoveIn: "0.50.0", Replacement: "--new"}, d)
+	require.Equal(t, "since 0.48.0, removal planned in 0.50.0; use --new instead", f.Deprecated)
+	require.True(t, f.Hidden)
+	require.Equal(t, Stable, EffectiveFlag(child, "old"))
+
+	_, ok = FlagDeprecationOf(child.Flags().Lookup("new"))
+	require.False(t, ok, "an untouched flag has no record")
+
+	manifest := Manifest(root)
+	require.Regexp(t, `(?m)^  --old +stable  deprecated 0\.48\.0 → remove 0\.50\.0, use `+"`--new`"+`$`, manifest)
+
+	// A missing flag is a silent no-op, as MarkFlag is.
+	DeprecateFlag(child, "absent", Deprecation{Since: "0.48.0", RemoveIn: "0.50.0"})
+}

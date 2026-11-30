@@ -262,6 +262,7 @@ func TestParseExecTime(t *testing.T) {
 		{name: "date-only start of day", in: "2026-06-10", endOfDay: false, want: "2026-06-10T00:00:00Z"},
 		{name: "date-only end of day", in: "2026-06-10", endOfDay: true, want: "2026-06-10T23:59:59Z"},
 		{name: "invalid input errors", in: "notadate", wantErr: true},
+		{name: "explicit zero instant is a bound, not an omission", in: "0001-01-01T00:00:00Z", endOfDay: true, want: "0001-01-01T00:00:00Z"},
 	}
 
 	for _, tt := range tests {

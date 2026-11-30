@@ -202,6 +202,73 @@ func Deprecate(cmd *cobra.Command, d Deprecation) {
 	setAnnotation(cmd, AnnotationDeprecatedReplacement, d.Replacement)
 }
 
+// DeprecateFlag records a flag's scheduled removal, the flag counterpart of
+// Deprecate. The record lives on the flag as the same three annotations, so
+// the manifest lists it, Lint holds it to the deprecation window, and `make
+// stability-compat` lets the flag disappear in the removal release.
+//
+// It also sets pflag's own deprecation, which is what hides the flag from help,
+// prints the warning when it is used, and lets DTCTL_NO_DEPRECATED refuse it.
+// A bare MarkDeprecated does all of that too, but leaves no record: the
+// manifest still shows the flag as plain stable, and its removal then reads as
+// a withdrawal.
+func DeprecateFlag(cmd *cobra.Command, name string, d Deprecation) {
+	if cmd == nil {
+		return
+	}
+	f := cmd.Flags().Lookup(name)
+	if f == nil {
+		return
+	}
+	if f.Annotations == nil {
+		f.Annotations = map[string][]string{}
+	}
+	for key, value := range map[string]string{
+		AnnotationDeprecatedSince:       d.Since,
+		AnnotationDeprecatedRemoveIn:    d.RemoveIn,
+		AnnotationDeprecatedReplacement: d.Replacement,
+	} {
+		if value != "" {
+			f.Annotations[key] = []string{value}
+		}
+	}
+	_ = cmd.Flags().MarkDeprecated(name, d.flagMessage())
+}
+
+// FlagDeprecationOf returns a flag's deprecation record, and false when it has
+// none. A flag deprecated with pflag's MarkDeprecated alone has no record.
+func FlagDeprecationOf(f *pflag.Flag) (Deprecation, bool) {
+	if f == nil {
+		return Deprecation{}, false
+	}
+	first := func(key string) string {
+		if v := f.Annotations[key]; len(v) > 0 {
+			return v[0]
+		}
+		return ""
+	}
+	d := Deprecation{
+		Since:       first(AnnotationDeprecatedSince),
+		RemoveIn:    first(AnnotationDeprecatedRemoveIn),
+		Replacement: first(AnnotationDeprecatedReplacement),
+	}
+	return d, d.Since != "" || d.RemoveIn != ""
+}
+
+// flagMessage renders the record as pflag's deprecation message. pflag prints
+// it after "Flag --<name> has been deprecated, ", so it does not repeat the
+// word.
+func (d Deprecation) flagMessage() string {
+	msg := "since " + d.Since
+	if d.RemoveIn != "" {
+		msg += ", removal planned in " + d.RemoveIn
+	}
+	if d.Replacement != "" {
+		msg += "; use " + d.Replacement + " instead"
+	}
+	return msg
+}
+
 // Of returns a command's own declared level, ignoring its ancestors. Absence of
 // an annotation is Undeclared -- the command states nothing, which is not the
 // same as stating stable. See Effective for what that resolves to.
@@ -499,6 +566,9 @@ func Lint(root *cobra.Command) []error {
 
 		effective := Effective(cmd)
 		visitFlags(cmd, func(f flagInfo) {
+			if f.deprecation != nil {
+				problems = append(problems, deprecationProblems(path+" --"+f.name, *f.deprecation)...)
+			}
 			// Only an *explicit* declaration can be inconsistent. An
 			// unannotated flag has no opinion of its own and simply inherits
 			// the command's level — otherwise every flag on an experimental
@@ -590,6 +660,8 @@ type flagInfo struct {
 	// things to the lint.
 	declared bool
 	hidden   bool
+	// deprecation is the flag's DeprecateFlag record, nil when it has none.
+	deprecation *Deprecation
 }
 
 // visitFlags invokes fn for each of a command's local (non-inherited) flags.
@@ -600,12 +672,16 @@ func visitFlags(cmd *cobra.Command, fn func(flagInfo)) {
 		if cmd.InheritedFlags().Lookup(f.Name) != nil {
 			return
 		}
-		fn(flagInfo{
+		info := flagInfo{
 			name:     f.Name,
 			level:    flagLevel(f.Annotations),
 			since:    flagSince(f.Annotations),
 			declared: len(f.Annotations[AnnotationLevel]) > 0,
 			hidden:   f.Hidden,
-		})
+		}
+		if d, ok := FlagDeprecationOf(f); ok {
+			info.deprecation = &d
+		}
+		fn(info)
 	})
 }

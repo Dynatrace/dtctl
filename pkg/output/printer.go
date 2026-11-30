@@ -6,6 +6,8 @@ import (
 	"os"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/Dynatrace/dtctl/pkg/util/format"
 )
 
 // Printer interface for output formatting
@@ -164,9 +166,32 @@ func (p *YAMLPrinter) Print(obj interface{}) error {
 		return err
 	}
 
-	encoder := yaml.NewEncoder(p.writer)
+	return encodeYAML(p.writer, transformed)
+}
+
+// encodeYAML writes v as YAML with the keys, key order and values of its JSON
+// encoding, so `-o yaml` names every field exactly as `-o json` does (#623).
+// yaml.v3 reflection would ignore json tags: it lowercases field names
+// (bucketName → bucketname), ignores omitempty and prints json:"-" fields.
+//
+// A value that is already a YAML node, or that encoding/json cannot represent
+// (a NaN, a channel), is encoded by yaml.v3 directly.
+func encodeYAML(w io.Writer, v interface{}) error {
+	switch v.(type) {
+	case *yaml.Node, yaml.Node:
+		return encodeYAMLDirect(w, v)
+	}
+	node, err := format.JSONShapedYAML(v)
+	if err != nil {
+		return encodeYAMLDirect(w, v)
+	}
+	return encodeYAMLDirect(w, node)
+}
+
+func encodeYAMLDirect(w io.Writer, v interface{}) error {
+	encoder := yaml.NewEncoder(w)
 	encoder.SetIndent(2)
-	return encoder.Encode(transformed)
+	return encoder.Encode(v)
 }
 
 // PrintList prints a list of objects as YAML

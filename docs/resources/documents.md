@@ -131,10 +131,13 @@ dtctl restore document doc-123 5
 
 dtctl delete document doc-123
 dtctl get trash
+dtctl get trash --deleted-since 7d
 dtctl describe trash doc-123
 dtctl restore trash doc-123
 dtctl delete trash doc-123 --permanent
 ```
+
+`get trash --deleted-after`/`--deleted-before` are deprecated in favour of `--deleted-since`/`--deleted-until` (removal planned in 1.0.0). `--deleted-after DATE` and `--deleted-since DATE` mean the same thing, but the upper bound does not: `--deleted-before DATE` stops at midnight at the *start* of DATE, while `--deleted-until DATE` includes the whole day. To keep the old bound, pass the midnight explicitly: `--deleted-before 2024-12-31` becomes `--deleted-until 2024-12-31T00:00:00Z`.
 
 ## Notes
 

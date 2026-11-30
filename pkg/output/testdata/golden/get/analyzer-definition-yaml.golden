@@ -1,14 +1,14 @@
-baseAnalyzer: dt.statistics.BaseForecastAnalyzer
-description: Forecasts a numeric time series
+name: dt.statistics.GenericForecastAnalyzer
 displayName: Generic Forecast Analyzer
+description: Forecasts a numeric time series
+type: DAVIS
+baseAnalyzer: dt.statistics.BaseForecastAnalyzer
 input:
   fields:
     - name: timeSeriesData
-      required: true
       type: timeseries
-name: dt.statistics.GenericForecastAnalyzer
+      required: true
 output:
   fields:
     - name: forecastValues
       type: timeseries
-type: DAVIS

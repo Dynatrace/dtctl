@@ -6,11 +6,10 @@ import (
 	"io"
 
 	"github.com/spf13/cobra"
-	"gopkg.in/yaml.v3"
 
 	"github.com/Dynatrace/dtctl/pkg/output"
 	"github.com/Dynatrace/dtctl/pkg/resources/appengine"
-	"github.com/Dynatrace/dtctl/pkg/util/unknownfields"
+	"github.com/Dynatrace/dtctl/pkg/util/format"
 )
 
 var describeActionCmd = newDescribeActionCmd()
@@ -95,22 +94,8 @@ func describeActionTable(w io.Writer, action *appengine.AppAction) error {
 	}
 
 	if len(action.Extra) > 0 {
-		node, err := unknownfields.YAML(struct{}{}, action.Extra)
-		if err != nil {
-			return fmt.Errorf("render action attributes: %w", err)
-		}
-		// The empty base mapping encodes in flow style ("{}"), and the
-		// appended attributes would inherit it; describe wants block style.
-		if mapping, ok := node.(*yaml.Node); ok {
-			mapping.Style = 0
-		}
 		fmt.Fprintln(w)
-		enc := yaml.NewEncoder(w)
-		enc.SetIndent(2)
-		if err := enc.Encode(node); err != nil {
-			return fmt.Errorf("render action attributes: %w", err)
-		}
-		if err := enc.Close(); err != nil {
+		if err := format.EncodeJSONShapedYAML(w, action.Extra); err != nil {
 			return fmt.Errorf("render action attributes: %w", err)
 		}
 	}

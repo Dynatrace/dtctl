@@ -97,21 +97,143 @@ func TestLogsWorkflowExecution_TaskLogFailureFailsAfterPrinting(t *testing.T) {
 	}
 }
 
+// In agent mode a partial failure is one envelope: ok:false with the error,
+// and result.tasks still carrying every log that was fetched.
 func TestLogsWorkflowExecution_TaskLogFailureAgentEnvelope(t *testing.T) {
 	srv, _ := newTaskLogEnv(t, http.StatusForbidden, 0)
 
 	code, stdout, _ := runLogs(t, srv, "-A", "logs", "wfe", "exec-1", "--tasks")
 
 	require.Equal(t, client.ExitError, code, stdout)
-	require.Contains(t, stdout, "step1 output")
-	lines := strings.Split(strings.TrimRight(stdout, "\n"), "\n")
-	var resp output.Response
-	require.NoError(t, json.Unmarshal([]byte(lines[len(lines)-1]), &resp), stdout)
+	var resp struct {
+		OK     bool                      `json:"ok"`
+		Result map[string][]taskLogEntry `json:"result"`
+		Error  *output.ErrorDetail       `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(stdout), &resp), "stdout must be one envelope:\n%s", stdout)
 	require.False(t, resp.OK)
 	require.NotNil(t, resp.Error)
 	require.Equal(t, "task_log_unavailable", resp.Error.Code)
 	require.Contains(t, resp.Error.Message, "step2")
 	require.NotEmpty(t, resp.Error.Suggestions)
+	require.Equal(t, []taskLogEntry{
+		{Name: "step1", State: "SUCCESS", Log: "step1 output\n"},
+		{Name: "step2", State: "SUCCESS", Error: resp.Result["tasks"][1].Error},
+	}, resp.Result["tasks"])
+	require.Contains(t, resp.Result["tasks"][1].Error, "403")
+}
+
+// decodeLogsEnvelope asserts stdout is exactly one successful envelope and
+// returns its result.
+func decodeLogsEnvelope(t *testing.T, stdout string) map[string]json.RawMessage {
+	t.Helper()
+	var resp struct {
+		OK      bool                       `json:"ok"`
+		Result  map[string]json.RawMessage `json:"result"`
+		Context map[string]any             `json:"context"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(stdout), &resp), "stdout must be one envelope:\n%s", stdout)
+	require.True(t, resp.OK, stdout)
+	require.Equal(t, "logs", resp.Context["verb"])
+	require.Equal(t, "workflow-execution", resp.Context["resource"])
+	return resp.Result
+}
+
+func TestLogsWorkflowExecution_AgentEnvelope(t *testing.T) {
+	srv, _ := newRecoveringTaskLogEnv(t, http.StatusOK, 0, 0)
+
+	t.Run("execution log", func(t *testing.T) {
+		code, stdout, _ := runLogs(t, srv, "-A", "logs", "wfe", "exec-1")
+		require.Zero(t, code, stdout)
+		result := decodeLogsEnvelope(t, stdout)
+		require.JSONEq(t, `"workflow log\n"`, string(result["log"]))
+		require.NotContains(t, result, "tasks")
+	})
+
+	t.Run("one task", func(t *testing.T) {
+		code, stdout, _ := runLogs(t, srv, "-A", "logs", "wfe", "exec-1", "--task", "step1")
+		require.Zero(t, code, stdout)
+		result := decodeLogsEnvelope(t, stdout)
+		require.JSONEq(t, `"step1 output\n"`, string(result["log"]))
+	})
+
+	t.Run("--tasks has no header lines in the data", func(t *testing.T) {
+		code, stdout, _ := runLogs(t, srv, "-A", "logs", "wfe", "exec-1", "--tasks")
+		require.Zero(t, code, stdout)
+		result := decodeLogsEnvelope(t, stdout)
+		require.NotContains(t, result, "log")
+		require.JSONEq(t, `[{"name":"step1","state":"SUCCESS","log":"step1 output\n"},`+
+			`{"name":"step2","state":"SUCCESS","log":"step2 output\n"}]`, string(result["tasks"]))
+		require.NotContains(t, stdout, "=== Task")
+	})
+
+	t.Run("--all carries the execution log and the tasks", func(t *testing.T) {
+		code, stdout, _ := runLogs(t, srv, "-A", "logs", "wfe", "exec-1", "--all")
+		require.Zero(t, code, stdout)
+		result := decodeLogsEnvelope(t, stdout)
+		require.JSONEq(t, `"workflow log\n"`, string(result["log"]))
+		require.Contains(t, string(result["tasks"]), `"name":"step2"`)
+		require.NotContains(t, stdout, "=== ")
+	})
+}
+
+// newEmptyLogEnv serves execution exec-1 with an empty log and no tasks.
+func newEmptyLogEnv(t *testing.T) *httptest.Server {
+	t.Helper()
+	const base = "/platform/automation/v1/executions/exec-1"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case base + "/log":
+			fmt.Fprint(w, `""`)
+		case base + "/tasks":
+			fmt.Fprint(w, `{}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// No data is an empty value, not a sentence: "" for a log, [] for tasks.
+func TestLogsWorkflowExecution_EmptyLog(t *testing.T) {
+	srv := newEmptyLogEnv(t)
+
+	t.Run("agent mode", func(t *testing.T) {
+		code, stdout, _ := runLogs(t, srv, "-A", "logs", "wfe", "exec-1")
+		require.Zero(t, code, stdout)
+		require.JSONEq(t, `""`, string(decodeLogsEnvelope(t, stdout)["log"]))
+	})
+
+	t.Run("agent mode, no tasks", func(t *testing.T) {
+		code, stdout, _ := runLogs(t, srv, "-A", "logs", "wfe", "exec-1", "--tasks")
+		require.Zero(t, code, stdout)
+		require.JSONEq(t, `[]`, string(decodeLogsEnvelope(t, stdout)["tasks"]))
+	})
+
+	t.Run("human mode", func(t *testing.T) {
+		code, stdout, stderr := runLogs(t, srv, "logs", "wfe", "exec-1", "--no-agent")
+		require.Zero(t, code, stderr)
+		require.Empty(t, stdout, "stdout carries the log and nothing else")
+		require.Contains(t, stderr, "No logs available.")
+	})
+}
+
+// A stream cannot be one envelope, so --follow is a usage error in agent mode,
+// before any request is sent.
+func TestLogsWorkflowExecution_FollowIsAUsageErrorInAgentMode(t *testing.T) {
+	srv, stateChecks := newTaskLogEnv(t, http.StatusOK, 0)
+
+	code, stdout, _ := runLogs(t, srv, "-A", "logs", "wfe", "exec-1", "--follow")
+
+	require.Equal(t, client.ExitUsageError, code, stdout)
+	var resp output.Response
+	require.NoError(t, json.Unmarshal([]byte(stdout), &resp), stdout)
+	require.False(t, resp.OK)
+	require.Equal(t, "validation_error", resp.Error.Code)
+	require.Contains(t, resp.Error.Message, "--follow")
+	require.Zero(t, stateChecks.Load(), "the usage error comes before any request")
 }
 
 // A 404 for one task, while another task's log was fetched, keeps today's
@@ -138,7 +260,8 @@ func TestLogsWorkflowExecution_FollowWarnsAndKeepsStreaming(t *testing.T) {
 
 	require.Equal(t, int32(3), stateChecks.Load(), "the stream must survive the failed fetches")
 	require.Contains(t, stdout, "step1 output")
-	require.Contains(t, stdout, "--- Execution SUCCESS")
+	require.NotContains(t, stdout, "--- Execution", "the status line is for the person, on stderr")
+	require.Contains(t, stderr, "--- Execution exec-1 (state: SUCCESS) ---")
 	require.Equal(t, 1, strings.Count(stderr, "Warning:"), "one warning per distinct failure, not per poll:\n%s", stderr)
 	require.Equal(t, client.ExitError, code, stdout)
 	require.Contains(t, stderr, "could not fetch the log of 1 of 2 tasks")

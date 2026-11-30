@@ -6,9 +6,9 @@ approval: true
 fullName: example.connector:create-thing
 docs:
   inputSchema:
+    type: object
     required:
       - owner
-    type: object
 expressionValidation:
   owner:
     pattern: ^[A-Za-z0-9-]+$

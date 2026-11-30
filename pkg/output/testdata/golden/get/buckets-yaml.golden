@@ -1,33 +1,26 @@
-- bucketname: default_logs
+- bucketName: default_logs
   table: logs
-  displayname: Default Logs
+  displayName: Default Logs
   status: active
-  retentiondays: 35
-  includedquerylimitdays: 0
-  metricinterval: ""
+  retentionDays: 35
   version: 1
   updatable: true
   records: 1250000
-  estimateduncompressedbytes: null
-- bucketname: custom_metrics
+- bucketName: custom_metrics
   table: metrics
-  displayname: Custom Metrics
+  displayName: Custom Metrics
   status: active
-  retentiondays: 90
-  includedquerylimitdays: 30
-  metricinterval: PT1M
+  retentionDays: 90
+  includedQueryLimitDays: 30
+  metricInterval: PT1M
   version: 3
   updatable: true
   records: 8750000
-  estimateduncompressedbytes: null
-- bucketname: security_events
+- bucketName: security_events
   table: logs
-  displayname: Security Events
+  displayName: Security Events
   status: active
-  retentiondays: 365
-  includedquerylimitdays: 0
-  metricinterval: ""
+  retentionDays: 365
   version: 2
   updatable: false
   records: 42000
-  estimateduncompressedbytes: null

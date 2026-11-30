@@ -371,6 +371,8 @@ func (e *DQLExecutor) ExecuteWithOptions(query string, opts DQLExecuteOptions) e
 
 // ExecuteWithContext executes a DQL query with a cancellable context and prints the results.
 func (e *DQLExecutor) ExecuteWithContext(ctx context.Context, query string, opts DQLExecuteOptions) error {
+	opts = envelopeFormat(opts)
+
 	// When the destination takes rows one at a time, decode them straight into
 	// it instead of holding the whole result (see dql_stream.go). A small result
 	// still takes the buffered path below, byte for byte.
@@ -386,6 +388,27 @@ func (e *DQLExecutor) ExecuteWithContext(ctx context.Context, query string, opts
 		return nil // context was cancelled; message already printed to stderr
 	}
 	return e.printResults(query, result, opts)
+}
+
+// envelopeFormat keeps agent mode inside the envelope. An -o format the
+// envelope cannot carry (csv, yaml, table, jsonl, parquet, the charts) used to
+// skip the envelope and print the bare format; agent mode now encodes the
+// result as JSON instead and records the same warning `get` gives in
+// context.warnings, on whichever envelope the query ends up printing.
+func envelopeFormat(opts DQLExecuteOptions) DQLExecuteOptions {
+	if !opts.AgentMode || output.IsEnvelopeFormat(opts.OutputFormat) {
+		return opts
+	}
+	warning := output.UnsupportedEnvelopeFormatWarning(opts.OutputFormat)
+	opts.OutputFormat = "json"
+	decorate := opts.Decorate
+	opts.Decorate = func(ctx *output.ResponseContext, result *DQLQueryResponse, records []map[string]interface{}) {
+		ctx.Warnings = append(ctx.Warnings, warning)
+		if decorate != nil {
+			decorate(ctx, result, records)
+		}
+	}
+	return opts
 }
 
 // ExecuteQuery executes a DQL query and returns the raw result

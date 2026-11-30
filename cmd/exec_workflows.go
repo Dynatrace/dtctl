@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -78,27 +79,21 @@ func newExecWorkflowCmd() *cobra.Command {
 		Short:   "Execute a workflow",
 		Long:    "Execute an automation workflow. Workflow input must be provided as a JSON object via --input.",
 		Example: strings.Join([]string{
-			"  # Execute workflow",
+			"  # Execute workflow and print the execution ID",
 			"  dtctl exec workflow my-workflow-id",
 			"",
 			"  # Execute with workflow input",
 			"  dtctl exec workflow my-workflow-id --input '{\"foo\":\"bar\", \"baz\":3}'",
 			"",
-			"  # Execute and wait for completion",
-			"  dtctl exec workflow my-workflow-id --wait",
-			"",
-			"  # Execute with custom timeout",
-			"  dtctl exec workflow my-workflow-id --wait --timeout 10m",
-			"",
-			"  # Execute, wait, and print each task's return value when done",
-			"  dtctl exec workflow my-workflow-id --wait --show-results",
+			"  # Return the execution ID without waiting. This is already the default;",
+			"  # pass it in scripts so they keep returning immediately when a later",
+			"  # release makes exec workflow wait by default",
+			"  dtctl exec workflow my-workflow-id --no-wait",
 		}, "\n"),
 		Args: exactArgs(1),
 		PreRunE: func(cmd *cobra.Command, args []string) error {
-			showResults, _ := cmd.Flags().GetBool("show-results")
-			wait, _ := cmd.Flags().GetBool("wait")
-			if showResults && !wait {
-				return fmt.Errorf("--show-results requires --wait")
+			if err := validateExecWorkflowWaitFlags(cmd); err != nil {
+				return err
 			}
 
 			_, err := buildWorkflowExecutionRequest(cmd)
@@ -120,9 +115,9 @@ func newExecWorkflowCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			wait, _ := cmd.Flags().GetBool("wait")
+			wait := execWorkflowWaits(cmd)
 			// Simple workflow execution details are only available from the API for monitored
-			// runs. The --wait path polls that API surface, so it must opt into monitor=true.
+			// runs. The waiting path polls that API surface, so it must opt into monitor=true.
 			request.Monitor = wait
 
 			result, err := executor.Execute(workflowID, request)
@@ -134,7 +129,7 @@ func newExecWorkflowCmd() *cobra.Command {
 			printer := newPrinterCtx(cmdContext(cmd))
 			ap := enrichAgent(printer, "exec", "workflow")
 			if ap != nil {
-				return execWorkflowAgent(cmd, c, executor, result, ap)
+				return execWorkflowAgent(cmd, c, executor, result, ap, wait)
 			}
 
 			// Human mode: interactive output
@@ -142,7 +137,6 @@ func newExecWorkflowCmd() *cobra.Command {
 			fmt.Fprintf(currentStdout(cmdContext(cmd)), "Execution ID: %s\n", result.ID)
 			fmt.Fprintf(currentStdout(cmdContext(cmd)), "State: %s\n", result.State)
 
-			// Handle --wait flag
 			if wait {
 				fmt.Fprintf(currentStdout(cmdContext(cmd)), "\nWaiting for execution to complete...\n")
 
@@ -180,7 +174,41 @@ func newExecWorkflowCmd() *cobra.Command {
 	return c
 }
 
-// execWorkflowWait handles the --wait polling loop and returns the final status.
+// execWorkflowWaits reports whether this invocation waits for the execution.
+//
+// In this release exec workflow still does not wait by default, and the
+// deprecated, hidden --wait still opts in, so no release is left without a way
+// to wait. --no-wait is accepted already (it changes nothing yet) so callers
+// can adopt it before the default flips to waiting and --wait is removed, in
+// the same later release (#528).
+func execWorkflowWaits(cmd *cobra.Command) bool {
+	wait, _ := cmd.Flags().GetBool("wait")
+	noWait, _ := cmd.Flags().GetBool("no-wait")
+	return wait && !noWait
+}
+
+// validateExecWorkflowWaitFlags rejects contradictory wait flags and the flags
+// that only mean something while waiting when the invocation does not wait.
+func validateExecWorkflowWaitFlags(cmd *cobra.Command) error {
+	wait, _ := cmd.Flags().GetBool("wait")
+	noWait, _ := cmd.Flags().GetBool("no-wait")
+	showResults, _ := cmd.Flags().GetBool("show-results")
+	switch {
+	case wait && noWait:
+		return &invalidInputError{err: errors.New("--wait and --no-wait cannot be combined")}
+	case noWait && showResults:
+		return &invalidInputError{err: errors.New("--show-results needs the execution to complete and cannot be combined with --no-wait")}
+	case noWait && cmd.Flags().Changed("timeout"):
+		return &invalidInputError{err: errors.New("--timeout only applies when waiting and cannot be combined with --no-wait")}
+	case showResults && !wait:
+		return &invalidInputError{err: errors.New("--show-results requires --wait")}
+	case cmd.Flags().Changed("timeout") && !wait:
+		return &invalidInputError{err: errors.New("--timeout only applies when waiting and requires --wait")}
+	}
+	return nil
+}
+
+// execWorkflowWait handles the waiting polling loop and returns the final status.
 func execWorkflowWait(cmd *cobra.Command, executor *exec.WorkflowExecutor, executionID string) (*exec.ExecutionStatus, error) {
 	timeout, _ := cmd.Flags().GetDuration("timeout")
 	if timeout == 0 {
@@ -226,6 +254,7 @@ func execWorkflowAgent(
 	executor *exec.WorkflowExecutor,
 	result *exec.WorkflowExecutionResponse,
 	ap *output.AgentPrinter,
+	wait bool,
 ) error {
 	resp := execWorkflowResult{
 		ExecutionID: result.ID,
@@ -233,7 +262,6 @@ func execWorkflowAgent(
 		State:       result.State,
 	}
 
-	wait, _ := cmd.Flags().GetBool("wait")
 	if wait {
 		status, err := execWorkflowWait(cmd, executor, result.ID)
 		if err != nil {
@@ -355,9 +383,11 @@ func registerWorkflowExecFlags(cmd *cobra.Command) {
 	var inputJSON string
 	cmd.Flags().Var(&singleUseStringValue{value: &inputJSON}, "input", "workflow input as a JSON object")
 	cmd.Flags().StringSlice("params", []string{}, "workflow parameters (key=value)")
+	cmd.Flags().Bool("no-wait", false, "return the execution ID without waiting; already the default, so it changes nothing until a later release makes exec workflow wait by default")
 	cmd.Flags().Bool("wait", false, "wait for workflow execution to complete")
-	cmd.Flags().Duration("timeout", 30*time.Minute, "timeout when waiting for completion")
-	cmd.Flags().Bool("show-results", false, "print the result of each task after execution completes (requires --wait)")
+	cmd.Flags().Duration("timeout", 30*time.Minute, "timeout when waiting for completion (needs the deprecated --wait in this release; not valid with --no-wait)")
+	cmd.Flags().Bool("show-results", false, "print the result of each task after the execution completes (needs the deprecated --wait in this release; not valid with --no-wait)")
+	_ = cmd.Flags().MarkDeprecated("wait", "a later release makes exec workflow wait by default and removes --wait; drop it then, and use --no-wait for scripts that must return immediately.")
 	_ = cmd.Flags().MarkDeprecated("params", "It targets legacy execution metadata. Workflow input must be provided as a JSON object via --input.")
 	_ = cmd.Flags().MarkHidden("params")
 }

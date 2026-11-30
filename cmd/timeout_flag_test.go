@@ -161,7 +161,7 @@ func TestTimeoutBareIntegerRejectedOnCommands(t *testing.T) {
 func TestPlainDurationTimeoutGetsHint(t *testing.T) {
 	for _, args := range [][]string{
 		{"wait", "query", "fetch logs", "--timeout", "60", "--agent"},
-		{"exec", "workflow", "wf", "--wait", "--timeout=60", "-A"},
+		{"exec", "workflow", "wf", "--timeout=60", "-A"},
 	} {
 		isolatedConfig(t, "contexts: []\n")
 		code, out := captureRun(t, args, RunOptions{})

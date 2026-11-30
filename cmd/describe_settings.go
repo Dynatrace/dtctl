@@ -42,7 +42,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 14
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Object ID:", w, "%s", obj.ObjectID)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Schema ID:", w, "%s", obj.SchemaID)
@@ -136,7 +136,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 18
 				if schemaID, ok := schema["schemaId"].(string); ok {
 					output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Schema ID:", w, "%s", schemaID)

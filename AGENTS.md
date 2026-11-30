@@ -113,6 +113,8 @@ stability.MarkStable(getWorkflowsCmd)                        // yes, this is req
 stability.Mark(ingestCmd, stability.Experimental, "0.39.0")  // since-version required
 stability.MarkFlag(queryCmd, "spill", stability.Experimental, "0.39.0")
 stability.MarkFlagStable(queryCmd, "limit")                  // a new flag on a stable command
+stability.DeprecateFlag(c, "deleted-after", stability.Deprecation{ // renamed flag: record, not bare MarkDeprecated
+	Since: "0.48.0", RemoveIn: "1.0.0", Replacement: "--deleted-since"})
 addDevelopmentCommand(rootCmd, accountCmd, "account")        // top-level, in cmd/
 cmd.AddDevelopmentCommand(serve.NewCommand(), "serve")       // wired from main
 ```
@@ -296,9 +298,8 @@ pinned by `pre10DemotedCommands` / `pre10SurvivingCommands` in the same test.
 
 The other reason to mark the command is that the break lives in no flag at all:
 `exec workflow` starts waiting by default, so there is nothing narrower to
-annotate. `logs workflow-execution` was demoted for reshaping its agent-mode
-output before the agent-mode exception above existed. A reshape of agent-mode
-output alone no longer demotes a command. Note that
+annotate. A reshape of agent-mode output alone does not demote a command.
+Note that
 the manifest reports a flag's *effective* tier, so demoting a command shows up
 on every flag underneath it.
 
