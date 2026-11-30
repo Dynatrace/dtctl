@@ -1,16 +1,16 @@
 content:
-  layouts:
-    "0":
-      h: 6
-      w: 12
-      x: 0
-      "y": 0
+  version: 18
   tiles:
     "0":
-      query: fetch dt.entity.host | summarize count()
-      title: Host count
       type: data
-  version: 18
+      title: Host count
+      query: fetch dt.entity.host | summarize count()
+  layouts:
+    "0":
+      x: 0
+      "y": 0
+      w: 12
+      h: 6
 id: c8e42bc8-a9bd-433f-85c7-343017c0836a
 isPrivate: false
 modificationInfo:

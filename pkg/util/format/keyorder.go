@@ -1,0 +1,246 @@
+package format
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"sort"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Key order across JSON <-> YAML conversion.
+//
+// Decoding into map[string]interface{} and re-encoding sorts every object's
+// keys. That is lossy for documents: Notebooks derives table column order from
+// the key order of a stored result, so 'get -o yaml' / 'edit' (YAML) followed by
+// 'apply' reordered the columns (#804). The helpers here keep the order as
+// written while leaving value semantics to the existing decoders.
+
+// OrderedYAMLNodeFromJSON converts JSON to a YAML node tree whose mappings keep
+// the JSON key order. Numbers keep their JSON token (no float64 rounding);
+// every other scalar is encoded by yaml.v3 exactly as the decoded Go value
+// would be, so quoting and string styles are unchanged.
+func OrderedYAMLNodeFromJSON(data []byte) (*yaml.Node, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	node, err := yamlNodeFromJSONTokens(dec)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, fmt.Errorf("unexpected data after top-level JSON value")
+	}
+	return node, nil
+}
+
+func yamlNodeFromJSONTokens(dec *json.Decoder) (*yaml.Node, error) {
+	tok, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	switch t := tok.(type) {
+	case json.Delim:
+		switch t {
+		case '{':
+			node := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+			for dec.More() {
+				keyTok, err := dec.Token()
+				if err != nil {
+					return nil, err
+				}
+				key, ok := keyTok.(string)
+				if !ok {
+					return nil, fmt.Errorf("invalid JSON object key %v", keyTok)
+				}
+				keyNode, err := scalarNode(key)
+				if err != nil {
+					return nil, err
+				}
+				value, err := yamlNodeFromJSONTokens(dec)
+				if err != nil {
+					return nil, err
+				}
+				node.Content = append(node.Content, keyNode, value)
+			}
+			if _, err := dec.Token(); err != nil { // '}'
+				return nil, err
+			}
+			return node, nil
+		case '[':
+			node := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+			for dec.More() {
+				item, err := yamlNodeFromJSONTokens(dec)
+				if err != nil {
+					return nil, err
+				}
+				node.Content = append(node.Content, item)
+			}
+			if _, err := dec.Token(); err != nil { // ']'
+				return nil, err
+			}
+			return node, nil
+		}
+		return nil, fmt.Errorf("unexpected JSON delimiter %q", t)
+	case json.Number:
+		return exactNumbers(t).(*yaml.Node), nil
+	default: // string, bool, nil
+		return scalarNode(t)
+	}
+}
+
+func scalarNode(v any) (*yaml.Node, error) {
+	var n yaml.Node
+	if err := n.Encode(v); err != nil {
+		return nil, err
+	}
+	return &n, nil
+}
+
+// orderedJSONFromYAML marshals value (the result of yaml.Unmarshal into an
+// interface{}) as JSON, writing each object's keys in the order node (the same
+// document parsed into a yaml.Node) lists them. Values come from value alone,
+// so merge keys, aliases, tags and duplicate-key errors behave exactly as
+// yaml.Unmarshal decided; node only supplies the order. Keys the node walk
+// cannot place are appended in sorted order, so nothing is ever dropped.
+func orderedJSONFromYAML(buf *bytes.Buffer, value any, node *yaml.Node) error {
+	node = resolveYAMLNode(node)
+	switch v := value.(type) {
+	case map[string]any:
+		if node == nil || node.Kind != yaml.MappingNode {
+			break
+		}
+		keys, children := yamlMappingOrder(node, nil)
+		seen := make(map[string]bool, len(v))
+		ordered := make([]string, 0, len(v))
+		for _, k := range keys {
+			if _, ok := v[k]; ok && !seen[k] {
+				seen[k] = true
+				ordered = append(ordered, k)
+			}
+		}
+		var rest []string
+		for k := range v {
+			if !seen[k] {
+				rest = append(rest, k)
+			}
+		}
+		sort.Strings(rest)
+		ordered = append(ordered, rest...)
+
+		buf.WriteByte('{')
+		for i, k := range ordered {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			rawKey, err := json.Marshal(k)
+			if err != nil {
+				return err
+			}
+			buf.Write(rawKey)
+			buf.WriteByte(':')
+			if err := orderedJSONFromYAML(buf, v[k], children[k]); err != nil {
+				return err
+			}
+		}
+		buf.WriteByte('}')
+		return nil
+	case []any:
+		if node == nil || node.Kind != yaml.SequenceNode || len(node.Content) != len(v) {
+			break
+		}
+		buf.WriteByte('[')
+		for i, item := range v {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			if err := orderedJSONFromYAML(buf, item, node.Content[i]); err != nil {
+				return err
+			}
+		}
+		buf.WriteByte(']')
+		return nil
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	buf.Write(raw)
+	return nil
+}
+
+// resolveYAMLNode unwraps document and alias nodes.
+func resolveYAMLNode(n *yaml.Node) *yaml.Node {
+	for i := 0; n != nil && i < 100; i++ {
+		switch {
+		case n.Kind == yaml.DocumentNode && len(n.Content) == 1:
+			n = n.Content[0]
+		case n.Kind == yaml.AliasNode:
+			n = n.Alias
+		default:
+			return n
+		}
+	}
+	return n
+}
+
+// yamlMappingOrder lists a mapping's keys in document order, expanding merge
+// keys ("<<") in place, and returns the node holding each key's value (an
+// explicit key wins over a merged one). visiting guards against alias cycles.
+func yamlMappingOrder(m *yaml.Node, visiting map[*yaml.Node]bool) ([]string, map[string]*yaml.Node) {
+	if visiting == nil {
+		visiting = map[*yaml.Node]bool{}
+	}
+	visiting[m] = true
+	defer delete(visiting, m)
+
+	var keys []string
+	children := map[string]*yaml.Node{}
+	explicit := map[string]bool{}
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		k, val := m.Content[i], m.Content[i+1]
+		if k.Kind == yaml.ScalarNode && k.Value == "<<" && (k.Tag == "" || k.Tag == "!" || k.ShortTag() == "!!merge") {
+			for _, src := range mergeSources(val) {
+				if visiting[src] {
+					continue
+				}
+				mk, mc := yamlMappingOrder(src, visiting)
+				for _, key := range mk {
+					keys = append(keys, key)
+					if _, ok := children[key]; !ok {
+						children[key] = mc[key]
+					}
+				}
+			}
+			continue
+		}
+		key := k.Value
+		keys = append(keys, key)
+		if !explicit[key] {
+			explicit[key] = true
+			children[key] = val
+		}
+	}
+	return keys, children
+}
+
+func mergeSources(n *yaml.Node) []*yaml.Node {
+	n = resolveYAMLNode(n)
+	if n == nil {
+		return nil
+	}
+	switch n.Kind {
+	case yaml.MappingNode:
+		return []*yaml.Node{n}
+	case yaml.SequenceNode:
+		var out []*yaml.Node
+		for _, item := range n.Content {
+			if r := resolveYAMLNode(item); r != nil && r.Kind == yaml.MappingNode {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	return nil
+}
