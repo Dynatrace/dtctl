@@ -341,6 +341,69 @@ func TestExecWorkflowAgent_ErrorState(t *testing.T) {
 	}
 }
 
+func TestExecWorkflowAgent_CancelledState(t *testing.T) {
+	ms := testutil.NewMockServer(t, map[string]http.HandlerFunc{
+		"/platform/automation/v1/executions/exec-cxl": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]any{
+				"id":        "exec-cxl",
+				"workflow":  "wf-cxl",
+				"state":     "CANCELLED",
+				"stateInfo": "cancelled by user",
+				"runtime":   3,
+			})
+		},
+	})
+	defer ms.Close()
+
+	c, err := client.NewForTesting(ms.URL, "dt0c01.ST.test.secret")
+	if err != nil {
+		t.Fatalf("NewForTesting: %v", err)
+	}
+
+	executor := exec.NewWorkflowExecutor(c)
+	execResult := &exec.WorkflowExecutionResponse{
+		ID:       "exec-cxl",
+		Workflow: "wf-cxl",
+		State:    "RUNNING",
+	}
+
+	cmd := newExecWorkflowCmdForTest()
+
+	var buf bytes.Buffer
+	ctx := &output.ResponseContext{}
+	ap := output.NewAgentPrinter(&buf, ctx)
+
+	err = execWorkflowAgent(cmd, c, executor, execResult, ap, true)
+	// The envelope stays ok:true with a warning; the exit code reports the failure.
+	var silent *silentExitError
+	if !errors.As(err, &silent) || silent.code != client.ExitError {
+		t.Fatalf("execWorkflowAgent error = %v, want silentExitError with ExitError", err)
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &envelope); err != nil {
+		t.Fatalf("failed to parse: %v", err)
+	}
+
+	resultData := envelope["result"].(map[string]any)
+	if resultData["state"] != "CANCELLED" {
+		t.Errorf("expected state=CANCELLED, got %v", resultData["state"])
+	}
+
+	// Verify warnings are set for error state
+	agentCtx := envelope["context"].(map[string]any)
+	warnings, ok := agentCtx["warnings"].([]any)
+	if !ok || len(warnings) == 0 {
+		t.Error("expected warnings for CANCELLED state")
+	} else if warnings[0] != "workflow execution was cancelled" {
+		t.Errorf("warning = %v", warnings[0])
+	}
+	if envelope["ok"] != true {
+		t.Errorf("expected ok=true for a cancelled run, got %v", envelope["ok"])
+	}
+}
+
 func TestExecWorkflowShowResults_PreRunE(t *testing.T) {
 	// Waiting is the default, so --show-results is accepted on its own.
 	cmd := newExecWorkflowCmdForTest()

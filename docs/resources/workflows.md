@@ -192,7 +192,7 @@ tasks:
 
 ### Executions and task results
 
-`exec workflow` waits until the execution reaches a terminal state (success, error, or cancelled), bounded by `--timeout` (default 30m). The exit code reflects the result: it is non-zero when the execution ends in error or the timeout expires. Add `--show-results` to print the output of each task once the execution finishes. `--no-wait` returns the execution ID immediately; earlier releases did this by default, so scripts that start a workflow and move on need `--no-wait`.
+`exec workflow` waits until the execution reaches a terminal state (success, error, or cancelled), bounded by `--timeout` (default 30m). The exit code reflects the result: it is non-zero when the execution ends in error, is cancelled, or the timeout expires. Add `--show-results` to print the output of each task once the execution finishes. `--no-wait` returns the execution ID immediately; earlier releases did this by default, so scripts that start a workflow and move on need `--no-wait`.
 
 Simple workflows expose execution details only for runs started with monitoring, and dtctl requests monitoring only when it waits. For a simple workflow started with `--no-wait`, `get wfe`, `logs wfe` and task results are not available.
 

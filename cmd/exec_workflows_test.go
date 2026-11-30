@@ -390,3 +390,52 @@ func TestExecWorkflowExampleFormatting(t *testing.T) {
 		t.Fatalf("expected workflow example to avoid tab indentation, got: %q", execWorkflowCmd.Example)
 	}
 }
+
+// TestExecWorkflowRunE_NonSuccessTerminalStatesFail: a waited run that ends in
+// ERROR or is cancelled (both spellings) fails, so the exit code means "the
+// workflow succeeded".
+func TestExecWorkflowRunE_NonSuccessTerminalStatesFail(t *testing.T) {
+	for state, want := range map[string]string{
+		"ERROR":     "workflow execution failed",
+		"CANCELED":  "workflow execution was cancelled",
+		"CANCELLED": "workflow execution was cancelled",
+		"SUCCESS":   "",
+	} {
+		t.Run(state, func(t *testing.T) {
+			ms := testutil.NewMockServer(t, map[string]http.HandlerFunc{
+				"/platform/automation/v1/workflows/wf-123/run": func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write([]byte(`{"id":"exec-123","workflow":"wf-123","state":"RUNNING"}`))
+				},
+				"/platform/automation/v1/executions/exec-123": func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write([]byte(`{"id":"exec-123","workflow":"wf-123","state":"` + state + `","runtime":1}`))
+				},
+			})
+			defer ms.Close()
+
+			configPath, cleanup := testutil.SetupTestConfig(t, ms.URL)
+			defer cleanup()
+			origCfgFile := cfgFile(context.Background())
+			defer func() { gFlags.cfgFile = origCfgFile }()
+			gFlags.cfgFile = configPath
+			// Human mode: the agent path is covered by TestExecWorkflowAgent_*.
+			clearAgentEnvVars(t)
+			origAgent, origNoAgent := gFlags.agentMode, gFlags.noAgent
+			defer func() { gFlags.agentMode, gFlags.noAgent = origAgent, origNoAgent }()
+			gFlags.agentMode, gFlags.noAgent = false, true
+
+			cmd := newExecWorkflowRunCmdForTest()
+			err := cmd.RunE(cmd, []string{"wf-123"})
+			if want == "" {
+				if err != nil {
+					t.Fatalf("RunE() error = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil || err.Error() != want {
+				t.Fatalf("RunE() error = %v, want %q", err, want)
+			}
+		})
+	}
+}

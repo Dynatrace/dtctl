@@ -81,7 +81,7 @@ func newExecWorkflowCmd() *cobra.Command {
 
 The command waits until the execution reaches a terminal state or --timeout
 (default 30m) expires, and its exit code reflects the execution's result: it
-fails when the execution ends in ERROR. Use --no-wait to return the execution
+fails when the execution ends in ERROR or is cancelled. Use --no-wait to return the execution
 ID immediately, without waiting. Workflow input must be provided as a JSON
 object via --input.`,
 		Example: strings.Join([]string{
@@ -170,9 +170,9 @@ object via --input.`,
 					}
 				}
 
-				// Return error if execution failed
-				if status.State == "ERROR" {
-					return fmt.Errorf("workflow execution failed")
+				// Return an error if the execution did not succeed
+				if msg := execWorkflowFailure(status.State); msg != "" {
+					return errors.New(msg)
 				}
 			}
 
@@ -287,8 +287,8 @@ func execWorkflowAgent(
 			}
 		}
 
-		if status.State == "ERROR" {
-			ap.SetWarnings([]string{"workflow execution failed"})
+		if msg := execWorkflowFailure(status.State); msg != "" {
+			ap.SetWarnings([]string{msg})
 		}
 	}
 
@@ -303,10 +303,25 @@ func execWorkflowAgent(
 	// The exit code reflects the execution's result in every mode. A failed
 	// execution is a successful call, so the ok:true envelope above stays the
 	// sole output; silentExitError only sets the exit code.
-	if resp.State == "ERROR" {
-		return &silentExitError{code: client.ExitError, reason: "workflow execution failed"}
+	if wait {
+		if msg := execWorkflowFailure(resp.State); msg != "" {
+			return &silentExitError{code: client.ExitError, reason: msg}
+		}
 	}
 	return nil
+}
+
+// execWorkflowFailure describes a terminal state that is not a success, or
+// returns "" for one that is. A waited run exits non-zero on either: callers
+// read the exit code as "the workflow succeeded", and a cancelled run did not.
+func execWorkflowFailure(state string) string {
+	switch state {
+	case "ERROR":
+		return "workflow execution failed"
+	case "CANCELED", "CANCELLED":
+		return "workflow execution was cancelled"
+	}
+	return ""
 }
 
 // formatExecutionDuration formats seconds into a human-readable duration
