@@ -2,7 +2,7 @@
 
 Native Feature Management (FM) resources for dtctl: projects, release stages, features (with their flags), targeting, context attributes, SDK keys, and overrides.
 
-Tracking issue: TBD. Jira epic [AI-1127](https://dt-rnd.atlassian.net/browse/AI-1127); this design doc is [AI-1680](https://dt-rnd.atlassian.net/browse/AI-1680), and each phase below links its story.
+Tracking issue: [#845](https://github.com/Dynatrace/dtctl/issues/845). Jira epic [AI-1127](https://dt-rnd.atlassian.net/browse/AI-1127); this design doc is [AI-1680](https://dt-rnd.atlassian.net/browse/AI-1680), and each phase below links its story.
 
 This doc covers phases 1 and 2, the read and write paths, and is for review before any implementation PR. Decisions 1 to 4 change dtctl-wide conventions and need maintainer sign-off; the rest are summarized. The later phases (change requests, editor and untyped apply, GA) are outlined under [Later Phases](#later-phases); this doc will be updated with their design after phase 2.
 
