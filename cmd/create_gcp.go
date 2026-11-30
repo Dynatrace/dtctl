@@ -67,12 +67,12 @@ Examples:
 
 			created, err := handler.Create(gcpconnection.GCPConnectionCreate{Value: value})
 			if err != nil {
-				printGCPPrincipalHint(cmdContext(cmd), handler, createGCPConnectionName, createGCPConnectionServiceAccountID)
+				printGCPPrincipalHint(cmdContext(cmd), handler, "", createGCPConnectionName, createGCPConnectionServiceAccountID)
 				return err
 			}
 
 			output.FprintSuccess(currentStderr(cmdContext(cmd)), "GCP connection created: %s", created.ObjectID)
-			printGCPPrincipalHint(cmdContext(cmd), handler, createGCPConnectionName, createGCPConnectionServiceAccountID)
+			printGCPPrincipalHint(cmdContext(cmd), handler, created.ObjectID, createGCPConnectionName, createGCPConnectionServiceAccountID)
 			return nil
 		},
 	}
@@ -86,7 +86,11 @@ Examples:
 	return c
 }
 
-func printGCPPrincipalHint(ctx context.Context, handler *gcpconnection.Handler, connectionName, serviceAccountID string) {
+// printGCPPrincipalHint prints the IAM setup steps for a GCP connection. objectID
+// is the created connection's ID, which the final `update` step selects by so it
+// can never be ambiguous; it is empty when the create failed, and the step then
+// names the connection instead.
+func printGCPPrincipalHint(ctx context.Context, handler *gcpconnection.Handler, objectID, connectionName, serviceAccountID string) {
 	principal, err := handler.GetDynatracePrincipal()
 	if err != nil {
 		return
@@ -140,7 +144,11 @@ func printGCPPrincipalHint(ctx context.Context, handler *gcpconnection.Handler, 
 	fmt.Fprintln(currentStdout(ctx), "  --role=\"roles/iam.serviceAccountTokenCreator\"")
 	fmt.Fprintln(currentStdout(ctx))
 	fmt.Fprintln(currentStdout(ctx), "5) Update connection in Dynatrace with customer service account:")
-	fmt.Fprintf(currentStdout(ctx), "dtctl update gcp connection %q --service-account-id \"${CUSTOMER_SA_EMAIL}\"\n", connectionName)
+	if objectID != "" {
+		fmt.Fprintf(currentStdout(ctx), "dtctl update gcp connection %s --service-account-id \"${CUSTOMER_SA_EMAIL}\"\n", objectID)
+	} else {
+		fmt.Fprintf(currentStdout(ctx), "dtctl update gcp connection %q --service-account-id \"${CUSTOMER_SA_EMAIL}\"\n", connectionName)
+	}
 	fmt.Fprintln(currentStdout(ctx))
 	fmt.Fprintln(currentStdout(ctx), "Optional: check Domain Restricted Sharing policy allows Dynatrace customer:")
 	fmt.Fprintln(currentStdout(ctx), "gcloud resource-manager org-policies describe constraints/iam.allowedPolicyMemberDomains \\")

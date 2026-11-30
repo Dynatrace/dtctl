@@ -23,15 +23,27 @@ import (
 // error that lists the candidates and asks for an ID, in the same shape as
 // pkg/resources/resolver's ambiguity error. kind names the resource in errors
 // ("GCP connection").
-func resolveCloudObjectByIDOrName[T any](kind, identifier string,
+//
+// Two cases skip the ID lookup or discard its answer and go to the name:
+//   - "", "." and "..": no escaping makes these a safe path segment, so the
+//     request guard (httpclient.CheckRequestPath) would refuse the request
+//     before it is sent. They can only be names.
+//   - an object of another schema: the handlers' Get reads the generic
+//     Settings objects endpoint, which serves any schema, so an ID hit counts
+//     only when schemaOf matches the expected schema.
+func resolveCloudObjectByIDOrName[T any](kind, schema, identifier string,
 	byID func(string) (*T, error), list func() ([]T, error),
-	idOf, nameOf func(*T) string) (*T, error) {
-	item, err := byID(identifier)
-	if err == nil {
-		return item, nil
-	}
-	if !errors.Is(err, httpclient.ErrNotFound) && !errors.Is(err, httpclient.ErrBadRequest) {
-		return nil, err
+	idOf, nameOf, schemaOf func(*T) string) (*T, error) {
+	if !unsafeIDSpelling(identifier) {
+		item, err := byID(identifier)
+		switch {
+		case err == nil && schemaOf(item) == schema:
+			return item, nil
+		case err == nil:
+			// Another schema's object; this identifier is not one of ours.
+		case !errors.Is(err, httpclient.ErrNotFound) && !errors.Is(err, httpclient.ErrBadRequest):
+			return nil, err
+		}
 	}
 
 	items, err := list()
@@ -68,20 +80,29 @@ func resolveCloudObjectByIDOrName[T any](kind, identifier string,
 const monitoringNameSelectorDeprecation = "in 0.48.0, removal planned in 0.50.0: " +
 	"pass the monitoring config ID or name as the positional argument instead"
 
+// unsafeIDSpelling reports an identifier that cannot be sent as a request path
+// segment at all (see httpclient.CheckRequestPath).
+func unsafeIDSpelling(s string) bool {
+	return s == "" || s == "." || s == ".."
+}
+
 func resolveAWSConnection(identifier string, h *awsconnection.Handler) (*awsconnection.AWSConnection, error) {
-	return resolveCloudObjectByIDOrName("AWS connection", identifier, h.Get, h.List,
+	return resolveCloudObjectByIDOrName("AWS connection", awsconnection.SchemaID, identifier, h.Get, h.List,
 		func(c *awsconnection.AWSConnection) string { return c.ObjectID },
-		func(c *awsconnection.AWSConnection) string { return c.Name })
+		func(c *awsconnection.AWSConnection) string { return c.Name },
+		func(c *awsconnection.AWSConnection) string { return c.SchemaID })
 }
 
 func resolveAzureConnection(identifier string, h *azureconnection.Handler) (*azureconnection.AzureConnection, error) {
-	return resolveCloudObjectByIDOrName("Azure connection", identifier, h.Get, h.List,
+	return resolveCloudObjectByIDOrName("Azure connection", azureconnection.SchemaID, identifier, h.Get, h.List,
 		func(c *azureconnection.AzureConnection) string { return c.ObjectID },
-		func(c *azureconnection.AzureConnection) string { return c.Name })
+		func(c *azureconnection.AzureConnection) string { return c.Name },
+		func(c *azureconnection.AzureConnection) string { return c.SchemaID })
 }
 
 func resolveGCPConnection(identifier string, h *gcpconnection.Handler) (*gcpconnection.GCPConnection, error) {
-	return resolveCloudObjectByIDOrName("GCP connection", identifier, h.Get, h.List,
+	return resolveCloudObjectByIDOrName("GCP connection", gcpconnection.SchemaID, identifier, h.Get, h.List,
 		func(c *gcpconnection.GCPConnection) string { return c.ObjectID },
-		func(c *gcpconnection.GCPConnection) string { return c.Name })
+		func(c *gcpconnection.GCPConnection) string { return c.Name },
+		func(c *gcpconnection.GCPConnection) string { return c.SchemaID })
 }

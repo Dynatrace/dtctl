@@ -18,18 +18,19 @@ import (
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
-type cloudIdentifierFixture struct{ id, name string }
+type cloudIdentifierFixture struct{ id, name, schema string }
 
 func resolveFixture(ident string, byID func(string) (*cloudIdentifierFixture, error), items ...cloudIdentifierFixture) (*cloudIdentifierFixture, error) {
-	return resolveCloudObjectByIDOrName("GCP connection", ident, byID,
+	return resolveCloudObjectByIDOrName("GCP connection", "schema:gcp", ident, byID,
 		func() ([]cloudIdentifierFixture, error) { return items, nil },
 		func(f *cloudIdentifierFixture) string { return f.id },
-		func(f *cloudIdentifierFixture) string { return f.name })
+		func(f *cloudIdentifierFixture) string { return f.name },
+		func(f *cloudIdentifierFixture) string { return f.schema })
 }
 
 func TestResolveCloudObjectByIDOrName(t *testing.T) {
-	obj := cloudIdentifierFixture{id: "obj-1", name: "my-conn"}
-	other := cloudIdentifierFixture{id: "obj-2", name: "other"}
+	obj := cloudIdentifierFixture{id: "obj-1", name: "my-conn", schema: "schema:gcp"}
+	other := cloudIdentifierFixture{id: "obj-2", name: "other", schema: "schema:gcp"}
 	byID := func(s string) (*cloudIdentifierFixture, error) {
 		if s == obj.id {
 			return &obj, nil
@@ -57,11 +58,39 @@ func TestResolveCloudObjectByIDOrName(t *testing.T) {
 	require.Equal(t, "obj-1", got.id)
 }
 
+// "", "." and ".." cannot be sent as a path segment (the request guard refuses
+// them), so they are looked up as names without an ID request.
+func TestResolveCloudObjectByIDOrNameUnsafeSpellingsAreNames(t *testing.T) {
+	for _, name := range []string{".", ".."} {
+		called := false
+		got, err := resolveFixture(name, func(string) (*cloudIdentifierFixture, error) {
+			called = true
+			return nil, errors.New("invalid request path")
+		}, cloudIdentifierFixture{id: "obj-dot", name: name, schema: "schema:gcp"})
+		require.NoError(t, err, name)
+		require.False(t, called, "%q must not be sent as an ID", name)
+		require.Equal(t, "obj-dot", got.id)
+	}
+}
+
+// The Settings objects endpoint serves every schema, so an ID that belongs to
+// another schema's object is not a match; the identifier resolves as a name.
+func TestResolveCloudObjectByIDOrNameChecksSchema(t *testing.T) {
+	foreign := cloudIdentifierFixture{id: "my-conn", name: "unrelated", schema: "builtin:something-else"}
+	ours := cloudIdentifierFixture{id: "obj-1", name: "my-conn", schema: "schema:gcp"}
+	got, err := resolveFixture("my-conn", func(string) (*cloudIdentifierFixture, error) { return &foreign, nil }, ours)
+	require.NoError(t, err)
+	require.Equal(t, "obj-1", got.id)
+
+	_, err = resolveFixture("my-conn", func(string) (*cloudIdentifierFixture, error) { return &foreign, nil })
+	require.EqualError(t, err, `GCP connection with name or ID "my-conn" not found`)
+}
+
 // An ID lookup that fails for any reason other than "no such ID" must not fall
 // back to a name search: another object named like the ID could be updated.
 func TestResolveCloudObjectByIDOrNamePropagatesOtherErrors(t *testing.T) {
 	for _, status := range []int{401, 403, 500, 503} {
-		named := cloudIdentifierFixture{id: "obj-9", name: "obj-1"}
+		named := cloudIdentifierFixture{id: "obj-9", name: "obj-1", schema: "schema:gcp"}
 		_, err := resolveFixture("obj-1", func(string) (*cloudIdentifierFixture, error) {
 			return nil, fmt.Errorf("failed to get: %w", httpclient.NewAPIError(status, "boom", ""))
 		}, named)
@@ -71,7 +100,7 @@ func TestResolveCloudObjectByIDOrNamePropagatesOtherErrors(t *testing.T) {
 	}
 	transport := errors.New("connection refused")
 	_, err := resolveFixture("x", func(string) (*cloudIdentifierFixture, error) { return nil, transport },
-		cloudIdentifierFixture{id: "obj-9", name: "x"})
+		cloudIdentifierFixture{id: "obj-9", name: "x", schema: "schema:gcp"})
 	require.ErrorIs(t, err, transport)
 }
 
@@ -82,9 +111,9 @@ func TestResolveCloudObjectByIDOrNameAmbiguous(t *testing.T) {
 		return nil, httpclient.NewAPIError(404, "Not Found", "")
 	}
 	_, err := resolveFixture("dup", notFound,
-		cloudIdentifierFixture{id: "obj-a", name: "dup"},
-		cloudIdentifierFixture{id: "obj-b", name: "dup"},
-		cloudIdentifierFixture{id: "obj-c", name: "other"})
+		cloudIdentifierFixture{id: "obj-a", name: "dup", schema: "schema:gcp"},
+		cloudIdentifierFixture{id: "obj-b", name: "dup", schema: "schema:gcp"},
+		cloudIdentifierFixture{id: "obj-c", name: "other", schema: "schema:gcp"})
 	require.Error(t, err)
 	msg := err.Error()
 	require.Contains(t, msg, `ambiguous GCP connection name "dup"`)
@@ -110,7 +139,7 @@ func TestCreateConnectionHintsParse(t *testing.T) {
 		ctx := context.Background()
 		printAWSConnectionInstructions(ctx, "https://env.example.invalid", "aws-obj-1", "my aws")
 		printFederatedCreateInstructions(ctx, "https://env.example.invalid", "azure-obj-1", "my azure", "")
-		printGCPPrincipalHint(ctx, gcpconnection.NewHandler(pc), "my gcp", "")
+		printGCPPrincipalHint(ctx, gcpconnection.NewHandler(pc), "gcp-obj-1", "my gcp", "")
 	})
 
 	var lines []string
@@ -124,7 +153,7 @@ func TestCreateConnectionHintsParse(t *testing.T) {
 	for _, want := range []string{
 		`dtctl update aws connection aws-obj-1 --role-arn`,
 		`dtctl update azure connection azure-obj-1 --directory-id`,
-		`dtctl update gcp connection "my gcp" --service-account-id`,
+		`dtctl update gcp connection gcp-obj-1 --service-account-id`,
 	} {
 		require.Contains(t, out, want)
 	}
