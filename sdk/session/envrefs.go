@@ -41,13 +41,36 @@ type envRef struct {
 func envRefPath(segments ...string) string { return strings.Join(segments, "\x00") }
 
 // tokenValuePath is the path of an inline token value, by credential name.
-func tokenValuePath(name string) string { return envRefPath("tokens", namedElement(name), "token") }
+// occurrence is the 0-based position among tokens sharing that name.
+func tokenValuePath(name string, occurrence int) string {
+	return envRefPath("tokens", namedElement(name, occurrence), "token")
+}
+
+// tokenOccurrence returns the position of c.Tokens[i] among the tokens with
+// the same name.
+func (c *Config) tokenOccurrence(i int) int {
+	n := 0
+	for _, nt := range c.Tokens[:i] {
+		if nt.Name == c.Tokens[i].Name {
+			n++
+		}
+	}
+	return n
+}
 
 // Sequence elements are addressed with a segment no YAML key can spell, so a
 // key such as "[x]" is never mistaken for one.
 const elementMark = "\x01"
 
-func namedElement(name string) string  { return elementMark + "name=" + name }
+// namedElement addresses a named entry. Entries sharing a name are told apart
+// by occurrence; the first keeps the plain form.
+func namedElement(name string, occurrence int) string {
+	seg := elementMark + "name=" + name
+	if occurrence > 0 {
+		seg += elementMark + "#" + strconv.Itoa(occurrence)
+	}
+	return seg
+}
 func indexedElement(i int) string      { return elementMark + strconv.Itoa(i) }
 func isElementSegment(seg string) bool { return strings.HasPrefix(seg, elementMark) }
 
@@ -71,8 +94,8 @@ func walkScalars(n *yaml.Node, segs []string, resolve func(string) string, fn fu
 			walkScalars(val, append(segs[:len(segs):len(segs)], resolveIdentity(resolve, key.Value)), resolve, fn)
 		}
 	case yaml.SequenceNode:
-		for i, el := range n.Content {
-			walkScalars(el, append(segs[:len(segs):len(segs)], elementSegment(el, i, resolve)), resolve, fn)
+		for i, seg := range elementSegments(n, resolve) {
+			walkScalars(n.Content[i], append(segs[:len(segs):len(segs)], seg), resolve, fn)
 		}
 	case yaml.ScalarNode:
 		fn(segs, n)
@@ -86,15 +109,24 @@ func resolveIdentity(resolve func(string) string, s string) string {
 	return resolve(s)
 }
 
-// elementSegment addresses a sequence element: by name for a named mapping,
-// by index otherwise.
-func elementSegment(el *yaml.Node, i int, resolve func(string) string) string {
-	if el.Kind == yaml.MappingNode {
+// elementSegments addresses every element of a sequence: by name for a named
+// mapping (with an occurrence index when names repeat, so duplicates never
+// share a path), by index otherwise.
+func elementSegments(seq *yaml.Node, resolve func(string) string) []string {
+	segs := make([]string, len(seq.Content))
+	seen := map[string]int{}
+	for i, el := range seq.Content {
+		segs[i] = indexedElement(i)
+		if el.Kind != yaml.MappingNode {
+			continue
+		}
 		if name := findMapValue(el, "name"); name != nil && name.Kind == yaml.ScalarNode {
-			return namedElement(resolveIdentity(resolve, name.Value))
+			id := resolveIdentity(resolve, name.Value)
+			segs[i] = namedElement(id, seen[id])
+			seen[id]++
 		}
 	}
-	return indexedElement(i)
+	return segs
 }
 
 // insertAbsent puts value at segs under the mapping m, creating the blocks on
@@ -140,9 +172,9 @@ func insertAbsent(m *yaml.Node, segs []string, value string) bool {
 }
 
 func findElement(seq *yaml.Node, seg string) *yaml.Node {
-	for i, el := range seq.Content {
-		if elementSegment(el, i, nil) == seg {
-			return el
+	for i, s := range elementSegments(seq, nil) {
+		if s == seg {
+			return seq.Content[i]
 		}
 	}
 	return nil
@@ -165,21 +197,12 @@ func collectEnvRefs(raw []byte, loaded *Config) map[string]envRef {
 	}
 
 	refs := map[string]envRef{}
-	seen := map[string]int{}
 	walkScalars(rawRoot, nil, expandEnvPreservingShellParams, func(segs []string, n *yaml.Node) {
 		path := envRefPath(segs...)
-		seen[path]++
 		if strings.ContainsRune(n.Value, '$') {
 			refs[path] = envRef{raw: n.Value, segments: segs}
 		}
 	})
-	// Two entries with the same name share a path. Restoring the reference
-	// could put one entry's literal on the other, so neither is restored.
-	for path, n := range seen {
-		if n > 1 {
-			delete(refs, path)
-		}
-	}
 	if len(refs) == 0 {
 		return nil
 	}
@@ -272,14 +295,14 @@ func (c *Config) tokenFromEnvRef(name string) bool {
 // environment-variable reference, returning the value (empty when the
 // variable is unset) and the reference as written.
 func (c *Config) envRefToken(name string) (value, raw string, ok bool) {
-	for _, nt := range c.Tokens {
+	for i, nt := range c.Tokens {
 		if nt.Name != name {
 			continue
 		}
 		if IsEnvReference(nt.Token) {
 			return expandEnvPreservingShellParams(nt.Token), nt.Token, true
 		}
-		if ref, found := c.envRefs[tokenValuePath(name)]; found && ref.present && nt.Token == ref.loaded {
+		if ref, found := c.envRefs[tokenValuePath(name, c.tokenOccurrence(i))]; found && ref.present && nt.Token == ref.loaded {
 			return nt.Token, ref.raw, true
 		}
 		return "", "", false
@@ -296,7 +319,7 @@ func (c *Config) TokensAsStored() *Config {
 	out.Tokens = make([]NamedToken, len(c.Tokens))
 	copy(out.Tokens, c.Tokens)
 	for i, nt := range out.Tokens {
-		if ref, ok := c.envRefs[tokenValuePath(nt.Name)]; ok && nt.Token == ref.loaded {
+		if ref, ok := c.envRefs[tokenValuePath(nt.Name, c.tokenOccurrence(i))]; ok && nt.Token == ref.loaded {
 			out.Tokens[i].Token = ref.raw
 		}
 	}

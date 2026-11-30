@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -289,8 +290,13 @@ func TestPendingKeyringDeleteRetriedAfterFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "config")
-	if err := cfg.SaveTo(path); err == nil || !strings.Contains(err.Error(), "config saved, but") {
-		t.Fatalf("SaveTo error = %v, want the failed cleanup reported", err)
+	err := cfg.SaveTo(path)
+	var warn *KeyringCleanupError
+	if !errors.As(err, &warn) || !strings.Contains(err.Error(), "config saved, but") {
+		t.Fatalf("SaveTo error = %v, want a *KeyringCleanupError", err)
+	}
+	if data, rerr := os.ReadFile(path); rerr != nil || !strings.Contains(string(data), "${DT_API_TOKEN}") {
+		t.Fatalf("config file not written despite the warning: %v\n%s", rerr, data)
 	}
 
 	kr.allow = true
@@ -430,5 +436,62 @@ func TestIsEnvReference(t *testing.T) {
 		if got := IsEnvReference(s); got != want {
 			t.Errorf("IsEnvReference(%q) = %v, want %v", s, got, want)
 		}
+	}
+}
+
+// TestSaveToDuplicateNamesKeepEnvRefs: entries sharing a name (or colliding
+// only after expansion) are addressed by occurrence, so none is written back
+// resolved and TokensAsStored never shows a secret.
+func TestSaveToDuplicateNamesKeepEnvRefs(t *testing.T) {
+	t.Setenv("SEC_A", "secretA")
+	t.Setenv("SEC_B", "secretB")
+	t.Setenv("N1", "")
+	t.Setenv("N2", "")
+	os.Unsetenv("N1")
+	os.Unsetenv("N2")
+	cases := map[string]struct {
+		yaml string
+		want []string
+	}{
+		"same name": {`apiVersion: v1
+tokens:
+    - name: t
+      token: ${SEC_A}
+    - name: t
+      token: ${SEC_B}
+`, []string{"token: ${SEC_A}", "token: ${SEC_B}"}},
+		"collide after expansion": {`apiVersion: v1
+tokens:
+    - name: ${N1}
+      token: ${SEC_A}
+    - name: ${N2}
+      token: ${SEC_B}
+`, []string{"name: ${N1}", "name: ${N2}", "token: ${SEC_A}", "token: ${SEC_B}"}},
+	}
+	for label, tc := range cases {
+		t.Run(label, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config")
+			if err := os.WriteFile(path, []byte(tc.yaml), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := LoadFrom(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, nt := range cfg.TokensAsStored().Tokens {
+				if strings.Contains(nt.Token, "secret") {
+					t.Errorf("TokensAsStored shows a resolved secret: %q", nt.Token)
+				}
+			}
+			got := saveAndRead(t, cfg, path)
+			if strings.Contains(got, "secretA") || strings.Contains(got, "secretB") {
+				t.Errorf("resolved secret written to disk:\n%s", got)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("missing %q after save:\n%s", w, got)
+				}
+			}
+		})
 	}
 }

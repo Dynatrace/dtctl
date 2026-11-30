@@ -902,10 +902,19 @@ func (c *Config) runPendingKeyringDeletes() error {
 		delete(c.pendingKeyringDeletes, name)
 	}
 	if len(errs) > 0 {
-		return fmt.Errorf("config saved, but %w", errors.Join(errs...))
+		return &KeyringCleanupError{Err: errors.Join(errs...)}
 	}
 	return nil
 }
+
+// KeyringCleanupError is returned by SaveTo when the config file was written
+// successfully but removing a superseded keyring entry failed. It is a warning,
+// not a failed save: the stale entry is harmless because GetToken prefers the
+// inline reference. Detect it with errors.As and continue.
+type KeyringCleanupError struct{ Err error }
+
+func (e *KeyringCleanupError) Error() string { return "config saved, but " + e.Err.Error() }
+func (e *KeyringCleanupError) Unwrap() error { return e.Err }
 
 // CurrentContextObj returns the current context object. The pointer aliases
 // the entry in c.Contexts, so writes through it change the config.
@@ -1477,7 +1486,7 @@ func (c *Config) setTokenWithKeyring(name, token string, kr keyringBackend, file
 
 	// An explicit value replaces whatever reference the entry was loaded from,
 	// and whatever keyring cleanup an earlier SetToken queued for it.
-	delete(c.envRefs, tokenValuePath(name))
+	delete(c.envRefs, tokenValuePath(name, 0))
 	delete(c.pendingKeyringDeletes, name)
 
 	keyringAvailable := kr.Available()

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -39,6 +40,21 @@ func loadRawConfig(ctx context.Context) (*config.Config, error) {
 // DTCTL_CONFIG would be written to a different file (global or a local
 // .dtctl.yaml), silently clobbering it.
 func saveConfig(ctx context.Context, cfg *config.Config) error {
+	return keyringCleanupAsWarning(ctx, saveConfigTo(ctx, cfg))
+}
+
+// keyringCleanupAsWarning turns a *config.KeyringCleanupError into a warning:
+// the file was written, only a stale keyring entry could not be removed.
+func keyringCleanupAsWarning(ctx context.Context, err error) error {
+	var warn *config.KeyringCleanupError
+	if errors.As(err, &warn) {
+		output.FprintWarning(currentStderr(ctx), "%v", warn)
+		return nil
+	}
+	return err
+}
+
+func saveConfigTo(ctx context.Context, cfg *config.Config) error {
 	if cfgFile(ctx) != "" {
 		return cfg.SaveTo(cfgFile(ctx))
 	}
@@ -72,7 +88,7 @@ func loadConfigForWrite(ctx context.Context, global bool) (*config.Config, error
 // round-trips a single file.
 func saveConfigForWrite(ctx context.Context, cfg *config.Config, global bool) error {
 	if global {
-		return cfg.Save()
+		return keyringCleanupAsWarning(ctx, cfg.Save())
 	}
 	return saveConfig(ctx, cfg)
 }

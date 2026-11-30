@@ -14,19 +14,20 @@ import (
 
 // Config model — see sdk/session.
 type (
-	Config         = session.Config
-	NamedContext   = session.NamedContext
-	Context        = session.Context
-	NamedToken     = session.NamedToken
-	Preferences    = session.Preferences
-	ContextOptions = session.ContextOptions
-	Hooks          = session.Hooks
-	SpillConfig    = session.SpillConfig
-	QueryLimits    = session.QueryLimits
-	SafetyLevel    = session.SafetyLevel
-	StabilityLevel = session.StabilityLevel
-	AliasEntry     = session.AliasEntry
-	AliasFile      = session.AliasFile
+	Config              = session.Config
+	KeyringCleanupError = session.KeyringCleanupError
+	NamedContext        = session.NamedContext
+	Context             = session.Context
+	NamedToken          = session.NamedToken
+	Preferences         = session.Preferences
+	ContextOptions      = session.ContextOptions
+	Hooks               = session.Hooks
+	SpillConfig         = session.SpillConfig
+	QueryLimits         = session.QueryLimits
+	SafetyLevel         = session.SafetyLevel
+	StabilityLevel      = session.StabilityLevel
+	AliasEntry          = session.AliasEntry
+	AliasFile           = session.AliasFile
 )
 
 // Safety levels — the shared semantics of a context's safety-level field.

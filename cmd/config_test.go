@@ -1,6 +1,10 @@
 package cmd
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -588,4 +592,20 @@ func mustFindCmd(path ...string) *cobra.Command {
 		panic(err)
 	}
 	return c
+}
+
+func TestKeyringCleanupAsWarning(t *testing.T) {
+	var buf bytes.Buffer
+	ctx := withInvocation(context.Background(), &invocation{stderr: &buf})
+	warn := &config.KeyringCleanupError{Err: errors.New("keyring locked")}
+	if err := keyringCleanupAsWarning(ctx, fmt.Errorf("wrapped: %w", warn)); err != nil {
+		t.Fatalf("cleanup warning returned as error: %v", err)
+	}
+	if !strings.Contains(buf.String(), "config saved, but") {
+		t.Errorf("warning not printed: %q", buf.String())
+	}
+	real := errors.New("failed to write config file")
+	if err := keyringCleanupAsWarning(ctx, real); err != real {
+		t.Errorf("real error swallowed: %v", err)
+	}
 }
