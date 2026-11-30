@@ -251,7 +251,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		fmt.Fprintf(currentStderr(cmdContext(root)), "dtctl: tracing: %v (check OTEL_EXPORTER_OTLP_ENDPOINT or unset it to disable export)\n", tracingErr)
 	}
 
-	if err := root.ExecuteContext(cmdContext(root)); err != nil {
+	if executed, err := root.ExecuteContextC(cmdContext(root)); err != nil {
 		// cobra stops before the root's PersistentPreRunE when the arguments
 		// do not validate; the error is still reported under the invocation's
 		// settings, which that hook is what establishes for a concurrent tree.
@@ -282,7 +282,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 				return code
 			}
 		}
-		err = classifyCommandLineError(root, err, devSignpost)
+		err = classifyCommandLineError(root, executed, err, devSignpost)
 
 		// Check for URL-related hints (e.g., wrong domain like live.dynatrace.com)
 		urlHints := getURLHintsForError(cmdContext(root), err)
@@ -619,7 +619,9 @@ func applySurface(root *cobra.Command, args []string, devEnabled map[string]bool
 // classifyCommandLineError turns the errors cobra raises about a command line
 // into dtctl's typed ones, so they carry suggestions and the usage exit code.
 // Execute and Parse share it, so both report a command line the same way.
-func classifyCommandLineError(root *cobra.Command, err error, devSignpost bool) error {
+// executed is the command cobra resolved (ExecuteC's first result); nil when
+// none was.
+func classifyCommandLineError(root, executed *cobra.Command, err error, devSignpost bool) error {
 	errStr := err.Error()
 	if strings.Contains(errStr, "unknown command") {
 		// A disabled development feature explains itself only to a caller who
@@ -641,7 +643,40 @@ func classifyCommandLineError(root *cobra.Command, err error, devSignpost bool) 
 		(strings.Contains(errStr, "unknown flag") || strings.Contains(errStr, "unknown shorthand flag")) {
 		return enhanceFlagError(root, err)
 	}
+	if isCobraUsageError(executed, err) {
+		return &invalidInputError{err: err}
+	}
 	return err
+}
+
+// isCobraUsageError reports whether err is an error cobra raised itself about
+// c's command line: a positional-argument count c's Args validator refused, a
+// required flag left out, or a flag-group rule (MarkFlagsMutuallyExclusive,
+// MarkFlagsRequiredTogether, MarkFlagsOneRequired) broken. Cobra returns these
+// untyped, so they are recognised by running the same check again on the
+// resolved command and comparing its answer with err, never by reading the
+// message: an error from the command body passed all three checks before the
+// body ran, so none of them can reproduce it.
+func isCobraUsageError(c *cobra.Command, err error) bool {
+	if c == nil || c.DisableFlagParsing {
+		return false
+	}
+	// Already a usage error (the usageArgs validators, copilotMessageArgs).
+	var typed *invalidInputError
+	if errors.As(err, &typed) {
+		return false
+	}
+	checks := []func() error{
+		func() error { return c.ValidateArgs(c.Flags().Args()) },
+		c.ValidateRequiredFlags,
+		c.ValidateFlagGroups,
+	}
+	for _, check := range checks {
+		if again := check(); again != nil && again.Error() == err.Error() {
+			return true
+		}
+	}
+	return false
 }
 
 // enhanceCommandError adds suggestions to unknown command errors

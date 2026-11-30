@@ -197,11 +197,14 @@ func TestParse_UsageErrors(t *testing.T) {
 			ParseRequest{Command: "get buckets", Env: map[string]string{"DTCTL_PROFILE": "query"}},
 			"profile_blocked", 2,
 		},
-		"below the floor": {ParseRequest{Command: "get breakpoints"}, "stability_blocked", 2},
-		"unknown flag":    {ParseRequest{Command: "get workflows --bogus"}, "unknown_command", 2},
-		// Cobra's required-flag error is untyped, so Execute reports it as a
-		// generic failure (exit 1) and so does Parse.
-		"required flag": {ParseRequest{Command: "apply"}, "error", 1},
+		"below the floor":  {ParseRequest{Command: "get breakpoints"}, "stability_blocked", 2},
+		"unknown flag":     {ParseRequest{Command: "get workflows --bogus"}, "unknown_command", 2},
+		"empty flag value": {ParseRequest{Command: "query --file="}, "validation_error", 2},
+		// Cobra's own refusals of the command line are usage errors (#846),
+		// in Parse as in Execute.
+		"required flag":  {ParseRequest{Command: "apply"}, "validation_error", 2},
+		"argument count": {ParseRequest{Command: "describe workflow"}, "validation_error", 2},
+		"flag group":     {ParseRequest{Command: "commands --brief --full"}, "validation_error", 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Parse(context.Background(), tc.req)
