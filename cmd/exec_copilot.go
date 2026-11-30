@@ -180,7 +180,7 @@ Examples:
 			}
 
 			// Check output format
-			if outputFormat(cmdContext(cmd)) == "" || outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				// Default: just print the DQL
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), result.DQL)
 				return nil
@@ -251,7 +251,7 @@ Examples:
 			}
 
 			// Check output format
-			if outputFormat(cmdContext(cmd)) == "" || outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				// Default: print summary and explanation
 				fmt.Fprintf(currentStdout(cmdContext(cmd)), "Summary: %s\n\n%s\n", result.Summary, result.Explanation)
 				return nil
@@ -318,7 +318,7 @@ Examples:
 			}
 
 			// Check output format
-			if outputFormat(cmdContext(cmd)) == "" || outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				printer := newPrinterCtx(cmdContext(cmd))
 				return printer.Print(result.Documents)
 			}

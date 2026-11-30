@@ -76,7 +76,7 @@ Examples:
 			// (getAnalyzerValidateExitCode always returns non-zero when err != nil).
 			if err != nil {
 				fmt.Fprintln(currentStderr(cmdContext(cmd)), err)
-				return &silentExitError{code: exitCode, reason: err.Error()}
+				return &silentExitError{code: exitCode, reason: err.Error(), cause: err}
 			}
 
 			switch outputFmt {

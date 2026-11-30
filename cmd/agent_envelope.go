@@ -1,0 +1,137 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Dynatrace/dtctl/pkg/output"
+)
+
+// The agent-mode output rule (contrib breaking-changes/agent-output-envelope.md):
+//
+//  1. In agent mode, stdout contains exactly one JSON envelope, written by
+//     output.EncodeEnvelope.
+//  2. result holds only data from the server or data dtctl computed. Text for
+//     people goes to context.warnings, context.suggestions, or stderr.
+//  3. "No data" is an empty value ("", []), not a sentence.
+//
+// The helpers in this file are how a command keeps it without each one
+// re-deciding the envelope. TestAgentModeEveryCommandEmitsOneEnvelope runs the
+// whole catalog against it.
+
+// annotationAgentRawOutput marks a command whose stdout is a byte stream meant
+// for a program other than the caller, such as a shell completion script, so
+// it is exempt from the envelope. ensureAgentEnvelope never adds one to its
+// output. Use it only where an envelope would break the one consumer the
+// output exists for.
+const annotationAgentRawOutput = "dtctl/agent-raw-output"
+
+// markAgentRawOutput exempts c from the agent envelope; see
+// annotationAgentRawOutput.
+func markAgentRawOutput(c *cobra.Command) {
+	if c.Annotations == nil {
+		c.Annotations = map[string]string{}
+	}
+	c.Annotations[annotationAgentRawOutput] = "true"
+}
+
+func isAgentRawOutput(c *cobra.Command) bool {
+	if c == nil {
+		return false
+	}
+	if c.Name() == cobra.ShellCompRequestCmd || c.Name() == cobra.ShellCompNoDescRequestCmd {
+		return true
+	}
+	return c.Annotations[annotationAgentRawOutput] == "true"
+}
+
+// partialResultError is a failure that comes with part of the command's
+// result. In agent mode the central error handler puts result into the error
+// envelope's result, so the data obtained and the error that cut it short
+// arrive in one envelope instead of two documents.
+type partialResultError struct {
+	err    error
+	result interface{}
+}
+
+func (e *partialResultError) Error() string { return e.err.Error() }
+func (e *partialResultError) Unwrap() error { return e.err }
+
+// ensureAgentEnvelope gives a finished agent-mode invocation the envelope its
+// command did not print. Many commands report a mutation only as an "OK ..."
+// line on stderr, and the verdict commands exit with a code and print nothing
+// more; without this, agent mode received an empty stdout for them. A command
+// that succeeded gets {"ok": true, "result": null} with its verb and resource;
+// one that exited non-zero (silent) gets the error envelope for its cause.
+//
+// It only ever fills an empty stdout: a command that already wrote an
+// envelope is left alone, which is why every envelope must go through
+// output.EncodeEnvelope (the writer it tracks).
+func ensureAgentEnvelope(ctx context.Context, executed *cobra.Command, silent *silentExitError) {
+	if !agentMode(ctx) || isAgentRawOutput(executed) {
+		return
+	}
+	w := currentStdout(ctx)
+	if output.EnvelopeWritten(w) {
+		return
+	}
+	verb, resource := commandVerbResource(executed)
+	if silent != nil && silent.code != 0 {
+		cause := silent.cause
+		if cause == nil {
+			reason := silent.reason
+			if reason == "" {
+				reason = fmt.Sprintf("exit status %d", silent.code)
+			}
+			cause = errors.New(reason)
+		}
+		_ = output.PrintError(w, errorToDetail(ctx, cause))
+		return
+	}
+	_ = output.EncodeEnvelope(w, output.Response{
+		OK:      true,
+		Context: &output.ResponseContext{Verb: verb, Resource: resource},
+	})
+}
+
+// commandVerbResource splits a command's path into the verb and the resource
+// the envelope context names: "describe aws connection" is verb "describe",
+// resource "aws connection".
+func commandVerbResource(c *cobra.Command) (verb, resource string) {
+	if c == nil {
+		return "", ""
+	}
+	parts := strings.Fields(c.CommandPath())
+	if len(parts) < 2 {
+		return "", ""
+	}
+	return parts[1], strings.Join(parts[2:], " ")
+}
+
+// humanView reports whether to render a command's human text view: the
+// default table format outside agent mode. Agent mode leaves the output format
+// at its "table" default, so a bare format check would print prose into the
+// envelope's stream.
+func humanView(ctx context.Context) bool {
+	if agentMode(ctx) {
+		return false
+	}
+	f := outputFormat(ctx)
+	return f == "" || f == "table"
+}
+
+// printAgentResult prints result in the agent envelope with the given verb and
+// resource and reports true, or reports false outside agent mode so the
+// caller renders its human view.
+func printAgentResult(ctx context.Context, verb, resource string, result interface{}) (bool, error) {
+	if !agentMode(ctx) {
+		return false, nil
+	}
+	printer := newPrinterCtx(ctx)
+	enrichAgent(printer, verb, resource)
+	return true, printer.Print(result)
+}

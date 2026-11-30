@@ -51,7 +51,7 @@ Examples:
 			}
 
 			// For table output, show detailed information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 14
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Intent:", w, "%s", intent.IntentID)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Full Name:", w, "%s", intent.FullName)

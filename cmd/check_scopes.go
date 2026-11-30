@@ -69,6 +69,9 @@ type silentExitError struct {
 	// codes; it is never printed to the user (the command already produced
 	// its output — the code is part of its contract, not an error).
 	reason string
+	// cause is the failure behind a non-zero code, when there is one. Agent
+	// mode reports it in the error envelope if the command printed none.
+	cause error
 }
 
 func (e *silentExitError) Error() string { return "" }
@@ -709,9 +712,7 @@ func printScopeVerdictAgent(ctx context.Context, r ScopeCheckResult) {
 		Result:  r,
 		Context: &output.ResponseContext{Verb: r.Verb, Resource: r.Resource},
 	}
-	enc := json.NewEncoder(currentStdout(ctx))
-	enc.SetIndent("", "  ")
-	_ = enc.Encode(resp)
+	_ = output.EncodeEnvelope(currentStdout(ctx), resp)
 }
 
 // printScopeVerdict writes the verdict in the active output format (non-agent).

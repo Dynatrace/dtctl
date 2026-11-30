@@ -381,3 +381,29 @@ func containsKey(jsonOutput, key string) bool {
 	_, exists := ctx[key]
 	return exists
 }
+
+// A failure that comes with part of the result is one envelope carrying both.
+func TestPrintPartialError(t *testing.T) {
+	var buf bytes.Buffer
+	result := map[string][]string{"tasks": {"step1"}}
+	if err := PrintPartialError(&buf, &ErrorDetail{Code: "task_log_unavailable", Message: "m"}, result); err != nil {
+		t.Fatalf("PrintPartialError: %v", err)
+	}
+	var resp struct {
+		OK     bool                `json:"ok"`
+		Result map[string][]string `json:"result"`
+		Error  *ErrorDetail        `json:"error"`
+	}
+	if err := json.Unmarshal(buf.Bytes(), &resp); err != nil {
+		t.Fatalf("not one envelope: %v\n%s", err, buf.String())
+	}
+	if resp.OK || resp.Error == nil || resp.Error.Code != "task_log_unavailable" {
+		t.Errorf("envelope = %s, want ok:false with the error", buf.String())
+	}
+	if len(resp.Result["tasks"]) != 1 {
+		t.Errorf("result = %v, want the partial result", resp.Result)
+	}
+	if !EnvelopeWritten(&buf) {
+		t.Error("EnvelopeWritten = false after PrintPartialError")
+	}
+}

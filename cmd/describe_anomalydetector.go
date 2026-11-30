@@ -52,7 +52,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				printAnomalyDetectorDescribe(cmdContext(cmd), c, ad)
 				return nil
 			}

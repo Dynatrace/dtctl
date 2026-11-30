@@ -101,7 +101,7 @@ func newAliasListCmd() *cobra.Command {
 			}
 
 			entries := cfg.ListAliases()
-			if len(entries) == 0 {
+			if len(entries) == 0 && !agentMode(cmdContext(cmd)) {
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), "No aliases configured.")
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), "Use 'dtctl alias set <name> <command>' to create one.")
 				return nil

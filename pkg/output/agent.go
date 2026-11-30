@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
+	"sync"
 
 	"golang.org/x/term"
 )
@@ -16,7 +18,75 @@ import (
 // drops the ~⅓ of bytes that indentation would otherwise add; the envelope shape
 // is identical either way, only whitespace differs.
 func EncodeEnvelope(w io.Writer, resp Response) error {
+	markEnvelopeWritten(w)
 	return encodeEnvelopeTo(w, resp, EnvelopeIndented(w))
+}
+
+// envelopeWriters records the writers EncodeEnvelope has written to, so the
+// invocation that owns a writer can tell, once its command returns, whether
+// agent mode received its envelope (EnvelopeWritten) and supply one if not.
+var envelopeWriters sync.Map
+
+func markEnvelopeWritten(w io.Writer) {
+	if trackableWriter(w) {
+		envelopeWriters.Store(w, struct{}{})
+	}
+}
+
+// trackableWriter reports whether w can key envelopeWriters. A writer whose
+// dynamic type is not comparable would panic as a map key; it is not tracked,
+// and EnvelopeWritten reports true for it so no caller adds a second envelope.
+func trackableWriter(w io.Writer) bool {
+	return w != nil && reflect.TypeOf(w).Comparable()
+}
+
+// MarkPassthrough records that w carries a body passed through verbatim by
+// design (an `exec api` CSV export or archive, a `describe api --raw`
+// document), which an envelope would corrupt. EnvelopeWritten then reports
+// true for w, so no envelope is added after it.
+func MarkPassthrough(w io.Writer) {
+	markEnvelopeWritten(w)
+}
+
+// EnvelopeWritten reports whether EncodeEnvelope has written to w, or
+// MarkPassthrough marked it, since the last ForgetEnvelopeWriter(w).
+func EnvelopeWritten(w io.Writer) bool {
+	if !trackableWriter(w) {
+		return true
+	}
+	_, ok := envelopeWriters.Load(w)
+	return ok
+}
+
+// ForgetEnvelopeWriter clears what EnvelopeWritten knows about w. An
+// invocation calls it when it starts and when it ends, since the process
+// stdout is the same writer for every run.
+func ForgetEnvelopeWriter(w io.Writer) {
+	if trackableWriter(w) {
+		envelopeWriters.Delete(w)
+	}
+}
+
+// IsEnvelopeFormat reports whether format can encode the result inside the
+// agent envelope: json, toon and auto. Every other format (csv, yaml, table,
+// jsonl, parquet, the charts) is a stream of its own, which the envelope cannot
+// carry, so agent mode encodes the result as JSON and says so with
+// UnsupportedEnvelopeFormatWarning.
+func IsEnvelopeFormat(format string) bool {
+	switch format {
+	case "", "json", "toon":
+		return true
+	}
+	return IsAutoFormat(format)
+}
+
+// UnsupportedEnvelopeFormatWarning is the context.warnings entry for an -o
+// format the envelope cannot carry.
+func UnsupportedEnvelopeFormatWarning(format string) string {
+	return fmt.Sprintf(
+		"-o %s is not supported inside the agent envelope; the result was encoded as JSON (agent mode supports json and toon)",
+		format,
+	)
 }
 
 // EnvelopeIndented reports whether EncodeEnvelope pretty-prints for w. It is
@@ -332,10 +402,7 @@ func (p *AgentPrinter) SetResultFormat(format string) {
 		// Not an explicit choice; keep the default without warning.
 	default:
 		p.resultFormat = "json"
-		p.addWarning(fmt.Sprintf(
-			"-o %s is not supported inside the agent envelope; the result was encoded as JSON (agent mode supports json and toon)",
-			format,
-		))
+		p.addWarning(UnsupportedEnvelopeFormatWarning(format))
 	}
 }
 
@@ -496,9 +563,18 @@ func (p *AgentPrinter) Context() *ResponseContext {
 // This is a package-level function because errors are handled centrally in cmd/root.go,
 // not through the printer instance.
 func PrintError(writer io.Writer, detail *ErrorDetail) error {
+	return PrintPartialError(writer, detail, nil)
+}
+
+// PrintPartialError is PrintError for a command that failed after it had part
+// of its result: the envelope is ok:false with the error, and result carries
+// what was obtained (nil prints the usual "result": null). One envelope holds
+// both, so a caller never has to read data and an error from two documents.
+func PrintPartialError(writer io.Writer, detail *ErrorDetail, result interface{}) error {
 	resp := Response{
-		OK:    false,
-		Error: detail,
+		OK:     false,
+		Result: result,
+		Error:  detail,
 	}
 	return EncodeEnvelope(writer, resp)
 }

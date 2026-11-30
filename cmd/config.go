@@ -302,6 +302,9 @@ func newConfigCurrentContextCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if ok, err := printAgentResult(cmdContext(cmd), "config", "current-context", map[string]string{"name": cfg.CurrentContext}); ok {
+				return err
+			}
 			fmt.Fprintln(currentStdout(cmdContext(cmd)), cfg.CurrentContext)
 			return nil
 		},

@@ -20,9 +20,9 @@ import (
 
 // checkResult represents the outcome of a single doctor check
 type checkResult struct {
-	Name   string
-	Status string // "ok", "warn", "fail"
-	Detail string
+	Name   string `json:"name"`
+	Status string `json:"status"` // "ok", "warn", "fail"
+	Detail string `json:"detail,omitempty"`
 }
 
 // checkKeyringFunc is the function used to probe keyring availability.
@@ -56,15 +56,26 @@ Checks performed:
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			results := runDoctorChecks(cmdContext(cmd))
-			printDoctorResults(cmdContext(cmd), results)
-
-			// Return error if any check failed
+			var failed error
 			for _, r := range results {
 				if r.Status == "fail" {
-					return fmt.Errorf("one or more checks failed")
+					failed = fmt.Errorf("one or more checks failed")
+					break
 				}
 			}
-			return nil
+
+			// Agent mode: the checks are the result, in one envelope. A failed
+			// check makes it the error envelope, still carrying every check.
+			if agentMode(cmdContext(cmd)) {
+				if failed != nil {
+					return &partialResultError{err: failed, result: results}
+				}
+				_, err := printAgentResult(cmdContext(cmd), "doctor", "", results)
+				return err
+			}
+
+			printDoctorResults(cmdContext(cmd), results)
+			return failed
 		},
 	}
 	stability.MarkStable(c)

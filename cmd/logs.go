@@ -77,6 +77,13 @@ Examples:
 			if taskName != "" && (allTaskLogs || tasksOnlyLogs) {
 				return fmt.Errorf("cannot use --task with --all or --tasks flags")
 			}
+			// A stream cannot be one envelope. An agent polls without
+			// --follow until the execution reaches a terminal state.
+			if followLogs && agentMode(cmdContext(cmd)) {
+				return &invalidInputError{err: errors.New("--follow streams text and cannot be used in agent mode; " +
+					"run the command without --follow and repeat it until 'dtctl get workflow-execution " + executionID +
+					"' reports a terminal state")}
+			}
 
 			_, c, err := setupClient(cmdContext(cmd))
 			if err != nil {
@@ -90,6 +97,10 @@ Examples:
 					return &CapabilityError{Feature: "log following"}
 				}
 				return followExecutionLogs(cmd.Context(), handler, executionID, taskName, allTaskLogs, tasksOnlyLogs)
+			}
+
+			if agentMode(cmdContext(cmd)) {
+				return printExecutionLogsAgent(cmdContext(cmd), handler, executionID, taskName, allTaskLogs, tasksOnlyLogs)
 			}
 
 			var logs string
@@ -124,8 +135,10 @@ Examples:
 				}
 			}
 
+			// stdout carries the log and nothing else: an empty log is an
+			// empty stdout, and the notice saying so is for the person.
 			if logs == "" {
-				fmt.Fprintln(currentStdout(cmdContext(cmd)), "No logs available.")
+				fmt.Fprintln(currentStderr(cmdContext(cmd)), "No logs available.")
 			} else {
 				fmt.Fprint(currentStdout(cmdContext(cmd)), logs)
 			}
@@ -140,7 +153,7 @@ Examples:
 	stability.MarkFlag(c, "follow", stability.Experimental, pre10Since)
 	c.Flags().BoolVarP(&allTaskLogs, "all", "a", false, "Get all logs (workflow execution log + all task logs)")
 	c.Flags().BoolVar(&tasksOnlyLogs, "tasks", false, "Get task logs only (all tasks with headers)")
-	stability.Mark(c, stability.Experimental, pre10Since)
+	stability.MarkStable(c)
 	rejectEmptyFlag(c, "task")
 	return c
 }
@@ -172,7 +185,7 @@ func followExecutionLogs(parentCtx context.Context, handler *workflow.ExecutionH
 	for {
 		select {
 		case <-ctx.Done():
-			fmt.Fprintln(currentStdout(parentCtx), "\nLog streaming interrupted.")
+			fmt.Fprintln(currentStderr(parentCtx), "\nLog streaming interrupted.")
 			return nil
 		default:
 		}
@@ -226,7 +239,7 @@ func followExecutionLogs(parentCtx context.Context, handler *workflow.ExecutionH
 			}
 			fmt.Fprint(currentStdout(parentCtx), nextFollowChunk(printed, logs))
 
-			fmt.Fprintf(currentStdout(parentCtx), "\n--- Execution %s (state: %s) ---\n", exec.State, exec.State)
+			fmt.Fprintf(currentStderr(parentCtx), "\n--- Execution %s (state: %s) ---\n", executionID, exec.State)
 
 			var taskErr *workflow.TaskLogError
 			if errors.As(finalErr, &taskErr) {
@@ -278,12 +291,66 @@ func init() {
 	rootCmd.AddCommand(logsCmd)
 	logsCmd.AddCommand(logsWorkflowExecutionCmd)
 	// -f is reserved for --file in 1.0 (contrib breaking-changes/short-flag-f.md).
-	// In 1.0 this command's output is reshaped, not extended (contrib
-	// breaking-changes/agent-output-envelope.md): agent mode wraps the log in
-	// the standard envelope with --tasks/--all under result.tasks, --follow -A
-	// becomes a usage error, and the plain-mode "No logs available." notice
-	// moves to stderr. Nothing a caller parses today survives, and there is no
-	// flag to hang that on — the contract is the command's.
+}
+
+// taskLogEntry is one task's log in the agent-mode result of
+// `logs workflow-execution`. Error is why the log could not be fetched; Log is
+// then empty.
+type taskLogEntry struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+	Log   string `json:"log"`
+	Error string `json:"error,omitempty"`
+}
+
+// printExecutionLogsAgent prints the requested logs as one agent envelope. A
+// task log that could not be fetched fails the command with the error
+// envelope, whose result still carries every log that was fetched.
+func printExecutionLogsAgent(ctx context.Context, handler *workflow.ExecutionHandler, executionID, task string, allLogs, tasksOnly bool) error {
+	// "log" is the workflow execution log (default, --all) or the one task's
+	// log (--task); "tasks" holds each task's log (--tasks, --all), with no
+	// header lines in the data. An empty log is "", no tasks is [].
+	result := map[string]any{}
+	var taskErr *workflow.TaskLogError
+
+	switch {
+	case task != "":
+		log, err := handler.GetTaskLog(executionID, task)
+		if err != nil {
+			return err
+		}
+		result["log"] = log
+	default:
+		if !tasksOnly {
+			log, err := handler.GetExecutionLog(executionID)
+			if err != nil {
+				return err
+			}
+			result["log"] = log
+		}
+		if allLogs || tasksOnly {
+			logs, err := handler.GetTaskLogs(executionID)
+			if err != nil && !errors.As(err, &taskErr) {
+				return err
+			}
+			tasks := make([]taskLogEntry, 0, len(logs))
+			for _, l := range logs {
+				entry := taskLogEntry{Name: l.Name, State: l.State, Log: l.Log}
+				if l.Err != nil {
+					entry.Error = l.Err.Error()
+				}
+				tasks = append(tasks, entry)
+			}
+			result["tasks"] = tasks
+		}
+	}
+
+	if taskErr != nil {
+		return &partialResultError{err: taskErr, result: result}
+	}
+	printer := newPrinterCtx(ctx)
+	enrichAgent(printer, "logs", "workflow-execution")
+	return printer.Print(result)
 }
 
 // Declared stable: the invocation and output contract of this command is

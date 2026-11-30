@@ -172,13 +172,26 @@ Examples:
 				// Exit with the mapped code; nothing further is printed (the
 				// verify contract encodes the failure class in the exit code).
 				if exitCode != 0 {
-					return &silentExitError{code: exitCode, reason: err.Error()}
+					return &silentExitError{code: exitCode, reason: err.Error(), cause: err}
 				}
 				return err
 			}
 
+			// Agent mode: the verdict is the result, in the envelope; the exit
+			// code below still carries the failure class.
+			if agentMode(cmdContext(cmd)) {
+				printer := newPrinterCtx(cmdContext(cmd))
+				enrichAgent(printer, "verify", "query")
+				if err := printer.Print(result); err != nil {
+					return err
+				}
+				outputFmt = "agent"
+			}
+
 			// Format output based on --output flag (already validated above)
 			switch outputFmt {
+			case "agent":
+				// Printed above, in the agent envelope.
 			case "json":
 				// Print full DQLVerifyResponse as JSON
 				printer := newPrinter(cmdContext(cmd), "json")

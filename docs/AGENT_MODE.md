@@ -232,9 +232,10 @@ sample-based figures can't be misread as population truth.
 > whenever agent mode emits JSON -- including under `--spill=never`, which forces
 > every row inline regardless of size but still as a `kind: "records"` envelope
 > (never a human table). The agent-mode default `-o auto` also keeps this
-> envelope (see below). Explicit non-JSON output (`-o toon/csv/yaml`) and `--jq`
-> transforms keep their requested shape and fall through to the plain
-> `{ "records": …, "metadata": … }` output.
+> envelope (see below). `-o toon` and `--jq` transforms keep their requested
+> shape inside the plain `{ "records": …, "metadata": … }` result. A format the
+> envelope cannot carry (`-o csv`, `-o yaml`, `-o table`, charts) is encoded as
+> JSON instead, with a `context.warnings` entry saying so.
 
 Timeseries results are the most token-expensive shape: every series is a
 full-precision array. In agent mode `query` therefore defaults to
@@ -281,8 +282,7 @@ The envelope names the choice in `context.format`, so branch on it before parsin
 ```
 
 For `dtctl query`, `-o auto` keeps the `kind: "records"` envelope below the
-spill threshold (unlike an explicit `-o csv`/`-o yaml`, which print raw bytes)
-and the threshold is measured in the chosen encoding. A spilled result is a
+spill threshold and the threshold is measured in the chosen encoding. A spilled result is a
 `result-file` manifest as usual and carries no `context.format`.
 
 ### Query window: `context.window`
@@ -593,6 +593,24 @@ This ensures output is always machine-parseable.
 
 A few consequences worth knowing when you parse the output:
 
+- **stdout is exactly one envelope, for every command.** `result` holds data
+  only; text for people goes to `context` or stderr, and "no data" is an empty
+  value (`""`, `[]`), never a sentence. A command whose only report is an `OK ...`
+  line on stderr (most mutations) answers `{"ok": true, "result": null}` with its
+  verb and resource; a verdict command that fails (`verify`, `--check-scopes`)
+  answers with the error envelope. A failure that still produced data, such as
+  `logs workflow-execution --tasks` with one unreadable task log, is one envelope
+  with `ok: false`, the `error`, and the partial `result`. The exceptions are
+  output meant for another program: `completion` scripts, `exec api` responses
+  that are not JSON, and `describe api --raw`.
+- **Streams are not available.** `logs workflow-execution --follow` is a usage
+  error in agent mode; poll without `--follow` until `dtctl get
+  workflow-execution <id>` reports a terminal state.
+- **Bare values are enveloped too.** `ctx token`, `ctx current`, `config
+  current-context` and `version` answer `{"token": ...}`, `{"name": ...}` and so
+  on. A script that substitutes them into a command line in an agent session
+  needs `--no-agent`: `"$(dtctl config current-context --no-agent)"`.
+
 - **Command-line mistakes are enveloped too.** An unknown command, resource type
   or flag produces `{"ok": false, "error": {"code": "unknown_command", ...}}` on
   stdout and exits with the usage code (2) -- also when agent mode was
@@ -601,8 +619,7 @@ A few consequences worth knowing when you parse the output:
   `get` with the misspelled resource `dashbords` suggests `dtctl get dashboards`.
 - **Query notifications live in the envelope, not on stderr.** Result-limit,
   scan-limit and timeout notices are in `context.warnings`, with the advice in
-  `context.suggestions`. dtctl writes them to stderr only when there is no
-  envelope to carry them (`-o csv`, `-o yaml`, charts). When a result limit cuts
+  `context.suggestions`. Outside agent mode dtctl writes them to stderr. When a result limit cuts
   a `summarize ..., by:{...}` that has no `sort`, the suggestions say so: the
   groups kept are arbitrary, so rank before the cut (`| sort <agg> desc | limit N`).
 
