@@ -12,7 +12,12 @@ So this compares the manifest against its state on another ref (the PR base, or
 the last release) and refuses two transitions:
 
   * a stable entry disappearing -- unless it was deprecated on the base, which
-    is exactly the cycle a stable removal is supposed to go through;
+    is exactly the cycle a stable removal is supposed to go through. That holds
+    for a flag deprecated on its own line (stability.DeprecateFlag) and for the
+    flags of a command deprecated on the base, which go with it. The
+    deprecation must also have shipped at the base, and the release this
+    change ships in must have reached the recorded removal version, so a
+    deprecated entry cannot leave ahead of its own schedule;
   * a stable entry coming back weaker, which is a demotion and always needs a
     major release rather than a manifest regeneration.
 
@@ -69,6 +74,8 @@ ROW = re.compile(
     r"(?P<level>stable|experimental|development)\b(?P<rest>.*)$"
 )
 SINCE = re.compile(r"\bsince (?P<v>\S+)")
+# Must match entry.render in pkg/stability/manifest.go.
+SCHEDULE = re.compile(r"\bdeprecated (?P<since>[^\s,]+) → remove (?P<remove>[^\s,]+)")
 # Must match declaredMarker in pkg/stability/manifest.go.
 DECLARED = "(declared)"
 FLAG_SEP = " --"
@@ -76,7 +83,8 @@ FLAG_SEP = " --"
 
 def surface(text):
     """Parse the manifest's Surface block into
-    {entry key: (level, deprecated, since-version or None, declared)}.
+    {entry key: (level, deprecated, since-version or None, declared,
+                 (deprecated-in, remove-in) or None)}.
 
     A flag is keyed by the command it hangs off, so `query --spill` vanishing is
     a different finding from `query` vanishing. `declared` is True for a flag
@@ -102,8 +110,10 @@ def surface(text):
             continue
         since = SINCE.search(rest)
         declared = bool(m["indent"]) and rest.rstrip().endswith(DECLARED)
+        schedule = SCHEDULE.search(rest)
         entries[key] = (level, "deprecated" in rest, since["v"] if since else None,
-                        declared)
+                        declared,
+                        (schedule["since"], schedule["remove"]) if schedule else None)
     if not entries:
         sys.exit("parsed no entries out of the Surface section: refusing to compare")
     return entries
@@ -132,13 +142,13 @@ def withdrawal_findings(base, head):
     or meanings, so equivalence is a review decision recorded in the list.
     """
     removed, replaced, demoted = [], [], []
-    for key, (level, deprecated, _, _) in sorted(base.items()):
+    for key, (level, deprecated, _, _, _) in sorted(base.items()):
         if level != "stable":
             continue
         if key not in head:
-            if deprecated:
-                continue
             command, sep, flag = key.partition(FLAG_SEP)
+            if deprecated or (sep and _deprecated_command(base, command, head)):
+                continue
             glob = head.get("(global) --" + flag) if sep and command != "(global)" else None
             if key in REPLACED_BY_GLOBAL and glob and glob[0] == "stable":
                 replaced.append(key)
@@ -148,6 +158,63 @@ def withdrawal_findings(base, head):
         if head[key][0] != "stable":
             demoted.append((key, head[key][0]))
     return removed, replaced, demoted
+
+
+def _deprecated_command(base, command, head):
+    """True when a flag's command was deprecated on the base and is gone in
+    head: removing a deprecated command removes its flags with it, and they
+    were announced by the command's own record. A flag whose command survives
+    needs a record of its own."""
+    entry = base.get(command)
+    return entry is not None and entry[1] and command not in head
+
+
+def premature_removals(base, head, base_version, head_version):
+    """Deprecated stable entries that vanished ahead of their schedule.
+
+    withdrawal_findings lets a stable entry go when it, or for a flag its
+    command, was deprecated on the base. That record is a schedule, and the
+    removal has to keep to it: the deprecation must have shipped at the base
+    (otherwise no release ever warned), and the release this change ships in
+    must have reached the recorded removal version (otherwise callers lose the
+    entry before the date they were given). Returns (entry key, message) pairs.
+
+    The release this change ships in is the head's pkg/version on the release
+    PR itself, and otherwise the next minor: a removal is a breaking change, and
+    below 1.0 release-please ships a breaking change as a minor bump.
+    """
+    shipping = (head_version if head_version > base_version
+                else (head_version[0], head_version[1] + 1, 0))
+    out = []
+    for key, entry in sorted(base.items()):
+        if entry[0] != "stable" or key in head:
+            continue
+        owner = key
+        if not entry[1]:
+            command, sep, _ = key.partition(FLAG_SEP)
+            if not (sep and _deprecated_command(base, command, head)):
+                continue  # not exempted by a deprecation; withdrawal_findings reports it
+            owner = command
+        schedule = base[owner][4]
+        if schedule is None:
+            out.append((key, "removed, but the deprecation of %s on the base names no "
+                             "readable schedule" % owner))
+            continue
+        try:
+            since, remove = parse_version(schedule[0]), parse_version(schedule[1])
+        except ValueError:
+            out.append((key, "removed, but the deprecation of %s on the base names no "
+                             "readable schedule (%s → %s)" % ((owner,) + schedule)))
+            continue
+        via = "" if owner == key else " (via %s)" % owner
+        if since > base_version:
+            out.append((key, "removed, but its deprecation%s in %s has not shipped yet "
+                             "(base pkg/version %s): no release has warned about it"
+                             % (via, show(since), show(base_version))))
+        elif remove > shipping:
+            out.append((key, "removed in %s, but its deprecation%s schedules the removal "
+                             "for %s" % (show(shipping), via, show(remove))))
+    return out
 
 
 def parse_version(s):
@@ -180,7 +247,7 @@ def since_findings(base, head, base_version, head_version):
     # the base; on the release PR it is the release being cut.
     unreleased_text = ", ".join(show(v) for v in allowed if v > base_version)
     out = []
-    for key, (level, _, since, _) in sorted(head.items()):
+    for key, (level, _, since, _, _) in sorted(head.items()):
         old = base.get(key)
         if (old is not None and old[0] == level and old[2] is not None
                 and old[2] != since and _released(old[2], base_version)):
@@ -217,7 +284,7 @@ def undeclared_findings(base, head):
     was already stable at the base. Returns sorted entry keys.
     """
     out = []
-    for key, (level, _, _, declared) in sorted(head.items()):
+    for key, (level, _, _, declared, _) in sorted(head.items()):
         if FLAG_SEP not in key or level != "stable" or declared:
             continue
         old = base.get(key)
@@ -308,13 +375,14 @@ def main():
                     else version_of(None))
 
     removed, replaced, demoted = withdrawal_findings(base, head)
+    premature = premature_removals(base, head, base_version, head_version)
     misdated = since_findings(base, head, base_version, head_version)
     undeclared = undeclared_findings(base, head)
 
     for key in replaced:
         print("note: %s replaced by global flag --%s (stable)"
               % (key, key.partition(FLAG_SEP)[2]))
-    if not removed and not demoted and not misdated and not undeclared:
+    if not removed and not demoted and not premature and not misdated and not undeclared:
         print("OK Stable surface intact against %s (%d stable entries checked); "
               "since-versions consistent with %s; no new flag is stable by omission."
               % (args.base, sum(1 for e in base.values() if e[0] == "stable"),
@@ -331,12 +399,27 @@ def main():
             print("  demoted   %s  stable -> %s" % (key, now))
         print(
             "\nStable means additive-only, so neither is a cleanup:\n"
-            "  * to remove it, deprecate it first (stability.Deprecate) and remove it\n"
-            "    in a later release -- a deprecated entry may then disappear;\n"
+            "  * to remove it, deprecate it first (stability.Deprecate for a command,\n"
+            "    stability.DeprecateFlag for a flag) and remove it in a later release\n"
+            "    -- a deprecated entry may then disappear;\n"
             "  * to weaken it, that is a breaking change and needs a major release,\n"
             "    not a regenerated manifest.\n"
             "If the entry was never really stable, say so in the commit and in\n"
             "dtctl-contrib breaking-changes/ before overriding this check."
+        )
+    if premature:
+        if sections:
+            print()
+        sections += 1
+        print("Deprecated surface removed ahead of its schedule relative to %s "
+              "(base pkg/version %s, head %s):\n"
+              % (args.base, show(base_version), show(head_version)))
+        for key, msg in premature:
+            print("  %s: %s" % (key, msg))
+        print(
+            "\nA deprecation is a promise of a date: the entry keeps working until the\n"
+            "release it names, and at least one released version warns about it first.\n"
+            "Keep the entry until then, or fix the schedule in the deprecation record."
         )
     if misdated:
         if sections:

@@ -103,11 +103,24 @@ func TestFlagDeprecationLint(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
 		dep     Deprecation
-		wantErr string
+		wantErr []string
 	}{
 		{name: "two minors out", dep: Deprecation{Since: "0.48.0", RemoveIn: "0.50.0", Replacement: "--new"}},
-		{name: "one minor out", dep: Deprecation{Since: "0.48.0", RemoveIn: "0.49.0"}, wantErr: "at least 2 minor releases"},
-		{name: "no removal version", dep: Deprecation{Since: "0.48.0"}, wantErr: "without a remove-in version"},
+		{name: "one minor out", dep: Deprecation{Since: "0.48.0", RemoveIn: "0.49.0"}, wantErr: []string{"at least 2 minor releases"}},
+		{name: "no removal version", dep: Deprecation{Since: "0.48.0"}, wantErr: []string{"without a remove-in version"}},
+		{name: "no since-version", dep: Deprecation{RemoveIn: "0.50.0"}, wantErr: []string{"without a since-version"}},
+		{
+			// The record exists even with no versions in it, so the lint
+			// sees it and rejects it rather than mistaking it for no record.
+			name:    "an empty record",
+			dep:     Deprecation{},
+			wantErr: []string{"without a since-version", "without a remove-in version"},
+		},
+		{
+			name:    "a replacement alone is still an empty schedule",
+			dep:     Deprecation{Replacement: "--new"},
+			wantErr: []string{"without a since-version", "without a remove-in version"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			root := &cobra.Command{Use: "dtctl"}
@@ -117,16 +130,21 @@ func TestFlagDeprecationLint(t *testing.T) {
 			DeprecateFlag(child, "old", tt.dep)
 			root.AddCommand(child)
 
+			_, ok := FlagDeprecationOf(child.Flags().Lookup("old"))
+			require.True(t, ok, "DeprecateFlag always leaves a record")
+
 			var found []string
 			for _, err := range Lint(root) {
 				found = append(found, err.Error())
 			}
-			if tt.wantErr == "" {
+			if len(tt.wantErr) == 0 {
 				require.Empty(t, found)
 				return
 			}
 			joined := strings.Join(found, "\n")
-			require.Contains(t, joined, tt.wantErr)
+			for _, want := range tt.wantErr {
+				require.Contains(t, joined, want)
+			}
 			require.Contains(t, joined, "get --old", "the problem must name the flag")
 		})
 	}
@@ -151,6 +169,7 @@ func TestDeprecateFlagRecordsAndMarks(t *testing.T) {
 	require.Equal(t, "since 0.48.0, removal planned in 0.50.0; use --new instead", f.Deprecated)
 	require.True(t, f.Hidden)
 	require.Equal(t, Stable, EffectiveFlag(child, "old"))
+	require.Empty(t, Lint(root))
 
 	_, ok = FlagDeprecationOf(child.Flags().Lookup("new"))
 	require.False(t, ok, "an untouched flag has no record")
@@ -160,4 +179,66 @@ func TestDeprecateFlagRecordsAndMarks(t *testing.T) {
 
 	// A missing flag is a silent no-op, as MarkFlag is.
 	DeprecateFlag(child, "absent", Deprecation{Since: "0.48.0", RemoveIn: "0.50.0"})
+}
+
+// An empty record still gives pflag a message: pflag refuses an empty one,
+// which would leave the flag recorded as deprecated but neither hidden nor
+// warning.
+func TestDeprecateFlagWithAnEmptyRecordStillMarks(t *testing.T) {
+	cmd := &cobra.Command{Use: "get"}
+	cmd.Flags().String("old", "", "")
+	DeprecateFlag(cmd, "old", Deprecation{})
+	f := cmd.Flags().Lookup("old")
+	require.NotEmpty(t, f.Deprecated)
+	require.True(t, f.Hidden)
+}
+
+// A bare MarkDeprecated warns and hides the flag but leaves no record, so the
+// manifest would show it as plain stable and its removal would fail the
+// compat check. The build refuses it.
+func TestRawMarkDeprecatedOnAFlagFailsLint(t *testing.T) {
+	root := &cobra.Command{Use: "dtctl"}
+	root.PersistentFlags().String("legacy", "", "")
+	_ = root.PersistentFlags().MarkDeprecated("legacy", "use --new instead")
+	child := &cobra.Command{Use: "get", RunE: func(*cobra.Command, []string) error { return nil }}
+	child.Flags().String("old", "", "")
+	_ = child.Flags().MarkDeprecated("old", "use --new instead")
+	MarkStable(child)
+	root.AddCommand(child)
+
+	var found []string
+	for _, err := range Lint(root) {
+		found = append(found, err.Error())
+	}
+	joined := strings.Join(found, "\n")
+	require.Contains(t, joined, "get --old: deprecated with MarkDeprecated but has no deprecation record")
+	require.Contains(t, joined, "(global) --legacy: deprecated with MarkDeprecated but has no deprecation record")
+	require.Contains(t, joined, `stability.DeprecateFlag(cmd, "old"`)
+}
+
+// A deprecated global flag is hidden by pflag but still accepted by every
+// command until it is removed, so the manifest keeps it in the (global) group
+// with its record instead of dropping it -- which would read as a withdrawal.
+// A command's own persistent flag is deprecated through the same call.
+func TestDeprecatedPersistentFlagsStayInTheManifest(t *testing.T) {
+	root := &cobra.Command{Use: "dtctl"}
+	root.PersistentFlags().String("legacy", "", "")
+	root.PersistentFlags().String("shim", "", "")
+	_ = root.PersistentFlags().MarkHidden("shim")
+	MarkFlagStable(root, "legacy")
+	DeprecateFlag(root, "legacy", Deprecation{Since: "0.48.0", RemoveIn: "0.50.0"})
+
+	group := &cobra.Command{Use: "get"}
+	group.PersistentFlags().String("scope", "", "")
+	MarkStable(group)
+	DeprecateFlag(group, "scope", Deprecation{Since: "0.48.0", RemoveIn: "0.50.0"})
+	root.AddCommand(group)
+
+	require.NotEmpty(t, group.PersistentFlags().Lookup("scope").Deprecated)
+	require.Empty(t, Lint(root))
+
+	manifest := Manifest(root)
+	require.Regexp(t, `(?m)^  --legacy +stable  deprecated 0\.48\.0 → remove 0\.50\.0  \(declared\)$`, manifest)
+	require.Regexp(t, `(?m)^  --scope +stable  deprecated 0\.48\.0 → remove 0\.50\.0$`, manifest)
+	require.NotContains(t, manifest, "--shim", "a hidden, undeprecated global flag stays out")
 }
