@@ -137,7 +137,7 @@ func TestExecFlags(t *testing.T) {
 		defaultValue string
 	}{
 		{"input", ""},
-		{"wait", "false"},
+		{"no-wait", "false"},
 		{"timeout", "30m0s"},
 		{"show-results", "false"},
 	}

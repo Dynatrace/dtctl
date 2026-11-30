@@ -46,7 +46,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				printSegmentDescribeTable(currentStdout(cmdContext(cmd)), seg)
 				return nil
 			}

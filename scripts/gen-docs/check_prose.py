@@ -206,7 +206,7 @@ def verbs(binary: str) -> set[str]:
     SLOs" -- and those are not invocations. Requiring a real verb in first
     position separates the two without a hand-maintained stop-word list.
     """
-    proc = subprocess.run([binary, "commands", "--full", "-o", "json"],
+    proc = subprocess.run([binary, "commands", "--full", "-o", "json", "--no-agent"],
                           capture_output=True, text=True, timeout=120,
                           env=PROBE_ENV)
     proc.check_returncode()

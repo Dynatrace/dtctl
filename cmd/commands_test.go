@@ -47,6 +47,7 @@ func runCommandsCLI(t *testing.T, args ...string) string {
 }
 
 func TestCommandsCmd_DefaultIsMinimalTOON(t *testing.T) {
+	clearAgentEnvVars(t)
 	out := runCommandsCLI(t)
 
 	// TOON, not JSON.
@@ -73,6 +74,7 @@ func TestCommandsCmd_BriefAddsDetail(t *testing.T) {
 }
 
 func TestCommandsCmd_FullMatchesLegacyOutput(t *testing.T) {
+	clearAgentEnvVars(t)
 	out := runCommandsCLI(t, "--full", "-o", "json")
 
 	require.True(t, json.Valid([]byte(out)), "--full -o json should be valid JSON")

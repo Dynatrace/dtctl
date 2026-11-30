@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/Dynatrace/dtctl/pkg/apply"
 	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/pkg/output"
 	"github.com/Dynatrace/dtctl/pkg/resources/awsmonitoringconfig"
 	"github.com/Dynatrace/dtctl/pkg/resources/azuremonitoringconfig"
 	"github.com/Dynatrace/dtctl/pkg/resources/gcpmonitoringconfig"
@@ -393,15 +395,16 @@ func TestCloudMonitoringGetYAMLApplyKeepsUnmodelledFields(t *testing.T) {
 			if err != nil {
 				t.Fatalf("fixture does not decode: %v", err)
 			}
-			rendered, err := yaml.Marshal(typed)
-			if err != nil {
+			var buf bytes.Buffer
+			if err := output.NewPrinterWithWriter("yaml", &buf).Print(typed); err != nil {
 				t.Fatalf("yaml encode: %v", err)
 			}
+			rendered := buf.Bytes()
 
-			// The modelled keys keep the reflected lowercase names stable
-			// commands have always printed; unmodelled members are added
-			// under their API names.
-			for _, want := range []string{"objectid: " + fx.id, "description: " + fx.name, "dtAttributes:", "tenantInstanceId: null"} {
+			// YAML names every key as JSON does (#623): modelled fields
+			// under their json tags, unmodelled members under their API
+			// names.
+			for _, want := range []string{"objectId: " + fx.id, "description: " + fx.name, "dtAttributes:", "tenantInstanceId: null"} {
 				if !strings.Contains(string(rendered), want) {
 					t.Errorf("yaml output lacks %q:\n%s", want, rendered)
 				}
@@ -428,6 +431,63 @@ func TestCloudMonitoringGetYAMLApplyKeepsUnmodelledFields(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestCloudMonitoringLegacyLowercaseYAMLStillApplies: YAML saved from a dtctl
+// that printed reflected lowercase keys (objectid, deploymentregion) still
+// applies. apply decodes into the typed structs with encoding/json, which
+// matches member names case-insensitively, so each lowercase key fills its
+// modelled field instead of travelling on as an unknown member.
+func TestCloudMonitoringLegacyLowercaseYAMLStillApplies(t *testing.T) {
+	srv := newPutRecordingServer(t)
+	c, err := client.NewForTesting(srv.URL, "test-token")
+	if err != nil {
+		t.Fatalf("client.NewForTesting: %v", err)
+	}
+	c.HTTP().SetRetryCount(0)
+
+	for _, fx := range unmodelledCloudFixtures {
+		t.Run(fx.cloud, func(t *testing.T) {
+			var generic map[string]any
+			if err := json.Unmarshal([]byte(fx.doc), &generic); err != nil {
+				t.Fatalf("fixture does not decode: %v", err)
+			}
+			legacy, err := yaml.Marshal(lowercaseKeys(generic))
+			if err != nil {
+				t.Fatalf("yaml encode: %v", err)
+			}
+			if !strings.Contains(string(legacy), "objectid: "+fx.id) {
+				t.Fatalf("fixture is not in the legacy shape:\n%s", legacy)
+			}
+
+			if _, err := apply.NewApplier(c).Apply(legacy, apply.ApplyOptions{}); err != nil {
+				t.Fatalf("apply of legacy lowercase yaml failed: %v\n%s", err, legacy)
+			}
+			sent := srv.lastPut(t, fx.baseAPI+"/"+fx.id)
+			assertNoCaseDuplicates(t, "", sent)
+			assertPathEquals(t, sent, "value.description", fx.name)
+		})
+	}
+}
+
+// lowercaseKeys lowercases every object key, the way yaml.v3 reflection used
+// to print json-tagged struct fields.
+func lowercaseKeys(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, child := range t {
+			out[strings.ToLower(k)] = lowercaseKeys(child)
+		}
+		return out
+	case []any:
+		for i, child := range t {
+			t[i] = lowercaseKeys(child)
+		}
+		return t
+	default:
+		return v
 	}
 }
 

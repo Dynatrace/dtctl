@@ -210,9 +210,9 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 ## Summary
 
-- commands: 269 stable, 22 experimental, 16 development
+- commands: 270 stable, 21 experimental, 16 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 963
+- entries below (commands + flags): 964
 
 ## Surface
 
@@ -741,6 +741,7 @@ exec slo                             stable
   --timeout                          experimental  since 0.39.0  (declared)
 exec workflow                        experimental  since 0.39.0
   --input                            experimental
+  --no-wait                          experimental
   --params                           experimental
   --show-results                     experimental
   --timeout                          experimental
@@ -930,11 +931,11 @@ inventory arrivals                   experimental
   --since                            experimental
   --stale-after                      experimental
 logs                                 stable
-logs workflow-execution              experimental  since 0.39.0
-  --all                              experimental
+logs workflow-execution              stable
+  --all                              stable
   --follow                           experimental  since 0.39.0  (declared)
-  --task                             experimental
-  --tasks                            experimental
+  --task                             stable
+  --tasks                            stable
 open                                 stable
 open intent                          stable
   --browser                          stable

@@ -23,14 +23,14 @@ type Profile struct {
 	// Name is the profile's key in the profiles map (or the built-in preset
 	// name). It is populated at resolution time and never serialized — the map
 	// key already carries it.
-	Name string `yaml:"-"`
+	Name string `json:"-" yaml:"-"`
 	// Description is a human-readable summary of the profile's purpose.
-	Description string `yaml:"description,omitempty"`
+	Description string `json:"description,omitempty" yaml:"description,omitempty"`
 	// Commands is the allowlist of command-path prefixes. An entry matches a
 	// command when it equals or is a segment-prefix of that command's path, so
 	// listing a parent verb (e.g. "describe") includes its whole subtree. There
 	// is no denylist — everything not matched (and not always-available) is masked.
-	Commands []string `yaml:"commands,omitempty"`
+	Commands []string `json:"commands,omitempty" yaml:"commands,omitempty"`
 }
 
 // alwaysAvailableCommands is the irreducible core allowed regardless of the

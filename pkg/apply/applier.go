@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"strings"
 
 	"github.com/Dynatrace/dtctl/pkg/client"
 	"github.com/Dynatrace/dtctl/pkg/hook"
@@ -604,16 +605,22 @@ func detectResourceType(data []byte) (ResourceType, bool, error) {
 		}
 	}
 
-	// SLOs have "criteria" and "name" fields (and optionally customSli or sliReference)
+	// SLOs have "name" plus "criteria" and/or an SLI (customSli or
+	// sliReference). Output omits an empty criteria list, so an SLI alone is
+	// enough to recognize an exported SLO. An SLO has no "type": a document
+	// whose own type is set (acme:config) keeps its type even if its content
+	// happens to carry a customSli.
+	_, hasDocType := raw["type"].(string)
+	if _, hasName := raw["name"]; hasName && !hasDocType {
+		if _, hasCustomSli := rawField(raw, "customSli"); hasCustomSli {
+			return ResourceSLO, false, nil
+		}
+		if _, hasSliRef := rawField(raw, "sliReference"); hasSliRef {
+			return ResourceSLO, false, nil
+		}
+	}
 	if _, hasCriteria := raw["criteria"]; hasCriteria {
 		if _, hasName := raw["name"]; hasName {
-			// Check for SLO-specific fields
-			if _, hasCustomSli := raw["customSli"]; hasCustomSli {
-				return ResourceSLO, false, nil
-			}
-			if _, hasSliRef := raw["sliReference"]; hasSliRef {
-				return ResourceSLO, false, nil
-			}
 			// If it has criteria and name but no tasks/trigger, it's likely an SLO
 			if _, hasTasks := raw["tasks"]; !hasTasks {
 				return ResourceSLO, false, nil
@@ -622,14 +629,14 @@ func detectResourceType(data []byte) (ResourceType, bool, error) {
 	}
 
 	// Buckets have "bucketName" and "table" fields
-	if _, hasBucketName := raw["bucketName"]; hasBucketName {
+	if _, hasBucketName := rawField(raw, "bucketName"); hasBucketName {
 		if _, hasTable := raw["table"]; hasTable {
 			return ResourceBucket, false, nil
 		}
 	}
 
 	// Settings objects have "schemaId"/"schemaid", "scope", and "value" fields
-	// Check both camelCase (API format) and lowercase (YAML format)
+	// Check both camelCase (API and current YAML format) and lowercase (YAML saved before 1.0)
 	var schemaIDValue string
 	hasSchemaID := false
 	if v, ok := raw["schemaId"].(string); ok {
@@ -698,7 +705,7 @@ func detectResourceType(data []byte) (ResourceType, bool, error) {
 
 	// Anomaly Detector detection (flattened format): "analyzer" with "name" subfield + "eventTemplate"
 	if analyzerRaw, hasAnalyzer := raw["analyzer"]; hasAnalyzer {
-		if _, hasEventTemplate := raw["eventTemplate"]; hasEventTemplate {
+		if _, hasEventTemplate := rawField(raw, "eventTemplate"); hasEventTemplate {
 			if analyzerMap, ok := analyzerRaw.(map[string]interface{}); ok {
 				if _, hasName := analyzerMap["name"]; hasName {
 					return ResourceAnomalyDetector, false, nil
@@ -710,13 +717,13 @@ func detectResourceType(data []byte) (ResourceType, bool, error) {
 	// Filter segments: "includes" + "isPublic" is a positive, segment-specific marker.
 	// We also check for "name" since it's required, and exclude known overlapping resources.
 	if _, hasIncludes := raw["includes"]; hasIncludes {
-		if _, hasIsPublic := raw["isPublic"]; hasIsPublic {
+		if _, hasIsPublic := rawField(raw, "isPublic"); hasIsPublic {
 			return ResourceSegment, false, nil
 		}
 		// Fallback: "includes" + "name" without workflow/bucket/SLO markers
 		if _, hasName := raw["name"]; hasName {
 			_, hasTasks := raw["tasks"]
-			_, hasBucketName := raw["bucketName"]
+			_, hasBucketName := rawField(raw, "bucketName")
 			_, hasCriteria := raw["criteria"]
 			if !hasTasks && !hasBucketName && !hasCriteria {
 				return ResourceSegment, false, nil
@@ -734,6 +741,18 @@ func detectResourceType(data []byte) (ResourceType, bool, error) {
 	}
 
 	return ResourceUnknown, false, fmt.Errorf("could not detect resource type from file content")
+}
+
+// rawField looks key up in a decoded document under its API spelling and,
+// failing that, all-lowercase: `-o yaml` printed lowercased field names
+// (bucketname, customsli) before 1.0, and files saved then must still be
+// recognized.
+func rawField(raw map[string]interface{}, key string) (interface{}, bool) {
+	if v, ok := raw[key]; ok {
+		return v, true
+	}
+	v, ok := raw[strings.ToLower(key)]
+	return v, ok
 }
 
 // dryRun validates what would be applied without actually applying.
@@ -821,8 +840,8 @@ func (a *Applier) dryRun(resourceType ResourceType, data []byte, opts ApplyOptio
 }
 
 // objectIDFromDoc reads the settings-style object id out of a decoded payload.
-// The field is spelled "objectId" by the API and "objectid" by a YAML
-// round-trip, and neither is ever an "id".
+// The field is spelled "objectId" by the API and by `-o yaml`, and "objectid"
+// in YAML saved before 1.0; neither is ever an "id".
 func objectIDFromDoc(doc map[string]interface{}) string {
 	if id, _ := doc["objectId"].(string); id != "" {
 		return id

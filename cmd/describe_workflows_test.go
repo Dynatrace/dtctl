@@ -389,6 +389,7 @@ func newDescribeWorkflowMockServer(t *testing.T) *testutil.MockServer {
 
 func setupDescribeWorkflowTest(t *testing.T, url string) {
 	t.Helper()
+	clearAgentEnvVars(t)
 	configPath, cleanup := testutil.SetupTestConfig(t, url)
 	t.Cleanup(cleanup)
 

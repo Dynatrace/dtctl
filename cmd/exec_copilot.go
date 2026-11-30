@@ -106,6 +106,9 @@ Examples:
 				if err != nil {
 					return err
 				}
+				if ok, err := printAgentResult(cmdContext(cmd), "exec", "copilot", result); ok {
+					return err
+				}
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), result.Text)
 			}
 
@@ -118,6 +121,7 @@ Examples:
 	// only an explicitly empty --file.
 	rejectEmptyFlag(c, "file")
 	c.Flags().Bool("stream", false, "stream response in real-time")
+	markAgentStreamFlag(c, "stream", "run the command without --stream; the whole answer arrives in result.text")
 	c.Flags().String("chat-context", "", "additional context for the conversation")
 	stability.MarkFlagStable(c, "chat-context")
 	c.Flags().String("instruction", "", "formatting instructions (e.g., 'Answer in bullet points')")
@@ -180,7 +184,7 @@ Examples:
 			}
 
 			// Check output format
-			if outputFormat(cmdContext(cmd)) == "" || outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				// Default: just print the DQL
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), result.DQL)
 				return nil
@@ -251,7 +255,7 @@ Examples:
 			}
 
 			// Check output format
-			if outputFormat(cmdContext(cmd)) == "" || outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				// Default: print summary and explanation
 				fmt.Fprintf(currentStdout(cmdContext(cmd)), "Summary: %s\n\n%s\n", result.Summary, result.Explanation)
 				return nil
@@ -318,7 +322,7 @@ Examples:
 			}
 
 			// Check output format
-			if outputFormat(cmdContext(cmd)) == "" || outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				printer := newPrinterCtx(cmdContext(cmd))
 				return printer.Print(result.Documents)
 			}

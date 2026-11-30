@@ -9,4 +9,3 @@
 - id: custom:my-custom-extension
   name: Custom Metrics Collector
   type: EXTENSION_2
-  description: ""
