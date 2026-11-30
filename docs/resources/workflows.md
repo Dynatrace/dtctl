@@ -28,6 +28,7 @@ Dynatrace Automation workflows let you orchestrate multi-step processes, from sc
 | describe | workflow-execution | `dtctl describe workflow-execution` | Show details of a specific resource | no | read |
 | get | workflow-executions | `dtctl get workflow-executions` | Display one or many resources | no | read |
 | logs | workflow-execution | `dtctl logs workflow-execution` | Print logs for resources | no | read |
+| get | workflow-execution-task-result | `dtctl get workflow-execution-task-result` | Display one or many resources | no | read |
 
 
 ## Flags

@@ -373,7 +373,7 @@ func init() {
 	describeCmd.AddCommand(describeDocumentCmd)
 	describeCmd.AddCommand(describeSegmentCmd)
 	describeCmd.AddCommand(describeAnomalyDetectorCmd)
-	describeCmd.AddCommand(describeHubExtensionCmd, newDescribeHubExtensionsDeprecatedCmd())
+	describeCmd.AddCommand(describeHubExtensionCmd)
 	describeCmd.AddCommand(describeAnalyzerCmd)
 	describeCmd.AddCommand(describeAPICmd)
 	describeCmd.AddCommand(describeEnvironmentCmd)

@@ -194,7 +194,7 @@ func newGetAWSMonitoringConfigFeatureSetsCmd() *cobra.Command {
 
 func init() {
 	getAWSProviderCmd.AddCommand(getAWSConnectionCmd)
-	getAWSProviderCmd.AddCommand(getAWSMonitoringConfigCmd, newGetAWSMonitoringDeprecatedCmd())
+	getAWSProviderCmd.AddCommand(getAWSMonitoringConfigCmd)
 	getAWSProviderCmd.AddCommand(getAWSMonitoringConfigRegionsCmd)
 	getAWSProviderCmd.AddCommand(getAWSMonitoringConfigFeatureSetsCmd)
 }

@@ -47,7 +47,7 @@ Supported resources:
   notifications               users                   groups
   edgeconnect (ec)            sdk-versions            analyzers
   copilot-skills              lookup-tables (lu)      trash
-  workflow-executions (wfe)   wfe-task-result         extensions (ext)
+  workflow-executions (wfe)   extensions (ext)        workflow-execution-task-result
   extension-configs (extcfg)  documents (doc)         anomaly-detectors (ad)
   hub-extensions              hub-extension-releases  apis
   environment                 license                 license-settings
@@ -139,7 +139,7 @@ func init() {
 	getCmd.AddCommand(getWorkflowsCmd)
 	getCmd.AddCommand(getSchedulingRulesCmd)
 	getCmd.AddCommand(getWorkflowExecutionsCmd)
-	getCmd.AddCommand(getWfeTaskResultCmd, newGetWfeTaskResultDeprecatedCmd())
+	getCmd.AddCommand(getWfeTaskResultCmd)
 	getCmd.AddCommand(getDashboardsCmd)
 	getCmd.AddCommand(getNotebooksCmd)
 	getCmd.AddCommand(getTrashCmd)

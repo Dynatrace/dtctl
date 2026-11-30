@@ -243,7 +243,7 @@ func newGetGCPMonitoringConfigFeatureSetsCmd() *cobra.Command {
 func init() {
 	getGCPConnectionCmd.AddCommand(getGCPConnectionPrincipalCmd)
 	getGCPProviderCmd.AddCommand(getGCPConnectionCmd)
-	getGCPProviderCmd.AddCommand(getGCPMonitoringConfigCmd, newGetGCPMonitoringDeprecatedCmd())
+	getGCPProviderCmd.AddCommand(getGCPMonitoringConfigCmd)
 	getGCPProviderCmd.AddCommand(getGCPMonitoringConfigLocationsCmd)
 	getGCPProviderCmd.AddCommand(getGCPMonitoringConfigFeatureSetsCmd)
 }

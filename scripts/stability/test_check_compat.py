@@ -239,31 +239,6 @@ class ReplacedByGlobalTest(unittest.TestCase):
             self.assertEqual(replaced, [])
 
 
-class DeprecatedCommandRemovalTest(unittest.TestCase):
-    BASE = [
-        "get wfe-task-result           stable  deprecated 0.48.0 → remove 0.50.0",
-        "  --task                      stable",
-        "get widgets                   stable",
-        "  --limit                     stable",
-    ]
-
-    def check(self, head):
-        return cc.withdrawal_findings(
-            cc.surface(manifest(*self.BASE)), cc.surface(manifest(*head)))
-
-    def test_removing_a_deprecated_command_removes_its_flags(self):
-        removed, _, _ = self.check(self.BASE[2:])
-        self.assertEqual(removed, [])
-
-    def test_a_flag_of_a_deprecated_command_that_stays_is_still_checked(self):
-        removed, _, _ = self.check([self.BASE[0]] + self.BASE[2:])
-        self.assertEqual(removed, ["get wfe-task-result --task"])
-
-    def test_flags_of_a_command_that_was_not_deprecated_are_checked(self):
-        removed, _, _ = self.check(self.BASE[:2])
-        self.assertEqual(removed, ["get widgets", "get widgets --limit"])
-
-
 class UndeclaredTest(unittest.TestCase):
     # The base as main has it before the tag existed: no line says (declared).
     BASE = [

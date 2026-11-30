@@ -145,7 +145,7 @@ func TestGetWfeTaskResult_AgentMode(t *testing.T) {
 		t.Errorf("expected verb=get, got %v", context["verb"])
 	}
 	if context["resource"] != "workflow-execution-task-result" {
-		t.Errorf("expected resource=wfe-task-result, got %v", context["resource"])
+		t.Errorf("expected resource=workflow-execution-task-result, got %v", context["resource"])
 	}
 }
 

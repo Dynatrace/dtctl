@@ -1682,6 +1682,20 @@ var removedAliases = map[string]string{
 	"delete filter-segments":   "segment",
 }
 
+// renamedCommands are command names #850 replaced with ones that follow the
+// tree's naming rules (no abbreviations, plural under get, singular under
+// describe, the settings noun every other verb uses), keyed by "<parent path>
+// <old name>" and mapped to the new name. The old names were removed before
+// 1.0 without a deprecation cycle; removedAliasError points at the new name.
+var renamedCommands = map[string]string{
+	"get wfe-task-result":     "workflow-execution-task-result",
+	"edit setting":            "settings",
+	"describe hub-extensions": "hub-extension",
+	"get aws monitoring":      "monitoring-configs",
+	"get azure monitoring":    "monitoring-configs",
+	"get gcp monitoring":      "monitoring-configs",
+}
+
 // removedAliasError answers a command line that names a removed alias before
 // cobra parses it. Parsing would fail first on a flag the verb does not know
 // (`create filter-segment -f x.yaml` dies on -f) or run a verb that has no
@@ -1689,34 +1703,55 @@ var removedAliases = map[string]string{
 // never be reached. The correction is the caller's own argv with only the
 // alias replaced: every flag stays where it was typed, --context included, so
 // running it targets the same environment.
+//
+// The same answer covers a command renamed in #850 (renamedCommands), whose
+// parent may sit below the verb (`get aws monitoring`).
 func removedAliasError(root *cobra.Command, argv []string) error {
-	verb, _, err := root.Find(argv)
-	if err != nil || verb == nil || verb.Parent() != root {
+	parent, _, err := root.Find(argv)
+	if err != nil || parent == nil || parent == root {
 		return nil
 	}
-	idx := positionalIndexes(verb, argv)
-	if len(idx) < 2 || (argv[idx[0]] != verb.Name() && !slices.Contains(verb.Aliases, argv[idx[0]])) {
+	var chain []*cobra.Command
+	for c := parent; c != nil && c != root; c = c.Parent() {
+		chain = append([]*cobra.Command{c}, chain...)
+	}
+	idx := positionalIndexes(parent, argv)
+	if len(idx) <= len(chain) {
 		return nil
 	}
-	alias := argv[idx[1]]
-	to, ok := removedAliases[verb.Name()+" "+alias]
+	for i, c := range chain {
+		if w := argv[idx[i]]; w != c.Name() && !slices.Contains(c.Aliases, w) {
+			return nil
+		}
+	}
+	pos := idx[len(chain)]
+	alias := argv[pos]
+	key := commandPathRelative(parent, root) + " " + alias
+	reason := "alias removed"
+	to, ok := removedAliases[key]
+	if !ok {
+		to, ok = renamedCommands[key]
+		reason = "renamed"
+	}
 	if !ok {
 		return nil
 	}
 	// The surface guards (profile, blocked commands, stability floor,
 	// deprecated surface) answer first: a masked verb or a masked target gets
 	// its own refusal from cobra, never a hint that names the hidden command.
-	if surfaceMasked(verb) {
-		return nil
+	for _, c := range chain {
+		if surfaceMasked(c) {
+			return nil
+		}
 	}
-	if target, _, err := verb.Find([]string{to}); err != nil || target == verb || surfaceMasked(target) {
+	if target, _, err := parent.Find([]string{to}); err != nil || target == parent || surfaceMasked(target) {
 		return nil
 	}
 	corrected := slices.Clone(argv)
-	corrected[idx[1]] = to
+	corrected[pos] = to
 	return &suggest.CommandError{
 		Command:    alias,
-		Message:    fmt.Sprintf("unknown resource type %q (alias removed)", alias),
+		Message:    fmt.Sprintf("unknown resource type %q (%s)", alias, reason),
 		Suggestion: &suggest.Suggestion{Value: to},
 		Runnable:   []string{"dtctl " + strings.Join(quoteCommandArgs(corrected), " ")},
 	}

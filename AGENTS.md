@@ -115,7 +115,6 @@ stability.MarkFlag(queryCmd, "spill", stability.Experimental, "0.39.0")
 stability.MarkFlagStable(queryCmd, "limit")                  // a new flag on a stable command
 stability.DeprecateFlag(c, "deleted-after", stability.Deprecation{ // renamed flag: record, not bare MarkDeprecated
 	Since: "0.48.0", RemoveIn: "1.0.0", Replacement: "--deleted-since"})
-stability.DeprecatedAlias(newGetWfeTaskResultCmd, "wfe-task-result", d) // a renamed command keeps its old name
 addDevelopmentCommand(rootCmd, accountCmd, "account")        // top-level, in cmd/
 cmd.AddDevelopmentCommand(serve.NewCommand(), "serve")       // wired from main
 ```

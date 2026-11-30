@@ -12,7 +12,18 @@ import (
 // noun reduces a command name to the thing it names, so the singular and
 // plural spellings of one resource (`get segments`, `describe segment`) count
 // as the same noun.
-func noun(name string) string { return strings.TrimSuffix(name, "s") }
+func noun(name string) string {
+	n := strings.TrimSuffix(name, "s")
+	if same, ok := sameNoun[n]; ok {
+		return same
+	}
+	return n
+}
+
+// sameNoun maps a name onto the one its family uses under other verbs:
+// `get <cloud> monitoring-configs` (#850) lists what create, describe, edit
+// and the rest call `<cloud> monitoring`.
+var sameNoun = map[string]string{"monitoring-config": "monitoring"}
 
 // TestAliasesNameOnlyTheirOwnCommand holds every alias in the complete command
 // tree to the 1.0 rule (#851): an alias is a shortening of its command's name
@@ -64,8 +75,6 @@ var aliasShapeExceptions = map[string]string{
 	"token revoke":                      "deleting a token is revoking it",
 	"delete-context rm-ctx":             "the Unix spelling of delete",
 	"delete-credentials rm-credentials": "the Unix spelling of delete",
-	"workflows wf":                      "wfe-task-result is named after workflow executions, the family wf belongs to",
-	"workflow wf":                       "wfe-task-result is named after workflow executions, the family wf belongs to",
 }
 
 // readsAsVerb are shortenings every command-line user already reads as a
@@ -163,7 +172,7 @@ func aliasShapeProblem(alias, name, qualified string, resources []string) string
 			continue
 		}
 		// A resource of the same family (`extension-config` for `ext`) or
-		// one built from the alias itself (`wfe-task-result`) is not misread.
+		// one built from the alias itself (`<alias>-...`) is not misread.
 		if strings.HasPrefix(other, noun(name)) || other[len(alias)] == '-' {
 			continue
 		}

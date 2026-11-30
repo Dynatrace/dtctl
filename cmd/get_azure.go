@@ -225,7 +225,7 @@ func init() {
 	getCmd.AddCommand(getAzureProviderCmd)
 
 	getAzureProviderCmd.AddCommand(getAzureConnectionCmd)
-	getAzureProviderCmd.AddCommand(getAzureMonitoringConfigCmd, newGetAzureMonitoringDeprecatedCmd())
+	getAzureProviderCmd.AddCommand(getAzureMonitoringConfigCmd)
 	getAzureProviderCmd.AddCommand(getAzureMonitoringConfigLocationsCmd)
 	getAzureProviderCmd.AddCommand(getAzureMonitoringConfigFeatureSetsCmd)
 }
