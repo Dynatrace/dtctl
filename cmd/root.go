@@ -442,6 +442,11 @@ func adviseFlag(cmd *cobra.Command, flag string) *suggest.FlagError {
 			Message: "unknown flag --query — pass the DQL text as the positional argument: dtctl query 'fetch ...'"}
 	case flag == "dry-run":
 		return &suggest.FlagError{Flag: flag, Message: dryRunUnavailableMessage(cmd)}
+	case flag == "wait" && cmd.Flags().Lookup("no-wait") != nil:
+		// The closest name, --no-wait, is the opposite of what the caller asked
+		// for, so say what replaced --wait instead of suggesting it.
+		return &suggest.FlagError{Flag: flag,
+			Message: fmt.Sprintf("unknown flag --wait — --wait was removed: %s waits by default; use --no-wait to return immediately", cmd.CommandPath())}
 	}
 	if to, ok := renamedCloudFlag(cmd, flag); ok {
 		return &suggest.FlagError{Flag: flag,
