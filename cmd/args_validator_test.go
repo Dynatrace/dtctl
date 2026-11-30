@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"reflect"
 	"runtime"
 	"sort"
@@ -24,6 +25,9 @@ var argsExempt = map[string]string{}
 // (cobra.NoArgs, ExactArgs, MaximumNArgs, ...), because cobra's default for a
 // leaf is to accept anything and the command then ignores it.
 func TestLeafCommandsValidateArgs(t *testing.T) {
+	// Start from the as-registered tree: an earlier test that left a mutated
+	// tree behind would otherwise turn parents into argument-less "leaves".
+	restorePristineTree(context.Background())
 	applyDevelopmentRegistration(map[string]bool{config.DevelopmentAll: true})
 	defer applyDevelopmentRegistration(nil)
 

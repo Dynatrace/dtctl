@@ -129,7 +129,7 @@ reaches runtime undeclared resolves to `experimental` — never `stable`
 the answer is a declaration.
 
 Hidden commands are **not** exempt. Hiding removes a command from help, not from
-the tree: `dtctl exec dql` still runs, so it still carries a contract.
+the tree: `dtctl exec api` still runs, so it still carries a contract.
 
 **Pre-1.0, the tier carries the contract and the version number does not.**
 release-please runs with `bump-minor-pre-major`, so a break ships as a minor
@@ -374,7 +374,7 @@ never exempted by file.
 
 1. **dtctl mirrors the environment's API index and filters nothing.** A dtctl-side filter would have to hard-code which APIs to conceal, and in an open-source tool that list *is* the disclosure. Resolution consults only what the index returned — never synthesize a candidate path from a name and retry it, which would turn a name lookup into an existence oracle.
 2. **The HTTP method never decides the safety gate.** `resapi.Classify` takes the stricter of the method floor and the specification's declared scope; POST's floor is `OperationRead`, because plenty of read-only endpoints are POSTs. Unresolvable → `OperationDelete`. There is deliberately no flag to assert an operation.
-3. **`exec api` should not end up as the integration target.** That is advice about where an integration belongs (a native command, with `dtctl get apis --uncovered` as the backlog), not a statement about its stability contract: `exec api` and `exec dql` are `stable`, so the command's shape is additive-only like any other stable command, and what it reaches is whatever the environment's APIs offer (#544). The constraints that back the advice are real: it stays `Hidden` (present in `dtctl commands --full` via `unadvertisedResources` in `pkg/commands/listing.go`, absent from `--help` and the compact catalogs), it names the native command whenever one covers the path, and no command profile grants it.
+3. **`exec api` should not end up as the integration target.** That is advice about where an integration belongs (a native command, with `dtctl get apis --uncovered` as the backlog), not a statement about its stability contract: `exec api` is `stable`, so the command's shape is additive-only like any other stable command, and what it reaches is whatever the environment's APIs offer (#544). The constraints that back the advice are real: it stays `Hidden` (present in `dtctl commands --full` via `unadvertisedResources` in `pkg/commands/listing.go`, absent from `--help` and the compact catalogs), it names the native command whenever one covers the path, and no command profile grants it.
 4. **No committed artifact names a non-public API.** Help text, examples, golden files, and E2E fixtures are synthetic; live tests assert invariants of the mechanism, never a list of expected APIs.
 
 ## Design Principles

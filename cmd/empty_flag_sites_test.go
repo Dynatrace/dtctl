@@ -95,7 +95,6 @@ var optionalNonEmptyFlags = []flagSite{
 	{updateGCPMonitoringConfigCmd, "locations"},
 	{updateGCPMonitoringConfigCmd, "feature-sets"},
 	{updateExtensionCmd, "version"},
-	{execDQLCmd, "file"},
 	{queryCmd, "file"},
 	{verifyQueryCmd, "file"},
 	{waitQueryCmd, "file"},

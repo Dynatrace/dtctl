@@ -369,7 +369,7 @@ func Declared(cmd *cobra.Command) bool { return Of(cmd) != Undeclared }
 //     turn a single reviewed decision into eight.
 //
 // Hidden commands are *not* exempt. Hiding a command removes it from help, not
-// from the tree: `dtctl exec dql` still runs, so something still has to decide
+// from the tree: `dtctl exec api` still runs, so something still has to decide
 // whether a stable floor accepts it. Leaving that to the fallback would demote
 // three working commands as a side effect of a docs decision.
 func DeclarationRequired(cmd *cobra.Command, root *cobra.Command) bool {

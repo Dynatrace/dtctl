@@ -300,12 +300,11 @@ func buildWorkflowExecutionRequest(cmd *cobra.Command) (exec.WorkflowExecutionRe
 	if cmd.Flags().Lookup("input").Changed {
 		inputJSONValues = append(inputJSONValues, inputJSONValue)
 	}
-	paramStrings, _ := cmd.Flags().GetStringSlice("params")
 
-	return buildWorkflowExecutionRequestFromValues(inputJSONValues, paramStrings)
+	return buildWorkflowExecutionRequestFromValues(inputJSONValues)
 }
 
-func buildWorkflowExecutionRequestFromValues(inputJSONValues []string, paramStrings []string) (exec.WorkflowExecutionRequest, error) {
+func buildWorkflowExecutionRequestFromValues(inputJSONValues []string) (exec.WorkflowExecutionRequest, error) {
 	request := exec.WorkflowExecutionRequest{}
 
 	if len(inputJSONValues) > 1 {
@@ -317,17 +316,6 @@ func buildWorkflowExecutionRequestFromValues(inputJSONValues []string, paramStri
 			return request, err
 		}
 		request.Input = input
-	}
-
-	params, err := exec.ParseParams(paramStrings)
-	if err != nil {
-		return request, err
-	}
-	if len(params) > 0 {
-		request.Params = make(map[string]any, len(params))
-		for key, value := range params {
-			request.Params[key] = value
-		}
 	}
 
 	return request, nil
@@ -354,10 +342,7 @@ func parseWorkflowInputJSON(raw string) (map[string]any, error) {
 func registerWorkflowExecFlags(cmd *cobra.Command) {
 	var inputJSON string
 	cmd.Flags().Var(&singleUseStringValue{value: &inputJSON}, "input", "workflow input as a JSON object")
-	cmd.Flags().StringSlice("params", []string{}, "workflow parameters (key=value)")
 	cmd.Flags().Bool("wait", false, "wait for workflow execution to complete")
 	cmd.Flags().Duration("timeout", 30*time.Minute, "timeout when waiting for completion")
 	cmd.Flags().Bool("show-results", false, "print the result of each task after execution completes (requires --wait)")
-	_ = cmd.Flags().MarkDeprecated("params", "It targets legacy execution metadata. Workflow input must be provided as a JSON object via --input.")
-	_ = cmd.Flags().MarkHidden("params")
 }

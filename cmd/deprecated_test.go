@@ -14,10 +14,10 @@ import (
 // newDeprecatedTree builds a tree with one deprecated command, one stable
 // command carrying a deprecated flag, and one of each with nothing scheduled.
 //
-// Synthetic because the real tree has no deprecated command at all today and
-// exactly one deprecated flag (`exec workflow --params`). A fixture that
-// depended on that would start passing vacuously the moment the flag is
-// removed, which is precisely the release this mode exists to prepare for.
+// Synthetic because the real tree may carry no deprecated surface at all (the
+// last deprecated flags were removed before 1.0). A fixture that depended on
+// real surface would start passing vacuously the moment it is removed, which
+// is precisely the release this mode exists to prepare for.
 func newDeprecatedTree() *cobra.Command {
 	root := &cobra.Command{Use: "dtctl"}
 

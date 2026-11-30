@@ -110,8 +110,8 @@ lands:
 # which of a hundred invocations still depends on dated surface.
 export DTCTL_NO_DEPRECATED=1
 ./scripts/nightly-report.sh
-# error: this context accepts no deprecated surface: flag --params of command
-#        "exec workflow", deprecated: ... use --input instead.
+# error: this context accepts no deprecated surface: flag --old-name of command
+#        "get workflows", deprecated: ... use --new-name instead.
 ` + "```" + `
 
 Orthogonal to the floor, and not a tier: a deprecated command is still stable

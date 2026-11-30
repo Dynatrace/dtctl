@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -127,66 +126,9 @@ func TestExecWorkflowRunE_SetsMonitorQueryParamWhenWaiting(t *testing.T) {
 	}
 }
 
-func TestExecWorkflowRunE_SendsLegacyParamsCompatibilityRequestAndWarning(t *testing.T) {
-	ms := testutil.NewMockServer(t, map[string]http.HandlerFunc{
-		"/platform/automation/v1/workflows/wf-123/run": func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != http.MethodPost {
-				t.Fatalf("unexpected method: %s", r.Method)
-			}
-
-			requestBody := decodeWorkflowRunRequestBody(t, r.Body)
-			params, ok := requestBody["params"].(map[string]any)
-			if !ok {
-				t.Fatalf("expected request body to contain legacy params, got %#v", requestBody["params"])
-			}
-			if params["severity"] != "high" {
-				t.Fatalf("expected severity=high, got %#v", params["severity"])
-			}
-			if _, exists := requestBody["input"]; exists {
-				t.Fatalf("expected legacy params compatibility request to omit workflow input, got %#v", requestBody)
-			}
-
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"id":"exec-456","workflow":"wf-123","state":"RUNNING"}`))
-		},
-	})
-	defer ms.Close()
-
-	configPath, cleanup := testutil.SetupTestConfig(t, ms.URL)
-	defer cleanup()
-
-	origCfgFile := cfgFile(context.Background())
-	defer func() {
-		gFlags.cfgFile = origCfgFile
-	}()
-	gFlags.cfgFile = configPath
-
-	cmd := newExecWorkflowRunCmdForTest()
-	var stderr bytes.Buffer
-	cmd.SetErr(&stderr)
-	cmd.Flags().SetOutput(&stderr)
-
-	err := cmd.ParseFlags([]string{"--params", "severity=high"})
-	if err != nil {
-		t.Fatalf("ParseFlags() error = %v", err)
-	}
-	if !strings.Contains(stderr.String(), "deprecated") {
-		t.Fatalf("expected deprecation warning, got %q", stderr.String())
-	}
-
-	err = cmd.RunE(cmd, []string{"wf-123"})
-	if err != nil {
-		t.Fatalf("RunE() error = %v", err)
-	}
-	if ms.RequestCount != 1 {
-		t.Fatalf("expected 1 request, got %d", ms.RequestCount)
-	}
-}
-
 func TestBuildWorkflowExecutionRequest_BuildsWorkflowInputFromFlagValue(t *testing.T) {
 	request, err := buildWorkflowExecutionRequestFromValues(
 		[]string{`{"severity":"high","count":3,"options":{"dryRun":true},"items":["a",false,null]}`},
-		nil,
 	)
 	if err != nil {
 		t.Fatalf("buildWorkflowExecutionRequest() error = %v", err)
@@ -240,7 +182,7 @@ func TestBuildWorkflowExecutionRequest_RejectsInvalidWorkflowInput(t *testing.T)
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := buildWorkflowExecutionRequestFromValues(tt.inputValues, nil)
+			_, err := buildWorkflowExecutionRequestFromValues(tt.inputValues)
 			if err == nil {
 				t.Fatal("expected invalid workflow input to be rejected")
 			}
@@ -267,30 +209,12 @@ func TestExecWorkflowInputFlagSurvivesFlagReset(t *testing.T) {
 	}
 }
 
-func TestExecWorkflowParamsFlagHiddenFromUsage(t *testing.T) {
-	usage := newExecWorkflowRunCmdForTest().UsageString()
-	if strings.Contains(usage, "--params") {
-		t.Fatalf("expected --params to be hidden from usage, got: %s", usage)
-	}
-}
-
-func TestExecWorkflowParamsFlagEmitsDeprecationWarning(t *testing.T) {
-	var stderr bytes.Buffer
+func TestExecWorkflowParamsFlagRemoved(t *testing.T) {
+	// --params was deprecated in favor of --input and removed before 1.0.
 	cmd := newExecWorkflowRunCmdForTest()
-	cmd.SetErr(&stderr)
-	cmd.Flags().SetOutput(&stderr)
-
-	err := cmd.ParseFlags([]string{"--params", "env=prod"})
-	if err != nil {
-		t.Fatalf("ParseFlags() error = %v", err)
-	}
-
-	output := stderr.String()
-	if !strings.Contains(output, "deprecated") {
-		t.Fatalf("expected deprecation warning, got: %q", output)
-	}
-	if !strings.Contains(output, "--input") {
-		t.Fatalf("expected migration guidance in warning, got: %q", output)
+	cmd.SetErr(io.Discard)
+	if err := cmd.ParseFlags([]string{"--params", "env=prod"}); err == nil {
+		t.Fatal("expected --params to be an unknown flag")
 	}
 }
 

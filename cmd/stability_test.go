@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -348,21 +349,33 @@ func TestStabilityErrorMapsToItsOwnCode(t *testing.T) {
 	}
 }
 
-func TestLegacyExperimentalEnvVarsStillEnableTheirFeature(t *testing.T) {
-	// Honored as deprecated aliases so an existing script or deployment does
-	// not break on upgrade.
-	t.Setenv("DTCTL_EXPERIMENTAL_ACCOUNT", "1")
-	enabled := legacyDevelopmentFeatures(context.Background(), nil)
-	if !enabled[accountDevelopmentFeature] {
-		t.Error("DTCTL_EXPERIMENTAL_ACCOUNT no longer enables the account feature")
+func TestRetiredExperimentalEnvVarsOnlySignpost(t *testing.T) {
+	// The pre-tier per-feature variables were removed before 1.0: they enable
+	// nothing, but a caller who still sets one gets the development-feature
+	// error naming DTCTL_DEVELOPMENT rather than a bare "unknown command".
+	prev := agentMode(context.Background())
+	gFlags.agentMode = false
+	t.Cleanup(func() { gFlags.agentMode = prev })
+
+	t.Setenv(config.EnvConfig, filepath.Join(t.TempDir(), "absent.yaml"))
+	t.Setenv(config.DevelopmentEnvVar, "")
+	if err := os.Unsetenv(config.DevelopmentEnvVar); err != nil {
+		t.Fatal(err)
 	}
 
-	// An unset legacy variable is silence, not an explicit off, so it must not
-	// override an opt-in expressed the current way.
-	t.Setenv("DTCTL_EXPERIMENTAL_ACCOUNT", "")
-	enabled = legacyDevelopmentFeatures(context.Background(), map[string]bool{accountDevelopmentFeature: true})
-	if !enabled[accountDevelopmentFeature] {
-		t.Error("an unset legacy variable turned off a current opt-in")
+	for _, envVar := range []string{"DTCTL_EXPERIMENTAL_ACCOUNT", "DTCTL_EXPERIMENTAL_SERVE"} {
+		t.Setenv(envVar, "1")
+	}
+	enabled, signpost := resolveDevelopmentFeatures(context.Background(), nil)
+	if stability.Enabled(accountDevelopmentFeature, enabled) || stability.Enabled("serve", enabled) {
+		t.Errorf("a retired DTCTL_EXPERIMENTAL_* variable still enables a feature: %v", enabled)
+	}
+	if !signpost {
+		t.Error("a caller who set a retired opt-in variable was not pointed at DTCTL_DEVELOPMENT")
+	}
+	devErr := &DevelopmentError{Command: "account", Feature: accountDevelopmentFeature}
+	if !strings.Contains(devErr.Error(), config.DevelopmentEnvVar+"="+accountDevelopmentFeature) {
+		t.Errorf("development error does not name %s=: %q", config.DevelopmentEnvVar, devErr.Error())
 	}
 }
 
@@ -372,9 +385,7 @@ func TestLegacyExperimentalEnvVarsStillEnableTheirFeature(t *testing.T) {
 // switch a development feature on and to set the floor.
 //
 // Both are read through a Config, so a resolver that gave up when the file was
-// missing silently ignored DTCTL_DEVELOPMENT and DTCTL_MIN_STABILITY while the
-// deprecated DTCTL_EXPERIMENTAL_* variables (plain os.Getenv) kept working —
-// making the spelling we want to retire the only reliable one.
+// missing silently ignored DTCTL_DEVELOPMENT and DTCTL_MIN_STABILITY.
 func TestEnvironmentOptInSurvivesAMissingConfig(t *testing.T) {
 	// Signposting is off in agent mode unconditionally, so this test has to
 	// state which mode it is asserting about rather than inherit whatever the

@@ -181,17 +181,6 @@ func TestExecFlags(t *testing.T) {
 		})
 	}
 
-	// Test flags on execDQLCmd
-	dqlFlags := []string{"file"}
-	for _, flagName := range dqlFlags {
-		t.Run("dql_"+flagName, func(t *testing.T) {
-			flag := execDQLCmd.Flags().Lookup(flagName)
-			if flag == nil {
-				t.Fatalf("Exec DQL flag --%s not found", flagName)
-			}
-		})
-	}
-
 	// Test flags on execAnalyzerCmd
 	analyzerFlags := []string{"file"}
 	for _, flagName := range analyzerFlags {

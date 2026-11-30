@@ -54,8 +54,7 @@ FLAG = r"(--[A-Za-z0-9][A-Za-z0-9-]*)"
 # has to see them too.
 PROBE_ENV = {
     **os.environ,
-    "DTCTL_EXPERIMENTAL_SERVE": "1",
-    "DTCTL_EXPERIMENTAL_ACCOUNT": "1",
+    "DTCTL_DEVELOPMENT": "all",
     # Never touch the developer's real keyring or config while probing --help.
     "DTCTL_DISABLE_KEYRING": "1",
 }

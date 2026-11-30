@@ -104,7 +104,7 @@ Enable one for a single process:
 			// would be worse than no listing.
 			enabled := map[string]bool{}
 			if cfg, err := loadConfig(cmdContext(cmd)); err == nil {
-				enabled = legacyDevelopmentFeatures(cmdContext(cmd), cfg.EnabledDevelopmentFeatures())
+				enabled = cfg.EnabledDevelopmentFeatures()
 			}
 
 			switch outputFormat(cmdContext(cmd)) {

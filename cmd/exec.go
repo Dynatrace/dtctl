@@ -19,7 +19,7 @@ OpenPipeline processor definitions against sample records, or profile a
 process at code level (which methods burn CPU, wait on locks or I/O, or
 allocate memory).
 
-For DQL queries, use 'dtctl query' instead (exec dql is deprecated).
+For DQL queries, use 'dtctl query'.
 
 Available operations:
   workflow (wf)           Trigger a workflow execution and poll for results
@@ -55,7 +55,6 @@ Available operations:
 func init() {
 	rootCmd.AddCommand(execCmd)
 
-	execCmd.AddCommand(execDQLCmd)
 	execCmd.AddCommand(execWorkflowCmd)
 	execCmd.AddCommand(execFunctionCmd)
 	execCmd.AddCommand(execAnalyzerCmd)

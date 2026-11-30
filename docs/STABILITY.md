@@ -95,8 +95,8 @@ lands:
 # which of a hundred invocations still depends on dated surface.
 export DTCTL_NO_DEPRECATED=1
 ./scripts/nightly-report.sh
-# error: this context accepts no deprecated surface: flag --params of command
-#        "exec workflow", deprecated: ... use --input instead.
+# error: this context accepts no deprecated surface: flag --old-name of command
+#        "get workflows", deprecated: ... use --new-name instead.
 ```
 
 Orthogonal to the floor, and not a tier: a deprecated command is still stable
@@ -210,9 +210,9 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 ## Summary
 
-- commands: 269 stable, 22 experimental, 16 development
+- commands: 268 stable, 22 experimental, 16 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 968
+- entries below (commands + flags): 964
 
 ## Surface
 
@@ -273,7 +273,6 @@ apply                                stable
   --label                            stable
   --no-hooks                         stable
   --set                              stable
-  --share-environment                stable
   --show-diff                        stable
   --snapshot-description             stable
   --type                             stable
@@ -704,8 +703,6 @@ exec copilot dql2nl                  stable
   --file                             stable
 exec copilot nl2dql                  stable
   --file                             stable
-exec dql                             stable
-  --file                             stable
 exec function                        stable
   --code                             stable
   --data                             stable
@@ -741,7 +738,6 @@ exec slo                             stable
   --timeout                          experimental  since 0.39.0  (declared)
 exec workflow                        experimental  since 0.39.0
   --input                            experimental
-  --params                           experimental
   --show-results                     experimental
   --timeout                          experimental
   --wait                             experimental
