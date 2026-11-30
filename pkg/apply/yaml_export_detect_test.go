@@ -125,3 +125,17 @@ func TestLegacyLowercaseYAMLDetection(t *testing.T) {
 		t.Fatalf("legacy keys not read: %+v", b)
 	}
 }
+
+// TestSLIHeuristicYieldsToDocumentType: a custom document whose root carries
+// name, an explicit type and a customSli stays a document; recognizing an SLO
+// from its SLI alone must not override an explicit document type.
+func TestSLIHeuristicYieldsToDocumentType(t *testing.T) {
+	data := []byte(`{"name":"thresholds","type":"acme:config","customSli":{"indicator":"x"}}`)
+	got, _, err := detectResourceType(data)
+	if err != nil {
+		t.Fatalf("detect: %v", err)
+	}
+	if got != ResourceDocument {
+		t.Fatalf("detected %q, want %q", got, ResourceDocument)
+	}
+}

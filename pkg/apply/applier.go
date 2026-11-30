@@ -607,8 +607,11 @@ func detectResourceType(data []byte) (ResourceType, bool, error) {
 
 	// SLOs have "name" plus "criteria" and/or an SLI (customSli or
 	// sliReference). Output omits an empty criteria list, so an SLI alone is
-	// enough to recognize an exported SLO.
-	if _, hasName := raw["name"]; hasName {
+	// enough to recognize an exported SLO. An SLO has no "type": a document
+	// whose own type is set (acme:config) keeps its type even if its content
+	// happens to carry a customSli.
+	_, hasDocType := raw["type"].(string)
+	if _, hasName := raw["name"]; hasName && !hasDocType {
 		if _, hasCustomSli := rawField(raw, "customSli"); hasCustomSli {
 			return ResourceSLO, false, nil
 		}
