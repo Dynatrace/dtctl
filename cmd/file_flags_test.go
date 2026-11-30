@@ -156,6 +156,7 @@ var stabilityAnnotationKeys = []string{
 	stability.AnnotationDeprecatedSince,
 	stability.AnnotationDeprecatedRemoveIn,
 	stability.AnnotationDeprecatedReplacement,
+	stability.AnnotationDeprecated,
 }
 
 // TestFileFlagAnnotationsAreValid holds the declarations' values: a typo in a

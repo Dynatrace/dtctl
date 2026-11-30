@@ -26,7 +26,8 @@ The strongest promise dtctl makes is not one a command can acquire by nobody
 having thought about it.
 
 Deprecation is not a tier: a deprecated command or flag is still stable in shape
-and is merely scheduled for removal. It is recorded on the same line.
+and is merely scheduled for removal. It is recorded on the same line, naming the
+release that deprecated it, the release it is removed in, and what to use instead.
 
 A flag line ending in `(declared)` carries a tier declaration of its own; any
 other flag inherits its command's. The flags that predate this rule may keep
@@ -210,9 +211,9 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 ## Summary
 
-- commands: 269 stable, 21 experimental, 16 development
+- commands: 270 stable, 20 experimental, 16 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 965
+- entries below (commands + flags): 964
 
 ## Surface
 
@@ -736,12 +737,11 @@ exec profiling hotspots              experimental  since 0.47.0
   --view                             experimental
 exec slo                             stable
   --timeout                          experimental  since 0.39.0  (declared)
-exec workflow                        experimental  since 0.39.0
-  --input                            experimental
-  --no-wait                          experimental
-  --show-results                     experimental
-  --timeout                          experimental
-  --wait                             experimental
+exec workflow                        stable
+  --input                            stable
+  --no-wait                          stable  (declared)
+  --show-results                     stable
+  --timeout                          stable
 find                                 stable
 find intents                         stable
   --data                             stable

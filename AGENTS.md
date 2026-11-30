@@ -139,6 +139,10 @@ make every `stable` badge worthless. dtctl carves the tier out of that policy:
 does next, and the only exit is a deprecation whose removal lands **at least two
 minor releases** later, so there is always a release that both warns and works.
 `stability.Lint` fails the build on a shorter window or an incomplete record.
+A flag is deprecated with `stability.DeprecateFlag`, which records the schedule
+on the flag *and* calls cobra's `MarkDeprecated` (the warning, the hiding,
+`DTCTL_NO_DEPRECATED`); a bare `MarkDeprecated` leaves no record, so Lint
+rejects it.
 The policy is user-facing in the manifest header ("What `stable` promises before
 1.0"); `pkg/stability/manifest.go` is where you edit it.
 
@@ -205,8 +209,9 @@ surface is a broken promise, not a cleanup** — and because a drift gate only
 compares the manifest to the tree it was generated from, a PR that demotes a
 command *and* regenerates looks perfectly clean to it. `make stability-compat`
 closes that: it diffs the manifest against `origin/main` and refuses a stable
-entry that vanished (unless it was already deprecated there) or came back
-weaker. CI runs it on every PR.
+entry that vanished (unless it was already deprecated there, or is a flag of
+a command deprecated there and removed with it, and the release it ships in has
+reached the recorded removal version) or came back weaker. CI runs it on every PR.
 
 The manifest also lists the root command's persistent flags under a synthetic
 `(global)` group. A flag that appears nowhere in the file would be stable by
@@ -297,9 +302,9 @@ that names the exception which would admit it beats a dead end. The split is
 pinned by `pre10DemotedCommands` / `pre10SurvivingCommands` in the same test.
 
 The other reason to mark the command is that the break lives in no flag at all:
-`exec workflow` starts waiting by default, so there is nothing narrower to
-annotate. A reshape of agent-mode output alone does not demote a command.
-Note that
+`exec workflow` was demoted until it started waiting by default, because there
+was nothing narrower to annotate. A reshape of agent-mode output alone does not
+demote a command. Note that
 the manifest reports a flag's *effective* tier, so demoting a command shows up
 on every flag underneath it.
 

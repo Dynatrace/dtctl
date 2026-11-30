@@ -417,8 +417,8 @@ type DeprecatedError struct {
 	// deprecated.
 	Flag string
 	// Note is the deprecation clause, rendered by stability.Deprecation.Note
-	// for a command and taken from pflag for a flag, so the wording here is the
-	// same wording help and the manifest use.
+	// from the command's or flag's record, so the wording here is the same
+	// wording help and the manifest use.
 	Note string
 }
 
@@ -432,8 +432,8 @@ func (e *DeprecatedError) target() string {
 // Headline states the block, shared with the agent-mode ErrorDetail.
 //
 // Reason first, then the target and its note. The note is rendered by whoever
-// owns the deprecation -- stability.Deprecation.Note for a command, pflag's own
-// message for a flag -- so the wording matches help and the manifest, and the
+// owns the deprecation -- stability.Deprecation.Note, for a command or a flag --
+// so the wording matches help and the manifest, and the
 // clause order avoids the "is deprecated ... deprecated since" stutter that
 // putting the reason last produces.
 func (e *DeprecatedError) Headline() string {
@@ -473,17 +473,29 @@ func applyNoDeprecated(root *cobra.Command) {
 			maskDeprecated(cmd, &DeprecatedError{Command: path, Note: d.Note()})
 			return
 		}
-		// pflag already carries a deprecation message per flag, and cobra
-		// hides such flags from help on its own; what it does not do is refuse
-		// them, which is the whole point here.
+		// stability.DeprecateFlag records the deprecation and sets pflag's
+		// mark, and cobra hides such flags from help on its own; what neither
+		// does is refuse them, which is the whole point here. The note comes
+		// from the record, so it reads the same as the manifest's and a
+		// command's; a bare pflag mark (which Lint rejects in the real tree)
+		// still falls back to pflag's message.
 		deprecated := map[string]string{}
-		visitOwnFlags(cmd, func(f *pflag.Flag) {
-			if f.Deprecated == "" {
+		consider := func(f *pflag.Flag) {
+			if d, ok := stability.FlagDeprecationOf(f); ok {
+				deprecated[f.Name] = d.Note()
+			} else if f.Deprecated != "" {
+				deprecated[f.Name] = "deprecated: " + f.Deprecated
+			} else {
 				return
 			}
-			deprecated[f.Name] = f.Deprecated
 			f.Hidden = true
-		})
+		}
+		visitOwnFlags(cmd, consider)
+		// A deprecated persistent flag of the root or a parent is refused on the
+		// command the caller typed, for the reason blockBelowFloorFlags checks
+		// global flags there: the declaring command's RunE never runs for a
+		// subcommand. A flag this command shadows is its own and was seen above.
+		visitInheritedFlags(cmd, consider)
 		guardDeprecatedFlags(cmd, path, deprecated)
 	})
 }
@@ -511,7 +523,7 @@ func guardDeprecatedFlags(cmd *cobra.Command, path string, deprecated map[string
 		for _, name := range sortedStringKeys(deprecated) {
 			if f := c.Flags().Lookup(name); f != nil && f.Changed {
 				return &DeprecatedError{
-					Command: path, Flag: name, Note: "deprecated: " + deprecated[name],
+					Command: path, Flag: name, Note: deprecated[name],
 				}
 			}
 		}
