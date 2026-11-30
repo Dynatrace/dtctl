@@ -37,7 +37,7 @@ Supported resources:
   functions (fn, func)    intents                    edgeconnect (ec)
   users                   groups                     lookup-tables (lu)
   trash                   azure connection           azure monitoring
-  extensions (ext)        extension-configs (extcfg) hub-extensions
+  extensions (ext)        extension-configs (extcfg) hub-extension
   analyzers               api                        environment
   license`,
 		Example: `  # Describe a workflow to see its trigger and task details
