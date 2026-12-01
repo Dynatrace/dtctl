@@ -2636,7 +2636,7 @@ func TestAuthLogin_BrowserFlowNamesTheContextsItNarrows(t *testing.T) {
 		}
 		for _, want := range []string{
 			`Token "prod-oauth" is also used by "writer" (global config), whose safety level requests scopes this login does not. The login replaces the token, so that context loses them.`,
-			"Log in to it afterwards to restore its scopes. A context of the global config is logged in to from outside this directory, or with --config " + config.DefaultConfigPath() + ". A token name of its own (--token-name) works here only once a context in the global config binds that name to this environment.",
+			"Log in to it afterwards to restore its scopes. A context of the global config is logged in to from outside this directory, or with --config " + shellWord(config.DefaultConfigPath()) + ". A token name of its own (--token-name) works here only once a context in the global config binds that name to this environment.",
 		} {
 			if !strings.Contains(stderr, want) {
 				t.Errorf("stderr lacks %q:\n%s", want, stderr)
