@@ -39,6 +39,11 @@ import (
 // envelope instead of what they assert. A test that needs detection sets its own
 // variable with t.Setenv.
 //
+// It unsets every DTCTL_* variable too. Settings such as DTCTL_OUTPUT,
+// DTCTL_PLAIN, DTCTL_CONTEXT or DTCTL_TOKEN reach the commands under test through
+// the environment, so a developer who exports one would see failures that CI does
+// not show. A test that needs one sets it with t.Setenv.
+//
 // And it gives the binary a data directory of its own. With the keyring off,
 // tokens go to a file store under XDG_DATA_HOME, and the xdg package reads
 // that variable once: a test that sets it with t.Setenv alone keeps using the
@@ -46,13 +51,20 @@ import (
 // or logout under test would write and delete real token files. A test that
 // needs a directory to itself uses setXDGHome.
 func TestMain(m *testing.M) {
-	if err := os.Setenv(config.EnvDisableKeyring, "1"); err != nil {
-		panic(err)
-	}
 	for _, name := range aidetect.EnvVars() {
 		if err := os.Unsetenv(name); err != nil {
 			panic(err)
 		}
+	}
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "DTCTL_") {
+			if err := os.Unsetenv(name); err != nil {
+				panic(err)
+			}
+		}
+	}
+	if err := os.Setenv(config.EnvDisableKeyring, "1"); err != nil {
+		panic(err)
 	}
 	dataHome, err := os.MkdirTemp("", "dtctl-cmd-test-data-")
 	if err != nil {
@@ -101,22 +113,29 @@ func TestDataDirectoryIsNotTheDevelopersOwn(t *testing.T) {
 }
 
 // agentEnvChildMarker tells TestAgentEnvIsClearedByTestMain it is the re-executed
-// child, which runs with an agent variable set in its environment.
-const agentEnvChildMarker = "DTCTL_TEST_AGENT_ENV_CHILD"
+// child, which runs with an agent variable set in its environment. It must not
+// start with DTCTL_, or TestMain would unset it before the test reads it.
+const agentEnvChildMarker = "CMD_TEST_AGENT_ENV_CHILD"
 
 // TestAgentEnvIsClearedByTestMain: TestMain must unset every agent-detection
-// variable, so a suite run from inside an AI agent session behaves like CI. CI
-// sets none of them, so the guard re-executes the test binary with one set and
-// asserts the child sees none.
+// variable and every DTCTL_* variable, so a suite run from inside an AI agent
+// session or a configured developer shell behaves like CI. CI sets none of them,
+// so the guard re-executes the test binary with some set and asserts the child
+// sees none.
 func TestAgentEnvIsClearedByTestMain(t *testing.T) {
 	if os.Getenv(agentEnvChildMarker) != "" {
 		if info := aidetect.Detect(); info.Detected {
 			t.Fatalf("agent %q is still detected: TestMain must unset every aidetect.EnvVars() variable", info.Name)
 		}
+		for _, kv := range os.Environ() {
+			if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "DTCTL_") && name != config.EnvDisableKeyring {
+				t.Errorf("%s is still set: TestMain must unset every DTCTL_* variable", name)
+			}
+		}
 		return
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestAgentEnvIsClearedByTestMain$", "-test.count=1")
-	cmd.Env = append(os.Environ(), agentEnvChildMarker+"=1", "AI_AGENT=claude-code", "CLAUDECODE=1")
+	cmd.Env = append(os.Environ(), agentEnvChildMarker+"=1", "AI_AGENT=claude-code", "CLAUDECODE=1", "DTCTL_OUTPUT=json", "DTCTL_PLAIN=1")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("child run failed: %v\n%s", err, out)
 	}
