@@ -350,9 +350,12 @@ func (h *Handler) Create(ctx context.Context, req CreateRequest) (*Document, err
 		return nil, fmt.Errorf("document content is required")
 	}
 
+	// JSON keeps its content.json part; other types are sent as they are.
 	contentType, fileName := "application/json", "content.json"
-	if req.ContentType != "" && req.ContentType != contentType {
+	if req.ContentType != "" && !IsJSONContentType(req.ContentType) {
 		contentType, fileName = req.ContentType, "content"
+	} else if req.ContentType != "" {
+		contentType = req.ContentType
 	}
 
 	// Build multipart form request

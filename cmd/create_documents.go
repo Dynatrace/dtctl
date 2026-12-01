@@ -274,7 +274,11 @@ func createDocumentFromData(cmd *cobra.Command, docType string, fileData []byte)
 	}
 
 	// Extract content, name, description using the same logic as apply
-	contentData, extractedName, extractedDesc, warnings := apply.ExtractDocumentContent(jsonData, doc, docType)
+	payload, err := apply.ExtractDocumentPayload(jsonData, doc, docType)
+	if err != nil {
+		return err
+	}
+	contentData, extractedName, extractedDesc, warnings := payload.Content, payload.Name, payload.Description, payload.Warnings
 
 	// Fall back to labels embedded in the payload (e.g. from 'get -o yaml')
 	// when none were supplied via --label.
@@ -346,6 +350,7 @@ func createDocumentFromData(cmd *cobra.Command, docType string, fileData []byte)
 		Type:        docType,
 		Description: description,
 		Content:     contentData,
+		ContentType: payload.ContentType,
 		Labels:      labels,
 	})
 	if err != nil {

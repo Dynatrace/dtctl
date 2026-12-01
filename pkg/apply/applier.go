@@ -273,7 +273,6 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 		return a.applyRawDocument(fileData, opts)
 	}
 
-
 	// Convert to JSON. Document input must be one object.
 	var jsonData []byte
 	var err error
@@ -922,7 +921,7 @@ func (a *Applier) dryRun(resourceType ResourceType, data []byte, det detected, o
 				docType, _ = doc["type"].(string)
 			}
 		}
-		return a.dryRunDocument(docType, data, doc)
+		return a.dryRunDocument(docType, data, doc, isDocumentExport(doc))
 	}
 
 	// Extension monitoring configs have specific fields
