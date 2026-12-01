@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
+	"sync"
 
 	"golang.org/x/term"
 )
@@ -16,7 +18,130 @@ import (
 // drops the ~⅓ of bytes that indentation would otherwise add; the envelope shape
 // is identical either way, only whitespace differs.
 func EncodeEnvelope(w io.Writer, resp Response) error {
+	markEnvelopeWritten(w)
 	return encodeEnvelopeTo(w, resp, EnvelopeIndented(w))
+}
+
+// StdoutRecorder is an invocation's own stdout: it passes every write through
+// to the caller's writer and records whether an envelope (or a passthrough
+// body) went out, so the invocation can tell, once its command returns, whether
+// agent mode received its envelope. Each embedded invocation gets its own, so
+// concurrent runs that share a writer, or hand in one whose type is not
+// comparable, are tracked apart.
+type StdoutRecorder struct {
+	w        io.Writer
+	mu       sync.Mutex
+	envelope bool
+}
+
+// NewStdoutRecorder wraps w for one invocation.
+func NewStdoutRecorder(w io.Writer) *StdoutRecorder { return &StdoutRecorder{w: w} }
+
+func (r *StdoutRecorder) Write(p []byte) (int, error) { return r.w.Write(p) }
+
+// Unwrap returns the caller's writer, for the terminal checks.
+func (r *StdoutRecorder) Unwrap() io.Writer { return r.w }
+
+func (r *StdoutRecorder) markEnvelope() {
+	r.mu.Lock()
+	r.envelope = true
+	r.mu.Unlock()
+}
+
+func (r *StdoutRecorder) envelopeWritten() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.envelope
+}
+
+// UnwrapWriter returns the writer under any StdoutRecorder, so a check for a
+// terminal sees the caller's stream.
+func UnwrapWriter(w io.Writer) io.Writer {
+	for {
+		u, ok := w.(interface{ Unwrap() io.Writer })
+		if !ok {
+			return w
+		}
+		w = u.Unwrap()
+	}
+}
+
+// processStdoutEnvelope records an envelope on a writer that is not a
+// StdoutRecorder: the process stdout of the serialized path, which runs one
+// invocation at a time and resets it with ForgetEnvelopeWriter.
+var processStdoutEnvelope sync.Map
+
+func markEnvelopeWritten(w io.Writer) {
+	if r, ok := w.(*StdoutRecorder); ok {
+		r.markEnvelope()
+		return
+	}
+	if comparableWriter(w) {
+		processStdoutEnvelope.Store(w, struct{}{})
+	}
+}
+
+func comparableWriter(w io.Writer) bool {
+	return w != nil && reflect.TypeOf(w).Comparable()
+}
+
+// MarkPassthrough records that w carries a body passed through verbatim by
+// design (an `exec api` CSV export or archive, a `describe api --raw`
+// document), which an envelope would corrupt. EnvelopeWritten then reports
+// true for w, so no envelope is added after it.
+func MarkPassthrough(w io.Writer) {
+	markEnvelopeWritten(w)
+}
+
+// EnvelopeWritten reports whether EncodeEnvelope has written to w, or
+// MarkPassthrough marked it: for a StdoutRecorder, in its invocation; for the
+// process stdout, since the last ForgetEnvelopeWriter(w). Any other writer
+// whose type is not comparable cannot be tracked and reports true, so no
+// caller adds a second envelope; Run never hands one to a command.
+func EnvelopeWritten(w io.Writer) bool {
+	if r, ok := w.(*StdoutRecorder); ok {
+		return r.envelopeWritten()
+	}
+	if !comparableWriter(w) {
+		return true
+	}
+	_, ok := processStdoutEnvelope.Load(w)
+	return ok
+}
+
+// ForgetEnvelopeWriter clears what EnvelopeWritten knows about the process
+// stdout w. A serialized invocation calls it when it starts and when it ends,
+// since the process stdout is the same writer for every run. A StdoutRecorder
+// needs no reset: it lives for one invocation.
+func ForgetEnvelopeWriter(w io.Writer) {
+	if _, ok := w.(*StdoutRecorder); ok {
+		return
+	}
+	if comparableWriter(w) {
+		processStdoutEnvelope.Delete(w)
+	}
+}
+
+// IsEnvelopeFormat reports whether format can encode the result inside the
+// agent envelope: json, toon and auto. Every other format (csv, yaml, table,
+// jsonl, parquet, the charts) is a stream of its own, which the envelope cannot
+// carry, so agent mode encodes the result as JSON and says so with
+// UnsupportedEnvelopeFormatWarning.
+func IsEnvelopeFormat(format string) bool {
+	switch format {
+	case "", "json", "toon":
+		return true
+	}
+	return IsAutoFormat(format)
+}
+
+// UnsupportedEnvelopeFormatWarning is the context.warnings entry for an -o
+// format the envelope cannot carry.
+func UnsupportedEnvelopeFormatWarning(format string) string {
+	return fmt.Sprintf(
+		"-o %s is not supported inside the agent envelope; the result was encoded as JSON (agent mode supports json and toon)",
+		format,
+	)
 }
 
 // EnvelopeIndented reports whether EncodeEnvelope pretty-prints for w. It is
@@ -68,7 +193,7 @@ func encodeEnvelopeTo(w io.Writer, resp Response, indent bool) error {
 // can be one; buffers, pipes, and redirected files are not — so machine and test
 // output is always compact and deterministic.
 func isTerminalWriter(w io.Writer) bool {
-	f, ok := w.(*os.File)
+	f, ok := UnwrapWriter(w).(*os.File)
 	return ok && term.IsTerminal(int(f.Fd()))
 }
 
@@ -157,8 +282,39 @@ type ResponseContext struct {
 	TruncatedFields []string `json:"truncated_fields,omitempty"`
 
 	// Window is the window `dtctl query` searched, as the response's own
-	// metadata states it.
+	// metadata states it, or the window a profiling analysis covered.
 	Window *TimeWindow `json:"window,omitempty"`
+
+	// Profile describes the analysis behind an `exec profiling` result, so a
+	// reader gets the entity, kind and sample totals as fields rather than
+	// parsing them out of suggestion text.
+	Profile *ProfileContext `json:"profile,omitempty"`
+}
+
+// ProfileContext is what an `exec profiling` analysis was run on and what it
+// counted.
+type ProfileContext struct {
+	// Entity is the id as the caller passed it.
+	Entity string `json:"entity"`
+	// APIEntity is the id the API was asked about when dtctl rewrote it: the
+	// API speaks the classic vocabulary, so PROCESS-<id> becomes
+	// PROCESS_GROUP_INSTANCE-<id>, the same entity. Omitted when unchanged.
+	APIEntity string `json:"api_entity,omitempty"`
+	// Kind is the analysis: hotspots or allocations.
+	Kind string `json:"kind"`
+	// View is the hotspots view: stacks, functions or focus.
+	View string `json:"view,omitempty"`
+	// LeafType is the hotspots CPU sample scope: total, service or background.
+	LeafType string `json:"leaf_type,omitempty"`
+	// State names the thread states Samples counts (hotspots functions/focus).
+	State string `json:"state,omitempty"`
+	// Status is the API's verdict: completed, or no-data.
+	Status string `json:"status,omitempty"`
+	// Samples is the number of samples the rows are shares of (hotspots).
+	Samples *int `json:"samples,omitempty"`
+	// AllocatedBytes and SurvivedBytes are the window's totals (allocations).
+	AllocatedBytes *int64 `json:"allocated_bytes,omitempty"`
+	SurvivedBytes  *int64 `json:"survived_bytes,omitempty"`
 }
 
 // TimeWindow is a query window as absolute RFC3339 instants.
@@ -301,10 +457,7 @@ func (p *AgentPrinter) SetResultFormat(format string) {
 		// Not an explicit choice; keep the default without warning.
 	default:
 		p.resultFormat = "json"
-		p.addWarning(fmt.Sprintf(
-			"-o %s is not supported inside the agent envelope; the result was encoded as JSON (agent mode supports json and toon)",
-			format,
-		))
+		p.addWarning(UnsupportedEnvelopeFormatWarning(format))
 	}
 }
 
@@ -319,6 +472,18 @@ func (p *AgentPrinter) UseAutoByDefault() {
 
 // Print writes a single result wrapped in the agent envelope.
 func (p *AgentPrinter) Print(data interface{}) error {
+	return p.print(data, nil)
+}
+
+// PrintFailure writes one ok:false envelope with detail and data as its
+// result, transformed and encoded exactly as Print would (--jq, the clip,
+// -o toon/auto): a failing verdict that carries its data is shaped like the
+// passing one.
+func (p *AgentPrinter) PrintFailure(detail *ErrorDetail, data interface{}) error {
+	return p.print(data, detail)
+}
+
+func (p *AgentPrinter) print(data interface{}, detail *ErrorDetail) error {
 	transformed, err := ApplyJQ(p.jqFilter, data)
 	if err != nil {
 		return err
@@ -334,8 +499,9 @@ func (p *AgentPrinter) Print(data interface{}) error {
 		return err
 	}
 	resp := Response{
-		OK:       true,
+		OK:       detail == nil,
 		Result:   result,
+		Error:    detail,
 		Context:  p.ctx,
 		Metadata: p.metadata,
 	}
@@ -397,7 +563,17 @@ func (p *AgentPrinter) addWarning(msg string) {
 // PrintList writes a list result wrapped in the agent envelope.
 // If Total has been set via SetTotal, it is included in the context.
 func (p *AgentPrinter) PrintList(data interface{}) error {
-	return p.Print(data)
+	return p.Print(emptyListNotNull(data))
+}
+
+// emptyListNotNull turns a nil slice into an empty one, so a list with no
+// items is "result": [] rather than null.
+func emptyListNotNull(data interface{}) interface{} {
+	v := reflect.ValueOf(data)
+	if v.Kind() == reflect.Slice && v.IsNil() {
+		return reflect.MakeSlice(v.Type(), 0, 0).Interface()
+	}
+	return data
 }
 
 // SetJQFilter applies a jq transform to the result before envelope encoding.
@@ -465,9 +641,18 @@ func (p *AgentPrinter) Context() *ResponseContext {
 // This is a package-level function because errors are handled centrally in cmd/root.go,
 // not through the printer instance.
 func PrintError(writer io.Writer, detail *ErrorDetail) error {
+	return PrintPartialError(writer, detail, nil)
+}
+
+// PrintPartialError is PrintError for a command that failed after it had part
+// of its result: the envelope is ok:false with the error, and result carries
+// what was obtained (nil prints the usual "result": null). One envelope holds
+// both, so a caller never has to read data and an error from two documents.
+func PrintPartialError(writer io.Writer, detail *ErrorDetail, result interface{}) error {
 	resp := Response{
-		OK:    false,
-		Error: detail,
+		OK:     false,
+		Result: result,
+		Error:  detail,
 	}
 	return EncodeEnvelope(writer, resp)
 }

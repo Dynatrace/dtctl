@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -466,6 +467,18 @@ func withFlagSet(t *testing.T, cmd *cobra.Command, name, value string) {
 	t.Helper()
 	f := cmd.Flags().Lookup(name)
 	require.NotNil(t, f, "flag %q is not registered on %q", name, cmd.CommandPath())
+	// A list flag's Set appends, and its String() does not parse back, so it
+	// is replaced and restored as a list.
+	if sv, ok := f.Value.(pflag.SliceValue); ok {
+		orig, origChanged := sv.GetSlice(), f.Changed
+		require.NoError(t, sv.Replace(strings.Split(value, ",")))
+		f.Changed = true
+		t.Cleanup(func() {
+			require.NoError(t, sv.Replace(orig))
+			f.Changed = origChanged
+		})
+		return
+	}
 	origValue, origChanged := f.Value.String(), f.Changed
 	require.NoError(t, cmd.Flags().Set(name, value))
 	t.Cleanup(func() {
@@ -505,6 +518,30 @@ func TestScopesForInvocation_FlagOffAddsNothing(t *testing.T) {
 	require.Equal(t, base, got)
 }
 
+// TestScopesForInvocation_FlagValueSelectsScopes: a `<flag>=<value>` entry
+// applies only to that value. `share --environment link` works on environment
+// shares; `--environment public` only sets isPrivate, so demanding the
+// environment-share scopes there would block a call that does not need them.
+func TestScopesForInvocation_FlagValueSelectsScopes(t *testing.T) {
+	cmd, _, err := rootCmd.Find([]string{"share", "document"})
+	require.NoError(t, err)
+	base, _ := scopesForInvocation(cmd, "share", "document")
+
+	withFlagSet(t, cmd, "environment", "public")
+	got, _ := scopesForInvocation(cmd, "share", "document")
+	require.Equal(t, base, got)
+
+	withFlagSet(t, cmd, "environment", "link")
+	got, _ = scopesForInvocation(cmd, "share", "document")
+	require.Contains(t, got, "document:environment-shares:write")
+	require.Subset(t, got, base)
+
+	// --environment is a list: link counts wherever it appears in it.
+	withFlagSet(t, cmd, "environment", "public,link")
+	got, _ = scopesForInvocation(cmd, "share", "document")
+	require.Contains(t, got, "document:environment-shares:write")
+}
+
 func TestScopesForInvocation_UnlistedCommandIsUnchanged(t *testing.T) {
 	cmd, _, err := rootCmd.Find([]string{"delete", "workflow"})
 	require.NoError(t, err)
@@ -512,6 +549,28 @@ func TestScopesForInvocation_UnlistedCommandIsUnchanged(t *testing.T) {
 	want, wantReq := requiredScopesFor("delete", "workflow")
 	require.Equal(t, want, got)
 	require.Equal(t, wantReq, req)
+}
+
+// TestCopilotChatRequiresConversationScope holds exec copilot, which runs a
+// call itself, to its own scope although its resource is not in the verb's
+// resource list; a group that only asks for a subcommand stays scope-free.
+func TestCopilotChatRequiresConversationScope(t *testing.T) {
+	for args, want := range map[string][]string{
+		"exec copilot": {"davis-copilot:conversations:execute"},
+		"create aws":   nil,
+		"get gcp":      nil,
+	} {
+		cmd, _, err := rootCmd.Find(strings.Fields(args))
+		require.NoError(t, err, args)
+		verb, resource := verbResource(cmd)
+		got, req := scopesForInvocation(cmd, verb, resource)
+		if want == nil {
+			require.Equal(t, scopeRequirementNone, req, args)
+			continue
+		}
+		require.Equal(t, scopeRequirementKnown, req, args)
+		require.Equal(t, want, got, args)
+	}
 }
 
 // TestCopilotSkillsRequireTheirOwnScope holds the CoPilot skills under exec
@@ -544,7 +603,7 @@ func TestScopePreflight_FlagScopeReachesTheVerdict(t *testing.T) {
 		require.True(t, skip)
 		require.NoError(t, preErr)
 	})
-	require.Contains(t, out, `"status": "ok"`)
+	require.Contains(t, out, `"status":"ok"`)
 
 	// ...and insufficient for the same command with --admin-access.
 	withFlagSet(t, cmd, "admin-access", "true")
@@ -570,7 +629,8 @@ func TestFlagScopeRequirementsAreWellFormed(t *testing.T) {
 		require.Equal(t, scopeRequirementKnown, req,
 			"%q has no catalog scopes, so a flag scope on it would never be reported", key)
 
-		for name, scopes := range byFlag {
+		for flagKey, scopes := range byFlag {
+			name, _, _ := strings.Cut(flagKey, "=")
 			require.NotNil(t, cmd.Flags().Lookup(name),
 				"%q has no flag %q — the flag was renamed or removed", key, name)
 			require.NotEmpty(t, scopes, "%q flag %q lists no scopes", key, name)

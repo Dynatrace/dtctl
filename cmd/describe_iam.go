@@ -24,7 +24,7 @@ Examples:
   # Describe a user by UUID
   dtctl describe user <user-uuid>
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			userUUID := args[0]
 
@@ -41,7 +41,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 13
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "UUID:", w, "%s", user.UID)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Email:", w, "%s", user.Email)
@@ -82,7 +82,7 @@ Examples:
   dtctl get groups
   dtctl describe group <group-uuid>
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			groupUUID := args[0]
 
@@ -106,7 +106,7 @@ Examples:
 			group := list.Results[0]
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 11
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "UUID:", w, "%s", group.UUID)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Name:", w, "%s", group.GroupName)

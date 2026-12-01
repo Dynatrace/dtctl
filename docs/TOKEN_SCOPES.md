@@ -88,7 +88,10 @@ document:trash.documents:restore,
 automation:workflows:read,
 automation:workflows:write,
 automation:workflows:run,
+document:environment-shares:read,
+document:environment-shares:write,
 document:environment-shares:claim,
+document:environment-shares:delete,
 dev-obs:breakpoints:set,
 slo:slos:read,
 slo:slos:write,
@@ -110,6 +113,7 @@ storage:entities:read,
 storage:smartscape:read,
 storage:system:read,
 storage:security.events:read,
+storage:profiles:read,
 storage:buckets:read,
 storage:bucket-definitions:read,
 storage:bucket-definitions:write,
@@ -421,9 +425,9 @@ Generated reference of the API token scopes each resource requires, grouped by s
 | snapshot | `dev-obs:breakpoints:set` |
 | trash | `document:trash.documents:read` |
 | user | `iam:users:read` |
-| wfe-task-result | `automation:workflows:read` |
 | workflow | `automation:workflows:read` |
 | workflow-execution | `automation:workflows:read` |
+| workflow-execution-task-result | `automation:workflows:read` |
 
 ### run
 
@@ -435,6 +439,8 @@ Generated reference of the API token scopes each resource requires, grouped by s
 | dql2nl | `davis-copilot:dql2nl:execute` |
 | function | `app-engine:functions:run` |
 | nl2dql | `davis-copilot:nl2dql:execute` |
+| profiling | `storage:entities:read` |
+| profiling | `storage:profiles:read` |
 | slo | `slo:slos:read` |
 | workflow | `automation:workflows:run` |
 

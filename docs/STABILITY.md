@@ -25,8 +25,9 @@ undeclared resolves to `experimental`, never to `stable`.
 The strongest promise dtctl makes is not one a command can acquire by nobody
 having thought about it.
 
-Deprecation is not a tier: a deprecated command is still stable in shape and is
-merely scheduled for removal. It is recorded on the same line.
+Deprecation is not a tier: a deprecated command or flag is still stable in shape
+and is merely scheduled for removal. It is recorded on the same line, naming the
+release that deprecated it, the release it is removed in, and what to use instead.
 
 A flag line ending in `(declared)` carries a tier declaration of its own; any
 other flag inherits its command's. The flags that predate this rule may keep
@@ -95,8 +96,8 @@ lands:
 # which of a hundred invocations still depends on dated surface.
 export DTCTL_NO_DEPRECATED=1
 ./scripts/nightly-report.sh
-# error: this context accepts no deprecated surface: flag --params of command
-#        "exec workflow", deprecated: ... use --input instead.
+# error: this context accepts no deprecated surface: flag --old-name of command
+#        "get workflows", deprecated: ... use --new-name instead.
 ```
 
 Orthogonal to the floor, and not a tier: a deprecated command is still stable
@@ -210,9 +211,9 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 ## Summary
 
-- commands: 269 stable, 19 experimental, 16 development
+- commands: 270 stable, 20 experimental, 16 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 953
+- entries below (commands + flags): 964
 
 ## Surface
 
@@ -273,7 +274,6 @@ apply                                stable
   --label                            stable
   --no-hooks                         stable
   --set                              stable
-  --share-environment                stable
   --show-diff                        stable
   --snapshot-description             stable
   --type                             stable
@@ -288,7 +288,6 @@ auth login                           stable
   --account-urn                      stable
   --client-id                        stable
   --client-secret                    stable
-  --context                          stable
   --environment                      stable
   --safety-level                     stable
   --scopes                           stable
@@ -320,7 +319,6 @@ config delete-credentials            stable
 config describe-context              stable
 config get-contexts                  stable
 config init                          stable
-  --context                          stable
   --force                            stable
 config list-development              stable
 config migrate-tokens                stable
@@ -349,19 +347,19 @@ create aws                           stable
 create aws connection                stable
   --dry-run                          stable
   --name                             stable
-  --roleArn                          experimental  since 0.39.0  (declared)
+  --role-arn                         experimental  since 0.48.0  (declared)
 create aws monitoring                stable
   --central-enrichment               stable
   --credentials                      stable
   --dry-run                          stable
-  --featureSets                      experimental  since 0.39.0  (declared)
+  --feature-sets                     experimental  since 0.48.0  (declared)
   --name                             stable
   --regions                          stable
 create azure                         stable
 create azure connection              stable
-  --applicationId                    experimental  since 0.39.0  (declared)
-  --clientSecret                     experimental  since 0.39.0  (declared)
-  --directoryId                      experimental  since 0.39.0  (declared)
+  --application-id                   experimental  since 0.48.0  (declared)
+  --client-secret                    experimental  since 0.48.0  (declared)
+  --directory-id                     experimental  since 0.48.0  (declared)
   --dry-run                          stable
   --issuer                           stable
   --name                             stable
@@ -370,9 +368,8 @@ create azure monitoring              stable
   --central-enrichment               stable
   --credentials                      stable
   --dry-run                          stable
-  --featureSets                      experimental  since 0.39.0  (declared)
-  --featuresets                      experimental  since 0.39.0  (declared)
-  --locationFiltering                experimental  since 0.39.0  (declared)
+  --feature-sets                     experimental  since 0.48.0  (declared)
+  --locations                        experimental  since 0.48.0  (declared)
   --name                             stable
 create breakpoint                    experimental  since 0.39.0
   --dry-run                          experimental
@@ -415,15 +412,13 @@ create gcp                           stable
 create gcp connection                stable
   --dry-run                          stable
   --name                             stable
-  --serviceAccountId                 experimental  since 0.39.0  (declared)
-  --serviceaccountid                 experimental  since 0.39.0  (declared)
+  --service-account-id               experimental  since 0.48.0  (declared)
 create gcp monitoring                stable
   --central-enrichment               stable
   --credentials                      stable
   --dry-run                          stable
-  --featureSets                      experimental  since 0.39.0  (declared)
-  --featuresets                      experimental  since 0.39.0  (declared)
-  --locationFiltering                experimental  since 0.39.0  (declared)
+  --feature-sets                     experimental  since 0.48.0  (declared)
+  --locations                        experimental  since 0.48.0  (declared)
   --name                             stable
 create lookup                        stable
   --description                      stable
@@ -590,7 +585,7 @@ describe gcp                         stable
 describe gcp connection              stable
 describe gcp monitoring              stable
 describe group                       stable
-describe hub-extensions              stable
+describe hub-extension               stable
 describe intent                      stable
 describe license                     stable
 describe lookup                      stable
@@ -606,12 +601,11 @@ describe workflow                    stable
 describe workflow-execution          stable
 diff                                 stable
   --color                            stable
-  --context                          experimental  since 0.39.0  (declared)
+  --context-lines                    stable  (declared)
   --file                             stable
   --format                           stable
   --ignore-metadata                  stable
   --ignore-order                     stable
-  --output                           experimental  since 0.39.0  (declared)
   --quiet                            stable
   --semantic                         stable
   --side-by-side                     stable
@@ -660,7 +654,7 @@ edit notebook                        stable
   --snapshot-description             stable
 edit segment                         stable
   --format                           stable
-edit setting                         stable
+edit settings                        stable
   --format                           stable
   --validate-only                    stable
 edit workflow                        stable
@@ -670,35 +664,35 @@ enable aws                           stable
 enable aws monitoring                stable
   --dry-run                          stable
   --name                             stable
-  --roleArn                          experimental  since 0.39.0  (declared)
+  --role-arn                         experimental  since 0.48.0  (declared)
 enable azure                         stable
 enable azure monitoring              stable
-  --applicationId                    experimental  since 0.39.0  (declared)
-  --directoryId                      experimental  since 0.39.0  (declared)
+  --application-id                   experimental  since 0.48.0  (declared)
+  --directory-id                     experimental  since 0.48.0  (declared)
   --dry-run                          stable
   --name                             stable
 enable gcp                           stable
 enable gcp monitoring                stable
   --dry-run                          stable
   --name                             stable
-  --serviceAccountId                 experimental  since 0.39.0  (declared)
+  --service-account-id               experimental  since 0.48.0  (declared)
 exec                                 stable
 exec analyzer                        stable
   --file                             stable
   --input                            stable
+  --no-wait                          stable  (declared)
   --precision                        experimental  since 0.42.0  (declared)
   --query                            stable
   --series                           experimental  since 0.42.0  (declared)
   --timeout                          experimental  since 0.39.0  (declared)
   --validate                         stable
-  --wait                             experimental  since 0.39.0  (declared)
 exec api                             stable
   --data                             stable
   --dry-run                          stable
   --header                           stable
   --method                           stable
 exec copilot                         stable
-  --context                          experimental  since 0.39.0  (declared)
+  --chat-context                     stable  (declared)
   --file                             stable
   --instruction                      stable
   --no-docs                          stable
@@ -709,8 +703,6 @@ exec copilot document-search         stable
 exec copilot dql2nl                  stable
   --file                             stable
 exec copilot nl2dql                  stable
-  --file                             stable
-exec dql                             stable
   --file                             stable
 exec function                        stable
   --code                             stable
@@ -723,14 +715,33 @@ exec function                        stable
 exec preview-processor               stable
   --config-id                        stable
   --file                             stable
+exec profiling                       experimental  since 0.47.0
+exec profiling allocations           experimental  since 0.47.0
+  --app-only                         experimental
+  --default-timeframe-end            experimental
+  --default-timeframe-start          experimental
+  --limit                            experimental
+  --raw                              experimental
+  --survivors-only                   experimental
+exec profiling hotspots              experimental  since 0.47.0
+  --app-only                         experimental
+  --default-timeframe-end            experimental
+  --default-timeframe-start          experimental
+  --focus                            experimental
+  --leaf-type                        experimental
+  --limit                            experimental
+  --raw                              experimental
+  --show-waiting                     experimental
+  --sort                             experimental
+  --state                            experimental
+  --view                             experimental
 exec slo                             stable
   --timeout                          experimental  since 0.39.0  (declared)
-exec workflow                        experimental  since 0.39.0
-  --input                            experimental
-  --params                           experimental
-  --show-results                     experimental
-  --timeout                          experimental
-  --wait                             experimental
+exec workflow                        stable
+  --input                            stable
+  --no-wait                          stable  (declared)
+  --show-results                     stable
+  --timeout                          stable
 find                                 stable
 find intents                         stable
   --data                             stable
@@ -753,12 +764,12 @@ get apis                             stable
 get apps                             stable
 get aws                              stable
 get aws connections                  stable
-get aws monitoring                   stable
+get aws monitoring-configs           stable
 get aws monitoring-feature-sets      stable
 get aws monitoring-regions           stable
 get azure                            stable
 get azure connections                stable
-get azure monitoring                 stable
+get azure monitoring-configs         stable
 get azure monitoring-feature-sets    stable
 get azure monitoring-locations       stable
 get breakpoints                      experimental  since 0.39.0
@@ -798,14 +809,14 @@ get functions                        stable
 get gcp                              stable
 get gcp connections                  stable
 get gcp connections principal        stable
-get gcp monitoring                   stable
+get gcp monitoring-configs           stable
 get gcp monitoring-feature-sets      stable
 get gcp monitoring-locations         stable
 get groups                           stable
-  --filter                           stable
+  --search                           stable  (declared)
 get hub-extension-releases           stable
 get hub-extensions                   stable
-  --filter                           stable
+  --search                           stable  (declared)
 get intents                          stable
   --app                              stable
 get license                          stable
@@ -847,16 +858,18 @@ get snapshots                        experimental  since 0.39.0
   --metadata                         experimental
   --no-progress                      experimental
 get trash                            stable
-  --deleted-after                    stable
-  --deleted-before                   stable
+  --deleted-after                    stable  deprecated 0.48.0 → remove 1.0.0, use `--deleted-since`
+  --deleted-before                   stable  deprecated 0.48.0 → remove 1.0.0, use `--deleted-until`
   --deleted-by                       stable
+  --deleted-since                    stable  (declared)
+  --deleted-until                    stable  (declared)
   --interval                         stable
   --type                             stable
   --watch                            stable
   --watch-only                       stable
 get users                            stable
-  --filter                           stable
-get wfe-task-result                  stable
+  --search                           stable  (declared)
+get workflow-execution-task-result   stable
   --task                             stable
 get workflow-executions              stable
   --limit                            stable
@@ -866,11 +879,10 @@ get workflow-executions              stable
   --trigger                          stable
   --workflow                         stable
 get workflows                        stable
-  --filter                           stable
   --interval                         stable
   --limit                            stable
   --mine                             stable
-  --trigger                          experimental  since 0.39.0  (declared)
+  --search                           stable  (declared)
   --type                             stable
   --watch                            stable
   --watch-only                       stable
@@ -915,11 +927,11 @@ inventory arrivals                   experimental
   --since                            experimental
   --stale-after                      experimental
 logs                                 stable
-logs workflow-execution              experimental  since 0.39.0
-  --all                              experimental
+logs workflow-execution              stable
+  --all                              stable
   --follow                           experimental  since 0.39.0  (declared)
-  --task                             experimental
-  --tasks                            experimental
+  --task                             stable
+  --tasks                            stable
 open                                 stable
 open intent                          stable
   --browser                          stable
@@ -971,20 +983,21 @@ query                                stable
 restore                              stable
 restore dashboard                    stable
   --dry-run                          stable
-  --force                            experimental  since 0.39.0  (declared)
+  --yes                              stable  (declared)
 restore document                     stable
   --dry-run                          stable
-  --force                            experimental  since 0.39.0  (declared)
+  --yes                              stable  (declared)
 restore notebook                     stable
   --dry-run                          stable
-  --force                            experimental  since 0.39.0  (declared)
+  --yes                              stable  (declared)
 restore trash                        stable
   --dry-run                          stable
   --force                            stable
   --new-name                         stable
+  --yes                              stable  (declared)
 restore workflow                     stable
   --dry-run                          stable
-  --force                            experimental  since 0.39.0  (declared)
+  --yes                              stable  (declared)
 serve                                development  (opt-in key: serve)
 serve http                           development
   --addr                             development
@@ -998,18 +1011,21 @@ share                                stable
 share dashboard                      stable
   --access                           stable
   --dry-run                          stable
+  --environment                      experimental  since 0.46.0  (declared)
   --group                            stable
   --no-notify                        experimental  since 0.40.0  (declared)
   --user                             stable
 share document                       stable
   --access                           stable
   --dry-run                          stable
+  --environment                      experimental  since 0.46.0  (declared)
   --group                            stable
   --no-notify                        experimental  since 0.40.0  (declared)
   --user                             stable
 share notebook                       stable
   --access                           stable
   --dry-run                          stable
+  --environment                      experimental  since 0.46.0  (declared)
   --group                            stable
   --no-notify                        experimental  since 0.40.0  (declared)
   --user                             stable
@@ -1038,18 +1054,21 @@ unshare dashboard                    stable
   --access                           stable
   --all                              stable
   --dry-run                          stable
+  --environment                      experimental  since 0.46.0  (declared)
   --group                            stable
   --user                             stable
 unshare document                     stable
   --access                           stable
   --all                              stable
   --dry-run                          stable
+  --environment                      experimental  since 0.46.0  (declared)
   --group                            stable
   --user                             stable
 unshare notebook                     stable
   --access                           stable
   --all                              stable
   --dry-run                          stable
+  --environment                      experimental  since 0.46.0  (declared)
   --group                            stable
   --user                             stable
 update                               stable
@@ -1057,27 +1076,23 @@ update aws                           stable
 update aws connection                experimental  since 0.39.0
   --dry-run                          experimental
   --name                             experimental
-  --roleArn                          experimental  since 0.39.0  (declared)
+  --role-arn                         experimental  since 0.48.0  (declared)
 update aws monitoring                stable
   --dry-run                          stable
-  --featureSets                      experimental  since 0.39.0  (declared)
+  --feature-sets                     experimental  since 0.48.0  (declared)
   --name                             stable
   --regions                          stable
 update azure                         stable
 update azure connection              experimental  since 0.39.0
-  --aplicationID                     experimental  since 0.39.0  (declared)
-  --applicationID                    experimental  since 0.39.0  (declared)
-  --applicationId                    experimental  since 0.39.0  (declared)
-  --clientSecret                     experimental  since 0.39.0  (declared)
-  --directoryID                      experimental  since 0.39.0  (declared)
-  --directoryId                      experimental  since 0.39.0  (declared)
+  --application-id                   experimental  since 0.48.0  (declared)
+  --client-secret                    experimental  since 0.48.0  (declared)
+  --directory-id                     experimental  since 0.48.0  (declared)
   --dry-run                          experimental
   --name                             experimental
 update azure monitoring              experimental  since 0.39.0
   --dry-run                          experimental
-  --featureSets                      experimental  since 0.39.0  (declared)
-  --featuresets                      experimental  since 0.39.0  (declared)
-  --locationFiltering                experimental  since 0.39.0  (declared)
+  --feature-sets                     experimental  since 0.48.0  (declared)
+  --locations                        experimental  since 0.48.0  (declared)
   --name                             experimental
 update breakpoint                    experimental  since 0.39.0
   --condition                        experimental
@@ -1112,13 +1127,11 @@ update gcp                           stable
 update gcp connection                experimental  since 0.39.0
   --dry-run                          experimental
   --name                             experimental
-  --serviceAccountId                 experimental  since 0.39.0  (declared)
-  --serviceaccountid                 experimental  since 0.39.0  (declared)
+  --service-account-id               experimental  since 0.48.0  (declared)
 update gcp monitoring                experimental  since 0.39.0
   --dry-run                          experimental
-  --featureSets                      experimental  since 0.39.0  (declared)
-  --featuresets                      experimental  since 0.39.0  (declared)
-  --locationFiltering                experimental  since 0.39.0  (declared)
+  --feature-sets                     experimental  since 0.48.0  (declared)
+  --locations                        experimental  since 0.48.0  (declared)
   --name                             experimental
 update settings                      stable
 usage                                experimental  since 0.43.0
@@ -1136,8 +1149,8 @@ verify openpipeline-dql-processor    stable
   --file                             stable
 verify openpipeline-matcher          stable
   --config-id                        stable
-  --context                          experimental  since 0.39.0  (declared)
   --file                             stable
+  --stage                            stable  (declared)
 verify query                         stable
   --canonical                        stable
   --client-context                   stable
@@ -1169,5 +1182,4 @@ wait query                           stable
   --set                              stable
   --timeout                          stable
   --timezone                         stable
-  --verbose                          experimental  since 0.39.0  (declared)
 ```

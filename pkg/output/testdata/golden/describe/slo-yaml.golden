@@ -3,16 +3,11 @@ name: API Availability
 description: 99.9% availability for public API endpoints
 version: "3"
 criteria:
-  - timeframefrom: -7d
-    timeframeto: ""
+  - timeframeFrom: -7d
     target: 99.9
     warning: 99.5
-  - timeframefrom: -30d
-    timeframeto: ""
+  - timeframeFrom: -30d
     target: 99
-    warning: null
 tags:
   - service:api
   - tier:1
-customsli: {}
-externalid: ""

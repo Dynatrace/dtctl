@@ -12,7 +12,7 @@ featureSets:
 variables:
   - name: endpoint
     type: text
-    displayname: Endpoint
+    displayName: Endpoint
 activeVersion: 1.2.3
 availableVersions:
   - 1.0.0

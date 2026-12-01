@@ -45,7 +45,7 @@ Examples:
   dtctl diff -f workflow.yaml --side-by-side
   
   # JSON patch output
-  dtctl diff -f workflow.yaml -o json-patch
+  dtctl diff -f workflow.yaml --format json-patch
   
   # Semantic diff (resource-aware)
   dtctl diff -f dashboard.yaml --semantic
@@ -57,7 +57,7 @@ Exit Codes:
   0 - No differences found
   1 - Differences found
   2 - Error occurred`,
-		Args: cobra.RangeArgs(0, 3),
+		Args: rangeArgs(0, 3),
 		RunE: runDiff,
 	}
 	c.Flags().StringSliceP("file", "f", []string{}, "Files to compare (can specify twice; - reads one side from stdin)")
@@ -68,11 +68,9 @@ Exit Codes:
 	c.Flags().BoolP("quiet", "q", false, "No output, just exit code")
 	c.Flags().Bool("ignore-metadata", false, "Ignore metadata fields (timestamps, versions)")
 	c.Flags().Bool("ignore-order", false, "Ignore array order for comparison")
-	c.Flags().Int("context", 3, "Number of context lines")
+	c.Flags().Int("context-lines", 3, "Number of context lines")
 	c.Flags().Bool("color", true, "Colorize output")
-	c.Flags().StringP("output", "o", "", "Output format (overrides --format): json-patch, semantic")
-	stability.MarkFlag(c, "context", stability.Experimental, pre10Since)
-	stability.MarkFlag(c, "output", stability.Experimental, pre10Since)
+	stability.MarkFlagStable(c, "context-lines")
 	stability.MarkStable(c)
 	// diff -f FILE compares with the live resource of the file's kind. Two
 	// local files reach no API, but "unknown" for them is the cautious answer,
@@ -83,8 +81,6 @@ Exit Codes:
 
 func init() {
 	rootCmd.AddCommand(diffCmd)
-	// Renamed or removed in 1.0 because it hides a global flag
-	// (contrib breaking-changes/unshadow-global-flags.md).
 }
 
 const (
@@ -101,12 +97,21 @@ func runDiff(cmd *cobra.Command, args []string) error {
 	quiet, _ := cmd.Flags().GetBool("quiet")
 	ignoreMetadata, _ := cmd.Flags().GetBool("ignore-metadata")
 	ignoreOrder, _ := cmd.Flags().GetBool("ignore-order")
-	contextLines, _ := cmd.Flags().GetInt("context")
+	contextLines, _ := cmd.Flags().GetInt("context-lines")
 	colorize, _ := cmd.Flags().GetBool("color")
-	outputFlag, _ := cmd.Flags().GetString("output")
 
-	if outputFlag != "" {
-		format = outputFlag
+	// The global -o selects the machine-readable form: json is the JSON patch.
+	// Any other explicit value is refused rather than ignored.
+	if outputFormatChanged(cmdContext(cmd)) {
+		switch of := outputFormat(cmdContext(cmd)); of {
+		case "json":
+			if sideBySide || semantic || (cmd.Flags().Changed("format") && format != "json-patch") {
+				return &suggest.FlagError{Flag: "output", Message: "-o json prints a JSON patch and cannot be combined with --side-by-side, --semantic or a --format other than json-patch (use --format json-patch alone)"}
+			}
+			format = "json-patch"
+		default:
+			return &suggest.FlagError{Flag: "output", Message: fmt.Sprintf("diff does not support -o %s (supported: json, the JSON patch; omit -o for the text diff, or use --format json-patch for the JSON patch)", of)}
+		}
 	}
 
 	if sideBySide {
@@ -115,6 +120,12 @@ func runDiff(cmd *cobra.Command, args []string) error {
 
 	if semantic {
 		format = "semantic"
+	}
+
+	// --ignore-order compares sorted copies of arrays, so a patch's indexes
+	// would not address the original documents.
+	if format == "json-patch" && ignoreOrder {
+		return &suggest.FlagError{Flag: "ignore-order", Message: "--ignore-order cannot be combined with a JSON patch (-o json or --format json-patch): its array indexes would refer to reordered copies"}
 	}
 
 	diffFormat := diff.DiffFormat(format)
@@ -150,7 +161,11 @@ func runDiff(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	if !quiet {
+	if agentMode(cmdContext(cmd)) {
+		if err := printDiffAgent(cmdContext(cmd), result, format == "json-patch", quiet); err != nil {
+			return err
+		}
+	} else if !quiet {
 		fmt.Fprint(currentStdout(cmdContext(cmd)), result.Patch)
 	}
 
@@ -337,4 +352,32 @@ func normalizeResourceType(resourceType string) string {
 // Declared stable: the invocation and output contract of this command is
 // additive-only. Stable is never implied -- see AGENTS.md "Stability Tiers".
 func init() {
+}
+
+// diffAgentResult is diff's result in agent mode: whether the sides differ,
+// which sides were compared, and the patch as data (a JSON patch decoded,
+// any other format as text). --quiet leaves the patch out.
+type diffAgentResult struct {
+	HasChanges bool        `json:"has_changes"`
+	Left       string      `json:"left"`
+	Right      string      `json:"right"`
+	Patch      interface{} `json:"patch,omitempty"`
+}
+
+// printDiffAgent prints result as one agent envelope. The exit code still
+// reports differences (1), as diff(1) does; the envelope is ok:true because
+// finding differences is the answer, not a failure.
+func printDiffAgent(ctx context.Context, result *diff.DiffResult, jsonPatch, quiet bool) error {
+	out := diffAgentResult{HasChanges: result.HasChanges, Left: result.LeftLabel, Right: result.RightLabel}
+	if !quiet {
+		out.Patch = result.Patch
+		if jsonPatch {
+			var ops []interface{}
+			if err := json.Unmarshal([]byte(result.Patch), &ops); err == nil {
+				out.Patch = ops
+			}
+		}
+	}
+	_, err := printAgentResult(ctx, "diff", "", out)
+	return err
 }

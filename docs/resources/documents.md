@@ -20,7 +20,7 @@ Dashboards and notebooks (see [Dashboards & Notebooks](dashboards-notebooks.md))
 | get | documents | `dtctl get documents` | Display one or many resources | no | read |
 | history | document | `dtctl history document` | Show version history of resources | no | read |
 | restore | document | `dtctl restore document` | Restore resources to a previous version | yes | write |
-| share | document | `dtctl share document` | Share documents with users or groups | yes | write |
+| share | document | `dtctl share document` | Share documents with users, groups, or the environment | yes | write |
 | unshare | document | `dtctl unshare document` | Remove sharing from documents | yes | write |
 | update | document | `dtctl update document` | Update resources | yes | write |
 | delete | trash | `dtctl delete trash` | Delete resources | yes | delete |
@@ -106,6 +106,29 @@ dtctl get documents --add-fields labels
 dtctl get document acme-config -o yaml   # labels appear at the top level
 ```
 
+Share a document of any type with users, groups, or everyone in the environment. `--environment` takes one or both of two independent modes (`--environment link,public` for both), and each `unshare` mode undoes only its own (`--all` removes user and group shares only):
+
+- `link` creates an environment share at the `--access` level and prints its claim link (`https://<environment>/ui/document/v0/#share=<id>`; `shareId` and `url` in agent mode). Anyone in the environment who opens the link gets that access. A document has at most one link per access level: re-running reuses it, and a read and a read-write link can exist side by side. `unshare --environment link` deletes the link(s), optionally only the one at exactly `--access`.
+- `public` marks the document public (`isPrivate=false`): everyone in the environment can find and read it. `unshare --environment public` marks it private again.
+
+```bash
+dtctl share document my-launchpad --user user-sso-id --access read-write
+dtctl share document my-launchpad --environment link
+dtctl share document my-launchpad --environment link --access read-write
+dtctl share document my-launchpad --environment public
+dtctl unshare document my-launchpad --environment link
+dtctl unshare document my-launchpad --environment public
+dtctl unshare document my-launchpad --environment link,public   # undo both
+```
+
+To share an applied notebook or dashboard with the environment, apply the file, then run `share document <id> --environment link,public` on the IDs `apply -o json` returns. `--environment` is experimental: a context pinned to `--min-stability stable` (and every embedded request, whose floor defaults to `stable`) rejects it unless the flag is admitted as an exception. Admit it before applying, so the document is not left applied but unshared:
+
+```bash
+dtctl config set-context prod-agent --stability-exception 'share document --environment'
+```
+
+See [STABILITY.md](../STABILITY.md) for floors and exceptions.
+
 Version history and deletion (same commands work for `document` or `trash`):
 
 ```bash
@@ -114,10 +137,13 @@ dtctl restore document doc-123 5
 
 dtctl delete document doc-123
 dtctl get trash
+dtctl get trash --deleted-since 7d
 dtctl describe trash doc-123
 dtctl restore trash doc-123
 dtctl delete trash doc-123 --permanent
 ```
+
+`get trash --deleted-after`/`--deleted-before` are deprecated in favour of `--deleted-since`/`--deleted-until` (removal planned in 1.0.0). `--deleted-after DATE` and `--deleted-since DATE` mean the same thing, but the upper bound does not: `--deleted-before DATE` stops at midnight at the *start* of DATE, while `--deleted-until DATE` includes the whole day. To keep the old bound, pass the midnight explicitly: `--deleted-before 2024-12-31` becomes `--deleted-until 2024-12-31T00:00:00Z`.
 
 ## Notes
 

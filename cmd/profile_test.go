@@ -1,12 +1,17 @@
 package cmd
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/pkg/suggest"
 )
 
 // newTestTree builds a small command tree mirroring dtctl's shape for filter tests.
@@ -49,7 +54,7 @@ func find(root *cobra.Command, path ...string) *cobra.Command {
 
 func TestApplyProfile_Nil_NoOp(t *testing.T) {
 	root := newTestTree()
-	applyProfile(root, nil)
+	applyProfile(root, nil, false)
 	if find(root, "auth", "login").Hidden {
 		t.Fatal("nil profile should not hide any command")
 	}
@@ -58,7 +63,7 @@ func TestApplyProfile_Nil_NoOp(t *testing.T) {
 func TestApplyProfile_MasksAndAllows(t *testing.T) {
 	root := newTestTree()
 	p := &config.Profile{Name: "query", Commands: []string{"query", "get analyzers"}}
-	applyProfile(root, p)
+	applyProfile(root, p, false)
 
 	// Allowed: query, its subtree parent chain, and the specific get child.
 	if find(root, "query").Hidden {
@@ -88,7 +93,7 @@ func TestApplyProfile_MasksAndAllows(t *testing.T) {
 func TestApplyProfile_GuardBlocksInvocation(t *testing.T) {
 	root := newTestTree()
 	p := &config.Profile{Name: "query", Commands: []string{"query"}}
-	applyProfile(root, p)
+	applyProfile(root, p, false)
 
 	blocked := find(root, "auth", "login")
 	err := blocked.RunE(blocked, nil)
@@ -119,7 +124,7 @@ func TestApplyProfile_GuardWinsOverArgValidation(t *testing.T) {
 	root.AddCommand(del)
 
 	p := &config.Profile{Name: "query", Commands: []string{"query"}}
-	applyProfile(root, p)
+	applyProfile(root, p, false)
 
 	// Wrong arg count *and* an unknown flag — both would pre-empt RunE if not
 	// neutralized. The profile block must still win.
@@ -153,5 +158,214 @@ func TestExtractContextOverride(t *testing.T) {
 		if got := extractContextOverride(tt.args); got != tt.want {
 			t.Errorf("extractContextOverride(%v) = %q, want %q", tt.args, got, tt.want)
 		}
+	}
+}
+
+// TestHideMaskedCommandKeepsPersistentFlags: a mask hides a command's own
+// flags but not persistent ones, which a still-visible child may use, even
+// after they were merged into its flag set.
+func TestHideMaskedCommandKeepsPersistentFlags(t *testing.T) {
+	root := &cobra.Command{Use: "dtctl"}
+	root.PersistentFlags().Bool("global", false, "")
+	grp := &cobra.Command{Use: "grp"}
+	grp.Flags().Bool("own", false, "")
+	grp.PersistentFlags().Bool("scope", false, "")
+	grp.AddCommand(&cobra.Command{Use: "leaf", RunE: func(*cobra.Command, []string) error { return nil }})
+	root.AddCommand(grp)
+	_ = grp.InheritedFlags() // merges --global and --scope into grp.Flags()
+
+	hideMaskedCommand(grp)
+
+	if !grp.Flags().Lookup("own").Hidden {
+		t.Error("the masked command's own flag is visible")
+	}
+	for name, f := range map[string]*pflag.Flag{
+		"scope":  grp.PersistentFlags().Lookup("scope"),
+		"global": root.PersistentFlags().Lookup("global"),
+	} {
+		if f.Hidden {
+			t.Errorf("persistent flag --%s was hidden", name)
+		}
+	}
+}
+
+// newAncestorTestTree builds a parent that runs on its own (apply, needs -f), a
+// group that only refuses a missing subcommand (grp), and a child under each.
+// ran records which commands ran.
+func newAncestorTestTree(ran map[string]bool) *cobra.Command {
+	root := &cobra.Command{Use: "dtctl", SilenceErrors: true, SilenceUsage: true}
+	body := func(name string) func(*cobra.Command, []string) error {
+		return func(*cobra.Command, []string) error { ran[name] = true; return nil }
+	}
+
+	apply := &cobra.Command{Use: "apply -f <file>", Args: cobra.NoArgs, RunE: body("apply")}
+	apply.Flags().StringP("file", "f", "", "file")
+	if err := apply.MarkFlagRequired("file"); err != nil {
+		panic(err)
+	}
+	apply.AddCommand(&cobra.Command{Use: "extension-config", RunE: body("apply extension-config")})
+
+	grp := &cobra.Command{Use: "grp", RunE: requireSubcommand}
+	grp.AddCommand(&cobra.Command{Use: "leaf", RunE: body("grp leaf")})
+
+	root.AddCommand(apply, grp)
+	return root
+}
+
+// TestApplyProfile_AncestorRunsNoBody: a parent allowed only to reach its child
+// stays visible but is blocked, even without its required -f. Its flags and
+// arguments are hidden; its help and its child still work.
+func TestApplyProfile_AncestorRunsNoBody(t *testing.T) {
+	ran := map[string]bool{}
+	root := newAncestorTestTree(ran)
+	applyProfile(root, &config.Profile{Name: "p", Commands: []string{"apply extension-config", "grp leaf"}}, false)
+
+	apply := find(root, "apply")
+	if apply.Hidden {
+		t.Error("apply must stay visible to reach apply extension-config")
+	}
+	if !apply.Flags().Lookup("file").Hidden {
+		t.Error("--file of the blocked apply must be hidden")
+	}
+	if apply.Use != "apply" {
+		t.Errorf("Use = %q, want the blocked apply's arguments dropped", apply.Use)
+	}
+
+	for _, args := range [][]string{{"apply", "-f", "d.yaml"}, {"apply"}, {"apply", "stray"}} {
+		root.SetArgs(args)
+		var pe *ProfileError
+		if err := root.Execute(); !errors.As(err, &pe) || pe.Command != "apply" || pe.Profile != "p" {
+			t.Errorf("%v: got %v, want apply blocked by the profile", args, err)
+		}
+	}
+	if ran["apply"] {
+		t.Fatal("the blocked apply ran")
+	}
+
+	var help bytes.Buffer
+	root.SetOut(&help)
+	root.SetArgs([]string{"apply", "--help"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("apply --help: %v", err)
+	}
+	if !strings.Contains(help.String(), "extension-config") || strings.Contains(help.String(), "-f <file>") ||
+		strings.Contains(help.String(), "--file") {
+		t.Errorf("apply --help should list extension-config and not -f:\n%s", help.String())
+	}
+
+	root.SetArgs([]string{"apply", "extension-config"})
+	if err := root.Execute(); err != nil || !ran["apply extension-config"] {
+		t.Errorf("apply extension-config: err %v, ran %v; want it to run", err, ran["apply extension-config"])
+	}
+}
+
+// TestApplyProfile_ListedParentAndPureGroupAreUnchanged: a listed parent still
+// runs, and a group still refuses a missing subcommand on its own.
+func TestApplyProfile_ListedParentAndPureGroupAreUnchanged(t *testing.T) {
+	ran := map[string]bool{}
+	root := newAncestorTestTree(ran)
+	applyProfile(root, &config.Profile{Name: "p", Commands: []string{"apply", "grp leaf"}}, false)
+
+	root.SetArgs([]string{"apply", "-f", "d.yaml"})
+	if err := root.Execute(); err != nil || !ran["apply"] {
+		t.Errorf("listed apply: err %v, ran %v; want it to run", err, ran["apply"])
+	}
+
+	grp := find(root, "grp")
+	if !isRefusal(grp) || grp.Hidden {
+		t.Error("grp must keep its refusal and stay visible")
+	}
+	root.SetArgs([]string{"grp"})
+	var pe *ProfileError
+	if err := root.Execute(); err == nil || errors.As(err, &pe) {
+		t.Errorf("grp: got %v, want its own missing-subcommand refusal", err)
+	}
+}
+
+// TestInstallScopePreflightKeepsRefusal: a group wrapped by the scope
+// preflight is still seen as a refusal.
+func TestInstallScopePreflightKeepsRefusal(t *testing.T) {
+	root := newAncestorTestTree(map[string]bool{})
+	installScopePreflight(root)
+	if !isRefusal(find(root, "grp")) {
+		t.Error("the wrapped grp is no longer seen as a refusal")
+	}
+	if isRefusal(find(root, "apply")) {
+		t.Error("apply has a body and is not a refusal")
+	}
+}
+
+func TestHelpRequested(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"--help"}, true},
+		{[]string{"-f", "d.yaml", "-h"}, true},
+		{[]string{"-f", "d.yaml"}, false},
+		{[]string{"--", "--help"}, false}, // after "--" it is positional
+		{nil, false},
+	} {
+		if got := helpRequested(tc.args); got != tc.want {
+			t.Errorf("helpRequested(%v) = %v, want %v", tc.args, got, tc.want)
+		}
+	}
+}
+
+// TestApplyProfile_AncestorAnswersMisspelledSubcommand: a typo of a subcommand
+// the profile allows gets a did-you-mean. A word that is the parent's own
+// argument, or close only to a masked or short subcommand, is still blocked.
+func TestApplyProfile_AncestorAnswersMisspelledSubcommand(t *testing.T) {
+	ran := map[string]bool{}
+	body := func(name string) func(*cobra.Command, []string) error {
+		return func(*cobra.Command, []string) error { ran[name] = true; return nil }
+	}
+	// Like ctx: the parent takes a context name, and its subcommands are short.
+	root := &cobra.Command{Use: "dtctl", SilenceErrors: true, SilenceUsage: true}
+	root.PersistentFlags().String("context", "", "context")
+	root.PersistentFlags().Bool("plain", false, "plain")
+	ctx := &cobra.Command{Use: "ctx [context-name]", RunE: body("ctx")}
+	for _, name := range []string{"current", "set", "describe"} {
+		ctx.AddCommand(&cobra.Command{Use: name, RunE: body("ctx " + name)})
+	}
+	ctx.AddCommand(&cobra.Command{Use: "delete", Aliases: []string{"rm"}, RunE: body("ctx delete")})
+	root.AddCommand(ctx)
+	applyProfile(root, &config.Profile{Name: "p", Commands: []string{"ctx current", "ctx set", "ctx delete"}}, false)
+
+	for _, tc := range []struct {
+		args     []string
+		want     string // the suggested subcommand, "" for the profile block
+		runnable string
+	}{
+		{[]string{"ctx", "curent"}, "current", "dtctl ctx current"},
+		{[]string{"ctx", "curent", "--plain"}, "current", "dtctl ctx current --plain"},
+		// Cobra passes root flags given before ctx along; their values are not words.
+		{[]string{"--context", "dev", "ctx", "curent"}, "current", "dtctl ctx --context dev current"},
+		{[]string{"ctx", "--plain", "curent"}, "current", "dtctl ctx --plain current"},
+		{[]string{"ctx", "prod"}, "", ""},                // a context name, not "rm"
+		{[]string{"ctx", "dev"}, "", ""},                 // a context name, not "set"
+		{[]string{"ctx", "descibe"}, "", ""},             // describe is masked
+		{[]string{"ctx", "--context", "curent"}, "", ""}, // a flag value
+		{[]string{"ctx", "--", "curent"}, "", ""},        // an argument after "--"
+	} {
+		root.SetArgs(tc.args)
+		err := root.Execute()
+		var ce *suggest.CommandError
+		var pe *ProfileError
+		switch {
+		case tc.want == "" && !errors.As(err, &pe):
+			t.Errorf("%v: got %v, want ctx blocked by the profile", tc.args, err)
+		case tc.want != "" && !errors.As(err, &ce):
+			t.Errorf("%v: got %v, want an unknown subcommand", tc.args, err)
+		case tc.want != "" && (ce.Suggestion == nil || ce.Suggestion.Value != tc.want ||
+			len(ce.Runnable) != 1 || ce.Runnable[0] != tc.runnable):
+			t.Errorf("%v: got suggestion %v, runnable %v; want %q, %q", tc.args, ce.Suggestion, ce.Runnable, tc.want, tc.runnable)
+		}
+		if strings.Contains(fmt.Sprint(err), "unknown command") {
+			t.Errorf("%v: %q would be rewritten by classifyCommandLineError", tc.args, err)
+		}
+	}
+	if len(ran) > 0 {
+		t.Errorf("ran %v; a typo or a block must run nothing", ran)
 	}
 }

@@ -105,9 +105,9 @@ var platformManagementRead = AccessScopes{
 // mapping is non-obvious.
 var ResourceScopes = map[string]AccessScopes{
 	// Automation
-	"workflow":           {Read: []string{"automation:workflows:read"}, Write: []string{"automation:workflows:write"}, Run: []string{"automation:workflows:run"}},
-	"workflow-execution": {Read: []string{"automation:workflows:read"}},
-	"wfe-task-result":    {Read: []string{"automation:workflows:read"}},
+	"workflow":                       {Read: []string{"automation:workflows:read"}, Write: []string{"automation:workflows:write"}, Run: []string{"automation:workflows:run"}},
+	"workflow-execution":             {Read: []string{"automation:workflows:read"}},
+	"workflow-execution-task-result": {Read: []string{"automation:workflows:read"}},
 	// Delete requires write (the DELETE endpoint) plus read (the pre-delete GET
 	// for ownership resolution). No separate delete scope exists in the API.
 	"scheduling-rule": {Read: []string{"automation:rules:read"}, Write: []string{"automation:rules:write"}, Delete: []string{"automation:rules:write", "automation:rules:read"}},
@@ -169,6 +169,11 @@ var ResourceScopes = map[string]AccessScopes{
 	// runtime SDK metadata from the function executor
 	// (/platform/app-engine/function-executor/v1/sdk-versions).
 	"sdk-version": {Read: []string{"app-engine:apps:run"}},
+
+	// Code-level profiling: the `exec profiling` namespace (hotspots, memory).
+	// storage:entities:read resolves the process entity; storage:profiles:read
+	// reads the profiling samples the analysis is built from.
+	"profiling": {Run: []string{"storage:entities:read", "storage:profiles:read"}},
 
 	// Davis AI
 	"analyzer": {Read: []string{"davis:analyzers:read"}, Run: []string{"davis:analyzers:execute"}},
@@ -335,6 +340,40 @@ var QueryScopes = []string{
 	"storage:security.events:read",
 }
 
+// QueryScopePattern matches every Grail read scope (storage:<table>:read,
+// storage:buckets:read, ...), "*" standing for any text. A DQL statement can
+// read any table, so it is the most a command that runs DQL can use. Every
+// entry of QueryScopes and grailExtendedReadScopes matches it.
+const QueryScopePattern = "storage:*:read"
+
+// CurrentUserScope is the scope of /platform/metadata/v1/user, which dtctl
+// calls to find the current user (client.CurrentUserID): for an ownership
+// check, or to filter by owner (--mine). A platform token cannot be decoded
+// instead, so without this scope the user stays unknown.
+const CurrentUserScope = "app-engine:apps:run"
+
+// ScopeMatches reports whether scope matches pattern, where "*" matches any
+// text, including none, and every other character matches itself. It is the
+// rule engine.Parsed.MaximumScopes is read with.
+func ScopeMatches(pattern, scope string) bool {
+	parts := strings.Split(pattern, "*")
+	if len(parts) == 1 {
+		return pattern == scope
+	}
+	if !strings.HasPrefix(scope, parts[0]) {
+		return false
+	}
+	rest := scope[len(parts[0]):]
+	for _, part := range parts[1 : len(parts)-1] {
+		i := strings.Index(rest, part)
+		if i < 0 {
+			return false
+		}
+		rest = rest[i+len(part):]
+	}
+	return strings.HasSuffix(rest, parts[len(parts)-1])
+}
+
 // singularize returns a basic singular form by stripping a trailing "s".
 // Mirrors pkg/commands.singularize; kept here to avoid an import cycle.
 func singularize(name string) string {
@@ -413,7 +452,8 @@ const DashboardMigrationScope = "environment-api:dashboard-3rdgen-migration:exec
 
 // grailExtendedReadScopes are additional Grail read scopes granted at the
 // readonly, readwrite-all and dangerously-unrestricted levels. readwrite-mine
-// intentionally omits them (it focuses on write access to one's own resources).
+// intentionally omits them (it focuses on write access to one's own resources),
+// except ProfilesReadScope, which a command it allows needs.
 var grailExtendedReadScopes = []string{
 	"storage:application.snapshots:read",
 	"storage:user.events:read",
@@ -421,11 +461,15 @@ var grailExtendedReadScopes = []string{
 	"storage:user.replays:read",
 	"storage:fieldsets:read",
 	"storage:fieldset-definitions:read",
-	// Code-level profiling samples (the code-level analysis API). No built-in
-	// command reads them yet; requesting the scope at login is what lets
-	// `exec api` and dtctl-* plugins that reuse the dtctl session reach them.
-	"storage:profiles:read",
+	// Listed here for its place in the extended levels' order; addReadTier
+	// also requests it at readwrite-mine (see ProfilesReadScope).
+	ProfilesReadScope,
 }
+
+// ProfilesReadScope reads code-level profiling samples, which `exec profiling`
+// needs. Requesting it at login also lets `exec api` and dtctl-* plugins that
+// reuse the dtctl session reach them. Every safety level requests it.
+const ProfilesReadScope = "storage:profiles:read"
 
 // scopeSet collects scopes preserving first-seen order and de-duplicating.
 type scopeSet struct {
@@ -470,6 +514,10 @@ func (s *scopeSet) addReadTier(extended bool) {
 	if extended {
 		s.add(grailExtendedReadScopes...)
 	}
+	// `exec profiling` is a read every level allows, readwrite-mine included,
+	// so every read tier requests its scope. The extended levels already have
+	// it from grailExtendedReadScopes; the set keeps the first occurrence.
+	s.add(ProfilesReadScope)
 	s.add("storage:buckets:read", "storage:bucket-definitions:read")
 	s.addResource("lookup", AccessRead)
 	s.addResource("segment", AccessRead)
@@ -510,14 +558,16 @@ func (s *scopeSet) addMineWrites() {
 	s.add("davis-copilot:conversations:execute")
 	s.addResource("function", AccessRun)
 	s.addResource("environment-share", AccessClaim)
+	// `share|unshare --environment link` on one's own document lists, creates
+	// and deletes its environment shares.
+	s.add("document:environment-shares:read", "document:environment-shares:write", "document:environment-shares:delete")
 	s.add("email:emails:send", "dev-obs:breakpoints:set")
 }
 
 // addAllExtras adds the scopes that readwrite-all grants on top of
-// readwrite-mine: environment sharing, Grail record writes, CoPilot
+// readwrite-mine: document admin access, Grail record writes, CoPilot
 // generation, and app/EdgeConnect lifecycle.
 func (s *scopeSet) addAllExtras() {
-	s.add("document:environment-shares:read", "document:environment-shares:write")
 	s.add(DocumentAdminScope)
 	s.add("storage:logs:write", "storage:events:write", "storage:metrics:write", "storage:buckets:write")
 	s.add("davis-copilot:nl2dql:execute", "davis-copilot:dql2nl:execute", "davis-copilot:document-search:execute")
@@ -561,7 +611,7 @@ func (s *scopeSet) addUnrestricted() {
 	s.add(DashboardMigrationScope)
 	// writes / destructive
 	s.addResource("dashboard", AccessWrite, AccessDelete)
-	s.add("document:environment-shares:write")
+	s.add("document:environment-shares:write", "document:environment-shares:delete")
 	s.add(shareScopes...)
 	s.add("document:direct-shares:delete")
 	s.addResource("environment-share", AccessClaim)

@@ -34,6 +34,7 @@ DTCTL_PLAIN, DTCTL_CALLER_VERSION), never tokens or other secrets.
 See docs/dev/PLUGIN_CONVENTIONS.md for the plugin author guide.`,
 	}
 	stability.MarkStable(c)
+	markLocal(c)
 	return c
 }
 
@@ -51,6 +52,7 @@ func newPluginListCmd() *cobra.Command {
 
   # Machine-readable listing
   dtctl plugin list -o json`,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			plugins := plugin.Discover(os.Getenv("PATH"), builtinCommandNames())
 			if plugins == nil {

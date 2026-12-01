@@ -26,7 +26,7 @@ type (
 
 // Skill represents an available CoPilot skill with CLI display fields.
 type Skill struct {
-	Name string `table:"NAME"`
+	Name string `json:"name" table:"NAME"`
 }
 
 // SkillList is the processed list for display.
@@ -60,8 +60,8 @@ type ScoredDocument struct {
 	DocumentID       string           `json:"documentId" table:"ID"`
 	RelevanceScore   float64          `json:"relevanceScore" table:"SCORE"`
 	DocumentMetadata DocumentMetadata `json:"documentMetadata" table:"-"`
-	Name             string           `table:"NAME"`
-	Type             string           `table:"TYPE"`
+	Name             string           `json:"name" table:"NAME"`
+	Type             string           `json:"type" table:"TYPE"`
 }
 
 // DocumentSearchResponse represents the response from document search.

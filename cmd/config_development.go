@@ -95,7 +95,7 @@ Enable one for a single process:
   ` + config.DevelopmentEnvVar + `=<feature> dtctl <command>
   ` + config.DevelopmentEnvVar + `=` + config.DevelopmentAll + ` dtctl <command>   # every feature
 `,
-		Args: cobra.NoArgs,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			features := stability.DefaultRegistry().Features()
 			// Resolved from the config this invocation actually loaded (honoring
@@ -104,7 +104,11 @@ Enable one for a single process:
 			// would be worse than no listing.
 			enabled := map[string]bool{}
 			if cfg, err := loadConfig(cmdContext(cmd)); err == nil {
-				enabled = legacyDevelopmentFeatures(cmdContext(cmd), cfg.EnabledDevelopmentFeatures())
+				enabled = cfg.EnabledDevelopmentFeatures()
+			}
+
+			if ok, err := printAgentResult(cmdContext(cmd), "config", "list-development", developmentRows(features, enabled)); ok {
+				return err
 			}
 
 			switch outputFormat(cmdContext(cmd)) {

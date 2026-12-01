@@ -31,11 +31,6 @@ func (a AppAction) MarshalJSON() ([]byte, error) {
 	return unknownfields.Marshal(plain(a), a.Extra)
 }
 
-func (a AppAction) MarshalYAML() (any, error) {
-	type plain AppAction
-	return unknownfields.YAML(plain(a), a.Extra)
-}
-
 func fromSDKAppAction(s *sdkae.AppAction) (AppAction, error) {
 	var extra map[string]json.RawMessage
 	for key, value := range s.Extra {

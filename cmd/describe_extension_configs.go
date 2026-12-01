@@ -26,7 +26,7 @@ Examples:
   # Describe a specific monitoring configuration
   dtctl describe extension-config com.dynatrace.extension.host-monitoring --config-id <config-id>
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			extensionName := args[0]
 			configID, _ := cmd.Flags().GetString("config-id")
@@ -44,7 +44,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 13
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Extension:", w, "%s", extensionName)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Config ID:", w, "%s", config.ObjectID)

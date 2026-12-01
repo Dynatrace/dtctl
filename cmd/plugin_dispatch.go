@@ -5,7 +5,12 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/Dynatrace/dtctl/pkg/aidetect"
 	"github.com/Dynatrace/dtctl/pkg/config"
@@ -221,6 +226,77 @@ func hasShortFlagLetter(args []string, letter rune) bool {
 		}
 	}
 	return false
+}
+
+// rawModeFlagOn reports whether the unparsed args switch one of the named
+// boolean flags of c on, read the way pflag reads them: "--flag", "-X" in a
+// short-flag cluster, or "--flag=<value>" ("--flag=false" does not). It knows
+// which of c's flags take a value, so a value is never read as a flag
+// ("--dql -A", or "-oA" where A is -o's value), and it stops at the "--"
+// terminator, after which everything is a positional. For the error path,
+// where pflag stopped before it reached a mode flag later on the line.
+func rawModeFlagOn(c *cobra.Command, args []string, names ...string) bool {
+	lookup := func(name string) *pflag.Flag {
+		if f := c.Flags().Lookup(name); f != nil {
+			return f
+		}
+		return c.InheritedFlags().Lookup(name)
+	}
+	lookupShort := func(letter string) *pflag.Flag {
+		if f := c.Flags().ShorthandLookup(letter); f != nil {
+			return f
+		}
+		return c.InheritedFlags().ShorthandLookup(letter)
+	}
+	// A flag with no NoOptDefVal (string, int, duration, ...) takes a value.
+	takesValue := func(f *pflag.Flag) bool { return f.NoOptDefVal == "" }
+
+	on := false
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--":
+			return on
+		case strings.HasPrefix(a, "--"):
+			name, value, hasValue := strings.Cut(a[2:], "=")
+			f := lookup(name)
+			if f == nil {
+				continue
+			}
+			if slices.Contains(names, f.Name) {
+				if !hasValue {
+					on = true
+				} else {
+					v, err := strconv.ParseBool(value)
+					on = err != nil || v
+				}
+				continue
+			}
+			if takesValue(f) && !hasValue {
+				i++ // the next arg is this flag's value
+			}
+		case len(a) > 1 && a[0] == '-':
+			for j := 1; j < len(a); j++ {
+				f := lookupShort(a[j : j+1])
+				if f == nil {
+					continue
+				}
+				if slices.Contains(names, f.Name) {
+					on = true
+					continue
+				}
+				if takesValue(f) {
+					// The rest of the cluster, or else the next arg, is
+					// this flag's value.
+					if j == len(a)-1 {
+						i++
+					}
+					break
+				}
+			}
+		}
+	}
+	return on
 }
 
 // hasRawFlag reports whether the unparsed args carry the given long flag,

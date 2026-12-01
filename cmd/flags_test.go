@@ -137,7 +137,7 @@ func TestExecFlags(t *testing.T) {
 		defaultValue string
 	}{
 		{"input", ""},
-		{"wait", "false"},
+		{"no-wait", "false"},
 		{"timeout", "30m0s"},
 		{"show-results", "false"},
 	}
@@ -177,17 +177,6 @@ func TestExecFlags(t *testing.T) {
 
 			if flag.DefValue != tt.defaultValue {
 				t.Errorf("Flag --%s default = %q, want %q", tt.flagName, flag.DefValue, tt.defaultValue)
-			}
-		})
-	}
-
-	// Test flags on execDQLCmd
-	dqlFlags := []string{"file"}
-	for _, flagName := range dqlFlags {
-		t.Run("dql_"+flagName, func(t *testing.T) {
-			flag := execDQLCmd.Flags().Lookup(flagName)
-			if flag == nil {
-				t.Fatalf("Exec DQL flag --%s not found", flagName)
 			}
 		})
 	}
@@ -569,12 +558,16 @@ func TestLogsFlags(t *testing.T) {
 			}
 		})
 	}
+
+	if flag := logsWorkflowCmd.Flags().Lookup("follow"); flag == nil || flag.Shorthand != "" {
+		t.Errorf("logs %s: want --follow with no short form", logsWorkflowCmd.Name())
+	}
 }
 
 // TestRestoreFlags validates restore command flags
 func TestRestoreFlags(t *testing.T) {
-	// Test force flag on restore subcommands
-	restoreSubcommands := []string{"workflow", "dashboard", "notebook"}
+	// -y, --yes skips the confirmation prompt; --force is gone from these.
+	restoreSubcommands := []string{"workflow", "dashboard", "notebook", "document"}
 
 	for _, cmdName := range restoreSubcommands {
 		t.Run(cmdName, func(t *testing.T) {
@@ -591,14 +584,20 @@ func TestRestoreFlags(t *testing.T) {
 				return
 			}
 
-			flag := subcmd.Flags().Lookup("force")
+			flag := subcmd.Flags().Lookup("yes")
 			if flag == nil {
-				t.Errorf("Restore %s flag --force not found", cmdName)
+				t.Errorf("Restore %s flag --yes not found", cmdName)
 				return
 			}
 
 			if flag.DefValue != "false" {
-				t.Errorf("Flag --force default = %q, want %q", flag.DefValue, "false")
+				t.Errorf("Flag --yes default = %q, want %q", flag.DefValue, "false")
+			}
+			if flag.Shorthand != "y" {
+				t.Errorf("Flag --yes shorthand = %q, want %q", flag.Shorthand, "y")
+			}
+			if subcmd.Flags().Lookup("force") != nil {
+				t.Errorf("Restore %s still has --force", cmdName)
 			}
 		})
 	}
@@ -910,5 +909,20 @@ func TestMetadataFlagCompletionRegistered(t *testing.T) {
 	}
 	if directive&cobra.ShellCompDirectiveNoFileComp == 0 {
 		t.Error("expected NoFileComp directive")
+	}
+}
+
+// TestExecAnalyzerNoWaitFlag pins the wait control: --no-wait exists and
+// defaults to false (so the analyzer waits), and --wait is gone.
+func TestExecAnalyzerNoWaitFlag(t *testing.T) {
+	f := execAnalyzerCmd.Flags().Lookup("no-wait")
+	if f == nil {
+		t.Fatal("exec analyzer --no-wait not found")
+	}
+	if f.DefValue != "false" {
+		t.Errorf("--no-wait default = %q, want false", f.DefValue)
+	}
+	if execAnalyzerCmd.Flags().Lookup("wait") != nil {
+		t.Error("exec analyzer --wait must be removed")
 	}
 }

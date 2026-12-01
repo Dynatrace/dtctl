@@ -14,8 +14,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Dynatrace/dtctl/cmd"
 	"github.com/Dynatrace/dtctl/pkg/aidetect"
 	"github.com/Dynatrace/dtctl/pkg/engine"
 	"github.com/Dynatrace/dtctl/sdk/session"
@@ -310,6 +312,30 @@ func TestUnknownProtocolFails(t *testing.T) {
 	require.Contains(t, err.Error(), "http", "the error must list what is available")
 }
 
+// TestStandaloneExitCodes: the standalone dispatch (Run) reports a malformed
+// command line with Execute's usage exit code, and a refusal from serve's own
+// body (an unknown protocol) as a general failure.
+func TestStandaloneExitCodes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		argv []string
+		want int
+	}{
+		"extra argument":   {[]string{"serve", "http", "extra"}, 2},
+		"bad flag value":   {[]string{"serve", "http", "--max-duration=abc"}, 2},
+		"unknown flag":     {[]string{"serve", "http", "--bogus"}, 2},
+		"unknown protocol": {[]string{"serve", "grpc"}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := &cobra.Command{Use: "dtctl", SilenceUsage: true}
+			root.AddCommand(NewCommand())
+			root.SetOut(&bytes.Buffer{})
+			root.SetErr(&bytes.Buffer{})
+			root.SetArgs(tc.argv)
+			require.Equal(t, tc.want, cmd.ExecuteStandalone(root))
+		})
+	}
+}
+
 // TestDevelopmentGate: server mode is opt-in. It is a development-tier
 // feature, so the gate reads the one DTCTL_DEVELOPMENT list that every such
 // feature shares rather than a per-feature variable.
@@ -334,10 +360,9 @@ func TestDevelopmentGate(t *testing.T) {
 	require.NoError(t, os.Unsetenv(session.DevelopmentEnvVar))
 	require.False(t, Enabled())
 
-	// The retired per-feature variable is still honored as a deprecated alias,
-	// so an existing deployment does not break on upgrade.
+	// The retired per-feature variable no longer enables anything.
 	t.Setenv("DTCTL_EXPERIMENTAL_SERVE", "1")
-	require.True(t, Enabled(), "the legacy opt-in must keep working for one release")
+	require.False(t, Enabled(), "DTCTL_EXPERIMENTAL_SERVE was removed before 1.0")
 }
 
 // TestDevelopmentGateHidesCommand builds the real binary and checks the gate
@@ -359,8 +384,8 @@ func TestDevelopmentGateHidesCommand(t *testing.T) {
 	out, err := build.CombinedOutput()
 	require.NoError(t, err, "build failed: %s", out)
 
-	// A naive caller's environment: both the current and the legacy opt-in
-	// absent entirely, not merely empty. The distinction matters — setting
+	// A naive caller's environment: both the current opt-in and the retired
+	// DTCTL_EXPERIMENTAL_SERVE (which still switches on signposting) absent entirely, not merely empty. The distinction matters — setting
 	// DTCTL_DEVELOPMENT at all is what tells dtctl the caller knows the
 	// mechanism, which switches on the explanation asserted further down.
 	base := []string{}

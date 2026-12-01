@@ -248,6 +248,7 @@ JWT token's 'sub' claim.`,
 
   # Output as JSON
   dtctl auth whoami -o json`,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadConfig(cmdContext(cmd))
 			if err != nil {
@@ -298,7 +299,7 @@ JWT token's 'sub' claim.`,
 			printer := newPrinterCtx(cmdContext(cmd))
 
 			// For table output, use a custom format
-			if outputFormat(cmdContext(cmd)) == "table" || outputFormat(cmdContext(cmd)) == "" {
+			if humanView(cmdContext(cmd)) {
 				const w = 13
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "User ID:", w, "%s", result.UserID)
 				if result.UserName != "" {
@@ -318,6 +319,7 @@ JWT token's 'sub' claim.`,
 	c.Flags().BoolVar(&idOnly, "id-only", false, "output only the user ID")
 	c.Flags().BoolVar(&refresh, "refresh", false, "force refresh of cached user info")
 	stability.MarkStable(c)
+	markResolvesUser(c)
 	return c
 }
 
@@ -341,6 +343,7 @@ OAuth-specific fields.`,
 
   # Output as JSON
   dtctl auth status -o json`,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadConfig(cmdContext(cmd))
 			if err != nil {
@@ -361,7 +364,7 @@ OAuth-specific fields.`,
 				return fmt.Errorf("failed to build session status: %w", err)
 			}
 
-			if outputFormat(cmdContext(cmd)) == "table" || outputFormat(cmdContext(cmd)) == "" {
+			if humanView(cmdContext(cmd)) {
 				printSessionStatusTable(cmdContext(cmd), status)
 				return nil
 			}
@@ -370,6 +373,7 @@ OAuth-specific fields.`,
 		},
 	}
 	stability.MarkStable(c)
+	markLocal(c)
 	return c
 }
 
@@ -544,7 +548,8 @@ This command will:
 
 After successful login, you can use dtctl commands without needing to manage API tokens manually.
 
-If --context and --environment are omitted, the current context is used. This is useful
+--context (global flag) names the context to create or update; if it does not exist,
+login creates it (--environment is then required). If --context and --environment are omitted, the current context is used. This is useful
 for re-authenticating when both the access token and refresh token have expired.
 
 Token storage:
@@ -600,12 +605,13 @@ Non-interactive login (CI/CD):
   export DTCTL_ACCOUNT_URN=urn:dtaccount:00000000-0000-0000-0000-000000000000
   export DTCTL_TOKEN_STORAGE=file
   dtctl auth login --context ci --environment https://abc12345.apps.dynatrace.com --safety-level readonly`,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Get flags
-			contextName, _ := cmd.Flags().GetString("context")
+			contextName := requestedContext(cmd)
 			environment, _ := cmd.Flags().GetString("environment")
 			tokenName, _ := cmd.Flags().GetString("token-name")
-			timeoutStr, _ := cmd.Flags().GetString("timeout")
+			timeout, _ := cmd.Flags().GetDuration("timeout")
 			safetyLevelStr, _ := cmd.Flags().GetString("safety-level")
 			clientID, _ := cmd.Flags().GetString("client-id")
 			clientSecret, _ := cmd.Flags().GetString("client-secret")
@@ -682,12 +688,6 @@ Non-interactive login (CI/CD):
 			// Default token name to context name if not provided
 			if tokenName == "" {
 				tokenName = contextName + "-oauth"
-			}
-
-			// Parse timeout
-			timeout, err := time.ParseDuration(timeoutStr)
-			if err != nil {
-				return fmt.Errorf("invalid timeout: %w", err)
 			}
 
 			// Parse and validate safety level
@@ -850,10 +850,9 @@ Non-interactive login (CI/CD):
 			return nil
 		},
 	}
-	c.Flags().String("context", "", "name for the context to create or update (defaults to current context)")
 	c.Flags().String("environment", "", "Dynatrace environment URL (defaults to current context's environment)")
 	c.Flags().String("token-name", "", "name for storing the OAuth token (defaults to existing token name or <context>-oauth)")
-	c.Flags().String("timeout", "5m", "timeout for the authentication flow (bounds the browser flow and the client credentials token request)")
+	timeoutFlagVar(c.Flags(), 5*time.Minute, "timeout for the authentication flow (bounds the browser flow and the client credentials token request)")
 	c.Flags().String("safety-level", string(config.DefaultSafetyLevel), "safety level for the context (readonly, readwrite-mine, readwrite-all, dangerously-unrestricted)")
 	c.Flags().String("client-id", "", "OAuth client ID for the non-interactive client credentials grant (env: "+envLoginClientID+")")
 	c.Flags().String("client-secret", "", "OAuth client secret for the client credentials grant; prefer the environment variable (env: "+envLoginClientSecret+")")
@@ -863,6 +862,7 @@ Non-interactive login (CI/CD):
 	// Left out, it defaults from the config; an explicitly empty value (an
 	// unset shell variable) must not silently take that default.
 	rejectEmptyFlag(c, "environment")
+	markLocal(c)
 	return c
 }
 
@@ -888,6 +888,7 @@ If no context name is provided, the current context will be used.`,
 
   # Logout and remove context
   dtctl auth logout my-env --remove-context`,
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Load config
 			cfg, err := loadConfig(cmdContext(cmd))
@@ -965,6 +966,7 @@ If no context name is provided, the current context will be used.`,
 	}
 	c.Flags().Bool("remove-context", false, "also remove the context configuration")
 	stability.MarkStable(c)
+	markLocal(c)
 	return c
 }
 
@@ -985,6 +987,7 @@ to force a refresh.`,
 
   # Refresh tokens for specific context
   dtctl auth refresh my-env`,
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Load config
 			cfg, err := loadConfig(cmdContext(cmd))
@@ -1052,6 +1055,7 @@ to force a refresh.`,
 		},
 	}
 	stability.MarkStable(c)
+	markLocal(c)
 	return c
 }
 
