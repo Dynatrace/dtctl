@@ -86,12 +86,13 @@ Examples:
 			// If no --type flag, try to read from file payload
 			if docType == "" && fileData != nil {
 				jsonData, err := format.ValidateAndConvert(fileData)
-				if err == nil {
-					var doc map[string]interface{}
-					if err := json.Unmarshal(jsonData, &doc); err == nil {
-						if t, ok := doc["type"].(string); ok && t != "" {
-							docType = t
-						}
+				if err != nil {
+					return fmt.Errorf("invalid file format: %w", err)
+				}
+				var doc map[string]interface{}
+				if err := json.Unmarshal(jsonData, &doc); err == nil {
+					if t, ok := doc["type"].(string); ok && t != "" {
+						docType = t
 					}
 				}
 			}

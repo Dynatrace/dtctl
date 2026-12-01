@@ -2,6 +2,7 @@ package diff
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/Dynatrace/dtctl/pkg/vfs"
@@ -378,5 +379,13 @@ func TestDiffer_WithVFSComparesFilesFromItsOwnEnv(t *testing.T) {
 
 	if _, err := NewDiffer(DiffOptions{}).WithVFS(env).CompareFiles("left.json", "missing.json"); err == nil {
 		t.Error("a path outside the Env's filesystem must not resolve")
+	}
+}
+
+func TestCompareData_RefusesMoreThanOneDocument(t *testing.T) {
+	d := NewDiffer(DiffOptions{})
+	_, err := d.CompareData([]byte("a: 1\n"), []byte("a: 1\n---\nb: 2\n"), "left", "right")
+	if err == nil || !strings.Contains(err.Error(), "input contains 2 YAML documents") {
+		t.Fatalf("err = %v, want a refusal of the second document", err)
 	}
 }

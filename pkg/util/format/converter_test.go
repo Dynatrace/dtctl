@@ -2,6 +2,7 @@ package format
 
 import (
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 	"testing"
@@ -471,3 +472,29 @@ func TestYAMLNodeFromJSON(t *testing.T) {
 }
 
 var rawByteSeqRE = regexp.MustCompile(`(?m)(?:^[ \t]*-[ \t]+\d+[ \t]*\n){8,}`)
+
+func TestCountYAMLDocuments(t *testing.T) {
+	for in, want := range map[string]int{
+		"a: 1\n":                            1,
+		"---\na: 1\n---\n---\n":             1, // separators around one document
+		"a: 1\n---\nb: 2\n":                 2,
+		"---\ntitle: x\n---\n# H\n\nBody\n": 2, // front matter and a Markdown body
+		"---\n---\na: 1\n":                  2, // yaml.Unmarshal would keep the empty one
+		"a: 1\n---\nb: [\n":                 2, // a broken document still counts
+	} {
+		if got := CountYAMLDocuments([]byte(in)); got != want {
+			t.Errorf("CountYAMLDocuments(%q) = %d, want %d", in, got, want)
+		}
+	}
+}
+
+func TestValidateAndConvert_OneDocument(t *testing.T) {
+	if got, err := ValidateAndConvert([]byte("---\na: 1\n---\n")); err != nil || string(got) != `{"a":1}` {
+		t.Fatalf("got %s, %v", got, err)
+	}
+	_, err := ValidateAndConvert([]byte("---\ntitle: x\n---\nBody\n"))
+	var inputErr *InputError
+	if !errors.As(err, &inputErr) || err.Error() != "input contains 2 YAML documents; only one is allowed" {
+		t.Fatalf("err = %v (%T)", err, err)
+	}
+}

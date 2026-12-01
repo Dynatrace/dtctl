@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Dynatrace/dtctl/pkg/util/format"
 	"github.com/Dynatrace/dtctl/pkg/util/template"
 
 	"github.com/spf13/cobra"
@@ -1236,6 +1237,15 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 	var invalidInput *invalidInputError
 	var templateVar *template.VariableError
 	if errors.As(err, &invalidInput) || errors.As(err, &templateVar) {
+		return &output.ErrorDetail{
+			Code:    "validation_error",
+			Message: err.Error(),
+		}
+	}
+
+	// Typed, so a file named config.yaml does not read as a config_error.
+	var formatInput *format.InputError
+	if errors.As(err, &formatInput) {
 		return &output.ErrorDetail{
 			Code:    "validation_error",
 			Message: err.Error(),
