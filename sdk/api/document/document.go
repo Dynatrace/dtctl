@@ -3,12 +3,15 @@ package document
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-resty/resty/v2"
 
@@ -70,6 +73,8 @@ type Document struct {
 	Version     int       `json:"version"`
 	Modified    time.Time `json:"-"`
 	Content     []byte    `json:"-"`
+	// ContentType is the content part's media type; empty when unknown.
+	ContentType string `json:"-" yaml:"-"`
 
 	OriginAppID       string       `json:"originAppId,omitempty" yaml:"originAppId,omitempty"`
 	OriginExtensionID string       `json:"originExtensionId,omitempty" yaml:"originExtensionId,omitempty"`
@@ -1062,20 +1067,20 @@ func (h *Handler) setVisibility(ctx context.Context, id, action string) error {
 	return nil
 }
 
-// MarshalJSON custom marshaler for Document to include content when present
+// MarshalJSON custom marshaler for Document to include content when present.
+// Valid JSON content is structured, with no contentType. Other text is a
+// string with its contentType; other bytes are base64 with contentEncoding.
+// UnmarshalJSON reverses both.
 func (d Document) MarshalJSON() ([]byte, error) {
 	type Alias Document
 
-	// If content is present, try to parse it as JSON for cleaner output
+	content := d.outputContent()
 	var contentJSON json.RawMessage
-	if len(d.Content) > 0 {
-		// Check if content is valid JSON
-		if json.Valid(d.Content) {
-			contentJSON = d.Content
-		} else {
-			// If not valid JSON, encode as base64 string
-			contentJSON, _ = json.Marshal(string(d.Content))
-		}
+	switch {
+	case content.raw != nil:
+		contentJSON = content.raw
+	case content.text != nil:
+		contentJSON, _ = json.Marshal(*content.text)
 	}
 
 	// Only include modificationInfo if timestamps are set
@@ -1091,11 +1096,62 @@ func (d Document) MarshalJSON() ([]byte, error) {
 		*Alias
 		ModificationInfo *ModificationInfo `json:"modificationInfo,omitempty"`
 		Content          json.RawMessage   `json:"content,omitempty"`
+		ContentType      string            `json:"contentType,omitempty"`
+		ContentEncoding  string            `json:"contentEncoding,omitempty"`
 	}{
 		Alias:            (*Alias)(&d),
 		ModificationInfo: modInfo,
 		Content:          contentJSON,
+		ContentType:      content.contentType,
+		ContentEncoding:  content.encoding,
 	})
+}
+
+// ContentEncodingBase64 marks base64-encoded content in document output.
+const ContentEncodingBase64 = "base64"
+
+// outputContent is a document's content as JSON and YAML output show it.
+type outputContent struct {
+	raw         json.RawMessage // valid JSON, written as the value it is
+	text        *string         // a string: the text, or base64 of the bytes
+	contentType string          // set for a string only
+	encoding    string          // ContentEncodingBase64 when text is base64
+}
+
+func (d Document) outputContent() outputContent {
+	if len(d.Content) == 0 {
+		return outputContent{}
+	}
+	if json.Valid(d.Content) {
+		return outputContent{raw: d.Content}
+	}
+	if IsText(d.Content) {
+		// The type is kept even when it claims JSON: without it, applying
+		// the output would upload the text as a JSON string.
+		text := string(d.Content)
+		return outputContent{text: &text, contentType: d.ContentType}
+	}
+	encoded := base64.StdEncoding.EncodeToString(d.Content)
+	contentType := d.ContentType
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	return outputContent{text: &encoded, contentType: contentType, encoding: ContentEncodingBase64}
+}
+
+// IsJSONContentType reports whether a media type is application/json or +json.
+func IsJSONContentType(contentType string) bool {
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		mediaType = strings.ToLower(strings.TrimSpace(contentType))
+	}
+	return mediaType == "application/json" || strings.HasSuffix(mediaType, "+json")
+}
+
+// IsText reports whether content can be shown as a string: valid UTF-8 with
+// no NUL byte, which text formats do not contain but binary ones often do.
+func IsText(content []byte) bool {
+	return utf8.Valid(content) && !bytes.ContainsRune(content, 0)
 }
 
 // UnmarshalJSON custom unmarshaler for Document to handle nested modificationInfo
@@ -1105,6 +1161,8 @@ func (d *Document) UnmarshalJSON(data []byte) error {
 	aux := &struct {
 		ModificationInfo *ModificationInfo `json:"modificationInfo"`
 		Content          json.RawMessage   `json:"content"`
+		ContentType      string            `json:"contentType"`
+		ContentEncoding  string            `json:"contentEncoding"`
 		Version          json.RawMessage   `json:"version"`
 		*Alias
 	}{
@@ -1138,8 +1196,20 @@ func (d *Document) UnmarshalJSON(data []byte) error {
 			var contentStr string
 			if err := json.Unmarshal(aux.Content, &contentStr); err == nil {
 				d.Content = []byte(contentStr)
+				if aux.ContentEncoding == ContentEncodingBase64 {
+					decoded, err := base64.StdEncoding.DecodeString(contentStr)
+					if err != nil {
+						return fmt.Errorf("invalid base64 content: %w", err)
+					}
+					d.Content = decoded
+				}
 			}
 		}
+	}
+	// The metadata part of a multipart response carries no type; keep the one
+	// the content part set if it came first.
+	if aux.ContentType != "" {
+		d.ContentType = aux.ContentType
 	}
 
 	return nil
@@ -1330,15 +1400,19 @@ func (h *Handler) GetAtVersion(ctx context.Context, id string, version int) (*Do
 
 // MarshalYAML custom marshaler for Document to include content for YAML output
 func (d Document) MarshalYAML() (interface{}, error) {
-	// Parse content as structured data if it's valid JSON
+	// Content as MarshalJSON writes it: structured when it is valid JSON,
+	// otherwise a string with its contentType (base64 for bytes that are not
+	// text).
+	content := d.outputContent()
 	var contentData interface{}
-	if len(d.Content) > 0 && json.Valid(d.Content) {
-		if err := json.Unmarshal(d.Content, &contentData); err != nil {
+	switch {
+	case content.raw != nil:
+		if err := json.Unmarshal(content.raw, &contentData); err != nil {
 			// If unmarshal fails, use raw string
 			contentData = string(d.Content)
 		}
-	} else if len(d.Content) > 0 {
-		contentData = string(d.Content)
+	case content.text != nil:
+		contentData = *content.text
 	}
 
 	// Build the output map
@@ -1357,6 +1431,12 @@ func (d Document) MarshalYAML() (interface{}, error) {
 
 	if contentData != nil {
 		output["content"] = contentData
+	}
+	if content.contentType != "" {
+		output["contentType"] = content.contentType
+	}
+	if content.encoding != "" {
+		output["contentEncoding"] = content.encoding
 	}
 
 	if !d.Created.IsZero() || !d.Modified.IsZero() {

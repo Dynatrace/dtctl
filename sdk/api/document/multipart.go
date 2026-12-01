@@ -71,6 +71,7 @@ func ParseMultipartDocument(resp *resty.Response) (*Document, error) {
 				return nil, fmt.Errorf("failed to read content part: %w", err)
 			}
 			doc.Content = content
+			doc.ContentType = part.Header.Get("Content-Type")
 
 		default:
 			// Unknown part, skip
