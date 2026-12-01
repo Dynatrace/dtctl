@@ -16,13 +16,23 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/config"
 )
 
+// isolateConfigHome points the global config at dir and moves the working
+// directory there too. Config discovery walks up from the working directory, so
+// without the chdir a .dtctl.yaml in the repo or a parent directory would be
+// read and rewritten by a config-mutating test.
+func isolateConfigHome(t *testing.T, dir string) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Chdir(dir)
+}
+
 func TestConfigSetCmd(t *testing.T) {
 	// Create a temporary directory for the config file
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "config")
 
 	// Set the config path
-	t.Setenv("XDG_CONFIG_HOME", tmpDir)
+	isolateConfigHome(t, tmpDir)
 	xdg.Reload()
 	defer xdg.Reload()
 
@@ -100,7 +110,7 @@ func TestConfigDeleteContextCmd(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	// Set the config path
-	t.Setenv("XDG_CONFIG_HOME", tmpDir)
+	isolateConfigHome(t, tmpDir)
 	xdg.Reload()
 	defer xdg.Reload()
 
@@ -234,7 +244,7 @@ func TestConfigDeleteContextCmd(t *testing.T) {
 
 func TestConfigDeleteCredentialsCmd(t *testing.T) {
 	tmpDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", tmpDir)
+	isolateConfigHome(t, tmpDir)
 	xdg.Reload()
 	defer xdg.Reload()
 
@@ -278,7 +288,7 @@ func TestConfigDeleteCredentialsCmd(t *testing.T) {
 
 func TestConfigDeleteCredentialsCmd_Idempotent(t *testing.T) {
 	tmpDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", tmpDir)
+	isolateConfigHome(t, tmpDir)
 	xdg.Reload()
 	defer xdg.Reload()
 
@@ -294,7 +304,7 @@ func TestConfigDeleteCredentialsCmd_Idempotent(t *testing.T) {
 
 func TestDeleteContext_DeleteCredentials(t *testing.T) {
 	tmpDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", tmpDir)
+	isolateConfigHome(t, tmpDir)
 	xdg.Reload()
 	defer xdg.Reload()
 
@@ -327,7 +337,7 @@ func TestDeleteContext_DeleteCredentials(t *testing.T) {
 
 func TestDeleteContext_KeepsCredentialByDefault(t *testing.T) {
 	tmpDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", tmpDir)
+	isolateConfigHome(t, tmpDir)
 	xdg.Reload()
 	defer xdg.Reload()
 
@@ -358,7 +368,7 @@ func TestDeleteContext_KeepsCredentialByDefault(t *testing.T) {
 
 func TestDeleteContext_RefusesSharedCredential(t *testing.T) {
 	tmpDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", tmpDir)
+	isolateConfigHome(t, tmpDir)
 	xdg.Reload()
 	defer xdg.Reload()
 
@@ -402,7 +412,7 @@ func TestDeleteContext_RefusesSharedCredential(t *testing.T) {
 // docs describe as safe to commit.
 func TestCredentialTeardownPreservesEnvTemplates(t *testing.T) {
 	tmpDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", tmpDir)
+	isolateConfigHome(t, tmpDir)
 	xdg.Reload()
 	defer xdg.Reload()
 
@@ -490,7 +500,7 @@ tokens:
 
 func TestCredentialTeardownHonorsDryRun(t *testing.T) {
 	tmpDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", tmpDir)
+	isolateConfigHome(t, tmpDir)
 	xdg.Reload()
 	defer xdg.Reload()
 
@@ -560,7 +570,7 @@ func TestDeleteCredentialsFlagIsWiredOnBothCommands(t *testing.T) {
 // before the dry-run return, not after it.
 func TestDryRunPreviewMatchesRealRun(t *testing.T) {
 	tmpDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", tmpDir)
+	isolateConfigHome(t, tmpDir)
 	xdg.Reload()
 	defer xdg.Reload()
 

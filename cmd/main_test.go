@@ -50,6 +50,12 @@ import (
 // path xdg read before. That path must not be the developer's, where a login
 // or logout under test would write and delete real token files. A test that
 // needs a directory to itself uses setXDGHome.
+// isDTCTLVar matches case-insensitively: Windows environment names are
+// case-insensitive, so an inherited dtctl_output is still read by DTCTL_OUTPUT.
+func isDTCTLVar(name string) bool {
+	return len(name) >= len("DTCTL_") && strings.EqualFold(name[:len("DTCTL_")], "DTCTL_")
+}
+
 func TestMain(m *testing.M) {
 	for _, name := range aidetect.EnvVars() {
 		if err := os.Unsetenv(name); err != nil {
@@ -57,7 +63,7 @@ func TestMain(m *testing.M) {
 		}
 	}
 	for _, kv := range os.Environ() {
-		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "DTCTL_") {
+		if name, _, _ := strings.Cut(kv, "="); isDTCTLVar(name) {
 			if err := os.Unsetenv(name); err != nil {
 				panic(err)
 			}
@@ -128,14 +134,14 @@ func TestAgentEnvIsClearedByTestMain(t *testing.T) {
 			t.Fatalf("agent %q is still detected: TestMain must unset every aidetect.EnvVars() variable", info.Name)
 		}
 		for _, kv := range os.Environ() {
-			if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "DTCTL_") && name != config.EnvDisableKeyring {
+			if name, _, _ := strings.Cut(kv, "="); isDTCTLVar(name) && name != config.EnvDisableKeyring {
 				t.Errorf("%s is still set: TestMain must unset every DTCTL_* variable", name)
 			}
 		}
 		return
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestAgentEnvIsClearedByTestMain$", "-test.count=1")
-	cmd.Env = append(os.Environ(), agentEnvChildMarker+"=1", "AI_AGENT=claude-code", "CLAUDECODE=1", "DTCTL_OUTPUT=json", "DTCTL_PLAIN=1")
+	cmd.Env = append(os.Environ(), agentEnvChildMarker+"=1", "AI_AGENT=claude-code", "CLAUDECODE=1", "DTCTL_OUTPUT=json", "DTCTL_PLAIN=1", "dtctl_context=mixed-case")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("child run failed: %v\n%s", err, out)
 	}

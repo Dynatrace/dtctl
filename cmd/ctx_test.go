@@ -19,7 +19,7 @@ func setupCtxTestConfig(t *testing.T) string {
 	t.Helper()
 
 	tmpDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", tmpDir)
+	isolateConfigHome(t, tmpDir)
 	xdg.Reload()
 	t.Cleanup(func() { xdg.Reload() })
 
@@ -303,7 +303,7 @@ func TestCtxDeleteCmd(t *testing.T) {
 func TestCtxTokenCmd(t *testing.T) {
 	clearAgentEnvVars(t)
 	tmpDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", tmpDir)
+	isolateConfigHome(t, tmpDir)
 	xdg.Reload()
 	t.Cleanup(func() { xdg.Reload() })
 
