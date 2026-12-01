@@ -85,9 +85,9 @@ Examples:
 
 			// If no --type flag, try to read from file payload
 			if docType == "" && fileData != nil {
-				jsonData, err := format.ValidateAndConvert(fileData)
+				jsonData, err := format.ConvertObject(fileData)
 				if err != nil {
-					return fmt.Errorf("invalid file format: %w", err)
+					return err
 				}
 				var doc map[string]interface{}
 				if err := json.Unmarshal(jsonData, &doc); err == nil {
@@ -248,9 +248,10 @@ func createDocumentFromData(cmd *cobra.Command, docType string, fileData []byte)
 	}
 
 	// Convert to JSON if needed
-	jsonData, err := format.ValidateAndConvert(fileData)
+	// A document is one object.
+	jsonData, err := format.ConvertObject(fileData)
 	if err != nil {
-		return fmt.Errorf("invalid file format: %w", err)
+		return err
 	}
 
 	// Apply template rendering if variables provided

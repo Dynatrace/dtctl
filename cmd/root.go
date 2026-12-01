@@ -1246,10 +1246,14 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 	// Typed, so a file named config.yaml does not read as a config_error.
 	var formatInput *format.InputError
 	if errors.As(err, &formatInput) {
-		return &output.ErrorDetail{
+		detail := &output.ErrorDetail{
 			Code:    "validation_error",
 			Message: err.Error(),
 		}
+		if formatInput.Hint != "" {
+			detail.Suggestions = []string{formatInput.Hint}
+		}
+		return detail
 	}
 
 	// suggest.FlagError — unknown flag with "did you mean?" suggestion

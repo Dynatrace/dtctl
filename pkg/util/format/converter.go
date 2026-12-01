@@ -274,7 +274,8 @@ func onlyOf(b []byte, set string) bool {
 func oneYAMLDocument(data []byte) error {
 	if n := CountYAMLDocuments(data); n > 1 {
 		return &InputError{Message: fmt.Sprintf(
-			"input contains %d YAML documents; only one is allowed", n)}
+			"input contains %d YAML documents; only one is allowed", n),
+			Hint: "dtctl reads one JSON/YAML document per file; put each resource in a file of its own"}
 	}
 	return nil
 }
@@ -283,9 +284,64 @@ func oneYAMLDocument(data []byte) error {
 // reports it as validation_error.
 type InputError struct {
 	Message string
+	Hint    string // what would be accepted instead
 }
 
 func (e *InputError) Error() string { return e.Message }
+
+// ConvertObject is ValidateAndConvert for input that must be one
+// JSON/YAML object, as a document's is.
+func ConvertObject(data []byte) ([]byte, error) {
+	jsonData, err := ValidateAndConvert(data)
+	if err != nil {
+		var inputErr *InputError
+		if errors.As(err, &inputErr) {
+			return nil, err
+		}
+		return nil, &InputError{Message: fmt.Sprintf(
+			"input is not a JSON/YAML object (it parses as neither JSON nor YAML: %v)", err),
+			Hint: objectHint}
+	}
+	if err := RequireObject(jsonData); err != nil {
+		return nil, err
+	}
+	return jsonData, nil
+}
+
+const objectHint = "dtctl uploads a document as one JSON/YAML object; pass a file that holds a single object"
+
+// RequireObject returns an InputError unless jsonData is one object.
+func RequireObject(jsonData []byte) error {
+	kind := jsonKind(jsonData)
+	if kind == "object" {
+		return nil
+	}
+	return &InputError{Message: fmt.Sprintf(
+		"input is not a JSON/YAML object (it parsed as a YAML %s)", kind),
+		Hint: objectHint}
+}
+
+// jsonKind names the kind of a JSON value in YAML's words.
+func jsonKind(jsonData []byte) string {
+	trimmed := bytes.TrimSpace(jsonData)
+	if len(trimmed) == 0 {
+		return "null"
+	}
+	switch trimmed[0] {
+	case '{':
+		return "object"
+	case '[':
+		return "sequence"
+	case '"':
+		return "string"
+	case 't', 'f':
+		return "boolean"
+	case 'n':
+		return "null"
+	default:
+		return "number"
+	}
+}
 
 // CountYAMLDocuments returns the number of documents in a YAML stream,
 // ignoring empty documents at its end. A document that fails to parse counts.

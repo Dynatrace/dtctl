@@ -53,3 +53,30 @@ func TestMultiDocumentYAMLIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// Input that is not one object fails every document command the same way:
+// validation_error, exit code 1, one message, a hint naming no missing flag.
+func TestDocumentInputThatIsNotAnObject(t *testing.T) {
+	for _, tc := range []struct {
+		argv    []string
+		content string
+		want    string
+	}{
+		{[]string{"create", "document", "--type", "acme:notes"}, "Just prose.\n", "(it parsed as a YAML string)"},
+		{[]string{"update", "document", "--id", "doc-1"}, "k: v\n  b: [x\n", "(it parses as neither JSON nor YAML"},
+		{[]string{"apply", "--type", "acme:notes"}, "- one\n- two\n", "(it parsed as a YAML sequence)"},
+		{[]string{"apply"}, "Just prose.\n", "(it parsed as a YAML string)"},
+	} {
+		t.Run(strings.Join(tc.argv, " "), func(t *testing.T) {
+			newMockEnvironmentAt(t, "readwrite")
+			path := writeInputFile(t, "notes.md", tc.content)
+
+			code, out := runCLI(t, append(tc.argv, "-f", path, "--dry-run", "--agent")...)
+			require.Equal(t, 1, code, out)
+			errCode, msg := agentErrorOf(t, out)
+			require.Equal(t, "validation_error", errCode, msg)
+			require.Contains(t, msg, "input is not a JSON/YAML object "+tc.want)
+			require.NotContains(t, out, "content-type")
+		})
+	}
+}

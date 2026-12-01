@@ -498,3 +498,25 @@ func TestValidateAndConvert_OneDocument(t *testing.T) {
 		t.Fatalf("err = %v (%T)", err, err)
 	}
 }
+
+func TestConvertObject(t *testing.T) {
+	for in, want := range map[string]string{
+		"a: 1\n":          "",
+		"Just prose.\n":   "input is not a JSON/YAML object (it parsed as a YAML string)",
+		"- a\n":           "input is not a JSON/YAML object (it parsed as a YAML sequence)",
+		"42\n":            "input is not a JSON/YAML object (it parsed as a YAML number)",
+		"k: v\n  b: [x\n": "input is not a JSON/YAML object (it parses as neither JSON nor YAML",
+	} {
+		_, err := ConvertObject([]byte(in))
+		if want == "" {
+			if err != nil {
+				t.Errorf("ConvertObject(%q): %v", in, err)
+			}
+			continue
+		}
+		var inputErr *InputError
+		if !errors.As(err, &inputErr) || !strings.HasPrefix(err.Error(), want) || inputErr.Hint == "" {
+			t.Errorf("ConvertObject(%q) = %v, want %q with a hint", in, err, want)
+		}
+	}
+}
