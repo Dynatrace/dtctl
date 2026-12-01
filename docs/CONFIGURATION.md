@@ -346,7 +346,10 @@ the level also decides what the stored token can do.
   context an unrestricted one. Only `--safety-level` changes the level. The
   default, `readwrite-all`, applies to a context the login creates. An empty
   value (`--safety-level ""`, for example from an unset shell variable) is a
-  usage error; it used to mean the default.
+  usage error; it used to mean the default. A value that is not a level
+  (`--safety-level read-only`) is a usage error too, for `auth login`,
+  `ctx set` and `config set-context`: exit code 2, `validation_error` in agent
+  mode.
 - **Pin the level in CI.** A job that must end up at a known level passes
   `--safety-level` on every login, so the result does not depend on what the
   config held before.

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -2059,19 +2060,33 @@ func TestAuthLogin_InvalidSafetyLevelFlagIsInvalidInput(t *testing.T) {
 // TestShellWord: a name pasted into a suggested command must stay one
 // argument, and an ordinary name must stay as it is.
 func TestShellWord(t *testing.T) {
-	tests := []struct{ in, want string }{
-		{"prod", "prod"},
-		{"team-a_1.eu@corp:x", "team-a_1.eu@corp:x"},
-		{"my ctx", "'my ctx'"},
-		{"a$b", "'a$b'"},
-		{`a"b`, `'a"b'`},
-		{"it's", `'it'\''s'`},
-		{"a;b", "'a;b'"},
-		{"", "''"},
+	tests := []struct{ in, posix, windows string }{
+		{"prod", "prod", "prod"},
+		{"team-a_1.eu@corp:x", "team-a_1.eu@corp:x", `"team-a_1.eu@corp:x"`},
+		{"my ctx", "'my ctx'", `"my ctx"`},
+		{"a$b", "'a$b'", `"a$b"`},
+		{`a"b`, `'a"b'`, `"a""b"`},
+		{"it's", `'it'\''s'`, `"it's"`},
+		{"a;b", "'a;b'", `"a;b"`},
+		{"a&b", "'a&b'", `"a&b"`},
+		{"", "''", `""`},
+		{"/home/me/.config/dtctl/config", "/home/me/.config/dtctl/config", "/home/me/.config/dtctl/config"},
+		{`C:\Users\me\AppData\Local\dtctl\config`, `'C:\Users\me\AppData\Local\dtctl\config'`, `C:\Users\me\AppData\Local\dtctl\config`},
+		{`C:\Users\John Doe\dtctl\config`, `'C:\Users\John Doe\dtctl\config'`, `"C:\Users\John Doe\dtctl\config"`},
 	}
 	for _, tt := range tests {
-		if got := shellWord(tt.in); got != tt.want {
-			t.Errorf("shellWord(%q) = %s, want %s", tt.in, got, tt.want)
+		if got := posixShellWord(tt.in); got != tt.posix {
+			t.Errorf("posixShellWord(%q) = %s, want %s", tt.in, got, tt.posix)
+		}
+		if got := windowsShellWord(tt.in); got != tt.windows {
+			t.Errorf("windowsShellWord(%q) = %s, want %s", tt.in, got, tt.windows)
+		}
+		want := tt.posix
+		if runtime.GOOS == "windows" {
+			want = tt.windows
+		}
+		if got := shellWord(tt.in); got != want {
+			t.Errorf("shellWord(%q) = %s, want %s on %s", tt.in, got, want, runtime.GOOS)
 		}
 	}
 }
@@ -2090,8 +2105,8 @@ func TestAuthLogin_RepairCommandsQuoteTheContextName(t *testing.T) {
 			t.Fatalf("err = %T %v, want a diagnostic.Error", err, err)
 		}
 		want := []string{
-			"Give the context a valid level, then log in again: dtctl ctx set 'my ctx' --safety-level <level>",
-			"Or set it with the login: dtctl auth login --context 'my ctx' --safety-level <level>",
+			"Give the context a valid level, then log in again: dtctl ctx set " + shellWord("my ctx") + " --safety-level <level>",
+			"Or set it with the login: dtctl auth login --context " + shellWord("my ctx") + " --safety-level <level>",
 		}
 		if !slices.Equal(diagErr.Suggestions, want) {
 			t.Errorf("suggestions = %q, want %q", diagErr.Suggestions, want)
@@ -2106,7 +2121,7 @@ func TestAuthLogin_RepairCommandsQuoteTheContextName(t *testing.T) {
 		if !errors.As(err, &diagErr) {
 			t.Fatalf("err = %T %v, want a diagnostic.Error", err, err)
 		}
-		want := []string{"Give the global context a valid level: dtctl ctx set 'my prod' --global --safety-level <level>"}
+		want := []string{"Give the global context a valid level: dtctl ctx set " + shellWord("my prod") + " --global --safety-level <level>"}
 		if !slices.Equal(diagErr.Suggestions, want) {
 			t.Errorf("suggestions = %q, want %q", diagErr.Suggestions, want)
 		}

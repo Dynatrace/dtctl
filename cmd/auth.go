@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -667,17 +668,49 @@ func projectLoginScopes(cfg *config.Config, tokenName string, scopes []string) (
 	return kept, leftOut, bound
 }
 
-// shellWord returns s as one POSIX shell word, for a command that a message
-// suggests: a context name may hold a space, a quote or a dollar sign, and the
-// suggestion must still name that context when it is pasted. A name made only
-// of characters no shell treats specially stays bare, which is the common case.
+// shellWord returns s as one shell word, for a command that a message
+// suggests: a context name or a path may hold a space, a quote or a dollar
+// sign, and the suggestion must still name it when it is pasted. A word made
+// only of characters no shell treats specially stays bare, which is the
+// common case. On Windows the word is quoted for cmd.exe and PowerShell,
+// elsewhere for a POSIX shell.
 func shellWord(s string) string {
-	if s != "" && strings.IndexFunc(s, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("_-./:@%+=,", r))
-	}) < 0 {
+	if runtime.GOOS == "windows" {
+		return windowsShellWord(s)
+	}
+	return posixShellWord(s)
+}
+
+// posixShellWord quotes s for a POSIX shell: single quotes, with a single
+// quote inside closed, escaped and reopened.
+func posixShellWord(s string) string {
+	if isBareShellWord(s, "_-./:@%+=,") {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// windowsShellWord quotes s for both cmd.exe and PowerShell. Single quotes
+// do not quote in cmd.exe, so the word is put in double quotes, which both
+// shells accept, with a double quote inside doubled ("" is a literal quote
+// inside a double-quoted argument for PowerShell and for the argument parser
+// of a Windows program). A backslash is bare, so a path without a space stays
+// as it is. No quoting is safe in both shells for %NAME% (cmd.exe) or $name
+// and a backtick (PowerShell) inside double quotes; such a word is quoted all
+// the same, which keeps it one argument.
+func windowsShellWord(s string) string {
+	if isBareShellWord(s, `_-./:\`) {
+		return s
+	}
+	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
+}
+
+// isBareShellWord reports whether s is non-empty and made only of ASCII
+// letters, digits and the characters in safe.
+func isBareShellWord(s, safe string) bool {
+	return s != "" && strings.IndexFunc(s, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(safe, r))
+	}) < 0
 }
 
 // validSafetyLevelList is the list of valid levels as an error message shows it.
