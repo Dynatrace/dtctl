@@ -6,12 +6,14 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Dynatrace/dtctl/pkg/exec"
 	"github.com/Dynatrace/dtctl/pkg/resources/workflow"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 	"github.com/Dynatrace/dtctl/test/integration"
 )
 
@@ -237,8 +239,15 @@ func TestWorkflowCreateInvalid(t *testing.T) {
 			if err == nil {
 				t.Fatalf("Create() expected error, got nil")
 			}
-			if !strings.Contains(err.Error(), tt.wantErrContains) {
-				t.Errorf("Create() error = %v, want containing %q", err, tt.wantErrContains)
+			// The field path is in the response body, which APIError keeps out of
+			// Error(), so match on both.
+			msg := err.Error()
+			var apiErr *httpclient.APIError
+			if errors.As(err, &apiErr) {
+				msg += " " + apiErr.Details
+			}
+			if !strings.Contains(msg, tt.wantErrContains) {
+				t.Errorf("Create() error = %v (details: %q), want containing %q", err, msg, tt.wantErrContains)
 			}
 			t.Logf("✓ Got expected error: %v", err)
 		})

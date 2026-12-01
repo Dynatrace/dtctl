@@ -6,6 +6,7 @@ package integration
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/resources/gcpconnection"
 	"github.com/Dynatrace/dtctl/pkg/resources/gcpmonitoringconfig"
 	"github.com/Dynatrace/dtctl/pkg/util/format"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // cloudSpec describes one hyperscaler so the monitoring-config tests can run
@@ -419,7 +421,13 @@ func environmentRefusesCloudWrite(err error) (string, bool) {
 	if err == nil {
 		return "", false
 	}
+	// The validator names live in the response body, which APIError keeps out of
+	// Error(), so match on both.
 	msg := err.Error()
+	var apiErr *httpclient.APIError
+	if errors.As(err, &apiErr) {
+		msg += " " + apiErr.Details
+	}
 	for _, marker := range []string{
 		"CENTRAL-ENRICHMENT-ACTIVATION-OWNERSHIP-VALIDATOR",
 		"Invalid account ID provided",
