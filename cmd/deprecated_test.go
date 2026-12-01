@@ -14,10 +14,9 @@ import (
 // newDeprecatedTree builds a tree with one deprecated command, one stable
 // command carrying a deprecated flag, and one of each with nothing scheduled.
 //
-// Synthetic because the real tree has no deprecated command at all today and
-// exactly one deprecated flag (`exec workflow --params`). A fixture that
-// depended on that would start passing vacuously the moment the flag is
-// removed, which is precisely the release this mode exists to prepare for.
+// Synthetic because the real tree's deprecated surface comes and goes with
+// each removal release. A fixture that depended on real surface would start passing vacuously the moment it is removed, which
+// is precisely the release this mode exists to prepare for.
 func newDeprecatedTree() *cobra.Command {
 	root := &cobra.Command{Use: "dtctl"}
 
@@ -40,7 +39,9 @@ func newDeprecatedTree() *cobra.Command {
 	stability.MarkStable(query)
 	query.Flags().String("params", "", "legacy execution metadata")
 	query.Flags().String("input", "", "workflow input")
-	_ = query.Flags().MarkDeprecated("params", "use --input instead.")
+	stability.DeprecateFlag(query, "params", stability.Deprecation{
+		Since: "0.38.0", RemoveIn: "0.40.0", Replacement: "--input",
+	})
 	root.AddCommand(query)
 
 	return root
@@ -114,6 +115,11 @@ func TestNoDeprecatedRefusesOnlyAFlagThatWasUsed(t *testing.T) {
 	if deprecated.Flag != "params" || deprecated.Command != "query" {
 		t.Errorf("error targets %+v, want query --params", deprecated)
 	}
+	// The note is rendered from the flag's record, in the same wording a
+	// deprecated command's error and the manifest use.
+	if want := "deprecated since 0.38.0; removal planned in 0.40.0; use `--input` instead"; deprecated.Note != want {
+		t.Errorf("note %q, want %q", deprecated.Note, want)
+	}
 
 	// Still parseable, just refused. Removing the flag outright would make it
 	// an "unknown flag" — indistinguishable from a typo, and a worse answer
@@ -162,4 +168,78 @@ func deprecatedSuggestions(t *testing.T, err error) []string {
 		t.Fatalf("not a DeprecatedError: %v", err)
 	}
 	return deprecated.Suggestions()
+}
+
+// A deprecated persistent flag declared on the root or on a parent group is
+// refused on the command the caller typed: the declaring command's RunE never
+// runs for a subcommand, so that is the only place a guard can catch it. A
+// subcommand that shadows the name with a flag of its own is not refused for
+// the ancestor's deprecation.
+func TestNoDeprecatedRefusesInheritedPersistentFlags(t *testing.T) {
+	build := func() *cobra.Command {
+		root := &cobra.Command{Use: "dtctl"}
+		root.PersistentFlags().String("legacy-global", "", "")
+		stability.DeprecateFlag(root, "legacy-global", stability.Deprecation{
+			Since: "0.38.0", RemoveIn: "0.40.0", Replacement: "--global",
+		})
+
+		group := &cobra.Command{Use: "get"}
+		stability.MarkStable(group)
+		group.PersistentFlags().String("legacy-scope", "", "")
+		stability.DeprecateFlag(group, "legacy-scope", stability.Deprecation{
+			Since: "0.38.0", RemoveIn: "0.40.0", Replacement: "--scope",
+		})
+		root.AddCommand(group)
+
+		for _, name := range []string{"widgets", "gadgets"} {
+			leaf := &cobra.Command{
+				Use:  name,
+				Args: cobra.ArbitraryArgs,
+				RunE: func(*cobra.Command, []string) error { return nil },
+			}
+			stability.MarkStable(leaf)
+			group.AddCommand(leaf)
+		}
+		// gadgets has a --legacy-scope of its own, which nothing deprecated.
+		treeCommand(t, group, "gadgets").Flags().String("legacy-scope", "", "")
+		return root
+	}
+
+	for _, tt := range []struct {
+		args     []string
+		wantFlag string
+	}{
+		{args: []string{"get", "widgets", "--legacy-global", "x"}, wantFlag: "legacy-global"},
+		{args: []string{"get", "widgets", "--legacy-scope", "x"}, wantFlag: "legacy-scope"},
+		{args: []string{"get", "gadgets", "--legacy-global", "x"}, wantFlag: "legacy-global"},
+		{args: []string{"get", "gadgets", "--legacy-scope", "x"}},
+		{args: []string{"get", "widgets"}},
+	} {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			root := build()
+			if err := runTree(t, root, tt.args...); err != nil {
+				t.Fatalf("without the mode: %v", err)
+			}
+
+			root = build()
+			applyNoDeprecated(root)
+			err := runTree(t, root, tt.args...)
+			if tt.wantFlag == "" {
+				if err != nil {
+					t.Fatalf("refused: %v", err)
+				}
+				return
+			}
+			var deprecated *DeprecatedError
+			if !errors.As(err, &deprecated) {
+				t.Fatalf("returned %v, want a DeprecatedError", err)
+			}
+			if deprecated.Flag != tt.wantFlag || deprecated.Command != strings.Join(tt.args[:2], " ") {
+				t.Errorf("error targets %+v, want --%s on %q", deprecated, tt.wantFlag, strings.Join(tt.args[:2], " "))
+			}
+			if !strings.Contains(deprecated.Note, "removal planned in 0.40.0") {
+				t.Errorf("note %q does not come from the record", deprecated.Note)
+			}
+		})
+	}
 }

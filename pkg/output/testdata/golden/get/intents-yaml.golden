@@ -1,24 +1,20 @@
-- appid: example.app
-  appname: Example App
-  intentid: view-thing
+- appId: example.app
+  appName: Example App
+  intentId: view-thing
   description: Open a thing
   properties:
     note:
       type: ""
       required: false
-      format: ""
-      description: ""
-      acceptedkeys:
+      acceptedKeys:
         - note
     tags:
       type: string|array
       required: false
-      format: ""
-      description: ""
       types:
         - string
         - array
-      acceptedkeys:
+      acceptedKeys:
         - tags
       schema:
         items:
@@ -29,11 +25,10 @@
     thing:
       type: string
       required: true
-      format: ""
       description: The thing to open
       types:
         - string
-      acceptedkeys:
+      acceptedKeys:
         - dt.entity
         - thing
       schemas:
@@ -43,23 +38,22 @@
         thing:
           pattern: ^(?:THING-|WIDGET-)[0-9A-F]{16}$
           type: string
-  fullname: example.app/view-thing
-  requiredprops:
+  fullName: example.app/view-thing
+  requiredProps:
     - thing
   name: View thing
-- appid: example.app
-  appname: Example App
-  intentid: view-thing-legacy
+- appId: example.app
+  appName: Example App
+  intentId: view-thing-legacy
   description: Open a thing (legacy)
   properties:
     id:
       type: string
       required: true
       format: uuid
-      description: ""
       types:
         - string
-      acceptedkeys:
+      acceptedKeys:
         - id
       schema:
         format: uuid
@@ -67,12 +61,10 @@
     unused:
       type: ""
       required: true
-      format: ""
-      description: ""
-      acceptedkeys: []
-  fullname: example.app/view-thing-legacy
-  requiredprops:
+      acceptedKeys: []
+  fullName: example.app/view-thing-legacy
+  requiredProps:
     - id
     - unused
   deprecated: true
-  deprecationmessage: Use view-thing instead
+  deprecationMessage: Use view-thing instead

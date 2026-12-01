@@ -180,7 +180,7 @@ _read-only | access: read_
 | extension-config | `extensions:configurations:read` |
 | function | `app-engine:apps:run` |
 | group | `iam:groups:read` |
-| hub-extensions | `hub:catalog:read` |
+| hub-extension | `hub:catalog:read` |
 | intent | `app-engine:apps:run` |
 | license | `app-engine:apps:run` |
 | lookup | `storage:files:read` |
@@ -257,7 +257,7 @@ _mutating | access: write | safety: OperationUpdate_
 | document | `document:documents:write` |
 | notebook | `document:documents:write` |
 | segment | `storage:filter-segments:write` |
-| setting | `settings:objects:write` |
+| settings | `settings:objects:write` |
 | workflow | `automation:workflows:write` |
 
 Subcommands:
@@ -359,7 +359,7 @@ _read-only | access: read_
 | snapshots | `dev-obs:breakpoints:set` |
 | trash | `document:trash.documents:read` |
 | users | `iam:users:read` |
-| wfe-task-result | `automation:workflows:read` |
+| workflow-execution-task-result | `automation:workflows:read` |
 | workflow-executions | `automation:workflows:read` |
 | workflows | `automation:workflows:read` |
 

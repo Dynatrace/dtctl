@@ -425,9 +425,9 @@ Generated reference of the API token scopes each resource requires, grouped by s
 | snapshot | `dev-obs:breakpoints:set` |
 | trash | `document:trash.documents:read` |
 | user | `iam:users:read` |
-| wfe-task-result | `automation:workflows:read` |
 | workflow | `automation:workflows:read` |
 | workflow-execution | `automation:workflows:read` |
+| workflow-execution-task-result | `automation:workflows:read` |
 
 ### run
 
@@ -435,7 +435,10 @@ Generated reference of the API token scopes each resource requires, grouped by s
 | --- | --- |
 | analyzer | `davis:analyzers:execute` |
 | copilot | `davis-copilot:conversations:execute` |
+| document-search | `davis-copilot:document-search:execute` |
+| dql2nl | `davis-copilot:dql2nl:execute` |
 | function | `app-engine:functions:run` |
+| nl2dql | `davis-copilot:nl2dql:execute` |
 | profiling | `storage:entities:read` |
 | profiling | `storage:profiles:read` |
 | slo | `slo:slos:read` |

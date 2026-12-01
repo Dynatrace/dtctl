@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -16,7 +17,7 @@ var execCopilotCmd = newExecCopilotCmd()
 func newExecCopilotCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:     "copilot [message]",
-		Aliases: []string{"cp", "chat"},
+		Aliases: []string{"chat"},
 		Short:   "Chat with Davis CoPilot",
 		Long: `Send a message to Davis CoPilot and get a response.
 
@@ -31,7 +32,7 @@ Examples:
   dtctl exec copilot "Explain the recent errors" --stream
 
   # Provide additional context
-  dtctl exec copilot "Analyze this" --context "Error logs from production"
+  dtctl exec copilot "Analyze this" --chat-context "Error logs from production"
 
   # Disable document retrieval (Dynatrace docs)
   dtctl exec copilot "What is DQL?" --no-docs
@@ -39,7 +40,11 @@ Examples:
   # Add formatting instructions
   dtctl exec copilot "List top errors" --instruction "Answer in bullet points"
 `,
+		Args: copilotMessageArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := rejectArgWithFlags(cmd, args, "file"); err != nil {
+				return err
+			}
 			_, c, err := setupWithSafety(cmdContext(cmd), safety.OperationRead)
 			if err != nil {
 				return err
@@ -66,7 +71,7 @@ Examples:
 
 			// Build options
 			stream, _ := cmd.Flags().GetBool("stream")
-			contextStr, _ := cmd.Flags().GetString("context")
+			contextStr, _ := cmd.Flags().GetString("chat-context")
 			instruction, _ := cmd.Flags().GetString("instruction")
 			noDocs, _ := cmd.Flags().GetBool("no-docs")
 
@@ -101,6 +106,9 @@ Examples:
 				if err != nil {
 					return err
 				}
+				if ok, err := printAgentResult(cmdContext(cmd), "exec", "copilot", result); ok {
+					return err
+				}
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), result.Text)
 			}
 
@@ -113,8 +121,9 @@ Examples:
 	// only an explicitly empty --file.
 	rejectEmptyFlag(c, "file")
 	c.Flags().Bool("stream", false, "stream response in real-time")
-	c.Flags().String("context", "", "additional context for the conversation")
-	stability.MarkFlag(c, "context", stability.Experimental, pre10Since)
+	markAgentStreamFlag(c, "stream", "run the command without --stream; the whole answer arrives in result.text")
+	c.Flags().String("chat-context", "", "additional context for the conversation")
+	stability.MarkFlagStable(c, "chat-context")
 	c.Flags().String("instruction", "", "formatting instructions (e.g., 'Answer in bullet points')")
 	c.Flags().Bool("no-docs", false, "disable Dynatrace documentation retrieval")
 	stability.MarkStable(c)
@@ -140,7 +149,11 @@ Examples:
   # Output as JSON (includes messageToken for feedback)
   dtctl exec copilot nl2dql "find hosts with high CPU" -o json
 `,
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := rejectArgWithFlags(cmd, args, "file"); err != nil {
+				return err
+			}
 			_, c, err := setupWithSafety(cmdContext(cmd), safety.OperationRead)
 			if err != nil {
 				return err
@@ -171,7 +184,7 @@ Examples:
 			}
 
 			// Check output format
-			if outputFormat(cmdContext(cmd)) == "" || outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				// Default: just print the DQL
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), result.DQL)
 				return nil
@@ -207,7 +220,11 @@ Examples:
   # Output as JSON
   dtctl exec copilot dql2nl "fetch logs | limit 10" -o json
 `,
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := rejectArgWithFlags(cmd, args, "file"); err != nil {
+				return err
+			}
 			_, c, err := setupWithSafety(cmdContext(cmd), safety.OperationRead)
 			if err != nil {
 				return err
@@ -238,7 +255,7 @@ Examples:
 			}
 
 			// Check output format
-			if outputFormat(cmdContext(cmd)) == "" || outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				// Default: print summary and explanation
 				fmt.Fprintf(currentStdout(cmdContext(cmd)), "Summary: %s\n\n%s\n", result.Summary, result.Explanation)
 				return nil
@@ -278,6 +295,7 @@ Examples:
   # Output as JSON
   dtctl exec copilot document-search "kubernetes" --collections notebooks -o json
 `,
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_, c, err := setupWithSafety(cmdContext(cmd), safety.OperationRead)
 			if err != nil {
@@ -304,7 +322,7 @@ Examples:
 			}
 
 			// Check output format
-			if outputFormat(cmdContext(cmd)) == "" || outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				printer := newPrinterCtx(cmdContext(cmd))
 				return printer.Print(result.Documents)
 			}
@@ -326,8 +344,6 @@ func init() {
 	execCopilotCmd.AddCommand(execCopilotDocSearchCmd)
 
 	// CoPilot flags
-	// Renamed or removed in 1.0 because it hides a global flag
-	// (contrib breaking-changes/unshadow-global-flags.md).
 	// CoPilot nl2dql flags
 	// CoPilot dql2nl flags
 	// CoPilot document-search flags
@@ -336,4 +352,14 @@ func init() {
 // Declared stable: the invocation and output contract of these commands is
 // additive-only. Stable is never implied -- see AGENTS.md "Stability Tiers".
 func init() {
+}
+
+// copilotMessageArgs takes the message as one argument, so an unquoted message
+// ("exec copilot what is dql") is an error instead of sending only "what".
+func copilotMessageArgs(cmd *cobra.Command, args []string) error {
+	if len(args) > 1 {
+		return &invalidInputError{err: fmt.Errorf("%q takes one message, got %d arguments; quote the message: %s \"%s\"",
+			cmd.CommandPath(), len(args), cmd.CommandPath(), strings.Join(args, " "))}
+	}
+	return nil
 }

@@ -562,7 +562,7 @@ func TestScopePreflight_FlagScopeReachesTheVerdict(t *testing.T) {
 		require.True(t, skip)
 		require.NoError(t, preErr)
 	})
-	require.Contains(t, out, `"status": "ok"`)
+	require.Contains(t, out, `"status":"ok"`)
 
 	// ...and insufficient for the same command with --admin-access.
 	withFlagSet(t, cmd, "admin-access", "true")

@@ -28,7 +28,7 @@ Examples:
   dtctl describe workflow <workflow-id>
   dtctl describe wf <workflow-id>
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			workflowID := args[0]
 
@@ -47,7 +47,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				execList, err := execHandler.List(workflow.ExecutionFilters{WorkflowID: workflowID}, 10)
 				if err != nil {
 					execList = nil
@@ -207,7 +207,7 @@ Examples:
   dtctl describe workflow-execution <execution-id>
   dtctl describe wfe <execution-id>
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			executionID := args[0]
 
@@ -231,7 +231,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 12
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "ID:", w, "%s", exec.ID)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Workflow:", w, "%s", exec.Workflow)

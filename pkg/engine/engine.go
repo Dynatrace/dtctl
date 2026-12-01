@@ -124,15 +124,26 @@ type Request struct {
 	// DTCTL_PROFILE. On an Engine built with WithProfileDefinition, an entry
 	// naming another profile is an error.
 	Env map[string]string
+
+	// Headers are extra HTTP headers sent on every request to EnvironmentURL
+	// (cmd.Session.Headers), e.g. a correlation id to forward to the platform.
+	//
+	// A reserved name (one dtctl or net/http sets, a credential, Host), an
+	// invalid name or value, two spellings of one name, or a name
+	// WithHeaderPolicy refuses fails the request before it runs; a policy
+	// refusal is a *cmd.HeaderRefusedError.
+	// The headers are hidden from --debug and dropped on redirects to another
+	// origin.
+	Headers http.Header
 }
 
 // ProfileDefinition is a host-defined command profile, set with
 // WithProfileDefinition. It works like a profile in a config file: entries are
 // canonical command paths ("get workflows", not "get wf"), a caller's alias
 // resolves to them, and any other command is refused with profile_blocked.
-// An entry allows its subtree and its ancestors; an ancestor that runs on its
-// own (`apply` for "apply extension-config") runs too. `commands` and `help`
-// are always available.
+// An entry allows the commands below it. Its parents stay visible but cannot
+// run on their own: "apply extension-config" does not allow `apply -f
+// <file>`; list "apply" for that. `commands` and `help` are always available.
 type ProfileDefinition struct {
 	// Name identifies the profile in profile_blocked and `dtctl commands`.
 	Name string
@@ -217,7 +228,7 @@ type engineOptions struct {
 	concurrent    bool
 	maxConcurrent int
 	transport     http.RoundTripper
-	// headerPolicy is the host's `exec api -H` policy (WithHeaderPolicy).
+	// headerPolicy is the host's header policy (WithHeaderPolicy).
 	headerPolicy func(name string) string
 	// profile is set by WithProfileDefinition; profileErr, if the definition
 	// is invalid, fails every request.
@@ -256,20 +267,22 @@ func WithTransport(rt http.RoundTripper) Option {
 	return func(o *engineOptions) { o.transport = rt }
 }
 
-// WithHeaderPolicy lets the host refuse request headers a caller passes to
-// `exec api -H`. policy receives the normalized header name (canonicalized,
-// "_" folded to "-", so x_forwarded_for arrives as X-Forwarded-For) and
-// returns why it is refused, or "" to allow it. Without it, only the CLI's
-// own refusals (Authorization, Proxy-Authorization) apply.
+// WithHeaderPolicy lets the host refuse request headers passed to
+// `exec api -H` or set in Request.Headers. policy receives the normalized
+// header name (canonicalized, "_" folded to "-", so x_forwarded_for arrives
+// as X-Forwarded-For) and returns why it is refused, or "" to allow it.
+// Without it, only dtctl's own refusals apply.
 //
 // Which headers matter is the host's decision, not dtctl's: it depends on
 // where the host runs and what the proxies in front of its upstream trust
-// (Host, Forwarded, X-Forwarded-*, a reserved prefix, ...). A refusal is
+// (Host, Forwarded, X-Forwarded-*, a reserved prefix, ...). A refused -H is
 // returned before any request is sent and before --dry-run prints one, with
 // the stable agent-mode error code "header_refused" and exit code 2, and
-// Engine.Parse refuses the same command line. The header sent on the wire is
-// the caller's spelling, not the normalized one. policy is shared by every
-// invocation of the Engine and must be safe for concurrent use.
+// Engine.Parse refuses the same command line. For Request.Headers, policy is
+// called once per name before the request runs, and a refusal fails Execute
+// with a *cmd.HeaderRefusedError. On the wire a name is canonicalized but not
+// normalized: x_forwarded_for goes out as X_forwarded_for. policy is shared by
+// every invocation of the Engine and must be safe for concurrent use.
 func WithHeaderPolicy(policy func(name string) string) Option {
 	return func(o *engineOptions) { o.headerPolicy = policy }
 }
@@ -402,6 +415,7 @@ func executeInner(ctx context.Context, req Request, limits Limits, adm *admissio
 			NoDeprecated:        req.NoDeprecated,
 			Profile:             opts.profile,
 			Transport:           opts.transport,
+			Headers:             req.Headers,
 		},
 		Env:             env,
 		FS:              files,
@@ -473,13 +487,17 @@ func commandArgv(command string, argv []string) ([]string, error) {
 // validate fails fast on request-shape problems, so malformed requests
 // surface as Go errors instead of a CLI error transcript. The same
 // constraints are enforced again inside the run (cmd.Session.validate) —
-// this is the caller-friendly first line.
+// this is the caller-friendly first line. The header policy is the exception:
+// it runs only here, so it is asked once.
 func (r *Request) validate(opts engineOptions) error {
 	if r.EnvironmentURL == "" {
 		return errors.New("engine: EnvironmentURL is required")
 	}
 	if r.Token == "" {
 		return errors.New("engine: Token is required")
+	}
+	if err := cmd.ValidateSessionHeaders(r.Headers, opts.headerPolicy); err != nil {
+		return fmt.Errorf("engine: %w", err)
 	}
 	return validateSurface(r.SafetyLevel, r.Profile, opts, r.Env, r.MinStability, r.StabilityExceptions)
 }

@@ -19,7 +19,7 @@ var describeAnalyzerCmd = newDescribeAnalyzerCmd()
 func newDescribeAnalyzerCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:     "analyzer <name>",
-		Aliases: []string{"analyzers", "az"},
+		Aliases: []string{"analyzers"},
 		Short:   "Show details of a Davis AI analyzer",
 		Long: `Show detailed information about a Davis AI analyzer, including its input and
 result schemas so you know what to pass to 'dtctl exec analyzer'.
@@ -38,7 +38,7 @@ Examples:
   # Structured output (includes inputSchema and resultSchema)
   dtctl describe analyzer dt.statistics.GenericForecastAnalyzer -o json
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 

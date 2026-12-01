@@ -17,7 +17,7 @@ var describeSettingsCmd = newDescribeSettingsCmd()
 func newDescribeSettingsCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:     "settings <object-id>",
-		Aliases: []string{"setting", "set"},
+		Aliases: []string{"setting"},
 		Short:   "Show details of a settings object",
 		Long: `Show detailed information about a settings object including its value, scope, and metadata.
 
@@ -25,7 +25,7 @@ Examples:
   # Describe a settings object by objectId
   dtctl describe settings vu9U3hXa3q0AAAABABlidWlsdGluOnJ1bS5mcm9...
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			objectID := args[0]
 
@@ -42,7 +42,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 14
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Object ID:", w, "%s", obj.ObjectID)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Schema ID:", w, "%s", obj.SchemaID)
@@ -119,7 +119,7 @@ Examples:
   dtctl describe settings-schema builtin:openpipeline.logs.pipelines
   dtctl describe schema builtin:anomaly-detection.infrastructure
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			schemaID := args[0]
 
@@ -136,7 +136,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 18
 				if schemaID, ok := schema["schemaId"].(string); ok {
 					output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Schema ID:", w, "%s", schemaID)

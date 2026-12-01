@@ -11,13 +11,13 @@ featureSets:
   default:
     - key: ext.uptime
       metadata:
-        displayname: Instance uptime
+        displayName: Instance uptime
         description: Time since instance started
         unit: Second
 variables:
   - name: endpoint
     type: text
-    displayname: Endpoint
+    displayName: Endpoint
 activeVersion: 1.2.3
 availableVersions:
   - 1.0.0

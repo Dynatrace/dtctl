@@ -417,8 +417,7 @@ func TestDeleteEnvironmentShare(t *testing.T) {
 }
 
 // TestDocumentVisibility pins the action each visibility setter calls: a
-// bodiless POST to :makePublic / :makePrivate, with no locking version. The
-// deprecated SetDocumentPublic goes through :makePublic too.
+// bodiless POST to :makePublic / :makePrivate, with no locking version.
 func TestDocumentVisibility(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -427,7 +426,6 @@ func TestDocumentVisibility(t *testing.T) {
 	}{
 		{"public", func(h *Handler) error { return h.MakeDocumentPublic(context.Background(), "doc-1") }, "makePublic"},
 		{"private", func(h *Handler) error { return h.MakeDocumentPrivate(context.Background(), "doc-1") }, "makePrivate"},
-		{"deprecated SetDocumentPublic", func(h *Handler) error { return h.SetDocumentPublic(context.Background(), "doc-1", 7) }, "makePublic"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

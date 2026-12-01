@@ -47,7 +47,7 @@ Examples:
   # Delete a context
   dtctl ctx delete old-env
 `,
-		Args: cobra.MaximumNArgs(1),
+		Args: maximumNArgs(1),
 		ValidArgsFunction: func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 			if len(args) != 0 {
 				return nil, cobra.ShellCompDirectiveNoFileComp
@@ -73,6 +73,7 @@ Examples:
 		},
 	}
 	stability.MarkStable(c)
+	markLocal(c)
 	return c
 }
 
@@ -87,7 +88,7 @@ func newCtxTokenCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "token [context-name]",
 		Short: "Print the resolved token for a context",
-		Args:  cobra.MaximumNArgs(1),
+		Args:  maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadConfig(cmdContext(cmd))
 			if err != nil {
@@ -105,6 +106,9 @@ func newCtxTokenCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if ok, err := printAgentResult(cmdContext(cmd), "ctx", "token", map[string]string{"token": tok}); ok {
+				return err
+			}
 			fmt.Fprintln(currentStdout(cmdContext(cmd)), tok)
 			return nil
 		},
@@ -120,9 +124,13 @@ func newCtxCurrentCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "current",
 		Short: "Display the current context name",
+		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadConfig(cmdContext(cmd))
 			if err != nil {
+				return err
+			}
+			if ok, err := printAgentResult(cmdContext(cmd), "ctx", "current", map[string]string{"name": cfg.CurrentContext}); ok {
 				return err
 			}
 			fmt.Fprintln(currentStdout(cmdContext(cmd)), cfg.CurrentContext)
@@ -140,7 +148,7 @@ func newCtxDescribeCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "describe <context-name>",
 		Short: "Show detailed information about a context",
-		Args:  cobra.ExactArgs(1),
+		Args:  exactArgs(1),
 		ValidArgsFunction: func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 			if len(args) != 0 {
 				return nil, cobra.ShellCompDirectiveNoFileComp
@@ -185,7 +193,7 @@ Examples:
   dtctl ctx set prod --environment https://prod.example.com --safety-level readonly
   dtctl ctx set staging --environment https://staging.example.com --token-ref my-token
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return setContext(cmdContext(cmd), args[0], contextSettingsFromFlags(cmd))
 		},
@@ -203,7 +211,7 @@ func newCtxDeleteCmd() *cobra.Command {
 		Use:     "delete <context-name>",
 		Aliases: []string{"rm"},
 		Short:   "Delete a context",
-		Args:    cobra.ExactArgs(1),
+		Args:    exactArgs(1),
 		ValidArgsFunction: func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 			if len(args) != 0 {
 				return nil, cobra.ShellCompDirectiveNoFileComp
@@ -256,7 +264,35 @@ func listContexts(ctx context.Context) error {
 	}
 
 	printer := newPrinterCtx(ctx)
+	if ap := enrichAgent(printer, "ctx", "context"); ap != nil {
+		agentItems := make([]contextAgentItem, 0, len(items))
+		for _, it := range items {
+			agentItems = append(agentItems, contextAgentItem{
+				Current:     it.Current != "",
+				Name:        it.Name,
+				Environment: it.Environment,
+				SafetyLevel: it.SafetyLevel,
+				Profile:     it.Profile,
+				Description: it.Description,
+			})
+		}
+		return printer.PrintList(agentItems)
+	}
 	return printer.PrintList(items)
+}
+
+// contextAgentItem is ContextListItem with JSON keys, for the agent envelope.
+// ContextListItem has none, so its -o json output carries the Go field names;
+// that output is a stable contract and stays as it is, while agent mode gets
+// keys like every other resource payload, and the current context is a
+// boolean rather than the table's "*" marker.
+type contextAgentItem struct {
+	Current     bool   `json:"current"`
+	Name        string `json:"name"`
+	Environment string `json:"environment"`
+	SafetyLevel string `json:"safety_level"`
+	Profile     string `json:"profile,omitempty"`
+	Description string `json:"description,omitempty"`
 }
 
 // useContext switches to a named context (shared logic)
@@ -541,10 +577,9 @@ func setContext(ctx context.Context, name string, s contextSettings) error {
 // leaves a usable credential behind, so that case is called out explicitly —
 // a silently orphaned token is what sends callers to the OS keychain tooling.
 func deleteContext(cmd *cobra.Command, name string, deleteCredential bool) error {
-	// loadRawConfig, not loadConfigRaw: this command rewrites the config file,
-	// and the expanding loader would resolve every ${VAR} in it and save the
-	// resolved values back — writing credentials into the file in plaintext.
-	// See CONFIG_CONTRACT.md, "Write rules".
+	// loadRawConfig: this command only rewrites the config file and needs no
+	// resolved value, so it reads the file as written. See CONFIG_CONTRACT.md,
+	// "Write rules".
 	cfg, err := loadRawConfig(cmdContext(cmd))
 	if err != nil {
 		return err

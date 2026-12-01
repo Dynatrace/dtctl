@@ -6,8 +6,10 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/pkg/suggest"
 )
 
 // ProfileError is returned when a command that is masked by the active profile
@@ -61,6 +63,10 @@ func (e *ProfileError) Error() string {
 // returns a ProfileError, satisfying hard enforcement (a hidden command is still
 // runnable by name in Cobra).
 //
+// A parent that is visible only to reach a listed command cannot run on its
+// own (see guardAncestorBody): listing "apply extension-config" must not
+// allow "apply -f <file>".
+//
 // A nil profile is the full command tree (no-op), preserving today's behavior.
 // pinned marks a profile the caller cannot change (see ProfileError.Pinned).
 // The filter runs once, after the whole command tree is registered and before
@@ -73,7 +79,12 @@ func applyProfile(root *cobra.Command, p *config.Profile, pinned bool) {
 		if cmd == root {
 			return // never mask the root command itself
 		}
-		if p.Allows(commandPathRelative(cmd, root)) {
+		path := commandPathRelative(cmd, root)
+		if p.AllowsOnlyAsAncestor(path) {
+			guardAncestorBody(cmd, path, p.Name, pinned)
+			return
+		}
+		if p.Allows(path) {
 			return
 		}
 		hideMaskedCommand(cmd)
@@ -86,10 +97,140 @@ func applyProfile(root *cobra.Command, p *config.Profile, pinned bool) {
 			// guard always wins and the block is the only observable outcome.
 			cmd.Args = cobra.ArbitraryArgs
 			cmd.DisableFlagParsing = true
-			cmd.RunE = blockedRunE(commandPathRelative(cmd, root), p.Name, pinned)
+			cmd.RunE = blockedRunE(path, p.Name, pinned)
 			cmd.Run = nil
 		}
 	})
+}
+
+// guardAncestorBody blocks a parent's own command but keeps the parent
+// visible, so its subcommands stay reachable. A group that only refuses a
+// missing subcommand has nothing to block and is left alone.
+//
+// Like a masked command, the parent skips arg and flag checks, so the block
+// always wins: a bare `apply` is blocked, not asked for -f. Cobra then no
+// longer handles --help, so the guard does. The parent's own flags, argument
+// completion and usage are hidden, because nothing can use them.
+//
+// The guard also answers a misspelled subcommand the profile allows:
+// `apply extension-confg` gets "did you mean extension-config", not the block.
+func guardAncestorBody(cmd *cobra.Command, path, profileName string, pinned bool) {
+	if (cmd.RunE == nil && cmd.Run == nil) || isRefusal(cmd) {
+		return
+	}
+	hideCommandBody(cmd)
+	cmd.Use = cmd.Name() // drop arguments like "-f <file>" from help and the catalog
+	cmd.Args = cobra.ArbitraryArgs
+	cmd.DisableFlagParsing = true
+	blocked := blockedRunE(path, profileName, pinned)
+	cmd.RunE = func(c *cobra.Command, args []string) error {
+		if helpRequested(args) {
+			return pflag.ErrHelp // cobra prints the help
+		}
+		if err := misspelledSubcommand(c, args); err != nil {
+			return err
+		}
+		return blocked(c, args)
+	}
+	cmd.Run = nil
+}
+
+// misspelledSubcommand returns an unknown-subcommand error when the first word
+// in args is a typo of a subcommand of c that the profile allows, or nil.
+//
+// The match is stricter than suggest.FindClosest, because the word may be the
+// parent's own argument: a context name for `ctx`, a message for
+// `exec copilot`. A loose match would answer `ctx prod` with `ctx rm prod`.
+// So a word matches only if its edit distance is at most a third of the
+// subcommand's length. Masked subcommands are never suggested.
+//
+// The message says "unknown subcommand", not "unknown command", on purpose.
+// classifyCommandLineError rewrites any "unknown command" error against the
+// root's verbs, and that rewrite would drop this suggestion.
+func misspelledSubcommand(c *cobra.Command, args []string) error {
+	i := firstWord(c, args)
+	if i < 0 {
+		return nil
+	}
+	var names []string
+	for _, sub := range c.Commands() {
+		if sub.IsAvailableCommand() {
+			names = append(names, sub.Name())
+			names = append(names, sub.Aliases...)
+		}
+	}
+	for _, s := range suggest.FindClosestN(args[i], names, len(names)) {
+		if 3*s.Distance > len(s.Value) {
+			continue
+		}
+		corrected := append([]string{c.CommandPath()}, quoteCommandArgs(args[:i])...)
+		corrected = append(corrected, s.Value)
+		corrected = append(corrected, quoteCommandArgs(args[i+1:])...)
+		return &suggest.CommandError{
+			Command:    args[i],
+			Message:    fmt.Sprintf("unknown subcommand %q for %q", args[i], c.CommandPath()),
+			Suggestion: &s,
+			Runnable:   []string{strings.Join(corrected, " ")},
+		}
+	}
+	return nil
+}
+
+// firstWord returns the index of the first argument that is neither a flag
+// nor a flag's value, or -1. That is the word cobra looks up as a subcommand.
+// With flag parsing disabled, args still holds every flag, including root
+// flags given before the command (`--context dev apply ...`).
+//
+// It follows cobra's own lookup (stripFlags): a flag without "=" that is
+// unknown or needs a value takes the next argument, and "--" ends the search.
+func firstWord(c *cobra.Command, args []string) int {
+	inherited := c.InheritedFlags()
+	takesValue := func(f *pflag.Flag) bool { return f == nil || f.NoOptDefVal == "" }
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--":
+			return -1
+		case strings.HasPrefix(arg, "--"):
+			name := arg[2:]
+			if strings.Contains(name, "=") {
+				continue
+			}
+			f := c.Flags().Lookup(name)
+			if f == nil {
+				f = inherited.Lookup(name)
+			}
+			if takesValue(f) {
+				i++
+			}
+		case len(arg) == 2 && arg[0] == '-':
+			f := c.Flags().ShorthandLookup(arg[1:])
+			if f == nil {
+				f = inherited.ShorthandLookup(arg[1:])
+			}
+			if takesValue(f) {
+				i++
+			}
+		case strings.HasPrefix(arg, "-"):
+			// -fvalue, -abc or a lone "-": no separate value.
+		default:
+			return i
+		}
+	}
+	return -1
+}
+
+// helpRequested reports whether args ask for help (-h or --help) before "--".
+func helpRequested(args []string) bool {
+	for _, arg := range args {
+		switch arg {
+		case "--":
+			return false
+		case "-h", "--help":
+			return true
+		}
+	}
+	return false
 }
 
 // blockedRunE returns a RunE that reports the command as unavailable under the

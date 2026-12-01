@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"testing"
 
@@ -106,7 +107,7 @@ func TestGetWfeTaskResult_AgentMode(t *testing.T) {
 	var buf bytes.Buffer
 	ctx := &output.ResponseContext{}
 	ap := output.NewAgentPrinter(&buf, ctx)
-	ap = enrichAgent(ap, "get", "wfe-task-result")
+	ap = enrichAgent(ap, "get", "workflow-execution-task-result")
 	if ap == nil {
 		t.Fatal("expected non-nil AgentPrinter")
 	}
@@ -143,8 +144,8 @@ func TestGetWfeTaskResult_AgentMode(t *testing.T) {
 	if context["verb"] != "get" {
 		t.Errorf("expected verb=get, got %v", context["verb"])
 	}
-	if context["resource"] != "wfe-task-result" {
-		t.Errorf("expected resource=wfe-task-result, got %v", context["resource"])
+	if context["resource"] != "workflow-execution-task-result" {
+		t.Errorf("expected resource=workflow-execution-task-result, got %v", context["resource"])
 	}
 }
 
@@ -185,16 +186,15 @@ func TestExecWorkflowAgent_Success(t *testing.T) {
 		State:    "RUNNING",
 	}
 
-	// Set up a command with --wait and --show-results flags
+	// Set up a waiting command with --show-results
 	cmd := newExecWorkflowCmdForTest()
-	_ = cmd.Flags().Set("wait", "true")
 	_ = cmd.Flags().Set("show-results", "true")
 
 	var buf bytes.Buffer
 	ctx := &output.ResponseContext{}
 	ap := output.NewAgentPrinter(&buf, ctx)
 
-	err = execWorkflowAgent(cmd, c, executor, execResult, ap)
+	err = execWorkflowAgent(cmd, c, executor, execResult, ap, true)
 	if err != nil {
 		t.Fatalf("execWorkflowAgent: %v", err)
 	}
@@ -257,14 +257,13 @@ func TestExecWorkflowAgent_NoWait(t *testing.T) {
 	}
 
 	cmd := newExecWorkflowCmdForTest()
-	// --wait defaults to false
 
 	var buf bytes.Buffer
 	ctx := &output.ResponseContext{}
 	ap := output.NewAgentPrinter(&buf, ctx)
 
-	// No mock server needed — without --wait we don't poll
-	err := execWorkflowAgent(cmd, nil, nil, execResult, ap)
+	// No mock server needed — without waiting we don't poll
+	err := execWorkflowAgent(cmd, nil, nil, execResult, ap, false)
 	if err != nil {
 		t.Fatalf("execWorkflowAgent: %v", err)
 	}
@@ -280,7 +279,7 @@ func TestExecWorkflowAgent_NoWait(t *testing.T) {
 	}
 	// tasks should be absent when not waiting
 	if resultData["tasks"] != nil {
-		t.Errorf("expected no tasks when --wait not set, got %v", resultData["tasks"])
+		t.Errorf("expected no tasks when not waiting, got %v", resultData["tasks"])
 	}
 }
 
@@ -312,15 +311,16 @@ func TestExecWorkflowAgent_ErrorState(t *testing.T) {
 	}
 
 	cmd := newExecWorkflowCmdForTest()
-	_ = cmd.Flags().Set("wait", "true")
 
 	var buf bytes.Buffer
 	ctx := &output.ResponseContext{}
 	ap := output.NewAgentPrinter(&buf, ctx)
 
-	err = execWorkflowAgent(cmd, c, executor, execResult, ap)
-	if err != nil {
-		t.Fatalf("execWorkflowAgent should not return error (it sets warnings): %v", err)
+	err = execWorkflowAgent(cmd, c, executor, execResult, ap, true)
+	// The envelope stays ok:true with a warning; the exit code reports the failure.
+	var silent *silentExitError
+	if !errors.As(err, &silent) || silent.code != client.ExitError {
+		t.Fatalf("execWorkflowAgent error = %v, want silentExitError with ExitError", err)
 	}
 
 	var envelope map[string]any
@@ -341,23 +341,85 @@ func TestExecWorkflowAgent_ErrorState(t *testing.T) {
 	}
 }
 
+func TestExecWorkflowAgent_CancelledState(t *testing.T) {
+	ms := testutil.NewMockServer(t, map[string]http.HandlerFunc{
+		"/platform/automation/v1/executions/exec-cxl": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]any{
+				"id":        "exec-cxl",
+				"workflow":  "wf-cxl",
+				"state":     "CANCELLED",
+				"stateInfo": "cancelled by user",
+				"runtime":   3,
+			})
+		},
+	})
+	defer ms.Close()
+
+	c, err := client.NewForTesting(ms.URL, "dt0c01.ST.test.secret")
+	if err != nil {
+		t.Fatalf("NewForTesting: %v", err)
+	}
+
+	executor := exec.NewWorkflowExecutor(c)
+	execResult := &exec.WorkflowExecutionResponse{
+		ID:       "exec-cxl",
+		Workflow: "wf-cxl",
+		State:    "RUNNING",
+	}
+
+	cmd := newExecWorkflowCmdForTest()
+
+	var buf bytes.Buffer
+	ctx := &output.ResponseContext{}
+	ap := output.NewAgentPrinter(&buf, ctx)
+
+	err = execWorkflowAgent(cmd, c, executor, execResult, ap, true)
+	// The envelope stays ok:true with a warning; the exit code reports the failure.
+	var silent *silentExitError
+	if !errors.As(err, &silent) || silent.code != client.ExitError {
+		t.Fatalf("execWorkflowAgent error = %v, want silentExitError with ExitError", err)
+	}
+
+	var envelope map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &envelope); err != nil {
+		t.Fatalf("failed to parse: %v", err)
+	}
+
+	resultData := envelope["result"].(map[string]any)
+	if resultData["state"] != "CANCELLED" {
+		t.Errorf("expected state=CANCELLED, got %v", resultData["state"])
+	}
+
+	// Verify warnings are set for error state
+	agentCtx := envelope["context"].(map[string]any)
+	warnings, ok := agentCtx["warnings"].([]any)
+	if !ok || len(warnings) == 0 {
+		t.Error("expected warnings for CANCELLED state")
+	} else if warnings[0] != "workflow execution was cancelled" {
+		t.Errorf("warning = %v", warnings[0])
+	}
+	if envelope["ok"] != true {
+		t.Errorf("expected ok=true for a cancelled run, got %v", envelope["ok"])
+	}
+}
+
 func TestExecWorkflowShowResults_PreRunE(t *testing.T) {
-	// --show-results without --wait should fail
+	// Waiting is the default, so --show-results is accepted on its own.
 	cmd := newExecWorkflowCmdForTest()
 	_ = cmd.Flags().Set("show-results", "true")
-
-	err := cmd.PreRunE(cmd, []string{"wf-123"})
-	if err == nil {
-		t.Fatal("expected error when --show-results used without --wait")
-	}
-	if err.Error() != "--show-results requires --wait" {
-		t.Errorf("unexpected error message: %s", err.Error())
-	}
-
-	// --show-results with --wait should pass
-	_ = cmd.Flags().Set("wait", "true")
-	err = cmd.PreRunE(cmd, []string{"wf-123"})
-	if err != nil {
+	if err := cmd.PreRunE(cmd, []string{"wf-123"}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+
+	// --show-results with --no-wait is a validation error naming --no-wait.
+	_ = cmd.Flags().Set("no-wait", "true")
+	err := cmd.PreRunE(cmd, []string{"wf-123"})
+	var invalid *invalidInputError
+	if !errors.As(err, &invalid) {
+		t.Fatalf("expected a validation error, got %v", err)
+	}
+	if want := "--show-results needs the execution to complete and cannot be combined with --no-wait"; err.Error() != want {
+		t.Errorf("error = %q, want %q", err.Error(), want)
 	}
 }

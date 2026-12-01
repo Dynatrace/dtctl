@@ -1,12 +1,12 @@
 name: dt.statistics.GenericForecastAnalyzer
-displayname: Generic Forecast Analyzer
+displayName: Generic Forecast Analyzer
 description: Forecasts a numeric time series
 category: Forecast
 type: DAVIS
 labels:
   - forecast
   - timeseries
-inputschema:
+inputSchema:
   properties:
     forecastHorizon:
       description: points to forecast
@@ -17,7 +17,7 @@ inputschema:
   required:
     - timeSeriesData
   type: object
-resultschema:
+resultSchema:
   properties:
     forecastValues:
       description: forecasted points

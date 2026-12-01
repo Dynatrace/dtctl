@@ -16,7 +16,7 @@ dtctl commands                          # compact overview: verbs, resources, su
 # dtctl commands --brief                 # + mutating/access/scopes + flag types
 # dtctl commands --full                  # exhaustive catalog: descriptions, flag defaults, global flags
 dtctl config current-context            # active context
-dtctl config describe-context $(dtctl config current-context) --plain  # env URL + safety level
+dtctl config describe-context "$(dtctl config current-context --no-agent)" --plain  # env URL + safety level
 dtctl auth status --plain               # token type (OAuth vs API/platform) + safety level
 dtctl inventory                         # what data exists HERE: fetchable objects, buckets, entity census, capabilities
 ```
@@ -133,6 +133,8 @@ title: "{{.environment}} Deployment"
 cron: "{{.schedule | default "0 0 * * *"}}"
 ```
 `dtctl apply -f file.yaml --set environment=prod --set schedule="0 6 * * *"`
+
+A variable with no `--set` and no `default` is an error, and so is a `--set` the template does not use.
 
 ## Dashboards
 

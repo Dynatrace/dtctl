@@ -23,7 +23,7 @@ Examples:
   dtctl describe bucket default_logs
   dtctl describe bkt custom_logs
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			bucketName := args[0]
 
@@ -40,7 +40,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 16
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Name:", w, "%s", b.BucketName)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Display Name:", w, "%s", b.DisplayName)

@@ -121,7 +121,13 @@ dtctl unshare document my-launchpad --environment public
 dtctl unshare document my-launchpad --environment link,public   # undo both
 ```
 
-`apply --share-environment[=read|read-write]` still does both halves for applied notebooks and dashboards, but is deprecated (removal planned in 0.48.0): apply the file, then run `share document <id> --environment link,public` on the IDs `apply -o json` returns.
+To share an applied notebook or dashboard with the environment, apply the file, then run `share document <id> --environment link,public` on the IDs `apply -o json` returns. `--environment` is experimental: a context pinned to `--min-stability stable` (and every embedded request, whose floor defaults to `stable`) rejects it unless the flag is admitted as an exception. Admit it before applying, so the document is not left applied but unshared:
+
+```bash
+dtctl config set-context prod-agent --stability-exception 'share document --environment'
+```
+
+See [STABILITY.md](../STABILITY.md) for floors and exceptions.
 
 Version history and deletion (same commands work for `document` or `trash`):
 
@@ -131,10 +137,13 @@ dtctl restore document doc-123 5
 
 dtctl delete document doc-123
 dtctl get trash
+dtctl get trash --deleted-since 7d
 dtctl describe trash doc-123
 dtctl restore trash doc-123
 dtctl delete trash doc-123 --permanent
 ```
+
+`get trash --deleted-after`/`--deleted-before` are deprecated in favour of `--deleted-since`/`--deleted-until` (removal planned in 1.0.0). `--deleted-after DATE` and `--deleted-since DATE` mean the same thing, but the upper bound does not: `--deleted-before DATE` stops at midnight at the *start* of DATE, while `--deleted-until DATE` includes the whole day. To keep the old bound, pass the midnight explicitly: `--deleted-before 2024-12-31` becomes `--deleted-until 2024-12-31T00:00:00Z`.
 
 ## Notes
 

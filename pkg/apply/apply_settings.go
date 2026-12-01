@@ -30,7 +30,7 @@ func (a *Applier) resolveSettings(handler *settings.Handler, data []byte) (*sett
 		return nil, fmt.Errorf("failed to parse settings JSON: %w", err)
 	}
 
-	// Extract fields - handle both camelCase (API format) and lowercase (YAML keys).
+	// Extract fields - handle both camelCase (API format) and lowercase (YAML saved before 1.0).
 	// Also accept "id" as a final fallback so that the --id CLI flag (which injects
 	// doc["id"] via injectID) works for settings objects the same way it does for
 	// other resource types. See https://github.com/Dynatrace/dtctl/issues/255

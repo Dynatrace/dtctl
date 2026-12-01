@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -87,14 +88,17 @@ Examples:
   dtctl get apis
   dtctl describe api <name> --operation 'POST /things'
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		// The headers are checked here rather than in the body, so that Parse,
 		// which runs no command body, refuses what Execute would.
 		PreRunE: func(cmd *cobra.Command, _ []string) error {
 			headers, _ := cmd.Flags().GetStringArray("header")
 			var err error
 			headerMap, err = parseHeaderFlags(headers, currentHeaderPolicy(cmdContext(cmd)))
-			return err
+			if err != nil {
+				return err
+			}
+			return refuseSessionHeaderRepeats(cmdContext(cmd), headerMap)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runExecAPI(cmd, args, headerMap)
@@ -301,6 +305,21 @@ func parseHeaderFlags(headers []string, policy func(name string) string) (map[st
 	return out, nil
 }
 
+// refuseSessionHeaderRepeats refuses a -H for a header the session already
+// sends, which it would otherwise silently override.
+func refuseSessionHeaderRepeats(ctx context.Context, headerMap map[string]string) error {
+	s := currentSession(ctx)
+	if s == nil {
+		return nil
+	}
+	for _, name := range slices.Sorted(maps.Keys(headerMap)) {
+		if s.sendsHeader(name) {
+			return &HeaderRefusedError{Header: name, Reason: "the session already sends it"}
+		}
+	}
+	return nil
+}
+
 // warnAboutTarget prints the two notices that make the escape hatch
 // self-deprecating: one when a native command already covers the path, and one
 // when the path is off the public platform tree.
@@ -427,6 +446,9 @@ func emitAPIResponse(ctx context.Context, method, requestPath string, status int
 	var decoded any
 	if json.Unmarshal(trimmed, &decoded) != nil {
 		// Not JSON: verbatim passthrough (the declared raw protocol class).
+		// It is the one agent-mode output that is not an envelope: wrapping
+		// a CSV export or an archive would corrupt it.
+		output.MarkPassthrough(currentStdout(ctx))
 		if _, err := currentStdout(ctx).Write(body); err != nil {
 			return err
 		}

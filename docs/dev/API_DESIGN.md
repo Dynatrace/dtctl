@@ -475,7 +475,7 @@ dtctl restore dashboard <id-or-name> <version>   # Restore dashboard to version
 dtctl restore notebook <id-or-name> <version>    # Restore notebook to version
 dtctl restore document <id-or-name> <version>    # Restore any document type to version
 dtctl restore dashboard "My Dashboard" 5         # Restore by name to version 5
-dtctl restore notebook "My Notebook" 3 --force   # Skip confirmation
+dtctl restore notebook "My Notebook" 3 --yes     # Skip confirmation
 
 # Notes:
 # - Snapshots are opt-in: pass --create-snapshot on update/apply/edit to capture
@@ -497,7 +497,7 @@ dtctl restore notebook "My Notebook" 3 --force   # Skip confirmation
 ```bash
 # Resource name: slo/slos
 dtctl get slos                                   # List all SLOs
-dtctl get slos --filter 'name~my-service'        # Filter by name
+dtctl get slos --filter "name contains 'my-service'"   # Filter by name
 dtctl describe slo <id>                          # Show SLO details
 dtctl create slo -f slo-definition.yaml          # Create SLO
 dtctl delete slo <id>                            # Delete SLO
@@ -510,7 +510,7 @@ dtctl create slo --from-template <template-id>   # Create from template
 
 # Evaluation
 dtctl exec slo <id>                              # Evaluate SLO now
-dtctl exec slo <id> --timeout 60                 # Custom timeout (seconds)
+dtctl exec slo <id> --timeout 60s                # Custom timeout (duration)
 dtctl exec slo <id> -o json                      # Output as JSON
 ```
 
@@ -531,10 +531,10 @@ dtctl delete workflow "Old Workflow" -y          # Delete by name, skip confirma
 dtctl apply -f workflow.yaml                     # Create or update
 
 # Workflow execution
-dtctl exec workflow <id>                         # Run workflow
-dtctl exec workflow <id> --params key=value      # Run with parameters
-dtctl exec workflow <id> --wait                  # Run and wait for completion
-dtctl exec workflow <id> --wait --timeout 10m    # Run with custom timeout
+dtctl exec workflow <id>                         # Run workflow and wait for completion
+dtctl exec workflow <id> --input '{"key":"value"}'  # Run with input
+dtctl exec workflow <id> --timeout 10m           # Wait with a custom timeout (default 30m)
+dtctl exec workflow <id> --no-wait               # Return the execution ID without waiting
 
 # Workflow Executions (sub-resource)
 dtctl get workflow-executions                    # List all executions
@@ -558,7 +558,7 @@ dtctl history workflow <id> -o json              # Output as JSON
 # Restore Previous Version
 dtctl restore workflow <id-or-name> <version>    # Restore to version
 dtctl restore workflow "My Workflow" 5           # Restore by name
-dtctl restore workflow <id> 3 --force            # Skip confirmation
+dtctl restore workflow <id> 3 --yes              # Skip confirmation
 ```
 
 ### 7. Identity & Access Management (IAM)
@@ -831,9 +831,9 @@ dtctl update settings <object-id> -f config.yaml --set version=v2
 dtctl apply -f settings-config.yaml              # Idempotent operation
 
 # Edit settings
-dtctl edit setting <object-id>                   # Edit in $EDITOR (YAML by default)
-dtctl edit setting <object-id> --format=json     # Edit in JSON format
-dtctl edit setting <uid> --schema <schema-id> --scope environment  # Edit using UID
+dtctl edit settings <object-id>                   # Edit in $EDITOR (YAML by default)
+dtctl edit settings <object-id> --format=json     # Edit in JSON format
+dtctl edit settings <uid> --schema <schema-id> --scope environment  # Edit using UID
 
 # Delete settings
 dtctl delete settings <object-id>                # Delete settings object
@@ -923,21 +923,21 @@ dtctl exec analyzer dt.statistics.GenericForecastAnalyzer --query "timeseries av
 
 # Analyzer execution options
 dtctl exec analyzer <name> -f input.json --validate  # Validate input without executing
-dtctl exec analyzer <name> -f input.json --wait      # Wait for completion (default)
-dtctl exec analyzer <name> -f input.json --timeout 600  # Custom timeout (seconds)
+dtctl exec analyzer <name> -f input.json --no-wait   # Skip polling; returns the initial response (may wait up to 30s). Default: wait for completion
+dtctl exec analyzer <name> -f input.json --timeout 10m  # Custom timeout (duration)
 dtctl exec analyzer <name> -f input.json -o json     # Output result as JSON
 
 # Davis CoPilot Skills
 dtctl get copilot-skills                         # List available CoPilot skills
 
 # Davis CoPilot Chat
-# Resource name: copilot (short: cp, chat)
+# Resource name: copilot (short: chat)
 dtctl exec copilot "What caused the CPU spike?"  # Ask a question
 dtctl exec copilot -f question.txt               # Read question from file
 dtctl exec copilot "Explain errors" --stream     # Stream response in real-time
 
 # CoPilot chat options
-dtctl exec copilot "Analyze this" --context "Additional context here"
+dtctl exec copilot "Analyze this" --chat-context "Additional context here"
 dtctl exec copilot "What is DQL?" --no-docs      # Disable Dynatrace docs retrieval
 dtctl exec copilot "List errors" --instruction "Answer in bullet points"
 
@@ -1059,7 +1059,7 @@ The Hub catalog lets users browse available extensions before installing them. A
 dtctl get hub-extensions
 
 # Filter by keyword (client-side, case-insensitive substring match on name, ID, description)
-dtctl get hub-extensions --filter kafka
+dtctl get hub-extensions --search kafka
 
 # Wide output (includes description)
 dtctl get hub-extensions -o wide
@@ -1068,14 +1068,14 @@ dtctl get hub-extensions -o wide
 dtctl get hub-extensions com.dynatrace.extension.host-monitoring
 
 # Describe a Hub extension
-dtctl describe hub-extensions com.dynatrace.extension.host-monitoring
+dtctl describe hub-extension com.dynatrace.extension.host-monitoring
 
 # List releases for an extension
 dtctl get hub-extension-releases com.dynatrace.extension.host-monitoring
 ```
 
 **Behavior notes**:
-- The Hub API does not support server-side filtering; `--filter` fetches all pages and applies a case-insensitive substring match against `id`, `name`, and `description` fields.
+- The Hub API does not support server-side filtering; `--search` fetches all pages and applies a case-insensitive substring match against `id`, `name`, and `description` fields.
 - Pagination follows `PaginationDefault` style (`page-key` / `page-size`).
 - Extension IDs are URL-path-escaped to handle dots and special characters safely.
 - These commands are read-only and do not require safety checks.
@@ -1222,8 +1222,8 @@ dtctl create azure connection --name "my-conn" --type federatedIdentityCredentia
 dtctl create azure connection --name "my-conn" --type clientSecret
 
 # Imperative update by name or ID
-dtctl update azure connection --name "my-conn" --directoryId "<tenant-id>" --applicationId "<client-id>"
-dtctl update azure connection <object-id> --directoryId "<tenant-id>" --applicationId "<client-id>"
+dtctl update azure connection --name "my-conn" --directory-id "<tenant-id>" --application-id "<client-id>"
+dtctl update azure connection <object-id> --directory-id "<tenant-id>" --application-id "<client-id>"
 
 # Apply/create-update from manifest
 dtctl apply -f azure_connection.yaml
@@ -1247,10 +1247,10 @@ Azure Monitoring Configuration manages monitoring profiles for Azure subscriptio
 # Resource path: azure monitoring
 
 # List all monitoring configurations
-dtctl get azure monitoring
+dtctl get azure monitoring-configs
 
 # Get by description (name) or object ID
-dtctl get azure monitoring <description-or-id>
+dtctl get azure monitoring-configs <description-or-id>
 
 # Helper: list available Azure locations from latest extension schema
 dtctl get azure monitoring-locations
@@ -1295,11 +1295,11 @@ dtctl get gcp connections -o json
 dtctl get gcp connections -o yaml
 
 # Imperative create from flags
-dtctl create gcp connection --name "my-gcp-conn" --serviceAccountId "reader@project.iam.gserviceaccount.com"
+dtctl create gcp connection --name "my-gcp-conn" --service-account-id "reader@project.iam.gserviceaccount.com"
 
 # Imperative update by name or ID
-dtctl update gcp connection --name "my-gcp-conn" --serviceAccountId "reader@project.iam.gserviceaccount.com"
-dtctl update gcp connection <object-id> --serviceAccountId "reader@project.iam.gserviceaccount.com"
+dtctl update gcp connection --name "my-gcp-conn" --service-account-id "reader@project.iam.gserviceaccount.com"
+dtctl update gcp connection <object-id> --service-account-id "reader@project.iam.gserviceaccount.com"
 
 # Delete by name or ID
 dtctl delete gcp connection <name-or-id>
@@ -1323,10 +1323,10 @@ Google Cloud Monitoring Configuration manages monitoring profiles for GCP integr
 # Resource path: gcp monitoring
 
 # List all monitoring configurations
-dtctl get gcp monitoring
+dtctl get gcp monitoring-configs
 
 # Get by description (name) or object ID
-dtctl get gcp monitoring <description-or-id>
+dtctl get gcp monitoring-configs <description-or-id>
 
 # Helper: list available GCP locations from latest extension schema
 dtctl get gcp monitoring-locations
@@ -1338,8 +1338,8 @@ dtctl get gcp monitoring-feature-sets
 dtctl create gcp monitoring --name "my-gcp-monitoring" --credentials "my-gcp-conn"
 
 # Imperative update by name or ID
-dtctl update gcp monitoring --name "my-gcp-monitoring" --locationFiltering "us-central1,europe-west1"
-dtctl update gcp monitoring <object-id> --featureSets "compute_engine_essential,cloud_run_essential"
+dtctl update gcp monitoring --name "my-gcp-monitoring" --locations "us-central1,europe-west1"
+dtctl update gcp monitoring <object-id> --feature-sets "compute_engine_essential,cloud_run_essential"
 
 # Delete by name or ID
 dtctl delete gcp monitoring <name-or-id>
@@ -1459,7 +1459,7 @@ dtctl get notebooks -o wide
 
 # (not implemented yet)
 # dtctl get dashboards --sort-by=.metadata.modified  # Sort results
-# dtctl get slos --filter 'name~production'          # Advanced filters
+# dtctl get slos --filter "name contains 'production'"   # Advanced filters
 # dtctl get dashboards --output custom-columns=NAME:.name,TYPE:.type,OWNER:.owner
 ```
 
@@ -1953,7 +1953,7 @@ dtctl apply -f notebook.yaml --set environment=prod
 
 ```bash
 # Create SLO from template
-dtctl get slo-templates --filter 'name~availability'
+dtctl get slo-templates --filter "name contains 'availability'"
 dtctl describe slo-template template-id
 dtctl create slo --from-template template-id \
   --name "API Availability" \
@@ -1985,11 +1985,11 @@ dtctl apply -f workflow.yaml --set environment=prod
 
 # Execute workflow
 dtctl exec workflow <workflow-id>
-dtctl exec workflow <workflow-id> --params severity=high --params env=prod
+dtctl exec workflow <workflow-id> --input '{"severity":"high","env":"prod"}'
 
-# Execute and wait for completion
-dtctl exec workflow <workflow-id> --wait
-dtctl exec workflow <workflow-id> --wait --timeout 10m
+# Waits for completion by default; custom timeout, or return immediately
+dtctl exec workflow <workflow-id> --timeout 10m
+dtctl exec workflow <workflow-id> --no-wait
 
 # Monitor executions
 dtctl get workflow-executions
@@ -2234,7 +2234,7 @@ dtctl diff workflow prod-workflow staging-workflow
 
 # Different output formats
 dtctl diff -f dashboard.yaml --semantic
-dtctl diff -f workflow.yaml -o json-patch
+dtctl diff -f workflow.yaml --format json-patch
 dtctl diff -f dashboard.yaml --side-by-side
 
 # Ignore metadata and order
@@ -2292,7 +2292,7 @@ Exit code: 4
 ### Rate Limiting
 - Implement exponential backoff for rate-limited requests
 - Show progress for long-running operations
-- Support `--wait` flag for async operations
+- Wait for async operations by default; `--no-wait` returns immediately (never a `--wait` flag)
 
 ### Caching
 - Cache SLO templates locally

@@ -55,13 +55,6 @@ func NewForTesting(baseURL, token string) (*Client, error) {
 	return c, nil
 }
 
-// NewFromConfigWithOAuth creates a new client from config with OAuth support.
-//
-// Deprecated: Use NewFromConfig instead, which now supports OAuth tokens automatically.
-func NewFromConfigWithOAuth(cfg *config.Config) (*Client, error) {
-	return NewFromConfig(cfg)
-}
-
 // GetTokenWithOAuthSupport retrieves a token from config with OAuth token refresh support,
 // using the current context's environment to detect the OAuth configuration.
 func GetTokenWithOAuthSupport(cfg *config.Config, tokenRef string) (string, error) {

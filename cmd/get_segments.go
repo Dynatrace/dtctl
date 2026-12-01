@@ -18,7 +18,7 @@ var getSegmentsCmd = newGetSegmentsCmd()
 func newGetSegmentsCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:     "segments [uid]",
-		Aliases: []string{"segment", "seg", "filter-segments", "filter-segment"},
+		Aliases: []string{"segment", "seg"},
 		Short:   "Get Grail filter segments",
 		Long: `Get Grail filter segments.
 
@@ -35,7 +35,11 @@ Examples:
   # Wide output with description and owner
   dtctl get segments -o wide
 `,
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := rejectFiltersWithID(cmd, args, "limit"); err != nil {
+				return err
+			}
 			_, c, printer, err := setup(cmdContext(cmd))
 			if err != nil {
 				return err
@@ -72,7 +76,7 @@ func newDeleteSegmentCmd() *cobra.Command {
 	var forceDelete bool
 	c := &cobra.Command{
 		Use:     "segment <uid>",
-		Aliases: []string{"segments", "seg", "filter-segment", "filter-segments"},
+		Aliases: []string{"segments", "seg"},
 		Short:   "Delete a Grail filter segment",
 		Long: `Delete a Grail filter segment by UID.
 
@@ -86,7 +90,7 @@ Examples:
   # Delete without confirmation (use with caution)
   dtctl delete segment <uid> -y
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			uid := args[0]
 
@@ -146,6 +150,7 @@ Examples:
 	c.Flags().String("confirm", "", "Confirm deletion by providing the segment UID (for non-interactive use)")
 	markPrompts(c, "yes", "confirm", "dry-run")
 	stability.MarkStable(c)
+	markResolvesUser(c)
 	return c
 }
 

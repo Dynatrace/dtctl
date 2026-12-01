@@ -1,11 +1,8 @@
-bucketname: default_logs
+bucketName: default_logs
 table: logs
-displayname: Default Logs
+displayName: Default Logs
 status: active
-retentiondays: 35
-includedquerylimitdays: 0
-metricinterval: ""
+retentionDays: 35
 version: 1
 updatable: true
 records: 1250000
-estimateduncompressedbytes: null

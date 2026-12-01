@@ -5,10 +5,16 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
+	"strings"
 
+	"golang.org/x/net/http/httpguts"
+
+	"github.com/Dynatrace/dtctl/pkg/client"
 	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/stability"
 	"github.com/Dynatrace/dtctl/pkg/vfs"
@@ -87,6 +93,14 @@ type Session struct {
 	// concurrent use, as http.RoundTripper requires.
 	Transport http.RoundTripper
 
+	// Headers are extra HTTP headers sent on every request to EnvironmentURL,
+	// e.g. a correlation id the host forwards to the platform.
+	//
+	// Reserved names (see ValidateSessionHeaders) are refused before the run.
+	// The headers are hidden from --debug and dropped on redirects to another
+	// origin.
+	Headers http.Header
+
 	// parseOnly marks the session Parse runs under: it has no environment and
 	// no token, and newClientFromConfig refuses it, so a command line analysed
 	// without running can never reach the platform or fall back to the host's
@@ -161,7 +175,155 @@ func (s *Session) validate() error {
 			return fmt.Errorf("session: %w", err)
 		}
 	}
+	// No header policy here: pkg/engine applies it once, before the run.
+	if err := ValidateSessionHeaders(s.Headers, nil); err != nil {
+		return fmt.Errorf("session: %w", err)
+	}
 	return nil
+}
+
+// reservedSessionHeaders maps the header names a session may not send to the
+// reason they are refused.
+var reservedSessionHeaders = map[string]string{
+	// Decided by the session.
+	"Authorization":       "the session's Token is the credential",
+	"Proxy-Authorization": "the session's Token is the credential",
+	"Host":                "requests go to the session's EnvironmentURL",
+
+	// Set by dtctl. TestReservedSessionHeadersCoverDtctlsOwn keeps this
+	// group in step with the code.
+	"Accept":             dtctlSetsIt,
+	"Accept-Encoding":    dtctlSetsIt,
+	"Content-Type":       dtctlSetsIt,
+	"Dt-Client-Context":  dtctlSetsIt,
+	"Dt-External-Source": dtctlSetsIt,
+	"If-Match":           dtctlSetsIt,
+	"Traceparent":        dtctlSetsIt,
+	"Tracestate":         dtctlSetsIt,
+	"User-Agent":         dtctlSetsIt,
+
+	// Managed by net/http.
+	"Content-Length":    netHTTPFramesTheBody,
+	"Transfer-Encoding": netHTTPFramesTheBody,
+	"Trailer":           netHTTPFramesTheBody,
+	"Connection":        hopByHop,
+	"Keep-Alive":        hopByHop,
+	"Proxy-Connection":  hopByHop,
+	"Te":                hopByHop,
+	"Upgrade":           hopByHop,
+	"Expect":            "net/http acts on it itself",
+	"Cookie":            "the client's cookie jar sets it",
+	"Referer":           "net/http sets it on redirects",
+}
+
+const (
+	dtctlSetsIt          = "dtctl sets it itself"
+	netHTTPFramesTheBody = "net/http frames the request body itself"
+	hopByHop             = "it is a hop-by-hop header, which net/http manages for the connection"
+)
+
+// ValidateSessionHeaders returns an error if headers contain an invalid name
+// or value, a reserved name, two names that normalize to the same one, or a
+// name policy refuses (as a *HeaderRefusedError). Names are normalized by
+// ignoring case and treating "_" as "-". A nil policy refuses nothing.
+func ValidateSessionHeaders(headers http.Header, policy func(name string) string) error {
+	seen := map[string]string{} // normalized name -> name as given
+	for _, name := range slices.Sorted(maps.Keys(headers)) {
+		if !httpguts.ValidHeaderFieldName(name) {
+			return fmt.Errorf("invalid header name %q", name)
+		}
+		canonical := http.CanonicalHeaderKey(name)
+		normalized := normalizeHeaderName(name)
+		if first, dup := seen[normalized]; dup {
+			return fmt.Errorf("duplicate header %q: same name as %q", name, first)
+		}
+		seen[normalized] = name
+		if reason, reserved := reservedSessionHeaders[normalized]; reserved {
+			return fmt.Errorf("refusing header %s: %s", canonical, reason)
+		}
+		for _, value := range headers[name] {
+			if !httpguts.ValidHeaderFieldValue(value) {
+				return fmt.Errorf("invalid value for header %s", canonical)
+			}
+		}
+		if policy != nil {
+			if reason := policy(normalized); reason != "" {
+				return &HeaderRefusedError{Header: canonical, Reason: reason, Session: true}
+			}
+		}
+	}
+	return nil
+}
+
+// sendsHeader reports whether the session's Headers carry name, compared by
+// normalized name.
+func (s *Session) sendsHeader(name string) bool {
+	want := normalizeHeaderName(name)
+	for key := range s.Headers {
+		if normalizeHeaderName(key) == want {
+			return true
+		}
+	}
+	return false
+}
+
+// withSessionHeaders makes c send headers on requests to environmentURL's
+// origin. They are added in the transport, after resty's hooks, so --debug
+// never prints them and redirects to other origins don't get them.
+func withSessionHeaders(c *client.Client, environmentURL string, headers http.Header) {
+	next := c.HTTP().GetClient().Transport
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	t := &sessionHeaderTransport{next: next, headers: headers}
+	// An unparsable URL matches no request.
+	if u, err := url.Parse(environmentURL); err == nil && u.Host != "" {
+		t.origin = u
+	}
+	c.HTTP().SetTransport(t)
+}
+
+// sessionHeaderTransport adds session headers to same-origin requests.
+type sessionHeaderTransport struct {
+	next    http.RoundTripper
+	origin  *url.URL
+	headers http.Header
+}
+
+// RoundTrip adds the headers to a clone: a RoundTripper must not modify req.
+func (t *sessionHeaderTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if t.origin == nil || !sameOrigin(req.URL, t.origin) {
+		return t.next.RoundTrip(req)
+	}
+	out := req.Clone(req.Context())
+	for name, values := range t.headers {
+		key := http.CanonicalHeaderKey(name)
+		// Never override a header the request already has.
+		if _, set := out.Header[key]; !set {
+			out.Header[key] = slices.Clone(values)
+		}
+	}
+	return t.next.RoundTrip(out)
+}
+
+// sameOrigin reports whether a and b have the same scheme, host and port.
+func sameOrigin(a, b *url.URL) bool {
+	return strings.EqualFold(a.Scheme, b.Scheme) &&
+		strings.EqualFold(a.Hostname(), b.Hostname()) &&
+		effectivePort(a) == effectivePort(b)
+}
+
+func effectivePort(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https":
+		return "443"
+	case "http":
+		return "80"
+	}
+	return ""
 }
 
 // syntheticConfig materializes the session as a single-context in-memory
@@ -238,10 +400,11 @@ var runSession *Session
 // DTCTL_TOKEN_STORAGE selects the credential backend (keyring vs. file); a
 // request must never reach any host credential store, so this is scrubbed too.
 //
-// DTCTL_MIN_STABILITY and DTCTL_DEVELOPMENT (with the deprecated
-// DTCTL_EXPERIMENTAL_* aliases) are scrubbed for the same reason as
-// DTCTL_PROFILE: they shape which commands exist for the invocation, and that
-// is the request's decision, not the host process's. Without the scrub a
+// DTCTL_MIN_STABILITY and DTCTL_DEVELOPMENT (and the retired
+// DTCTL_EXPERIMENTAL_* opt-ins, which still switch on signposting) are
+// scrubbed for the same reason as DTCTL_PROFILE: they shape which commands
+// exist for the invocation, and that is the request's decision, not the host
+// process's. Without the scrub a
 // variable the host set for its own CLI use would silently widen or narrow
 // every tenant's surface, and DTCTL_DEVELOPMENT could register unfinished
 // commands into a request that never asked for them. The floor and its

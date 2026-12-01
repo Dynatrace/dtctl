@@ -31,7 +31,7 @@ import gen_docs  # reuse the proven core (md_table, matrix, token scopes)
 
 # planned file -> (Title, [singular resource stems], authored_only, note)
 PLAN = {
-    "workflows":            ("Workflows", ["workflow", "workflow-execution", "wfe-task-result",
+    "workflows":            ("Workflows", ["workflow", "workflow-execution", "workflow-execution-task-result",
                                           "scheduling-rule"], False,
                              "scheduling rules live on the same Automation API and are documented here."),
     "dql-queries":          ("DQL Queries", [], True,
@@ -48,7 +48,7 @@ PLAN = {
                              "hub-extensions folded in here per the plan."),
     "app-engine":           ("App Engine", ["app", "function", "intent"], False, ""),
     "analyzers":            ("Analyzers", ["analyzer"], False, ""),
-    "copilot":              ("Davis CoPilot", ["copilot", "copilot-skill"], False,
+    "copilot":              ("Davis CoPilot", ["copilot", "copilot-skill", "nl2dql", "dql2nl", "document-search"], False,
                              "kept split from analyzers; grouped as 'Davis AI' on the docs.dynatrace.com page only."),
     "anomaly-detectors":    ("Anomaly Detectors", ["anomaly-detector"], False, ""),
     "live-debugger":        ("Live Debugger", ["breakpoint", "snapshot"], False, ""),

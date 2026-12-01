@@ -68,7 +68,7 @@ Examples:
   # Show multiple asset types
   dtctl describe extension com.dynatrace.extension.postgres --version 3.0.12 --assets=alert_templates,smartscape
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			extensionName := args[0]
 			versionFlag, _ := cmd.Flags().GetString("version")
@@ -140,7 +140,7 @@ Examples:
 				if err != nil {
 					return err
 				}
-				if outputFormat(cmdContext(cmd)) == "" || outputFormat(cmdContext(cmd)) == "table" {
+				if humanView(cmdContext(cmd)) {
 					printAssetsTable(cmdContext(cmd), result, fullAssets)
 					return nil
 				}
@@ -164,7 +164,7 @@ Examples:
 				// Table format has no structured columns for an arbitrary JSON Schema,
 				// so print it as indented JSON directly. enrichAgent is skipped because
 				// there is no printer involved.
-				if outputFormat(cmdContext(cmd)) == "table" {
+				if humanView(cmdContext(cmd)) {
 					indented, err := json.MarshalIndent(schemaObj, "", "  ")
 					if err != nil {
 						return fmt.Errorf("failed to format schema: %w", err)
@@ -182,7 +182,7 @@ Examples:
 				if err != nil {
 					return err
 				}
-				if outputFormat(cmdContext(cmd)) == "table" {
+				if humanView(cmdContext(cmd)) {
 					if len(groups.Items) == 0 {
 						fmt.Fprintln(currentStdout(cmdContext(cmd)), "No active gate groups found.")
 						return nil
@@ -238,7 +238,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 16
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Name:", w, "%s", details.ExtensionName)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Version:", w, "%s", details.Version)

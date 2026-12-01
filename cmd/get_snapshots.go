@@ -25,7 +25,9 @@ BREAKPOINT can be specified as:
   - stable rule ID e.g. dtctl-rule-5bfb45a29fce7a46
 
 The command looks up the breakpoint's internal DQL ID, then executes:
-  fetch application.snapshots | filter breakpoint.id == toUid("<id>")
+  fetch application.snapshots | filter breakpoint.id == toUid("<id>") and session.id == "<workspace-id>"
+
+Only snapshots captured in the current workspace are returned.
 
 Use --decode-snapshots to decode snapshot payloads (same as dtctl query).
 Use -o json / -o yaml for structured output.`,
@@ -48,7 +50,7 @@ Use -o json / -o yaml for structured output.`,
   dtctl get snapshots OrderController.java:306 \
     --default-timeframe-start 2024-01-01T00:00:00Z \
     --default-timeframe-end   2024-01-02T00:00:00Z`,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Snapshots print through the DQL executor, not the get printer, so
 			// the get-wide --fields would be silently ignored here.
@@ -69,6 +71,7 @@ Use -o json / -o yaml for structured output.`,
 			if err != nil {
 				return err
 			}
+			attachWorkspaceRulesRetryNotice(cmdContext(cmd), handler)
 
 			workspaceResp, workspaceID, err := handler.GetOrCreateWorkspace(currentProjectPath())
 			if err != nil {
@@ -98,14 +101,12 @@ Use -o json / -o yaml for structured output.`,
 			}
 
 			rule := matchedRules[0]
-			if rule.ImmutableID == "" {
+			dqlID := snapshotBreakpointID(rule)
+			if dqlID == "" {
 				return fmt.Errorf("breakpoint %q has no snapshot ID", identifier)
 			}
-			dqlID := padBreakpointID(rule.ImmutableID)
-			dqlQuery := fmt.Sprintf(`fetch application.snapshots | filter breakpoint.id == toUid("%s")`, dqlID)
-			if limit, _ := cmd.Flags().GetInt("limit"); limit > 0 {
-				dqlQuery += fmt.Sprintf(" | limit %d", limit)
-			}
+			limit, _ := cmd.Flags().GetInt("limit")
+			dqlQuery := buildSnapshotsDQL(dqlID, workspaceID, limit)
 
 			fmt.Fprintln(currentStderr(cmdContext(cmd)), "Note: Snapshots from the latest version of the breakpoint will be shown")
 
@@ -166,5 +167,6 @@ bare --decode-snapshots simplifies variant wrappers to plain values;
 bare --metadata or -M shows all fields; --metadata=field1,field2 selects specific fields`)
 	c.Flags().Lookup("metadata").NoOptDefVal = "all"
 	markLiveDebuggerExperimental(c)
+	markRunsDQL(c)
 	return c
 }

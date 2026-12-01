@@ -19,14 +19,14 @@ OpenPipeline processor definitions against sample records, or profile a
 process at code level (which methods burn CPU, wait on locks or I/O, or
 allocate memory).
 
-For DQL queries, use 'dtctl query' instead (exec dql is deprecated).
+For DQL queries, use 'dtctl query'.
 
 Available operations:
   workflow (wf)           Trigger a workflow execution and poll for results
   function (fn, func)     Invoke an app function or run ad-hoc JavaScript
-  analyzer (az)           Run a Davis AI analyzer
+  analyzer                Run a Davis AI analyzer
   slo                     Evaluate a service-level objective
-  copilot (cp, chat)      Chat with Davis CoPilot interactively
+  copilot (chat)          Chat with Davis CoPilot interactively
   preview-processor       Preview an OpenPipeline processor against sample records
   profiling               Run a code-level profiling analysis (hotspots, memory; experimental)`,
 		Example: `  # Execute a workflow and wait for completion
@@ -55,7 +55,6 @@ Available operations:
 func init() {
 	rootCmd.AddCommand(execCmd)
 
-	execCmd.AddCommand(execDQLCmd)
 	execCmd.AddCommand(execWorkflowCmd)
 	execCmd.AddCommand(execFunctionCmd)
 	execCmd.AddCommand(execAnalyzerCmd)

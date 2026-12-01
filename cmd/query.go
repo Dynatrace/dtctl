@@ -29,7 +29,7 @@ func isTerminal(f *os.File) bool {
 // writerIsTerminal reports whether w is a terminal. An invocation's stdout is
 // often not a file at all, and then nobody is watching it.
 func writerIsTerminal(w io.Writer) bool {
-	f, ok := w.(*os.File)
+	f, ok := output.UnwrapWriter(w).(*os.File)
 	return ok && isTerminal(f)
 }
 
@@ -232,23 +232,11 @@ Examples:
   # Apply segments with variables from a YAML file
   dtctl query "fetch logs | limit 10" --segments-file segments.yaml
 `,
+		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !isSupportedQueryOutputFormat(outputFormat(cmdContext(cmd))) {
 				return fmt.Errorf("unsupported output format %q for query", outputFormat(cmdContext(cmd)))
 			}
-
-			cfg, c, err := setupClient(cmdContext(cmd))
-			if err != nil {
-				return err
-			}
-
-			executor := newDQLExecutorFromConfig(cmdContext(cmd), cfg, c)
-
-			// Set up signal handling so a running Grail query is cancelled on Ctrl+C / SIGTERM.
-			// NotifyContext leaves no goroutine behind when the command ends or the
-			// caller's context is cancelled first.
-			ctx, stop := signal.NotifyContext(cmdContext(cmd), os.Interrupt, syscall.SIGTERM)
-			defer stop()
 
 			queryFile, _ := cmd.Flags().GetString("file")
 			setFlags, _ := cmd.Flags().GetStringArray("set")
@@ -292,6 +280,19 @@ Examples:
 
 				query = rendered
 			}
+
+			cfg, c, err := setupClient(cmdContext(cmd))
+			if err != nil {
+				return err
+			}
+
+			executor := newDQLExecutorFromConfig(cmdContext(cmd), cfg, c)
+
+			// Set up signal handling so a running Grail query is cancelled on Ctrl+C / SIGTERM.
+			// NotifyContext leaves no goroutine behind when the command ends or the
+			// caller's context is cancelled first.
+			ctx, stop := signal.NotifyContext(cmdContext(cmd), os.Interrupt, syscall.SIGTERM)
+			defer stop()
 
 			// Fail fast, before any request, when the query provably needs a
 			// storage scope the token lacks — instead of one NOT_AUTHORIZED_FOR_TABLE
@@ -612,6 +613,7 @@ Examples:
 	markArgumentFlag(c, "dql")
 	c.Flags().Bool("live", false, "enable live mode with periodic updates")
 	c.Flags().Duration("interval", 60*time.Second, "refresh interval for live mode")
+	markLongRunningStreamFlag(c, "live", "run the query without --live and repeat it at the interval you need")
 	c.Flags().Int("width", 0, "chart width in characters (0 = default)")
 	c.Flags().Int("height", 0, "chart height in lines (0 = default)")
 	c.Flags().Bool("fullscreen", false, "use terminal dimensions for chart")
@@ -690,6 +692,7 @@ default: never for a bare command, auto in agent mode`)
 	registerFlagCompletion(c, "spill-format", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		return []string{"jsonl", "json", "csv", "parquet"}, cobra.ShellCompDirectiveNoFileComp
 	})
+	markScopesDQL(c)
 	return c
 }
 

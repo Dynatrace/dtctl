@@ -2,17 +2,13 @@ id: my.custom-app
 name: Custom App
 version: 1.4.2
 description: A custom monitoring application
-isbuiltin: false
-resourcestatus:
+resourceStatus:
   status: OK
-  subresourcetypes:
+  subResourceTypes:
     - function
     - action
-  subresourcestatuses: []
-signatureinfo: null
-manifest: {}
-modificationinfo:
-  createdby: user-a@example.invalid
-  createdat: "2025-01-10T08:00:00Z"
-  lastmodifiedby: user-b@example.invalid
-  lastmodifiedat: "2025-03-15T10:30:00Z"
+modificationInfo:
+  createdBy: user-a@example.invalid
+  createdAt: "2025-01-10T08:00:00Z"
+  lastModifiedBy: user-b@example.invalid
+  lastModifiedAt: "2025-03-15T10:30:00Z"

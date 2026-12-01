@@ -81,6 +81,7 @@ Examples:
 			if err != nil {
 				return err
 			}
+			attachWorkspaceRulesRetryNotice(cmdContext(cmd), handler)
 
 			workspaceResp, workspaceID, err := handler.GetOrCreateWorkspace(currentProjectPath())
 			if err != nil {
@@ -154,7 +155,7 @@ func validateDeleteBreakpointArgs(cmd *cobra.Command, args []string) error {
 	}
 
 	if len(args) != 1 {
-		return cobra.ExactArgs(1)(cmd, args)
+		return exactArgs(1)(cmd, args)
 	}
 
 	return nil

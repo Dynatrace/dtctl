@@ -19,7 +19,7 @@ var verifyOpenPipelineMatcherCmd = newVerifyOpenPipelineMatcherCmd()
 func newVerifyOpenPipelineMatcherCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "openpipeline-matcher [matcher-expression]",
-		Args:  cobra.MaximumNArgs(1),
+		Args:  maximumNArgs(1),
 		Short: "Verify an OpenPipeline DQL matcher expression",
 		Long: `Verify an OpenPipeline DQL matcher expression without applying it.
 
@@ -44,8 +44,8 @@ Examples:
   # Read matcher from stdin
   echo 'matchesValue(content, "error")' | dtctl verify openpipeline-matcher -f -
 
-  # Verify with a stage context
-  dtctl verify openpipeline-matcher 'matchesValue(content, "error")' --context ROUTING_RULE
+  # Verify against a stage
+  dtctl verify openpipeline-matcher 'matchesValue(content, "error")' --stage ROUTING_RULE
 
   # Verify scoped to a specific configuration
   dtctl verify openpipeline-matcher 'matchesValue(content, "error")' --config-id logs
@@ -59,7 +59,7 @@ Examples:
 			}
 
 			fileFlag, _ := cmd.Flags().GetString("file")
-			contextFlag, _ := cmd.Flags().GetString("context")
+			stageFlag, _ := cmd.Flags().GetString("stage")
 			configIDFlag, _ := cmd.Flags().GetString("config-id")
 
 			// Exactly one of: positional arg or --file
@@ -92,19 +92,24 @@ Examples:
 			result, err := handler.Verify(matcherverify.VerifyOptions{
 				Query:           query,
 				ConfigurationID: configIDFlag,
-				Context:         contextFlag,
+				Context:         stageFlag,
 			})
 			if err != nil {
 				return err
 			}
 
-			ap := enrichAgent(printer, "verify", "openpipeline-matcher")
+			exitCode := 0
+			if !result.Valid {
+				exitCode = client.ExitError
+			}
+			if handled, err := agentVerdict(cmdContext(cmd), "openpipeline-matcher", result, exitCode, "verification failed"); handled {
+				return err
+			}
 
-			// Agent mode, an explicit -o format, or a --jq filter: delegate to the
-			// printer (agent envelope carrying valid/notifications, or
-			// json/yaml/table/wide/csv/toon with jq applied). Otherwise emit the
-			// default human-readable summary.
-			if ap != nil || cmd.Root().PersistentFlags().Lookup("output").Changed || jqFilter(cmdContext(cmd)) != "" {
+			// An explicit -o format or a --jq filter: delegate to the printer
+			// (json/yaml/table/wide/csv/toon with jq applied). Otherwise emit
+			// the default human-readable summary.
+			if cmd.Root().PersistentFlags().Lookup("output").Changed || jqFilter(cmdContext(cmd)) != "" {
 				if err := printer.Print(result); err != nil {
 					return err
 				}
@@ -112,10 +117,7 @@ Examples:
 				printVerifyResultHuman(cmdContext(cmd), result)
 			}
 
-			// A false verdict is a successful API call that must still exit non-zero
-			// in every mode. silentExitError is intercepted in root.go before the
-			// agent error-envelope path, so the ok:true envelope printed above stands
-			// as the sole output and the process still exits with ExitError.
+			// A false verdict is a successful API call that must still exit non-zero.
 			if !result.Valid {
 				return &silentExitError{code: client.ExitError, reason: "verification failed"}
 			}
@@ -124,8 +126,8 @@ Examples:
 	}
 	c.Flags().StringP("file", "f", "", `read the matcher from a file ("-" for stdin)`)
 	markFileFlag(c, "file", fileValuePath)
-	c.Flags().String("context", "", `stage context, e.g. "processing" or "ROUTING_RULE"`)
-	stability.MarkFlag(c, "context", stability.Experimental, pre10Since)
+	c.Flags().String("stage", "", `pipeline stage, e.g. "processing" or "ROUTING_RULE"`)
+	stability.MarkFlagStable(c, "stage")
 	c.Flags().String("config-id", "", `configuration scope, e.g. "logs"`)
 	stability.MarkStable(c)
 	rejectEmptyFlag(c, "file")
@@ -168,8 +170,6 @@ func readVerifyExpressionFromFile(ctx context.Context, path string) (string, err
 }
 
 func init() {
-	// Renamed or removed in 1.0 because it hides a global flag
-	// (contrib breaking-changes/unshadow-global-flags.md).
 }
 
 // Declared stable: the invocation and output contract of this command is
