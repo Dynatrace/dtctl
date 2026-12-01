@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/adrg/xdg"
 
+	"github.com/Dynatrace/dtctl/pkg/aidetect"
 	"github.com/Dynatrace/dtctl/pkg/auth"
 	"github.com/Dynatrace/dtctl/pkg/config"
 )
@@ -30,6 +32,13 @@ import (
 // past the keyring gate would otherwise open the developer's browser against
 // the real SSO with a placeholder environment, and wait for the redirect.
 //
+// It also unsets every agent-detection variable. The root pre-run stores an
+// auto-detected agent mode in the shared root flags, where it outlives the test
+// that triggered it, so a developer running the suite from inside an AI agent
+// session (AI_AGENT, CLAUDECODE, ...) would see later tests print the JSON
+// envelope instead of what they assert. A test that needs detection sets its own
+// variable with t.Setenv.
+//
 // And it gives the binary a data directory of its own. With the keyring off,
 // tokens go to a file store under XDG_DATA_HOME, and the xdg package reads
 // that variable once: a test that sets it with t.Setenv alone keeps using the
@@ -39,6 +48,11 @@ import (
 func TestMain(m *testing.M) {
 	if err := os.Setenv(config.EnvDisableKeyring, "1"); err != nil {
 		panic(err)
+	}
+	for _, name := range aidetect.EnvVars() {
+		if err := os.Unsetenv(name); err != nil {
+			panic(err)
+		}
 	}
 	dataHome, err := os.MkdirTemp("", "dtctl-cmd-test-data-")
 	if err != nil {
@@ -84,4 +98,26 @@ func TestDataDirectoryIsNotTheDevelopersOwn(t *testing.T) {
 			t.Fatalf("the data directory is %s, outside %s", config.DataDir(), dataHome)
 		}
 	})
+}
+
+// agentEnvChildMarker tells TestAgentEnvIsClearedByTestMain it is the re-executed
+// child, which runs with an agent variable set in its environment.
+const agentEnvChildMarker = "DTCTL_TEST_AGENT_ENV_CHILD"
+
+// TestAgentEnvIsClearedByTestMain: TestMain must unset every agent-detection
+// variable, so a suite run from inside an AI agent session behaves like CI. CI
+// sets none of them, so the guard re-executes the test binary with one set and
+// asserts the child sees none.
+func TestAgentEnvIsClearedByTestMain(t *testing.T) {
+	if os.Getenv(agentEnvChildMarker) != "" {
+		if info := aidetect.Detect(); info.Detected {
+			t.Fatalf("agent %q is still detected: TestMain must unset every aidetect.EnvVars() variable", info.Name)
+		}
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestAgentEnvIsClearedByTestMain$", "-test.count=1")
+	cmd.Env = append(os.Environ(), agentEnvChildMarker+"=1", "AI_AGENT=claude-code", "CLAUDECODE=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("child run failed: %v\n%s", err, out)
+	}
 }
