@@ -399,48 +399,48 @@ func TestCloudCommandsDryRunSendsNoMutatingRequest(t *testing.T) {
 		{
 			name: "update aws connection",
 			cmd:  updateAWSConnectionCmd,
+			args: []string{mockAWSConnectionName},
 			setup: func() {
-				_ = updateAWSConnectionCmd.Flags().Set("name", mockAWSConnectionName)
 				_ = updateAWSConnectionCmd.Flags().Set("role-arn", mockRoleArn)
 			},
 		},
 		{
 			name: "update aws monitoring",
 			cmd:  updateAWSMonitoringConfigCmd,
+			args: []string{mockAWSConfigName},
 			setup: func() {
-				_ = updateAWSMonitoringConfigCmd.Flags().Set("name", mockAWSConfigName)
 				_ = updateAWSMonitoringConfigCmd.Flags().Set("regions", "us-east-1,eu-central-1")
 			},
 		},
 		{
 			name: "update azure connection",
 			cmd:  updateAzureConnectionCmd,
+			args: []string{mockAzureConnectionName},
 			setup: func() {
-				_ = updateAzureConnectionCmd.Flags().Set("name", mockAzureConnectionName)
 				_ = updateAzureConnectionCmd.Flags().Set("application-id", "22222222-2222-2222-2222-222222222222")
 			},
 		},
 		{
 			name: "update azure monitoring",
 			cmd:  updateAzureMonitoringConfigCmd,
+			args: []string{mockAzureConfigName},
 			setup: func() {
-				_ = updateAzureMonitoringConfigCmd.Flags().Set("name", mockAzureConfigName)
 				_ = updateAzureMonitoringConfigCmd.Flags().Set("locations", "eastus,westeurope")
 			},
 		},
 		{
 			name: "update gcp connection",
 			cmd:  updateGCPConnectionCmd,
+			args: []string{mockGCPConnectionName},
 			setup: func() {
-				_ = updateGCPConnectionCmd.Flags().Set("name", mockGCPConnectionName)
 				_ = updateGCPConnectionCmd.Flags().Set("service-account-id", "reader@example-project.iam.gserviceaccount.invalid")
 			},
 		},
 		{
 			name: "update gcp monitoring",
 			cmd:  updateGCPMonitoringConfigCmd,
+			args: []string{mockGCPConfigName},
 			setup: func() {
-				_ = updateGCPMonitoringConfigCmd.Flags().Set("name", mockGCPConfigName)
 				_ = updateGCPMonitoringConfigCmd.Flags().Set("locations", "us-central1,europe-west1")
 			},
 		},

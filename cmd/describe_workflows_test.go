@@ -336,42 +336,76 @@ func TestTriggerSummaryNilTrigger(t *testing.T) {
 }
 
 func TestDescribeWorkflowCmd_TableOutputFetchesExecutions(t *testing.T) {
-	clearAgentEnvVars(t)
-	ms := testutil.NewMockServer(t, map[string]http.HandlerFunc{
-		"/platform/automation/v1/workflows/wf-describe-1": func(w http.ResponseWriter, r *http.Request) {
+	ms := newDescribeWorkflowMockServer(t)
+	defer ms.Close()
+	setupDescribeWorkflowTest(t, ms.URL)
+
+	if err := describeWorkflowCmd.RunE(describeWorkflowCmd, []string{describeWorkflowTestID}); err != nil {
+		t.Fatalf("RunE() error = %v", err)
+	}
+	if ms.RequestCount != 2 {
+		t.Errorf("expected 2 requests (get workflow + list executions), got %d", ms.RequestCount)
+	}
+}
+
+// describe workflow resolves a name like get/edit/delete/history/restore do,
+// rather than sending the name to the API as an ID (#848).
+func TestDescribeWorkflowCmd_ResolvesName(t *testing.T) {
+	ms := newDescribeWorkflowMockServer(t)
+	defer ms.Close()
+	setupDescribeWorkflowTest(t, ms.URL)
+
+	if err := describeWorkflowCmd.RunE(describeWorkflowCmd, []string{"Describe Me"}); err != nil {
+		t.Fatalf("RunE() error = %v", err)
+	}
+	if ms.RequestCount != 3 {
+		t.Errorf("expected 3 requests (list workflows + get workflow + list executions), got %d", ms.RequestCount)
+	}
+}
+
+const describeWorkflowTestID = "8f3c2a1e-0000-4000-8000-000000000001"
+
+func newDescribeWorkflowMockServer(t *testing.T) *testutil.MockServer {
+	t.Helper()
+	wf := map[string]any{
+		"id": describeWorkflowTestID, "title": "Describe Me", "owner": "u1", "ownerType": "USER",
+		"type": "STANDARD", "isDeployed": true,
+	}
+	return testutil.NewMockServer(t, map[string]http.HandlerFunc{
+		"/platform/automation/v1/workflows/" + describeWorkflowTestID: func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(map[string]any{
-				"id": "wf-describe-1", "title": "Describe Me", "owner": "u1", "ownerType": "USER",
-				"type": "STANDARD", "isDeployed": true,
-			})
+			json.NewEncoder(w).Encode(wf)
+		},
+		"/platform/automation/v1/workflows": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]any{"count": 1, "results": []any{wf}})
 		},
 		"/platform/automation/v1/executions": func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(map[string]any{"count": 0, "results": []any{}})
 		},
 	})
-	defer ms.Close()
+}
 
-	configPath, cleanup := testutil.SetupTestConfig(t, ms.URL)
-	defer cleanup()
+func setupDescribeWorkflowTest(t *testing.T, url string) {
+	t.Helper()
+	clearAgentEnvVars(t)
+	configPath, cleanup := testutil.SetupTestConfig(t, url)
+	t.Cleanup(cleanup)
 
 	origCfgFile := cfgFile(context.Background())
 	origOutputFormat := outputFormat(context.Background())
 	origPlain := plainMode(context.Background())
-	defer func() {
+	origAgent := agentMode(context.Background())
+	t.Cleanup(func() {
 		gFlags.cfgFile = origCfgFile
 		gFlags.outputFormat = origOutputFormat
 		gFlags.plainMode = origPlain
-	}()
+		gFlags.agentMode = origAgent
+	})
 
 	gFlags.cfgFile = configPath
 	gFlags.outputFormat = "table"
 	gFlags.plainMode = true
-
-	if err := describeWorkflowCmd.RunE(describeWorkflowCmd, []string{"wf-describe-1"}); err != nil {
-		t.Fatalf("RunE() error = %v", err)
-	}
-	if ms.RequestCount != 2 {
-		t.Errorf("expected 2 requests (get workflow + list executions), got %d", ms.RequestCount)
-	}
+	gFlags.agentMode = false // an earlier test can leave agent mode on
 }

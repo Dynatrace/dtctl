@@ -52,7 +52,7 @@ Resources and aliases are discoverable via `dtctl commands` (run at init). They 
 
 | Verb | Example |
 |------|---------|
-| get / describe | `dtctl get workflows --mine` · `dtctl describe workflow <id>` |
+| get / describe | `dtctl get workflows --mine` · `dtctl describe workflow <id-or-name>` |
 | apply / edit / delete | `dtctl apply -f wf.yaml --set env=prod` · `dtctl delete workflow <id>` |
 | exec | `dtctl exec function <id> --payload '{...}'` · `dtctl exec analyzer <id> --input '{...}'` (also workflow, copilot) |
 | exec profiling | `dtctl exec profiling hotspots PROCESS-xxx` · `dtctl exec profiling allocations PROCESS-xxx` (allocation pressure, not live heap; survived bytes are bytes × GCs survived, not a size). Reach for it when the question is *why* code is slow, busy, blocked or growing: hot methods, lock/IO waits behind low CPU, a slow endpoint (`--leaf-type service`), background CPU, a memory leak suspect. Metrics show *that*; profiling shows *which code*. (Experimental code-level profiling of a process, not a SERVICE: map a service to its processes first; folded stacks with per-stack running/lock/io/wait; `--view functions` ranks functions by self/total time summed over all stacks (use it for "which function is hot"), `--focus <function>` shows its callers and callees; optional `--leaf-type total\|service\|background`, `--app-only`, `--limit`, `--default-timeframe-start 'now()-1d'`; window at most 2h; `-o json` gives the same rows) |

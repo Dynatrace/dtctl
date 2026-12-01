@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/output"
+	"github.com/Dynatrace/dtctl/pkg/resources/resolver"
 	"github.com/Dynatrace/dtctl/pkg/resources/workflow"
 	"github.com/Dynatrace/dtctl/pkg/stability"
 )
@@ -18,7 +19,7 @@ var describeWorkflowCmd = newDescribeWorkflowCmd()
 
 func newDescribeWorkflowCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "workflow <workflow-id>",
+		Use:     "workflow <workflow-id-or-name>",
 		Aliases: []string{"wf"},
 		Short:   "Show details of a workflow",
 		Long: `Show detailed information about a workflow including triggers, tasks, and recent executions.
@@ -26,13 +27,18 @@ func newDescribeWorkflowCmd() *cobra.Command {
 Examples:
   # Describe a workflow
   dtctl describe workflow <workflow-id>
+  dtctl describe workflow "My Workflow"
   dtctl describe wf <workflow-id>
 `,
 		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			workflowID := args[0]
-
 			_, c, printer, err := setup(cmdContext(cmd))
+			if err != nil {
+				return err
+			}
+
+			// Resolve a name to its ID, as get/edit/delete/history/restore do.
+			workflowID, err := resolver.NewResolver(c).ResolveID(resolver.TypeWorkflow, args[0])
 			if err != nil {
 				return err
 			}

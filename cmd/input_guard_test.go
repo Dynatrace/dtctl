@@ -167,7 +167,6 @@ func TestCloudArgumentAndNameConflict(t *testing.T) {
 		{newCreateGCPConnectionCmd(), []string{"a", "--name", "b"}},
 		{newEnableAWSMonitoringCmd(), []string{"id", "--name", "b"}},
 		{newEditGCPMonitoringCmd(), []string{"id", "--name", "b"}},
-		{newUpdateAzureConnectionCmd(), []string{"id", "--name", "b"}},
 	} {
 		err := runRejected(t, c.cmd, c.args...)
 		if err == nil || !strings.Contains(err.Error(), "cannot be combined with --name") {

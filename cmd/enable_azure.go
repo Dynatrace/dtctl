@@ -32,7 +32,7 @@ func newEnableAzureMonitoringCmd() *cobra.Command {
 	var enableAzureMonitoringDirectoryID string
 	var enableAzureMonitoringName string
 	c := &cobra.Command{
-		Use:     "monitoring [id]",
+		Use:     "monitoring [id-or-name]",
 		Aliases: []string{"monitoring-config"},
 		Short:   "Enable Azure monitoring configuration",
 		Long: `Enable an Azure monitoring configuration by optionally updating the linked connection
@@ -43,9 +43,9 @@ will be updated with the specified credentials before enabling the monitoring co
 If the connection credentials are already set, these flags can be omitted.
 
 Examples:
-  dtctl enable azure monitoring --name "my-azure-monitoring" --directory-id "$TENANT_ID" --application-id "$CLIENT_ID"
+  dtctl enable azure monitoring "my-azure-monitoring" --directory-id "$TENANT_ID" --application-id "$CLIENT_ID"
   dtctl enable azure monitoring <id> --directory-id "$TENANT_ID" --application-id "$CLIENT_ID"
-  dtctl enable azure monitoring --name "my-azure-monitoring"`,
+  dtctl enable azure monitoring "my-azure-monitoring"`,
 		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
@@ -53,7 +53,7 @@ Examples:
 			}
 			// Early flag validation — before any auth/network calls
 			if len(args) == 0 && enableAzureMonitoringName == "" {
-				return fmt.Errorf("provide monitoring config ID argument or --name")
+				return fmt.Errorf("provide the monitoring config ID or name as an argument")
 			}
 
 			if dryRun(cmdContext(cmd)) {
@@ -184,7 +184,8 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().StringVar(&enableAzureMonitoringName, "name", "", "Monitoring config name/description (used when ID argument is not provided)")
+	c.Flags().StringVar(&enableAzureMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
+	stability.DeprecateFlag(c, "name", monitoringNameSelectorDeprecation)
 	c.Flags().StringVar(&enableAzureMonitoringDirectoryID, "directory-id", "", "Directory (tenant) ID to set on the linked connection (optional)")
 	c.Flags().StringVar(&enableAzureMonitoringApplicationID, "application-id", "", "Application (client) ID to set on the linked connection (optional)")
 	stability.MarkFlag(c, "directory-id", stability.Experimental, cloudFlagsKebabSince)

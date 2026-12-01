@@ -520,7 +520,7 @@ dtctl exec slo <id> -o json                      # Output as JSON
 # Resource name: workflow/workflows (short: wf)
 dtctl get workflows                              # List workflows
 dtctl get workflow <id>                          # Get specific workflow
-dtctl describe workflow <id>                     # Workflow details by ID
+dtctl describe workflow <id-or-name>             # Workflow details by ID or name
 dtctl describe workflow "My Workflow"            # Workflow details by name
 dtctl edit workflow <id>                         # Edit in $EDITOR (YAML by default)
 dtctl edit workflow "My Workflow"                # Edit by name
@@ -1222,7 +1222,7 @@ dtctl create azure connection --name "my-conn" --type federatedIdentityCredentia
 dtctl create azure connection --name "my-conn" --type clientSecret
 
 # Imperative update by name or ID
-dtctl update azure connection --name "my-conn" --directory-id "<tenant-id>" --application-id "<client-id>"
+dtctl update azure connection "my-conn" --directory-id "<tenant-id>" --application-id "<client-id>"
 dtctl update azure connection <object-id> --directory-id "<tenant-id>" --application-id "<client-id>"
 
 # Apply/create-update from manifest
@@ -1298,7 +1298,7 @@ dtctl get gcp connections -o yaml
 dtctl create gcp connection --name "my-gcp-conn" --service-account-id "reader@project.iam.gserviceaccount.com"
 
 # Imperative update by name or ID
-dtctl update gcp connection --name "my-gcp-conn" --service-account-id "reader@project.iam.gserviceaccount.com"
+dtctl update gcp connection "my-gcp-conn" --service-account-id "reader@project.iam.gserviceaccount.com"
 dtctl update gcp connection <object-id> --service-account-id "reader@project.iam.gserviceaccount.com"
 
 # Delete by name or ID
@@ -1338,7 +1338,7 @@ dtctl get gcp monitoring-feature-sets
 dtctl create gcp monitoring --name "my-gcp-monitoring" --credentials "my-gcp-conn"
 
 # Imperative update by name or ID
-dtctl update gcp monitoring --name "my-gcp-monitoring" --locations "us-central1,europe-west1"
+dtctl update gcp monitoring "my-gcp-monitoring" --locations "us-central1,europe-west1"
 dtctl update gcp monitoring <object-id> --feature-sets "compute_engine_essential,cloud_run_essential"
 
 # Delete by name or ID

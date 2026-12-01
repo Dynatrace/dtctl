@@ -125,9 +125,8 @@ func TestCreateGCPMonitoringWithLocationFilteringSendsThem(t *testing.T) {
 // to be able to take it back to "no filter".
 func TestUpdateGCPMonitoringLocationFilteringAllClearsFilter(t *testing.T) {
 	body := runGCPMonitoringWrite(t, func() error {
-		_ = updateGCPMonitoringConfigCmd.Flags().Set("name", mockGCPConfigName)
 		_ = updateGCPMonitoringConfigCmd.Flags().Set("locations", "all")
-		return updateGCPMonitoringConfigCmd.RunE(updateGCPMonitoringConfigCmd, nil)
+		return updateGCPMonitoringConfigCmd.RunE(updateGCPMonitoringConfigCmd, []string{mockGCPConfigName})
 	})
 
 	// No filter is sent by omitting the field, like the other empty filter
@@ -140,9 +139,8 @@ func TestUpdateGCPMonitoringLocationFilteringAllCannotBeCombined(t *testing.T) {
 	setupPlatformCmdTest(t, newCloudMockServer(t).Server, "json")
 	t.Cleanup(resetCloudFlagVars)
 	resetCloudFlagVars()
-	_ = updateGCPMonitoringConfigCmd.Flags().Set("name", mockGCPConfigName)
 	_ = updateGCPMonitoringConfigCmd.Flags().Set("locations", "all,us-central1")
 
-	err := updateGCPMonitoringConfigCmd.RunE(updateGCPMonitoringConfigCmd, nil)
+	err := updateGCPMonitoringConfigCmd.RunE(updateGCPMonitoringConfigCmd, []string{mockGCPConfigName})
 	require.ErrorContains(t, err, `"all"`)
 }

@@ -288,7 +288,7 @@ func printFederatedCreateInstructions(ctx context.Context, baseURL, objectID, co
 		fmt.Fprintf(currentStdout(ctx), "   az ad app federated-credential create --id \"$CLIENT_ID\" --parameters \"{'name': 'fd-Federated-Credential', 'issuer': '%s', 'subject': 'dt:connection-id/%s', 'audiences': ['%s/svc-id/com.dynatrace.da']}\"\n", issuer, objectID, host)
 		fmt.Fprintln(currentStdout(ctx))
 		fmt.Fprintln(currentStdout(ctx), "4. Update connection in Dynatrace (set --directory-id + --application-id):")
-		fmt.Fprintf(currentStdout(ctx), "   dtctl update azure connection --name %q --directory-id \"$TENANT_ID\" --application-id \"$CLIENT_ID\"\n", connectionName)
+		fmt.Fprintf(currentStdout(ctx), "   dtctl update azure connection %s --directory-id \"$TENANT_ID\" --application-id \"$CLIENT_ID\"\n", objectID)
 	} else {
 		fmt.Fprintf(currentStdout(ctx), "   CLIENT_ID=$(az ad sp create-for-rbac --name %q --create-password false --query appId -o tsv)\n", connectionName)
 		fmt.Fprintln(currentStdout(ctx), "   TENANT_ID=$(az account show --query tenantId -o tsv)")
@@ -301,7 +301,7 @@ func printFederatedCreateInstructions(ctx context.Context, baseURL, objectID, co
 		fmt.Fprintf(currentStdout(ctx), "   az ad app federated-credential create --id \"$CLIENT_ID\" --parameters \"{'name': 'fd-Federated-Credential', 'issuer': '%s', 'subject': 'dt:connection-id/%s', 'audiences': ['%s/svc-id/com.dynatrace.da']}\"\n", issuer, objectID, host)
 		fmt.Fprintln(currentStdout(ctx))
 		fmt.Fprintln(currentStdout(ctx), "4. Update connection in Dynatrace (set --directory-id + --application-id):")
-		fmt.Fprintf(currentStdout(ctx), "   dtctl update azure connection --name %q --directory-id \"$TENANT_ID\" --application-id \"$CLIENT_ID\"\n", connectionName)
+		fmt.Fprintf(currentStdout(ctx), "   dtctl update azure connection %s --directory-id \"$TENANT_ID\" --application-id \"$CLIENT_ID\"\n", objectID)
 	}
 	fmt.Fprintln(currentStdout(ctx))
 }

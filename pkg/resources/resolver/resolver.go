@@ -3,6 +3,7 @@ package resolver
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/Dynatrace/dtctl/pkg/client"
@@ -79,6 +80,9 @@ func (r *Resolver) ResolveID(resourceType ResourceType, identifier string) (stri
 	return "", r.ambiguousNameError(resourceType, identifier, matches)
 }
 
+// workflowIDPattern matches a UUID in its canonical hexadecimal form.
+var workflowIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
 // looksLikeID checks if a string looks like a resource ID
 func (r *Resolver) looksLikeID(str string, resourceType ResourceType) bool {
 	// Segments use short alphanumeric UIDs (e.g. "4lpVjcpcsjd") that are
@@ -88,9 +92,17 @@ func (r *Resolver) looksLikeID(str string, resourceType ResourceType) bool {
 		return false
 	}
 
+	// The Automation API accepts nothing but a UUID as a workflow ID ("ID must
+	// be a UUID in hexadecimal format"), so anything else is a name. The loose
+	// heuristic below sent a long hyphenated title such as
+	// "production-deployment-workflow" to the API as an ID.
+	if resourceType == TypeWorkflow {
+		return workflowIDPattern.MatchString(str)
+	}
+
 	// Other supported resource types use UUIDs (with dashes)
 	if resourceType == TypeDashboard || resourceType == TypeNotebook ||
-		resourceType == TypeWorkflow || resourceType == TypeDocument {
+		resourceType == TypeDocument {
 		// Simple heuristic: contains dashes and is long enough
 		return strings.Contains(str, "-") && len(str) > 20
 	}

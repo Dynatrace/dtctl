@@ -134,7 +134,7 @@ var describeAzureConnectionCmd = newDescribeAzureConnectionCmd()
 
 func newDescribeAzureConnectionCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "connection <id>",
+		Use:     "connection <id-or-name>",
 		Aliases: []string{"connections", "azconn"},
 		Short:   "Show details of an Azure connection (credential)",
 		Args:    exactArgs(1),
@@ -145,7 +145,7 @@ func newDescribeAzureConnectionCmd() *cobra.Command {
 			}
 
 			h := azureconnection.NewHandler(c)
-			item, err := h.Get(args[0])
+			item, err := resolveAzureConnection(args[0], h)
 			if err != nil {
 				return err
 			}

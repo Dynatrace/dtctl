@@ -228,7 +228,7 @@ func manifestFlagLevels(t *testing.T, manifest string) map[string]string {
 // A flag-level mark is the right tool when a usable stable invocation survives
 // it — `create azure connection --type federatedIdentityCredential` still works
 // with the three clientSecret flags hidden. It is the wrong tool here: with the
-// flags hidden, `dtctl update azure connection --help` offers only `--name`,
+// flags hidden, `dtctl update azure connection --help` offers only `--dry-run`,
 // and every invocation then fails with "at least one of --directory-id,
 // --application-id, or --client-secret is required" — three flags the floor just
 // removed from the help. Demoting the command turns that dead end into a

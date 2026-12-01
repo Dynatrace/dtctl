@@ -20,7 +20,7 @@ var describeGCPConnectionCmd = newDescribeGCPConnectionCmd()
 
 func newDescribeGCPConnectionCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "connection <id>",
+		Use:     "connection <id-or-name>",
 		Aliases: []string{"connections", "gcpconn"},
 		Short:   "Show details of a GCP connection",
 		Args:    exactArgs(1),
@@ -31,7 +31,7 @@ func newDescribeGCPConnectionCmd() *cobra.Command {
 			}
 
 			h := gcpconnection.NewHandler(c)
-			item, err := h.Get(args[0])
+			item, err := resolveGCPConnection(args[0], h)
 			if err != nil {
 				return err
 			}

@@ -33,7 +33,7 @@ var editGCPMonitoringCmd = newEditGCPMonitoringCmd()
 func newEditGCPMonitoringCmd() *cobra.Command {
 	var editGCPMonitoringName string
 	c := &cobra.Command{
-		Use:     "monitoring [id]",
+		Use:     "monitoring [id-or-name]",
 		Aliases: []string{"monitoring-config"},
 		Short:   "Edit a GCP monitoring configuration",
 		Long: `Edit a GCP monitoring configuration by opening it in your default editor.
@@ -46,15 +46,15 @@ Use --format=json to edit in JSON format.
 
 Examples:
   dtctl edit gcp monitoring <id>
-  dtctl edit gcp monitoring --name "my-gcp-monitoring"
-  dtctl edit gcp monitoring --name "my-gcp-monitoring" --format=json`,
+  dtctl edit gcp monitoring "my-gcp-monitoring"
+  dtctl edit gcp monitoring "my-gcp-monitoring" --format=json`,
 		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
 				return err
 			}
 			if len(args) == 0 && editGCPMonitoringName == "" {
-				return fmt.Errorf("provide monitoring config ID argument or --name")
+				return fmt.Errorf("provide the monitoring config ID or name as an argument")
 			}
 
 			cfg, c, err := setupWithSafety(cmdContext(cmd), safety.OperationUpdate)
@@ -171,7 +171,8 @@ Examples:
 		},
 	}
 	c.Flags().StringP("format", "", "yaml", "edit format (yaml|json)")
-	c.Flags().StringVar(&editGCPMonitoringName, "name", "", "Monitoring config name/description (used when ID argument is not provided)")
+	c.Flags().StringVar(&editGCPMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
+	stability.DeprecateFlag(c, "name", monitoringNameSelectorDeprecation)
 	stability.MarkStable(c)
 	return c
 }

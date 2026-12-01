@@ -282,43 +282,40 @@ func TestCloudMonitoringReadModifyWriteKeepsUnmodelledFields(t *testing.T) {
 		name  string
 		cloud string
 		cmd   *cobra.Command
-		setup func(name string)
+		setup func() // flags beyond the positional <id-or-name>
 		check func(t *testing.T, sent map[string]any)
 	}{
 		{name: "enable aws monitoring", cloud: "aws", cmd: enableAWSMonitoringCmd,
-			setup: func(n string) { _ = enableAWSMonitoringCmd.Flags().Set("name", n) },
+			setup: func() {},
 			check: func(t *testing.T, sent map[string]any) { assertPathEquals(t, sent, "value.enabled", true) }},
 		{name: "enable azure monitoring", cloud: "azure", cmd: enableAzureMonitoringCmd,
-			setup: func(n string) { _ = enableAzureMonitoringCmd.Flags().Set("name", n) },
+			setup: func() {},
 			check: func(t *testing.T, sent map[string]any) { assertPathEquals(t, sent, "value.enabled", true) }},
 		{name: "enable gcp monitoring", cloud: "gcp", cmd: enableGCPMonitoringCmd,
-			setup: func(n string) { _ = enableGCPMonitoringCmd.Flags().Set("name", n) },
+			setup: func() {},
 			check: func(t *testing.T, sent map[string]any) { assertPathEquals(t, sent, "value.enabled", true) }},
 		{name: "disable aws monitoring", cloud: "aws", cmd: disableAWSMonitoringCmd,
-			setup: func(n string) { _ = disableAWSMonitoringCmd.Flags().Set("name", n) }},
+			setup: func() {}},
 		{name: "disable azure monitoring", cloud: "azure", cmd: disableAzureMonitoringCmd,
-			setup: func(n string) { _ = disableAzureMonitoringCmd.Flags().Set("name", n) }},
+			setup: func() {}},
 		{name: "disable gcp monitoring", cloud: "gcp", cmd: disableGCPMonitoringCmd,
-			setup: func(n string) { _ = disableGCPMonitoringCmd.Flags().Set("name", n) }},
+			setup: func() {}},
 		{name: "update aws monitoring", cloud: "aws", cmd: updateAWSMonitoringConfigCmd,
-			setup: func(n string) {
-				_ = updateAWSMonitoringConfigCmd.Flags().Set("name", n)
+			setup: func() {
 				_ = updateAWSMonitoringConfigCmd.Flags().Set("regions", "us-east-1,eu-central-1")
 			},
 			check: func(t *testing.T, sent map[string]any) {
 				assertPathEquals(t, sent, "value.aws.regionFiltering", []any{"us-east-1", "eu-central-1"})
 			}},
 		{name: "update azure monitoring", cloud: "azure", cmd: updateAzureMonitoringConfigCmd,
-			setup: func(n string) {
-				_ = updateAzureMonitoringConfigCmd.Flags().Set("name", n)
+			setup: func() {
 				_ = updateAzureMonitoringConfigCmd.Flags().Set("locations", "eastus,westeurope")
 			},
 			check: func(t *testing.T, sent map[string]any) {
 				assertPathEquals(t, sent, "value.azure.locationFiltering", []any{"eastus", "westeurope"})
 			}},
 		{name: "update gcp monitoring", cloud: "gcp", cmd: updateGCPMonitoringConfigCmd,
-			setup: func(n string) {
-				_ = updateGCPMonitoringConfigCmd.Flags().Set("name", n)
+			setup: func() {
 				_ = updateGCPMonitoringConfigCmd.Flags().Set("locations", "us-central1,europe-west1")
 			},
 			check: func(t *testing.T, sent map[string]any) {
@@ -340,11 +337,11 @@ func TestCloudMonitoringReadModifyWriteKeepsUnmodelledFields(t *testing.T) {
 			})
 			gFlags.dryRun = false
 			resetCloudFlagVars()
-			tc.setup(fx.name)
+			tc.setup()
 
 			var runErr error
 			out := capturePlatformStdout(t, func() {
-				runErr = tc.cmd.RunE(tc.cmd, nil)
+				runErr = tc.cmd.RunE(tc.cmd, []string{fx.name})
 			})
 			if runErr != nil {
 				t.Fatalf("%s failed: %v\n%s", tc.name, runErr, out)

@@ -29,7 +29,7 @@ var disableAWSMonitoringCmd = newDisableAWSMonitoringCmd()
 func newDisableAWSMonitoringCmd() *cobra.Command {
 	var disableAWSMonitoringName string
 	c := &cobra.Command{
-		Use:     "monitoring [id]",
+		Use:     "monitoring [id-or-name]",
 		Aliases: []string{"monitoring-config"},
 		Short:   "Disable AWS monitoring configuration",
 		Long: `Disable an AWS monitoring configuration by setting it and all its credentials
@@ -39,7 +39,7 @@ The monitoring configuration and linked connection are preserved — only the
 enabled flag is toggled off.
 
 Examples:
-  dtctl disable aws monitoring --name "my-aws-monitoring"
+  dtctl disable aws monitoring "my-aws-monitoring"
   dtctl disable aws monitoring <id>`,
 		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -47,7 +47,7 @@ Examples:
 				return err
 			}
 			if len(args) == 0 && disableAWSMonitoringName == "" {
-				return fmt.Errorf("provide monitoring config ID argument or --name")
+				return fmt.Errorf("provide the monitoring config ID or name as an argument")
 			}
 
 			if dryRun(cmdContext(cmd)) {
@@ -113,7 +113,8 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().StringVar(&disableAWSMonitoringName, "name", "", "Monitoring config name/description (used when ID argument is not provided)")
+	c.Flags().StringVar(&disableAWSMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
+	stability.DeprecateFlag(c, "name", monitoringNameSelectorDeprecation)
 	stability.MarkStable(c)
 	return c
 }
