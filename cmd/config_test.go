@@ -20,10 +20,15 @@ import (
 // directory there too. Config discovery walks up from the working directory, so
 // without the chdir a .dtctl.yaml in the repo or a parent directory would be
 // read and rewritten by a config-mutating test.
+//
+// It also pins DTCTL_CONFIG to the temporary global config file. t.TempDir()
+// can sit under the repository when TMPDIR points there, and discovery would
+// still walk to the filesystem root and find an ancestor .dtctl.yaml.
 func isolateConfigHome(t *testing.T, dir string) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Chdir(dir)
+	t.Setenv(config.EnvConfig, filepath.Join(dir, "dtctl", "config"))
 }
 
 func TestConfigSetCmd(t *testing.T) {
