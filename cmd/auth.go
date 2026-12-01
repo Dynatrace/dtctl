@@ -1016,6 +1016,16 @@ Non-interactive login (CI/CD):
 				accountURN = os.Getenv(envLoginAccountURN)
 			}
 
+			// Validate the safety level before anything reads the config, so a
+			// mistyped value is reported as such (usage error, exit 2) and not
+			// hidden behind a missing context or environment.
+			safetyLevel := config.SafetyLevel(safetyLevelStr)
+			if !safetyLevel.IsValid() {
+				// Typed: the agent-mode code of a plain error would be read
+				// off the text, which quotes the value.
+				return &invalidInputError{err: fmt.Errorf("invalid safety level %q (valid values: %s)", safetyLevelStr, validSafetyLevelList())}
+			}
+
 			// Any client credentials input at all selects the non-interactive grant,
 			// including the parameters that are useless without the pair. Falling
 			// back to the browser flow because half the configuration is missing is
@@ -1076,14 +1086,6 @@ Non-interactive login (CI/CD):
 			// Default token name to context name if not provided
 			if tokenName == "" {
 				tokenName = contextName + "-oauth"
-			}
-
-			// Parse and validate safety level
-			safetyLevel := config.SafetyLevel(safetyLevelStr)
-			if !safetyLevel.IsValid() {
-				// Typed: the agent-mode code of a plain error would be read
-				// off the text, which quotes the value.
-				return &invalidInputError{err: fmt.Errorf("invalid safety level %q (valid values: %s)", safetyLevelStr, validSafetyLevelList())}
 			}
 
 			// Load config

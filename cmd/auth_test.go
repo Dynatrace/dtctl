@@ -2035,6 +2035,25 @@ func TestAuthLogin_InvalidSafetyLevelFlagIsInvalidInput(t *testing.T) {
 			}
 		})
 	}
+
+	// The value is checked before the config is read: without a config the
+	// login would otherwise fail on the missing context first, exit 1, and
+	// the mistyped level would only show on the next attempt.
+	t.Run("before a missing config", func(t *testing.T) {
+		gFlags.cfgFile = filepath.Join(t.TempDir(), "missing.yaml")
+		t.Cleanup(func() { gFlags.cfgFile = "" })
+
+		stderr, runErr, granted := runClientCredentialsLogin(t, "--safety-level", "bogus")
+		if granted {
+			t.Errorf("a token was requested\n%s", stderr)
+		}
+		if runErr == nil || !strings.HasPrefix(runErr.Error(), `invalid safety level "bogus"`) {
+			t.Fatalf("err = %v, want the invalid safety level error\n%s", runErr, stderr)
+		}
+		if got := exitCodeForError(runErr); got != client.ExitUsageError {
+			t.Errorf("exit code %d, want %d", got, client.ExitUsageError)
+		}
+	})
 }
 
 // TestShellWord: a name pasted into a suggested command must stay one
