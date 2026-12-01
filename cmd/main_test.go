@@ -10,6 +10,7 @@ import (
 
 	"github.com/adrg/xdg"
 
+	"github.com/Dynatrace/dtctl/pkg/aidetect"
 	"github.com/Dynatrace/dtctl/pkg/auth"
 	"github.com/Dynatrace/dtctl/pkg/config"
 )
@@ -39,6 +40,15 @@ import (
 func TestMain(m *testing.M) {
 	if err := os.Setenv(config.EnvDisableKeyring, "1"); err != nil {
 		panic(err)
+	}
+	// Run as a plain terminal user, whatever shell the tests start from: an AI
+	// coding agent exports variables that switch on agent mode, and tests that
+	// expect human output would then get an envelope. A test that needs agent
+	// mode sets one of these itself.
+	for _, env := range aidetect.EnvVars() {
+		if err := os.Unsetenv(env); err != nil {
+			panic(err)
+		}
 	}
 	dataHome, err := os.MkdirTemp("", "dtctl-cmd-test-data-")
 	if err != nil {
