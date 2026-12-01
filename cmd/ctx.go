@@ -468,6 +468,11 @@ func setContext(ctx context.Context, name string, s contextSettings) error {
 	description := s.description
 	profile := s.profile
 	global := s.global
+	// A mistyped level is a usage error (exit 2, validation_error), the same
+	// as for auth login, and is reported before anything reads the config.
+	if safetyLevel != "" && !config.SafetyLevel(safetyLevel).IsValid() {
+		return &invalidInputError{err: fmt.Errorf("invalid safety level %q (valid values: %s)", safetyLevel, validSafetyLevelList())}
+	}
 	cfg, err := loadConfigForWrite(ctx, global)
 	if err != nil {
 		cfg = config.NewConfig()
@@ -499,13 +504,6 @@ func setContext(ctx context.Context, name string, s contextSettings) error {
 				}
 			}
 			fmt.Fprintln(currentStderr(ctx))
-		}
-	}
-
-	if safetyLevel != "" {
-		level := config.SafetyLevel(safetyLevel)
-		if !level.IsValid() {
-			return fmt.Errorf("invalid safety level %q. Valid values: readonly, readwrite-mine, readwrite-all, dangerously-unrestricted", safetyLevel)
 		}
 	}
 
