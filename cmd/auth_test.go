@@ -1608,7 +1608,7 @@ func TestWarnSharedTokenHints(t *testing.T) {
 		{"a global context", []tokenPeer{global}, "/home/u/.config/dtctl/config",
 			"Log in to it afterwards to restore its scopes. " + viaConfig + "/home/u/.config/dtctl/config. " + boundOnly, ""},
 		{"both, and a path with a space", []tokenPeer{project, global}, "/home/u/Application Support/dtctl/config",
-			"Afterwards, log in to the context whose scopes you need (a login restores only those of its own context). " + viaConfig + "'/home/u/Application Support/dtctl/config'. " + boundOnly, ""},
+			"Afterwards, log in to the context whose scopes you need (a login restores only those of its own context). " + viaConfig + shellWord("/home/u/Application Support/dtctl/config") + ". " + boundOnly, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
