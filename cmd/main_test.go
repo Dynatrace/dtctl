@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -97,4 +98,26 @@ func TestDataDirectoryIsNotTheDevelopersOwn(t *testing.T) {
 			t.Fatalf("the data directory is %s, outside %s", config.DataDir(), dataHome)
 		}
 	})
+}
+
+// agentEnvChildMarker tells TestAgentEnvIsClearedByTestMain it is the re-executed
+// child, which runs with an agent variable set in its environment.
+const agentEnvChildMarker = "DTCTL_TEST_AGENT_ENV_CHILD"
+
+// TestAgentEnvIsClearedByTestMain: TestMain must unset every agent-detection
+// variable, so a suite run from inside an AI agent session behaves like CI. CI
+// sets none of them, so the guard re-executes the test binary with one set and
+// asserts the child sees none.
+func TestAgentEnvIsClearedByTestMain(t *testing.T) {
+	if os.Getenv(agentEnvChildMarker) != "" {
+		if info := aidetect.Detect(); info.Detected {
+			t.Fatalf("agent %q is still detected: TestMain must unset every aidetect.EnvVars() variable", info.Name)
+		}
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestAgentEnvIsClearedByTestMain$", "-test.count=1")
+	cmd.Env = append(os.Environ(), agentEnvChildMarker+"=1", "AI_AGENT=claude-code", "CLAUDECODE=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("child run failed: %v\n%s", err, out)
+	}
 }
