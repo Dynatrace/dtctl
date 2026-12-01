@@ -68,7 +68,7 @@ Supported resources:
   dtctl edit dashboard "My Dashboard"
 
   # Edit a settings object by ID
-  dtctl edit setting <object-id>
+  dtctl edit settings <object-id>
 
   # Edit an AWS monitoring configuration
   dtctl edit aws monitoring --name "my-aws-monitoring"

@@ -80,9 +80,10 @@ Error codes are stable identifiers that agents can match on programmatically:
 | `deprecated_surface` | The command or flag is deprecated and this context refuses deprecated surface ([`DTCTL_NO_DEPRECATED`](STABILITY.md#finding-out-early-what-a-removal-will-break)) | Don't retry; migrate to the replacement named in `suggestions` |
 | `development_disabled` | A `development`-tier feature that nobody enabled here | Don't retry; it needs `dtctl config set development.<feature> on` |
 | `unsupported_in_service` | Host-only command, unavailable in server mode | Don't retry; the suggestion says why |
+| `header_refused` | The embedding host's policy refuses a header passed to `exec api -H` | Don't retry; drop the header, the message says why |
 | `capability_disabled` | A host ability (plugin, alias, hook, editor, browser) isn't granted | Don't retry; use an in-process alternative |
 | `hook_rejected` | A pre-apply hook rejected the resource | Fix the resource, or apply with `--no-hooks` |
-| `validation_error` | Local input validation failed | Fix the file or flags |
+| `validation_error` | Local input validation failed, including a command line dtctl refuses: a missing required flag, the wrong number of arguments, flags that may not be combined, an empty or invalid flag value | Fix the file, flags or arguments; check `--help` |
 | `unknown_command` | Unknown command, resource type or flag | Follow the suggestion (a runnable command where dtctl can name one); re-read `dtctl commands` |
 | `context_error` | No active context, or the named context is missing | Select a context (`dtctl ctx <name>`) |
 | `config_error` | The dtctl config could not be read or is invalid | Report it; needs human repair |
@@ -151,7 +152,7 @@ that do not parse the envelope:
 |---|---|---|
 | `0` | Success | -- |
 | `1` | General failure | every code not listed below |
-| `2` | Usage error | `unknown_command`, `profile_blocked`, `stability_blocked`, `deprecated_surface`, `development_disabled`, `unsupported_in_service`, and `validation_error` for an empty flag value |
+| `2` | Usage error | `unknown_command`, `profile_blocked`, `stability_blocked`, `deprecated_surface`, `development_disabled`, `unsupported_in_service`, `header_refused`, and `validation_error` for a malformed command line (missing required flag, wrong number of arguments, flags that may not be combined, empty or invalid flag value) |
 | `3` | Not authenticated (HTTP 401) | `auth_required` |
 | `4` | Resource does not exist (HTTP 404) | `not_found` |
 | `5` | Not allowed (HTTP 403) | `permission_denied`, `insufficient_scope` |
@@ -231,9 +232,10 @@ sample-based figures can't be misread as population truth.
 > whenever agent mode emits JSON -- including under `--spill=never`, which forces
 > every row inline regardless of size but still as a `kind: "records"` envelope
 > (never a human table). The agent-mode default `-o auto` also keeps this
-> envelope (see below). Explicit non-JSON output (`-o toon/csv/yaml`) and `--jq`
-> transforms keep their requested shape and fall through to the plain
-> `{ "records": …, "metadata": … }` output.
+> envelope (see below). `-o toon` and `--jq` transforms keep their requested
+> shape inside the plain `{ "records": …, "metadata": … }` result. A format the
+> envelope cannot carry (`-o csv`, `-o yaml`, `-o table`, charts) is encoded as
+> JSON instead, with a `context.warnings` entry saying so.
 
 Timeseries results are the most token-expensive shape: every series is a
 full-precision array. In agent mode `query` therefore defaults to
@@ -280,8 +282,7 @@ The envelope names the choice in `context.format`, so branch on it before parsin
 ```
 
 For `dtctl query`, `-o auto` keeps the `kind: "records"` envelope below the
-spill threshold (unlike an explicit `-o csv`/`-o yaml`, which print raw bytes)
-and the threshold is measured in the chosen encoding. A spilled result is a
+spill threshold and the threshold is measured in the chosen encoding. A spilled result is a
 `result-file` manifest as usual and carries no `context.format`.
 
 ### Query window: `context.window`
@@ -592,6 +593,29 @@ This ensures output is always machine-parseable.
 
 A few consequences worth knowing when you parse the output:
 
+- **stdout is exactly one envelope, for every command.** `result` holds data
+  only; text for people goes to `context` or stderr, and "no data" is an empty
+  value (`""`, `[]`), never a sentence. A command whose only report is an `OK ...`
+  line on stderr (most mutations) answers `{"ok": true, "result": null}` with its
+  verb and resource. A `verify` command whose verdict fails answers one
+  `ok: false` envelope, `error.code` `verification_failed`, with the
+  verification result in `result`, and keeps its exit code. `diff` answers
+  `{"has_changes", "left", "right", "patch"}` (a JSON patch with `-o json`)
+  and still exits 1 when the sides differ. A failure that still produced data, such as
+  `logs workflow-execution --tasks` with one unreadable task log, is one envelope
+  with `ok: false`, the `error`, and the partial `result`. The exceptions are
+  output meant for another program: `completion` scripts, `exec api` responses
+  that are not JSON, and `describe api --raw`.
+- **Streams are not available.** `logs workflow-execution --follow`, `get ...
+  --watch`, `query --live` and `exec copilot --stream` are usage errors in agent
+  mode (`validation_error`, exit 2), before any request is sent. Repeat the
+  command without the flag instead; for an execution, poll until `dtctl get
+  workflow-execution <id>` reports a terminal state.
+- **Bare values are enveloped too.** `ctx token`, `ctx current`, `config
+  current-context` and `version` answer `{"token": ...}`, `{"name": ...}` and so
+  on. A script that substitutes them into a command line in an agent session
+  needs `--no-agent`: `"$(dtctl config current-context --no-agent)"`.
+
 - **Command-line mistakes are enveloped too.** An unknown command, resource type
   or flag produces `{"ok": false, "error": {"code": "unknown_command", ...}}` on
   stdout and exits with the usage code (2) -- also when agent mode was
@@ -600,8 +624,7 @@ A few consequences worth knowing when you parse the output:
   `get` with the misspelled resource `dashbords` suggests `dtctl get dashboards`.
 - **Query notifications live in the envelope, not on stderr.** Result-limit,
   scan-limit and timeout notices are in `context.warnings`, with the advice in
-  `context.suggestions`. dtctl writes them to stderr only when there is no
-  envelope to carry them (`-o csv`, `-o yaml`, charts). When a result limit cuts
+  `context.suggestions`. Outside agent mode dtctl writes them to stderr. When a result limit cuts
   a `summarize ..., by:{...}` that has no `sort`, the suggestions say so: the
   groups kept are arbitrary, so rank before the cut (`| sort <agg> desc | limit N`).
 
@@ -750,6 +773,15 @@ dtctl inventory --budget-seconds 300     # max cumulative query seconds (default
 dtctl inventory --scan-limit-gbytes 25   # scan cap applied to every probe (default 25)
 ```
 
+The scan cap bounds how much a probe reads, not how much it returns. To also cap the size of each probe's response, pass `--max-result-bytes` (default 0, the platform default; the record cap does not bound the size of one row, so a custom probe can return a large body without it):
+
+```bash
+dtctl inventory --max-result-bytes 1000000
+dtctl inventory arrivals --scope 'k8s.namespace.name == "payments"' --since 15m --max-result-bytes 1000000
+```
+
+A probe cut by that limit is reported like any other limit cut: with no matching row it stays `unknown`, not absent; a cut probe that still returned a matching row stays present.
+
 The default battery is 4 queries: data-object catalog, buckets, entity census, and the metric catalog (only when a `metricKey` definition needs it, and filtered to the globs those definitions actually use -- a `metricKey` pattern with `?` or `[a-z]` character classes cannot be pushed into the query, so it falls back to reading the whole catalog). Probe-shaped definitions cost one query each. A consumption receipt (`discovery: {queries, seconds}`) is attached to every inventory.
 
 `--budget-seconds` is a hard bound, not a running tally: a query is issued with the budget still unspent as its deadline, so a single slow query is cut off at the budget instead of overrunning it. Whatever it would have answered degrades to `unknown` with its evidence, exactly like any other skipped check. Callers running `inventory` under an outer timeout should still leave headroom -- client setup and the segment fetch happen before the first query and are not part of the query budget.
@@ -813,6 +845,22 @@ dtctl apply -f workflow.yaml --dry-run
 ```
 
 `--dry-run` is not a global flag: each command that can preview its own mutation declares it. Most `apply`, `create`, `update`, `delete`, `restore`, `share`/`unshare` and `enable`/`disable` commands do, as does `exec api`; `dtctl <verb> <resource> --help` is the authoritative list. A command that has no dry run, such as `exec workflow` or `query`, rejects the flag with a usage error (exit code 2) and does nothing — for a DQL statement, `dtctl verify query` is the check-without-running command.
+
+### Pinning SDK versions for ad-hoc JavaScript
+
+To run ad-hoc code against specific SDK major versions, pass
+`--sdk-major-versions` to `exec function` rather than building the request by
+hand with `exec api`:
+
+```bash
+dtctl exec function -f script.js --sdk-major-versions '{"@dynatrace-sdk/adhoc-utils":"1"}' --agent
+dtctl exec function -f script.js --sdk-major-versions @sdk-versions.json --agent
+```
+
+The value is a JSON object of SDK package name to major version (a string),
+given inline, as `@file`, or as `@-` for stdin. It applies only to ad-hoc code
+(`--code` or `-f`); without one of them the command fails before sending
+anything, with a `validation_error`. `dtctl get sdk-versions` lists what is available.
 
 ### Diff
 

@@ -30,12 +30,16 @@ Examples:
   dtctl get slo <slo-id>
 
   # Filter SLOs by name
-  dtctl get slos --filter "name~'production'"
+  dtctl get slos --filter "name contains 'production'"
 
   # Output as JSON
   dtctl get slos -o json
 `,
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := rejectFiltersWithID(cmd, args, "filter", "limit"); err != nil {
+				return err
+			}
 			filter, _ := cmd.Flags().GetString("filter")
 
 			_, c, printer, err := setup(cmdContext(cmd))
@@ -67,7 +71,7 @@ Examples:
 			return printer.PrintList(list.SLOs)
 		},
 	}
-	c.Flags().String("filter", "", "Filter SLOs (e.g., \"name~'production'\")")
+	c.Flags().String("filter", "", "Filter SLOs by a server-side expression (e.g., \"name contains 'production'\")")
 	stability.MarkStable(c)
 	return c
 }
@@ -98,7 +102,11 @@ Examples:
   # Output as JSON
   dtctl get slo-templates -o json
 `,
+		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := rejectFiltersWithID(cmd, args, "filter", "limit"); err != nil {
+				return err
+			}
 			filter, _ := cmd.Flags().GetString("filter")
 
 			_, c, printer, err := setup(cmdContext(cmd))
@@ -148,7 +156,7 @@ Examples:
   # Delete without confirmation
   dtctl delete slo <slo-id> -y
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			sloID := args[0]
 

@@ -52,8 +52,9 @@ many surfaces.
   unset `DTCTL_PROFILE` or edit config. For real restriction, scope the API token.
 - **Per-flag filtering.** Profiles operate at command granularity, not flag
   granularity. Hiding individual flags of a visible command is out of scope.
-- **Dynamic/remote profiles.** Profiles are defined locally in config. No
-  server-delivered profile definitions.
+- **Remote profiles.** dtctl never fetches a profile definition: it comes from
+  the config file, or in-process from an embedding host
+  ([Host-defined profiles](#host-defined-profiles-in-the-engine)).
 - **Read/write filtering.** A profile does not know or care whether a command
   mutates. "No writes" is a *safety level*, set independently on the context. A
   profile never enumerates mutating commands.
@@ -281,7 +282,11 @@ returns the named profile (or nil for `full`).
 The key enabling fact: **every discovery surface we care about already honors
 `cmd.Hidden`.**
 
-- Cobra's help and shell completion skip hidden commands natively.
+- Cobra's help and shell completion skip hidden commands when they *list*
+  subcommands, but not a hidden command named explicitly. So the mask also hides
+  the command's own flags and argument completion, and dtctl creates cobra's
+  `help` command before the masks run, with a `PreRunE` that refuses
+  `help <masked>` like `<masked> --help` (`prepareHelpCommand`).
 - `pkg/commands/listing.go` (which backs `dtctl commands` and `commands howto`)
   already skips hidden commands -- e.g. `listing.go:196`
   (`if hiddenCommands[name] || cmd.Hidden { continue }`) and the analogous checks
@@ -348,6 +353,45 @@ One deliberate difference: the blocked mask also guards **non-runnable parents**
 with its own help text and exit 0. The profile mask guards only runnable nodes.
 See [SERVICE_ENGINE_DESIGN.md](SERVICE_ENGINE_DESIGN.md).
 
+### Host-defined profiles in the engine
+
+A service embedding dtctl (`pkg/engine`) often owns its allowlist, so besides
+selecting a preset per request (`Request.Profile`), a host can build its engine
+with its own definition:
+
+```go
+def := engine.ProfileDefinition{
+	Name:     "my-service",
+	Commands: []string{"query", "get analyzers", "describe analyzer"},
+}
+if err := def.Validate(); err != nil {
+	return err // refuse to start
+}
+eng := engine.New(limits, engine.WithProfileDefinition(def))
+```
+
+The definition becomes the session's profile (`cmd.Session.Profile`) and works
+like a config-file profile: the same `Allows`, mask, `profile_blocked` error and
+catalog metadata. It applies to every `Execute` and `Parse` of the engine.
+
+- **Validation:** the name is required, has no whitespace and is not `full`; no
+  entry is blank, contains a flag token or starts with `dtctl`. An empty list
+  leaves only the always-available commands. An invalid definition fails every
+  request.
+- **Pinned:** the session pins `DTCTL_PROFILE` to the definition's name, so a
+  request that sets `Request.Profile`, or an `Env` entry naming another profile,
+  is an error. The pin sits in the session, so it also holds for direct
+  `cmd.Run`/`cmd.Parse` callers, and `profile_blocked` does not suggest
+  unsetting `DTCTL_PROFILE`.
+- **Copied:** the engine keeps its own copy of the definition.
+- **Entries** are canonical paths; a caller's alias resolves to them. An entry
+  keeps its parents visible, but they do not run on their own (see
+  [Selector matching](#selector-matching)).
+
+dtctl does not check that each entry names an existing command. A host that
+wants an upgrade to fail on a renamed or removed command compares its list
+with `dtctl commands --full -o json` run under the profile.
+
 ### Config schema changes
 
 `pkg/config/config.go`:
@@ -376,7 +420,26 @@ type Context struct {
 
 1. If the path is in the always-available set -> **allowed**.
 2. Else if any `commands` entry equals or is a prefix of the path -> **allowed**.
-3. Else -> **masked**.
+3. Else if the path is a prefix of an entry -> **visible, but cannot run on its
+   own** (`AllowsOnlyAsAncestor`).
+4. Else -> **masked**.
+
+Such a parent stays in help, completion and the catalog, so the commands listed
+below it can be reached. If it has a command of its own (`apply`,
+`exec copilot`, `get gcp connections`, `ctx`), that command is blocked with
+`profile_blocked`, like a masked one, and its own flags and arguments are
+hidden. `--help` still works. So listing `apply extension-config` does not
+allow `apply -f <file>`, and listing `ctx current` does not allow
+`ctx <name>`. A group with no command of its own (`get`, `get gcp`) is
+unchanged. To allow a parent's own command, list the parent.
+
+A typo of an allowed subcommand is not reported as a block:
+`apply extension-confg` fails with `unknown_command`, and the error suggests
+`apply extension-config` as a command line that runs as-is. The match is
+strict, because the word may be the parent's own argument: a word is a typo
+only if its edit distance is at most a third of the subcommand's length, so
+`ctx prod` is still blocked and is not answered with `ctx rm prod`. Masked
+subcommands are never suggested.
 
 Prefix matching is segment-aware: `get` matches `get workflows` but a bare `get`
 entry does not accidentally match an unrelated `getterm`-style command. Reusing the

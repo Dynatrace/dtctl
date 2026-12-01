@@ -6,11 +6,10 @@ import (
 	"io"
 
 	"github.com/spf13/cobra"
-	"gopkg.in/yaml.v3"
 
 	"github.com/Dynatrace/dtctl/pkg/output"
 	"github.com/Dynatrace/dtctl/pkg/resources/appengine"
-	"github.com/Dynatrace/dtctl/pkg/util/unknownfields"
+	"github.com/Dynatrace/dtctl/pkg/util/format"
 )
 
 var describeActionCmd = newDescribeActionCmd()
@@ -36,7 +35,7 @@ Examples:
   # Output as YAML
   dtctl describe action dynatrace.automations:execute-dql-query -o yaml
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_, c, printer, err := setup(cmdContext(cmd))
 			if err != nil {
@@ -72,9 +71,9 @@ func useActionDescribeTextView(ctx context.Context) bool {
 	return outputFormat(ctx) == "" || outputFormat(ctx) == "table"
 }
 
-// describeActionTable renders the vertical view. Stateful prints only when
-// set: the manifest omits it rather than declaring it false, so "Stateful: no"
-// would assert something the manifest never said.
+// describeActionTable renders the vertical view. Stateful and Approval print
+// only when set: the manifest omits them rather than declaring them false, so
+// "Stateful: no" would assert something the manifest never said.
 func describeActionTable(w io.Writer, action *appengine.AppAction) error {
 	const kw = 14
 
@@ -90,24 +89,13 @@ func describeActionTable(w io.Writer, action *appengine.AppAction) error {
 	if action.Stateful {
 		output.FprintDescribeKV(w, "Stateful:", kw, "yes")
 	}
+	if action.Approval {
+		output.FprintDescribeKV(w, "Approval:", kw, "yes")
+	}
 
 	if len(action.Extra) > 0 {
-		node, err := unknownfields.YAML(struct{}{}, action.Extra)
-		if err != nil {
-			return fmt.Errorf("render action attributes: %w", err)
-		}
-		// The empty base mapping encodes in flow style ("{}"), and the
-		// appended attributes would inherit it; describe wants block style.
-		if mapping, ok := node.(*yaml.Node); ok {
-			mapping.Style = 0
-		}
 		fmt.Fprintln(w)
-		enc := yaml.NewEncoder(w)
-		enc.SetIndent(2)
-		if err := enc.Encode(node); err != nil {
-			return fmt.Errorf("render action attributes: %w", err)
-		}
-		if err := enc.Close(); err != nil {
+		if err := format.EncodeJSONShapedYAML(w, action.Extra); err != nil {
 			return fmt.Errorf("render action attributes: %w", err)
 		}
 	}

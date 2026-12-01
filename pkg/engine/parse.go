@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/Dynatrace/dtctl/cmd"
 	"github.com/Dynatrace/dtctl/pkg/config"
@@ -53,35 +52,51 @@ type Parsed struct {
 	// --check-scopes, which does not run the command.
 	RequiresInput bool
 
-	// RequiredScopes are the token scopes the command needs, complete when
-	// Scopes is ScopesKnown, and never nil.
-	RequiredScopes []string
-	Scopes         ScopeRequirement
+	// MinimumScopes are the exact scopes the command cannot run without: a
+	// token that lacks one fails. [] means the command needs no particular
+	// scope.
+	//
+	// MaximumScopes are the scopes the command can use, as patterns: "*"
+	// matches any text, including none, and every other character matches
+	// itself. A host restricts the command's token to the scopes the user
+	// holds that match one. [] means the command has no platform access (it is
+	// local, or the command line asks for help); ["*"] means it can use any
+	// scope the user holds, which is also the answer for a command whose
+	// scopes dtctl does not know.
+	//
+	// Both are always non-nil, every minimum scope matches a maximum pattern,
+	// and both come from fixed lists in dtctl: never from a DQL statement, a
+	// payload or an input file. They are only as correct as those lists (the
+	// scope catalog, auth.ResourceScopes): a catalog entry that names the
+	// wrong scope gives a wrong minimum and a maximum without the scope the
+	// command calls, so a token restricted to it fails.
+	MinimumScopes []string
+	MaximumScopes []string
 
 	// Help is true when the command line asks for help text (--help) or names
 	// a group that only prints its usage. Nothing would run: Verb and Resource
 	// name the command whose help it is, and a host building policy from them
 	// should not read them as a command to run.
 	Help bool
+
+	// Flags are the flags the command line set, by long name (-o is
+	// "output"), sorted by name. A repeatable flag has one entry per item, in
+	// the order given, and a comma-separated slice value is split into its
+	// items (--collections a,b is two entries); a flag left at its default is
+	// not listed. Args are the positional arguments the command receives, in
+	// order. Both are never nil, and empty for Help.
+	Flags []ParsedFlag
+	Args  []string
 }
 
-// ScopeRequirement says how certain Parsed.RequiredScopes is.
-type ScopeRequirement string
-
-const (
-	// ScopesNone: the catalog names no scopes for the command. For a local
-	// command (ctx, commands) that is the answer; for a command the catalog is
-	// still missing scopes for, it under-reports.
-	ScopesNone ScopeRequirement = "none"
-	// ScopesKnown: RequiredScopes is the command's requirement.
-	ScopesKnown ScopeRequirement = "known"
-	// ScopesPerCall: the scopes are decided by the call (exec api), and
-	// resolving them needs the environment's API specification.
-	ScopesPerCall ScopeRequirement = "per_call"
-	// ScopesInputDependent: the scopes are decided by the input file's
-	// content (apply), which Parse does not read.
-	ScopesInputDependent ScopeRequirement = "input_dependent"
-)
+// ParsedFlag is one flag value a command line set, as the command reads it: a
+// boolean is "true" or "false", a count its number.
+//
+// Experimental, as Parse.
+type ParsedFlag struct {
+	Name  string // the long name, without dashes
+	Value string
+}
 
 // UsageError is a command line that Execute would refuse before running the
 // command. ExitCode is the exit code Execute returns for it (2 for a usage
@@ -118,11 +133,17 @@ func (e *UsageError) Error() string { return e.Message }
 //
 // Experimental: Parse and its types may change until a second host uses them.
 func Parse(ctx context.Context, req ParseRequest) (*Parsed, error) {
+	return parse(ctx, req, engineOptions{})
+}
+
+// parse is Parse with an Engine's options (WithHeaderPolicy,
+// WithProfileDefinition).
+func parse(ctx context.Context, req ParseRequest, opts engineOptions) (*Parsed, error) {
 	argv, err := commandArgv(req.Command, req.Argv)
 	if err != nil {
 		return nil, err
 	}
-	if err := validateSurface(req.SafetyLevel, req.MinStability, req.StabilityExceptions); err != nil {
+	if err := validateSurface(req.SafetyLevel, req.Profile, opts, req.Env, req.MinStability, req.StabilityExceptions); err != nil {
 		return nil, err
 	}
 	env := requestEnv(req.Env, req.Profile)
@@ -131,8 +152,10 @@ func Parse(ctx context.Context, req ParseRequest) (*Parsed, error) {
 		MinStability:        config.StabilityLevel(req.MinStability),
 		StabilityExceptions: req.StabilityExceptions,
 		NoDeprecated:        req.NoDeprecated,
+		Profile:             opts.profile,
 		Env:                 env,
 		BlockedCommands:     unsupportedCommands,
+		HeaderPolicy:        opts.headerPolicy,
 		Context:             ctx,
 	})
 	var pe *cmd.ParseError
@@ -142,38 +165,34 @@ func Parse(ctx context.Context, req ParseRequest) (*Parsed, error) {
 	if err != nil {
 		return nil, err
 	}
-	scopes, err := scopeRequirementOf(res.Scopes)
-	if err != nil {
-		return nil, err
-	}
 	return &Parsed{
-		Verb:           res.Verb,
-		Resource:       res.Resource,
-		InputFiles:     res.InputFiles,
-		OutputFiles:    res.OutputFiles,
-		RequiresInput:  res.RequiresInput,
-		RequiredScopes: res.RequiredScopes,
-		Scopes:         scopes,
-		Help:           res.Help,
+		Verb:          res.Verb,
+		Resource:      res.Resource,
+		InputFiles:    res.InputFiles,
+		OutputFiles:   res.OutputFiles,
+		RequiresInput: res.RequiresInput,
+		MinimumScopes: res.MinimumScopes,
+		MaximumScopes: res.MaximumScopes,
+		Help:          res.Help,
+		Flags:         parsedFlagsOf(res.Flags),
+		Args:          res.Args,
 	}, nil
 }
 
-// scopeRequirementOf maps cmd's name for a requirement to its constant. A
-// name with no constant is an engine fault, not a value to pass on: a host
-// switching on the constants would fall through without noticing.
-func scopeRequirementOf(name string) (ScopeRequirement, error) {
-	switch r := ScopeRequirement(name); r {
-	case ScopesNone, ScopesKnown, ScopesPerCall, ScopesInputDependent:
-		return r, nil
+func parsedFlagsOf(flags []cmd.ParsedFlag) []ParsedFlag {
+	out := make([]ParsedFlag, 0, len(flags))
+	for _, f := range flags {
+		out = append(out, ParsedFlag{Name: f.Name, Value: f.Value})
 	}
-	return "", fmt.Errorf("engine: parse: unknown scope requirement %q", name)
+	return out
 }
 
 // Parse analyses a command line with the rules the package-level Parse
 // applies. It takes no execution slot: it does no I/O, and a host must not see
 // a parse refused because slow executions hold every slot. On an Engine built
 // without WithConcurrentExecution it still waits for a running Execute, as the
-// package-level Parse documents.
+// package-level Parse documents. It refuses the headers the Engine's
+// WithHeaderPolicy refuses, and runs under its WithProfileDefinition.
 func (e *Engine) Parse(ctx context.Context, req ParseRequest) (*Parsed, error) {
-	return Parse(ctx, req)
+	return parse(ctx, req, e.opts)
 }

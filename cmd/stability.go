@@ -124,7 +124,8 @@ func (e *DevelopmentError) Suggestions() []string {
 func (e *DevelopmentError) Error() string {
 	return e.Headline() + "\n\n" +
 		"  Development features are unfinished and unsupported. Enable it with\n" +
-		"  'dtctl config set development." + e.Feature + " on' if you accept that.\n"
+		"  'dtctl config set development." + e.Feature + " on' (or " + config.DevelopmentEnvVar + "=" + e.Feature + "\n" +
+		"  for one process) if you accept that.\n"
 }
 
 // --- Stage 1: registration ---------------------------------------------------
@@ -203,9 +204,8 @@ func hasSubcommand(parent, child *cobra.Command) bool {
 // Returns nil when there is no usable config, which every caller treats as "no
 // constraint": the real command surfaces the config error later, with context.
 func configForArgs(ctx context.Context, args []string) *config.Config {
-	// Session-backed invocations resolve against the synthetic config: no
-	// user-defined profiles and no context binding, but the per-request
-	// environment (RunOptions.Env) still applies.
+	// Session-backed invocations resolve against the synthetic config: one
+	// context, bound to Session.Profile if set, with RunOptions.Env on top.
 	if currentSession(ctx) != nil {
 		return withInvocationEnv(ctx, currentSession(ctx).syntheticConfig())
 	}
@@ -231,9 +231,7 @@ func configForArgs(ctx context.Context, args []string) *config.Config {
 // usable config", for the two resolvers whose inputs also come from the
 // environment. Without the substitution a machine with no config file at all —
 // a fresh install, a container, CI — would silently ignore DTCTL_DEVELOPMENT
-// and DTCTL_MIN_STABILITY, since both are read through a Config. The legacy
-// DTCTL_EXPERIMENTAL_* variables never had that dependency, so honoring only
-// them would also make the deprecated spelling the more reliable one.
+// and DTCTL_MIN_STABILITY, since both are read through a Config.
 func surfaceConfig(ctx context.Context, args []string) *config.Config {
 	if cfg := configForArgs(ctx, args); cfg != nil {
 		return cfg
@@ -244,10 +242,12 @@ func surfaceConfig(ctx context.Context, args []string) *config.Config {
 // resolveDevelopmentFeatures returns the development features this invocation
 // has opted into, plus whether a disabled development command may explain
 // itself.
-func resolveDevelopmentFeatures(ctx context.Context, args []string) (map[string]bool, bool) {
+//
+// root is the invocation's own command tree, used to read --agent from the raw
+// args; nil skips that read (no argv to read it from).
+func resolveDevelopmentFeatures(ctx context.Context, root *cobra.Command, args []string) (map[string]bool, bool) {
 	cfg := surfaceConfig(ctx, args)
-	return legacyDevelopmentFeatures(ctx, cfg.EnabledDevelopmentFeatures()),
-		developmentSignposting(ctx, cfg)
+	return cfg.EnabledDevelopmentFeatures(), developmentSignposting(ctx, cfg, root, args)
 }
 
 // DevelopmentFeatureEnabled reports whether one development feature is opted
@@ -275,54 +275,38 @@ func developmentFeatureEnabled(ctx context.Context, feature string) bool {
 	// No args: main's dispatch requires `serve` to be argv[1], so no --config
 	// can precede it, and this is also reachable from a library caller inside a
 	// test binary, whose os.Args holds -test.* flags rather than CLI argv.
-	enabled, _ := resolveDevelopmentFeatures(ctx, nil)
+	enabled, _ := resolveDevelopmentFeatures(ctx, nil, nil)
 	return stability.Enabled(feature, enabled)
 }
 
-// legacyDevelopmentEnvVars maps the per-feature environment variables that
-// gated these features before the stability tiers existed onto their feature
-// keys. Honored as deprecated aliases so an existing script or deployment does
-// not break on upgrade; drop them a release after the tiers ship.
-var legacyDevelopmentEnvVars = map[string]string{
-	"DTCTL_EXPERIMENTAL_ACCOUNT": accountDevelopmentFeature,
-	"DTCTL_EXPERIMENTAL_SERVE":   "serve",
+// retiredDevelopmentEnvVars are the per-feature variables that gated these
+// features before the stability tiers existed (DTCTL_EXPERIMENTAL_ACCOUNT,
+// DTCTL_EXPERIMENTAL_SERVE). They no longer enable anything; setting one only
+// counts as knowing the mechanism (see developmentSignposting), so the caller
+// gets an error naming DTCTL_DEVELOPMENT instead of a bare "unknown command".
+var retiredDevelopmentEnvVars = []string{
+	"DTCTL_EXPERIMENTAL_ACCOUNT",
+	"DTCTL_EXPERIMENTAL_SERVE",
 }
 
-// legacyDevelopmentFeatures folds the deprecated per-feature environment
-// variables into an enabled set. They can only ever *add* a feature: an unset
-// legacy variable is silence, not an explicit off, so it must not override an
-// opt-in expressed the current way.
-func legacyDevelopmentFeatures(ctx context.Context, enabled map[string]bool) map[string]bool {
-	for envVar, feature := range legacyDevelopmentEnvVars {
-		if !truthyEnv(ctx, envVar) {
-			continue
+// retiredDevelopmentEnvSet reports whether any retired opt-in variable is set
+// to a non-empty value.
+func retiredDevelopmentEnvSet(ctx context.Context) bool {
+	for _, envVar := range retiredDevelopmentEnvVars {
+		if strings.TrimSpace(getenv(ctx, envVar)) != "" {
+			return true
 		}
-		if enabled == nil {
-			enabled = make(map[string]bool)
-		}
-		enabled[feature] = true
 	}
-	return enabled
-}
-
-// truthyEnv reports whether an environment variable holds anything other than
-// the falsy set. Preserves the matrix the retired ExperimentalEnabled used, so
-// a deployment that wrote "1", "true" or "yes" keeps working unchanged.
-func truthyEnv(ctx context.Context, name string) bool {
-	switch strings.ToLower(strings.TrimSpace(getenv(ctx, name))) {
-	case "", "0", "false", "no", "off":
-		return false
-	default:
-		return true
-	}
+	return false
 }
 
 // developmentSignposting decides whether a disabled development command names
 // itself or stays silent.
 //
 // The signal is whether this caller has *already demonstrated knowledge of the
-// mechanism*: they set DTCTL_DEVELOPMENT (even to an empty or off value), or
-// their config carries a development key. For them, silence is the unhelpful
+// mechanism*: they set DTCTL_DEVELOPMENT (even to an empty or off value), they
+// set one of the retired DTCTL_EXPERIMENTAL_* variables, or their config
+// carries a development key. For them, silence is the unhelpful
 // answer — they are mid-setup and a plain "unknown command" sends them reading
 // source. For everyone else the feature genuinely should not exist yet, and
 // advertising it would undo the point of gating by registration.
@@ -331,14 +315,35 @@ func truthyEnv(ctx context.Context, name string) bool {
 // disappear" against its task; naming an opt-in in a machine-readable envelope
 // invites it to take the opt-in, and the resulting automation would be built on
 // surface with no contract at all.
-func developmentSignposting(ctx context.Context, cfg *config.Config) bool {
-	if agentMode(ctx) {
+//
+// Agent mode is read from the raw args too: signposting is decided before
+// cobra parses --agent, and an unknown command never gets that far at all.
+func developmentSignposting(ctx context.Context, cfg *config.Config, root *cobra.Command, args []string) bool {
+	if agentMode(ctx) || rawAgentRequested(ctx, root, args) {
 		return false
 	}
-	if cfg.DevelopmentEnvSet() {
+	if cfg.DevelopmentEnvSet() || retiredDevelopmentEnvSet(ctx) {
 		return true
 	}
 	return len(cfg.Development) > 0
+}
+
+// rawAgentRequested reports whether the unparsed args ask for agent mode
+// (--agent, -A) or the environment auto-detects it for them, read the way the
+// raw-argument error fallback in Execute reads them. root must be the
+// invocation's own tree (a concurrent invocation has a fresh one): reading
+// flags merges flag sets, which must not happen on a tree another invocation
+// is using.
+func rawAgentRequested(ctx context.Context, root *cobra.Command, args []string) bool {
+	if root != nil {
+		// Merges the root's persistent flags into its flag set, so the lookup
+		// inside rawModeFlagOn finds --agent on a tree that has not run yet.
+		_ = root.InheritedFlags()
+		if rawModeFlagOn(root, args, "agent") {
+			return true
+		}
+	}
+	return agentModeAutoDetectedFromArgs(ctx, args)
 }
 
 // resolveStabilityPolicy resolves the active stability floor and its per-target
@@ -412,8 +417,8 @@ type DeprecatedError struct {
 	// deprecated.
 	Flag string
 	// Note is the deprecation clause, rendered by stability.Deprecation.Note
-	// for a command and taken from pflag for a flag, so the wording here is the
-	// same wording help and the manifest use.
+	// from the command's or flag's record, so the wording here is the same
+	// wording help and the manifest use.
 	Note string
 }
 
@@ -427,8 +432,8 @@ func (e *DeprecatedError) target() string {
 // Headline states the block, shared with the agent-mode ErrorDetail.
 //
 // Reason first, then the target and its note. The note is rendered by whoever
-// owns the deprecation -- stability.Deprecation.Note for a command, pflag's own
-// message for a flag -- so the wording matches help and the manifest, and the
+// owns the deprecation -- stability.Deprecation.Note, for a command or a flag --
+// so the wording matches help and the manifest, and the
 // clause order avoids the "is deprecated ... deprecated since" stutter that
 // putting the reason last produces.
 func (e *DeprecatedError) Headline() string {
@@ -468,17 +473,29 @@ func applyNoDeprecated(root *cobra.Command) {
 			maskDeprecated(cmd, &DeprecatedError{Command: path, Note: d.Note()})
 			return
 		}
-		// pflag already carries a deprecation message per flag, and cobra
-		// hides such flags from help on its own; what it does not do is refuse
-		// them, which is the whole point here.
+		// stability.DeprecateFlag records the deprecation and sets pflag's
+		// mark, and cobra hides such flags from help on its own; what neither
+		// does is refuse them, which is the whole point here. The note comes
+		// from the record, so it reads the same as the manifest's and a
+		// command's; a bare pflag mark (which Lint rejects in the real tree)
+		// still falls back to pflag's message.
 		deprecated := map[string]string{}
-		visitOwnFlags(cmd, func(f *pflag.Flag) {
-			if f.Deprecated == "" {
+		consider := func(f *pflag.Flag) {
+			if d, ok := stability.FlagDeprecationOf(f); ok {
+				deprecated[f.Name] = d.Note()
+			} else if f.Deprecated != "" {
+				deprecated[f.Name] = "deprecated: " + f.Deprecated
+			} else {
 				return
 			}
-			deprecated[f.Name] = f.Deprecated
 			f.Hidden = true
-		})
+		}
+		visitOwnFlags(cmd, consider)
+		// A deprecated persistent flag of the root or a parent is refused on the
+		// command the caller typed, for the reason blockBelowFloorFlags checks
+		// global flags there: the declaring command's RunE never runs for a
+		// subcommand. A flag this command shadows is its own and was seen above.
+		visitInheritedFlags(cmd, consider)
 		guardDeprecatedFlags(cmd, path, deprecated)
 	})
 }
@@ -506,7 +523,7 @@ func guardDeprecatedFlags(cmd *cobra.Command, path string, deprecated map[string
 		for _, name := range sortedStringKeys(deprecated) {
 			if f := c.Flags().Lookup(name); f != nil && f.Changed {
 				return &DeprecatedError{
-					Command: path, Flag: name, Note: "deprecated: " + deprecated[name],
+					Command: path, Flag: name, Note: deprecated[name],
 				}
 			}
 		}
@@ -533,7 +550,7 @@ func sortedStringKeys(m map[string]string) []string {
 // scheduled to go as a whole, and answering `dtctl <group>` with help listing
 // subcommands this mode has already removed would be a dead end.
 func maskDeprecated(cmd *cobra.Command, blocked *DeprecatedError) {
-	cmd.Hidden = true
+	hideMaskedCommand(cmd)
 	cmd.Args = cobra.ArbitraryArgs
 	cmd.DisableFlagParsing = true
 	cmd.Run = nil
@@ -544,7 +561,7 @@ func maskDeprecated(cmd *cobra.Command, blocked *DeprecatedError) {
 // blocked. Non-runnable commands (pure groups) need only the hide: Cobra will
 // print their help, and their runnable children are masked in their own right.
 func maskBelowFloor(cmd *cobra.Command, blocked *StabilityError) {
-	cmd.Hidden = true
+	hideMaskedCommand(cmd)
 	if cmd.RunE == nil && cmd.Run == nil {
 		return
 	}
@@ -725,8 +742,8 @@ func badgeFlags(cmd *cobra.Command) {
 // command.
 // The comparison is by identity, not by name: a command may redefine a name an
 // ancestor already uses persistently, and cobra then binds the command's own
-// flag (`dtctl diff --context` is an int line count, not the global string
-// context). Skipping such a flag by name would leave it unbadged here and
+// flag (a local flag that reuses a global name binds to the command's own value,
+// not the global one). Skipping such a flag by name would leave it unbadged here and
 // unchecked in blockBelowFloorFlags, while visitInheritedFlags skips it too as
 // shadowed — so an experimental flag would pass a stable floor untouched. Only
 // the nearest ancestor that declares the name matters: that is the one cobra

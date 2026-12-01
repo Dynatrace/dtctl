@@ -76,6 +76,7 @@ Examples:
   dtctl inventory arrivals --since 5m --scope 'log.source == "batch-import"' \
       --signals logs --require logs
 `,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Usage is validated before the client is set up: a mistyped --since
 			// or signal name is the user's typo, and reporting it as an auth
@@ -127,7 +128,10 @@ Examples:
 
 			scanLimitGB, _ := cmd.Flags().GetFloat64("scan-limit-gbytes")
 			noSample, _ := cmd.Flags().GetBool("no-sample")
-			runner := newInventoryRunner(cmd, cfg, c)
+			runner, err := newInventoryRunner(cmd, cfg, c)
+			if err != nil {
+				return err
+			}
 			ctx, cancel := inventoryCancelContext(cmd)
 			defer cancel()
 
@@ -171,6 +175,7 @@ Examples:
 	// Not marked required (see the RunE check for why); an explicitly empty
 	// value is still a usage error.
 	rejectEmptyFlag(c, "scope")
+	markScopesDQL(c)
 	return c
 }
 

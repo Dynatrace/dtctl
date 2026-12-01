@@ -33,14 +33,10 @@ Dynatrace Account Management console (myaccount.dynatrace.com).`,
 
   # Or provide it via the environment
   DTCTL_ACCOUNT_UUID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx dtctl account login`,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			uuidFlag, _ := cmd.Flags().GetString("account-uuid")
-			timeoutStr, _ := cmd.Flags().GetString("timeout")
-
-			timeout, err := time.ParseDuration(timeoutStr)
-			if err != nil {
-				return fmt.Errorf("invalid timeout: %w", err)
-			}
+			timeout, _ := cmd.Flags().GetDuration("timeout")
 
 			cfg, err := loadConfig(cmdContext(cmd))
 			if err != nil {
@@ -113,7 +109,7 @@ Dynatrace Account Management console (myaccount.dynatrace.com).`,
 			if ctx.AccountUUID == "" {
 				if nc, err := cfg.GetContext(cfg.CurrentContext); err == nil {
 					nc.Context.AccountUUID = accountUUID
-					if saveErr := cfg.Save(); saveErr != nil {
+					if saveErr := keyringCleanupAsWarning(cmdContext(cmd), cfg.Save()); saveErr != nil {
 						output.FprintWarning(currentStderr(cmdContext(cmd)), "Could not persist account-uuid to context: %v", saveErr)
 					}
 				}
@@ -124,7 +120,7 @@ Dynatrace Account Management console (myaccount.dynatrace.com).`,
 		},
 	}
 	c.Flags().String("account-uuid", "", "account UUID (overrides DTCTL_ACCOUNT_UUID and context account-uuid)")
-	c.Flags().String("timeout", "5m", "timeout for the OAuth browser flow")
+	timeoutFlagVar(c.Flags(), 5*time.Minute, "timeout for the OAuth browser flow")
 	return c
 }
 

@@ -26,6 +26,8 @@ type ParseOptions struct {
 	MinStability        config.StabilityLevel
 	StabilityExceptions []string
 	NoDeprecated        bool
+	// Profile is a host-defined command profile, as Session.Profile.
+	Profile *config.Profile
 
 	// Env sets environment variables for the analysis, as RunOptions.Env
 	// does for a run (e.g. DTCTL_PROFILE).
@@ -33,6 +35,9 @@ type ParseOptions struct {
 	// BlockedCommands removes top-level commands from the surface, as
 	// RunOptions.BlockedCommands does.
 	BlockedCommands map[string]string
+	// HeaderPolicy refuses `exec api -H` headers, as RunOptions.HeaderPolicy
+	// does.
+	HeaderPolicy func(name string) string
 	// Context bounds the wait for a serialized invocation to finish. nil is
 	// context.Background().
 	Context context.Context
@@ -60,19 +65,36 @@ type ParseResult struct {
 	// is false under --check-scopes, which does not run the command.
 	RequiresInput bool
 
-	// RequiredScopes are the token scopes the catalog names for the command,
-	// never nil, and complete only when Scopes is "known". Scopes is "none" (the catalog names
-	// none; for a command the catalog is missing scopes for, that
-	// under-reports), "known", "per_call" (decided by the call, exec api) or
-	// "input_dependent" (decided by the input file's content, apply).
-	RequiredScopes []string
-	Scopes         string
+	// MinimumScopes are the exact scopes the command cannot run without.
+	// MaximumScopes are patterns of the scopes it can use: "*" matches any
+	// text, every other character itself. [] means no platform access (a
+	// local command, or help); ["*"] any scope the user holds. Both are
+	// never nil, and every minimum scope matches a maximum pattern. See
+	// scopeBounds.
+	MinimumScopes []string
+	MaximumScopes []string
 
 	// Help is true when the command line asks for help text (--help) or names
 	// a group that only prints its usage: nothing would run, and Verb and
-	// Resource name the command whose help it is, not a command to run. Scopes
-	// is "none" because nothing is called.
+	// Resource name the command whose help it is, not a command to run.
+	// MinimumScopes and MaximumScopes are [] because nothing is called.
 	Help bool
+
+	// Flags are the flags the command line set, by long name (-o is
+	// "output"), sorted by name. A repeatable flag has one entry per item, in
+	// the order given, and a comma-separated slice value is split into its
+	// items (--collections a,b is two entries); a flag left at its default is
+	// not listed. Args are the positional arguments the command receives, in
+	// order. Both are never nil, and empty for Help.
+	Flags []ParsedFlag
+	Args  []string
+}
+
+// ParsedFlag is one flag value a command line set, as the command reads it: a
+// boolean is "true" or "false", a count its number.
+type ParsedFlag struct {
+	Name  string
+	Value string
 }
 
 // ParseError is a command line that Execute would refuse before running the
@@ -135,9 +157,10 @@ func parseWith(argv []string, opts ParseOptions, fsys vfs.FS, stdin io.Reader) (
 		MinStability:        opts.MinStability,
 		StabilityExceptions: opts.StabilityExceptions,
 		NoDeprecated:        opts.NoDeprecated,
+		Profile:             opts.Profile,
 		parseOnly:           true,
 	}
-	inv := &invocation{session: session, blocked: opts.BlockedCommands, concurrent: true} // no capabilities
+	inv := &invocation{session: session, blocked: opts.BlockedCommands, headerPolicy: opts.HeaderPolicy, concurrent: true} // no capabilities
 	ctx = withInvocation(ctx, inv)
 	defer inv.ended.Store(true)
 
@@ -172,7 +195,7 @@ func parseWith(argv []string, opts ParseOptions, fsys vfs.FS, stdin io.Reader) (
 // aliases), plugin dispatch (no capability grants it) and the get paging setup.
 func parseTree(root *cobra.Command, argv []string) (*ParseResult, error) {
 	ctx := cmdContext(root)
-	devEnabled, devSignpost := resolveDevelopmentFeatures(ctx, argv)
+	devEnabled, devSignpost := resolveDevelopmentFeatures(ctx, root, argv)
 	setupErrorHandlers(root)
 
 	// Installed where installScopePreflight is, before the surface masks, so a
@@ -185,10 +208,14 @@ func parseTree(root *cobra.Command, argv []string) (*ParseResult, error) {
 	if code, err := applySurface(root, argv, devEnabled); err != nil {
 		return nil, newParseError(ctx, err, code)
 	}
-	executed, err := root.ExecuteContextC(ctx)
+	var executed *cobra.Command
+	err := removedAliasError(root, argv)
+	if err == nil {
+		executed, err = root.ExecuteContextC(ctx)
+	}
 	if err != nil {
 		initConcurrentOnError(ctx)
-		err = classifyCommandLineError(root, err, devSignpost)
+		err = classifyCommandLineError(root, executed, err, devSignpost)
 		return nil, newParseError(ctx, err, exitCodeForError(err))
 	}
 	if ran == nil {
@@ -197,10 +224,13 @@ func parseTree(root *cobra.Command, argv []string) (*ParseResult, error) {
 			executed = root
 		}
 		verb, resource := verbResource(executed)
-		return &ParseResult{
-			Verb: verb, Resource: resource, Scopes: scopeRequirementNone.String(), Help: true,
-			InputFiles: []string{}, OutputFiles: []string{}, RequiredScopes: []string{},
-		}, nil
+		res := &ParseResult{
+			Verb: verb, Resource: resource, Help: true,
+			InputFiles: []string{}, OutputFiles: []string{},
+			Flags: []ParsedFlag{}, Args: []string{},
+		}
+		res.MinimumScopes, res.MaximumScopes = noScopes()
+		return res, nil
 	}
 	return newParseResult(ran, ranArgs), nil
 }
@@ -245,7 +275,7 @@ func newParseError(ctx context.Context, err error, code int) *ParseError {
 // scopes, from its parsed flags and the declarations (file_flags.go).
 func newParseResult(c *cobra.Command, args []string) *ParseResult {
 	verb, resource := verbResource(c)
-	res := &ParseResult{Verb: verb, Resource: resource}
+	res := &ParseResult{Verb: verb, Resource: resource, Flags: []ParsedFlag{}, Args: append([]string{}, args...)}
 	inputs, outputs := map[string]bool{}, map[string]bool{}
 	argumentGiven := false
 
@@ -253,6 +283,10 @@ func newParseResult(c *cobra.Command, args []string) *ParseResult {
 	c.Flags().VisitAll(func(f *pflag.Flag) {
 		if !f.Changed {
 			return
+		}
+		values := flagValues(f)
+		for _, v := range values {
+			res.Flags = append(res.Flags, ParsedFlag{Name: f.Name, Value: v})
 		}
 		// An empty value stands in for nothing: query --dql "" still reads
 		// stdin.
@@ -263,7 +297,7 @@ func newParseResult(c *cobra.Command, args []string) *ParseResult {
 		if kind == "" {
 			return
 		}
-		for _, v := range flagValues(f) {
+		for _, v := range values {
 			switch {
 			case kind == fileValuePath && v == "-", kind == fileValueAtPath && v == "@-":
 				res.RequiresInput = true
@@ -303,9 +337,7 @@ func newParseResult(c *cobra.Command, args []string) *ParseResult {
 	res.InputFiles = append([]string{}, slices.Sorted(maps.Keys(inputs))...)
 	res.OutputFiles = append([]string{}, slices.Sorted(maps.Keys(outputs))...)
 
-	required, req := scopesForInvocation(c, verb, resource)
-	res.RequiredScopes = append([]string{}, required...)
-	res.Scopes = req.String()
+	res.MinimumScopes, res.MaximumScopes = scopeBounds(c, verb, resource)
 	return res
 }
 

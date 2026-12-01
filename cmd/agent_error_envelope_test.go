@@ -2,12 +2,14 @@ package cmd
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/pkg/config"
 )
 
 type errorEnvelope struct {
@@ -165,4 +167,42 @@ func TestRawAgentFlagScansStopAtDelimiter(t *testing.T) {
 	require.False(t, rawNoAgent([]string{"query", "--", "--no-agent"}))
 	_, given := rawOutputFormat([]string{"query", "--", "-otable"})
 	require.False(t, given)
+}
+
+// TestDisabledDevelopmentCommandHonorsRawAgentMode runs the unknown-command
+// path for a disabled development command whose caller set a retired opt-in
+// variable (which turns on signposting). Signposting is decided before cobra
+// parses --agent, so it has to read agent mode from the raw args: an agent
+// gets the plain unknown_command envelope (no opt-in advertised), and --plain
+// gets the development_disabled envelope instead of prose.
+func TestDisabledDevelopmentCommandHonorsRawAgentMode(t *testing.T) {
+	tests := []struct {
+		name     string
+		args     []string
+		detected bool
+		wantCode string
+	}{
+		{"explicit --agent", []string{"account", "--agent"}, false, "unknown_command"},
+		{"explicit -A", []string{"account", "-A"}, false, "unknown_command"},
+		{"auto-detected agent", []string{"account"}, true, "unknown_command"},
+		{"--plain", []string{"account", "--plain", "--no-agent"}, false, "development_disabled"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			isolatedConfig(t, "contexts: []\n")
+			clearAgentDetection(t)
+			if tt.detected {
+				t.Setenv("CLAUDECODE", "1")
+			}
+			t.Setenv(config.DevelopmentEnvVar, "")
+			require.NoError(t, os.Unsetenv(config.DevelopmentEnvVar))
+			t.Setenv("DTCTL_EXPERIMENTAL_ACCOUNT", "1")
+
+			code, out := captureRun(t, tt.args, RunOptions{})
+
+			require.Equal(t, client.ExitUsageError, code)
+			env := parseErrorEnvelope(t, out)
+			require.Equal(t, tt.wantCode, env.Error.Code)
+		})
+	}
 }

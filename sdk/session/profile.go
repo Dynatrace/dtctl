@@ -1,8 +1,10 @@
 package session
 
 import (
+	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 )
 
 // ProfileEnvVar is the environment variable that selects the active command
@@ -21,14 +23,14 @@ type Profile struct {
 	// Name is the profile's key in the profiles map (or the built-in preset
 	// name). It is populated at resolution time and never serialized — the map
 	// key already carries it.
-	Name string `yaml:"-"`
+	Name string `json:"-" yaml:"-"`
 	// Description is a human-readable summary of the profile's purpose.
-	Description string `yaml:"description,omitempty"`
+	Description string `json:"description,omitempty" yaml:"description,omitempty"`
 	// Commands is the allowlist of command-path prefixes. An entry matches a
 	// command when it equals or is a segment-prefix of that command's path, so
 	// listing a parent verb (e.g. "describe") includes its whole subtree. There
 	// is no denylist — everything not matched (and not always-available) is masked.
-	Commands []string `yaml:"commands,omitempty"`
+	Commands []string `json:"commands,omitempty" yaml:"commands,omitempty"`
 }
 
 // alwaysAvailableCommands is the irreducible core allowed regardless of the
@@ -138,6 +140,41 @@ func (c *Config) ProfileExists(name string) bool {
 	return ok
 }
 
+// Validate checks a profile supplied as data (an embedding host's definition).
+// It refuses a missing name, a name with whitespace or "full", and an entry
+// that is blank, contains a flag token or starts with "dtctl": entries are
+// command paths relative to the root. An empty Commands list is valid. Entries
+// are not checked against the command tree.
+func (p *Profile) Validate() error {
+	switch {
+	case p.Name == "":
+		return errors.New("profile definition has no name")
+	case strings.IndexFunc(p.Name, unicode.IsSpace) >= 0:
+		return fmt.Errorf("profile name %q must not contain whitespace", p.Name)
+	case p.Name == ProfileFull:
+		return fmt.Errorf("profile name %q is reserved for the unrestricted command tree", p.Name)
+	}
+	for i, entry := range p.Commands {
+		segments := strings.Fields(entry)
+		if len(segments) == 0 {
+			return fmt.Errorf("profile %q: command entry %d is blank", p.Name, i)
+		}
+		if segments[0] == "dtctl" {
+			return fmt.Errorf("profile %q: command entry %q must not start with \"dtctl\"; "+
+				"entries are paths relative to the root (%q)",
+				p.Name, entry, strings.Join(segments[1:], " "))
+		}
+		for _, seg := range segments {
+			if strings.HasPrefix(seg, "-") {
+				return fmt.Errorf("profile %q: command entry %q contains the flag %q; "+
+					"entries are command paths and allow every flag of the command they name",
+					p.Name, entry, seg)
+			}
+		}
+	}
+	return nil
+}
+
 // Allows reports whether a command identified by its space-joined path (relative
 // to the root command, e.g. "get workflows") is visible/runnable under this
 // profile. A command is allowed when:
@@ -148,21 +185,37 @@ func (c *Config) ProfileExists(name string) bool {
 //  3. it is an ancestor of an allowlisted entry (the path is a segment-prefix of
 //     the entry — a parent verb stays reachable so its allowed child can be run).
 //
-// Everything else is masked.
+// Everything else is masked. A parent allowed only to reach an entry must not
+// run on its own; see AllowsOnlyAsAncestor.
 func (p *Profile) Allows(path string) bool {
+	return p.grants(path) || p.AllowsOnlyAsAncestor(path)
+}
+
+// AllowsOnlyAsAncestor reports whether path is allowed only because an entry
+// sits below it. Such a command stays visible so the entry can be reached,
+// but must not run on its own: "apply extension-config" does not allow
+// "apply -f <file>".
+func (p *Profile) AllowsOnlyAsAncestor(path string) bool {
+	if p.grants(path) {
+		return false
+	}
+	for _, entry := range p.Commands {
+		if segmentPrefix(path, entry) {
+			return true
+		}
+	}
+	return false
+}
+
+// grants reports whether path is always available or at or below an entry.
+func (p *Profile) grants(path string) bool {
 	for _, entry := range alwaysAvailableCommands {
 		if segmentPrefix(entry, path) {
 			return true
 		}
 	}
 	for _, entry := range p.Commands {
-		// Command is at/under an allowed entry.
 		if segmentPrefix(entry, path) {
-			return true
-		}
-		// Command is an ancestor of an allowed entry — keep parents reachable so
-		// their allowed children can be invoked and appear in the catalog.
-		if segmentPrefix(path, entry) {
 			return true
 		}
 	}

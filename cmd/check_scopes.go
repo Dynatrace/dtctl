@@ -10,7 +10,7 @@ import (
 	"sync"
 
 	"github.com/spf13/cobra"
-	"gopkg.in/yaml.v3"
+	"github.com/spf13/pflag"
 
 	"github.com/Dynatrace/dtctl/pkg/auth"
 	"github.com/Dynatrace/dtctl/pkg/client"
@@ -18,6 +18,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/output"
 	resapi "github.com/Dynatrace/dtctl/pkg/resources/api"
+	"github.com/Dynatrace/dtctl/pkg/util/format"
 )
 
 // scope-check verdict statuses.
@@ -68,6 +69,9 @@ type silentExitError struct {
 	// codes; it is never printed to the user (the command already produced
 	// its output — the code is part of its contract, not an error).
 	reason string
+	// cause is the failure behind a non-zero code, when there is one. Agent
+	// mode reports it in the error envelope if the command printed none.
+	cause error
 }
 
 func (e *silentExitError) Error() string { return "" }
@@ -100,7 +104,16 @@ func installScopePreflight(cmd *cobra.Command) {
 	if orig == nil {
 		return
 	}
+	// isRefusal can't see through the wrapper, so mark a refusal first. The
+	// command profile checks it later.
+	if isRefusal(cmd) {
+		markRefusalOnly(cmd)
+	}
 	cmd.RunE = func(c *cobra.Command, args []string) error {
+		// Before the preflight, which may already call the server.
+		if err := rejectAgentStream(c); err != nil {
+			return err
+		}
 		skip, err := scopePreflight(c, args)
 		if err != nil {
 			return err
@@ -222,6 +235,11 @@ func verbResource(c *cobra.Command) (verb, resource string) {
 	verb = node.Name()
 	if c != node {
 		resource = c.Name()
+		// A leaf under a scope group takes the group's scopes: the catalog
+		// lists the group (`exec profiling`), not each of its leaves.
+		if inScopeGroup(c) && c.Parent() != node {
+			resource = c.Parent().Name()
+		}
 	}
 	return verb, resource
 }
@@ -247,26 +265,30 @@ const (
 	scopeRequirementInputDependent
 )
 
-// String names the requirement the way ParseResult.Scopes reports it.
-func (r scopeRequirement) String() string {
-	switch r {
-	case scopeRequirementKnown:
-		return "known"
-	case scopeRequirementPerCall:
-		return "per_call"
-	case scopeRequirementInputDependent:
-		return "input_dependent"
-	}
-	return "none"
-}
-
 // annotationScopes marks a command whose required scopes the catalog cannot
-// hold. Its only value is scopesInputDependent. Namespaced like pkg/stability's
-// keys.
+// hold. Its value is scopesInputDependent, scopesDQL or scopesAny
+// (scope_bounds.go). Namespaced like pkg/stability's keys.
 const (
 	annotationScopes     = "dtctl.io/scopes"
 	scopesInputDependent = "input-dependent"
 )
+
+// annotationScopeGroup marks a command group whose subcommands share its
+// required scopes, so scope checks look the group up in the catalog rather than
+// each leaf. Opt-in per group: `exec profiling` is one, while other three-level
+// commands keep their own lookup.
+const annotationScopeGroup = "dtctl.io/scope-group"
+
+// markScopeGroup declares that cmd's subcommands take cmd's catalog scopes.
+func markScopeGroup(cmd *cobra.Command) {
+	setCommandAnnotation(cmd, annotationScopeGroup, "true")
+}
+
+// inScopeGroup reports whether c is a leaf of a scope group.
+func inScopeGroup(c *cobra.Command) bool {
+	p := c.Parent()
+	return p != nil && p.Annotations[annotationScopeGroup] != ""
+}
 
 // markScopesInputDependent declares that cmd's resource kind, and so its
 // required scopes, come from the content of its input file.
@@ -286,7 +308,9 @@ var perCallScopeCommands = map[string]bool{
 }
 
 // flagScopeRequirements are scopes that a flag adds to its command's catalog
-// requirement, keyed by `<verb> <resource>` and then by flag name.
+// requirement, keyed by `<verb> <resource>` and then by flag name. A key of the
+// form `<flag>=<value>` applies only when the flag is set to that value (or,
+// for a list flag, includes it), for a flag whose values reach different APIs.
 //
 // The catalog keys scopes by (verb, resource), so it cannot express "this flag
 // reaches a second API". `get documents --admin-access` lists documents as their
@@ -312,6 +336,15 @@ var flagScopeRequirements = map[string]map[string][]string{
 	"get dashboards": {"admin-access": {auth.DocumentAdminScope}},
 	"get notebooks":  {"admin-access": {auth.DocumentAdminScope}},
 
+	// --environment link (alone or in link,public) works on environment
+	// shares, a second API next to the documents one: share lists and creates
+	// them, unshare lists and deletes them (see unshareFlagScopes). --environment
+	// public only calls the document's :makePublic/:makePrivate, which the
+	// documents scopes cover.
+	"share document":  {"environment=link": environmentShareWriteScopes},
+	"share dashboard": {"environment=link": environmentShareWriteScopes},
+	"share notebook":  {"environment=link": environmentShareWriteScopes},
+
 	// Activating a version touches extension *definitions*;
 	// --with-configurations additionally reads every monitoring configuration of
 	// the extension and writes each one back against the new version's schema.
@@ -321,6 +354,20 @@ var flagScopeRequirements = map[string]map[string][]string{
 	"update extensions": {"with-configurations": {
 		"extensions:configurations:read", "extensions:configurations:write",
 	}},
+
+	// Removing recipients writes a direct share; --all deletes it;
+	// --environment link deletes environment shares.
+	"unshare document":  unshareFlagScopes,
+	"unshare dashboard": unshareFlagScopes,
+	"unshare notebook":  unshareFlagScopes,
+}
+
+var unshareFlagScopes = map[string][]string{
+	"all":   {"document:direct-shares:delete"},
+	"user":  {"document:direct-shares:write"},
+	"group": {"document:direct-shares:write"},
+
+	"environment=link": environmentShareDeleteScopes,
 }
 
 // scopesForInvocation is requiredScopesFor plus the scopes that the flags set on
@@ -331,6 +378,16 @@ func scopesForInvocation(c *cobra.Command, verb, resource string) ([]string, sco
 		return nil, scopeRequirementInputDependent
 	}
 	required, req := requiredScopesIn(c.Root(), verb, resource)
+	if req == scopeRequirementNone && inScopeGroup(c) {
+		// The catalog indexes a verb's direct resources only, so a scope
+		// group's leaves are not in it; their scopes are the group's, from the
+		// same canonical table the catalog reads.
+		if v, ok := scopeCatalog()[verb]; ok {
+			if s := auth.ScopesForCommand(verb, resource, auth.Access(v.Access)); len(s) > 0 {
+				required, req = s, scopeRequirementKnown
+			}
+		}
+	}
 	extra := flagContributedScopes(c, verb, resource)
 	if len(extra) == 0 || req != scopeRequirementKnown {
 		// Augmenting anything but a known requirement would invent one: a per-call
@@ -352,19 +409,25 @@ func flagContributedScopes(c *cobra.Command, verb, resource string) []string {
 		return nil
 	}
 	var extra []string
-	for name, scopes := range byFlag {
+	for key, scopes := range byFlag {
+		name, value, byValue := strings.Cut(key, "=")
 		f := c.Flags().Lookup(name)
 		if f == nil {
 			continue
 		}
-		if f.Value.Type() == "bool" {
-			if on, err := c.Flags().GetBool(name); err != nil || !on {
-				continue
-			}
-		} else if !f.Changed || f.Value.String() == "" {
-			continue
+		var on bool
+		switch {
+		case byValue:
+			on = f.Changed && flagHasValue(f, value)
+		case f.Value.Type() == "bool":
+			v, err := c.Flags().GetBool(name)
+			on = err == nil && v
+		default:
+			on = f.Changed && f.Value.String() != ""
 		}
-		extra = append(extra, scopes...)
+		if on {
+			extra = append(extra, scopes...)
+		}
 	}
 	return extra
 }
@@ -653,9 +716,7 @@ func printScopeVerdictAgent(ctx context.Context, r ScopeCheckResult) {
 		Result:  r,
 		Context: &output.ResponseContext{Verb: r.Verb, Resource: r.Resource},
 	}
-	enc := json.NewEncoder(currentStdout(ctx))
-	enc.SetIndent("", "  ")
-	_ = enc.Encode(resp)
+	_ = output.EncodeEnvelope(currentStdout(ctx), resp)
 }
 
 // printScopeVerdict writes the verdict in the active output format (non-agent).
@@ -666,10 +727,7 @@ func printScopeVerdict(ctx context.Context, r ScopeCheckResult) {
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(r)
 	case "yaml", "yml":
-		enc := yaml.NewEncoder(currentStdout(ctx))
-		enc.SetIndent(2)
-		_ = enc.Encode(r)
-		_ = enc.Close()
+		_ = format.EncodeJSONShapedYAML(currentStdout(ctx), r)
 	default:
 		printScopeVerdictHuman(ctx, r)
 	}
@@ -735,4 +793,17 @@ func subtractScopes(required, granted []string) []string {
 	}
 	sort.Strings(missing)
 	return missing
+}
+
+// flagHasValue reports whether f is set to value or, for a list flag, lists it.
+func flagHasValue(f *pflag.Flag, value string) bool {
+	if sv, ok := f.Value.(pflag.SliceValue); ok {
+		for _, v := range sv.GetSlice() {
+			if strings.TrimSpace(v) == value {
+				return true
+			}
+		}
+		return false
+	}
+	return f.Value.String() == value
 }

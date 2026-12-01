@@ -48,7 +48,7 @@ func TestEmptyFlagValueIsRejected(t *testing.T) {
 	}{
 		{"logs task", logsWorkflowExecutionCmd, "task", []string{"logs", "wfe", "exec-1", "--task", ""}},
 		{"logs task with all", logsWorkflowExecutionCmd, "task", []string{"logs", "wfe", "exec-1", "--task=", "--all"}},
-		{"task result", getWfeTaskResultCmd, "task", []string{"get", "wfe-task-result", "exec-1", "--task", " "}},
+		{"task result", getWfeTaskResultCmd, "task", []string{"get", "workflow-execution-task-result", "exec-1", "--task", " "}},
 		{"settings schema", createSettingsCmd, "schema", []string{"create", "settings", "-f", "x.yaml", "--schema", "", "--scope", "environment"}},
 		{"apply file", applyCmd, "file", []string{"apply", "-f", ""}},
 		{"global context", rootCmd, "context", []string{"get", "workflows", "--context", ""}},

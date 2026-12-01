@@ -14,11 +14,11 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	toon "github.com/toon-format/toon-go"
-	"gopkg.in/yaml.v3"
 
 	"github.com/Dynatrace/dtctl/pkg/auth"
 	"github.com/Dynatrace/dtctl/pkg/plugin"
 	"github.com/Dynatrace/dtctl/pkg/stability"
+	dtformat "github.com/Dynatrace/dtctl/pkg/util/format"
 	"github.com/Dynatrace/dtctl/pkg/version"
 )
 
@@ -199,6 +199,11 @@ var unadvertisedResources = map[string]bool{
 	"exec api": true,
 }
 
+// MaskedAnnotation marks a command a surface stage (profile, blocked commands,
+// stability floor, deprecated surface) masks for the current run. The catalog
+// leaves it out even when it is unadvertised.
+const MaskedAnnotation = "dtctl.surface.masked"
+
 // advertisedResources drops the unadvertised leaves of a verb, for the catalog
 // projections that are meant to be browsed rather than searched.
 func advertisedResources(verb string, resources []string) []string {
@@ -365,9 +370,9 @@ func buildVerbs(root *cobra.Command) map[string]*Verb {
 					continue
 				}
 				// A hidden leaf is normally absent from the catalog too. An
-				// unadvertised one is the exception: the full catalog is the only
-				// place it is documented.
-				if sub.Hidden && !unadvertisedResources[name+" "+sub.Name()] {
+				// unadvertised one is the exception, unless a stage masked it:
+				// the full catalog is the only place it is documented.
+				if sub.Hidden && (!unadvertisedResources[name+" "+sub.Name()] || sub.Annotations[MaskedAnnotation] != "") {
 					continue
 				}
 
@@ -461,7 +466,7 @@ func newNestedNode(verbName string, cmd *cobra.Command) *Verb {
 		v.SafetyOp = safetyOp
 	}
 	v.Access = string(auth.AccessForVerb(verbName, v.SafetyOp))
-	if scopes := auth.ScopesForResource(cmd.Name(), auth.Access(v.Access)); len(scopes) > 0 {
+	if scopes := auth.ScopesForCommand(verbName, cmd.Name(), auth.Access(v.Access)); len(scopes) > 0 {
 		v.RequiredScopes = append([]string(nil), scopes...)
 	}
 	annotateStability(v, cmd)
@@ -539,7 +544,7 @@ func populateVerbScopes(name string, verb *Verb) {
 	access := auth.Access(verb.Access)
 	byResource := make(map[string][]string)
 	for _, r := range verb.Resources {
-		scopes := auth.ScopesForResource(r, access)
+		scopes := auth.ScopesForCommand(name, r, access)
 		if len(scopes) == 0 && access != auth.AccessRead {
 			// A resource nested under a mutating verb can itself be read-only
 			// (e.g. `share get` under the mutating `share` verb): such a
@@ -651,8 +656,8 @@ func visitOwnFlags(cmd *cobra.Command, fn func(*pflag.Flag)) {
 //
 // The comparison is by identity, not by name: a command may redefine a name an
 // ancestor already uses persistently, and cobra then binds the command's own
-// flag (`dtctl diff --context` is an int line count, not the global string
-// context). Matching on the name alone would drop every such flag from the
+// flag (a local flag that reuses a global name binds to the command's own value,
+// not the global one). Matching on the name alone would drop every such flag from the
 // catalog. Only the nearest ancestor that declares the name matters — that is
 // the one cobra would have merged in.
 func inheritedFlag(cmd *cobra.Command, f *pflag.Flag) bool {
@@ -1052,11 +1057,11 @@ func RequiredScopesUnion(l *Listing) []string {
 func RequiredScopesForResource(l *Listing, resource string) []string {
 	resolved := ResolveAlias(resource)
 	seen := map[string]bool{}
-	for _, verb := range l.Verbs {
+	for name, verb := range l.Verbs {
 		if !containsResource(verb, resolved) && !containsResource(verb, resource) {
 			continue
 		}
-		for _, s := range auth.ScopesForResource(resolved, auth.Access(verb.Access)) {
+		for _, s := range auth.ScopesForCommand(name, resolved, auth.Access(verb.Access)) {
 			seen[s] = true
 		}
 		// A name that matches only below the verb (`create aws connection`) has
@@ -1105,12 +1110,8 @@ func WriteTo(w io.Writer, l *Listing, format string) error {
 func WriteValue(w io.Writer, v any, format string) error {
 	switch format {
 	case "yaml", "yml":
-		enc := yaml.NewEncoder(w)
-		enc.SetIndent(2)
-		if err := enc.Encode(v); err != nil {
-			return err
-		}
-		return enc.Close()
+		// The JSON shape, so YAML names every field as JSON does.
+		return dtformat.EncodeJSONShapedYAML(w, v)
 	case "toon":
 		// Round-trip through JSON to get a generic representation that
 		// respects json struct tags, then encode as TOON.

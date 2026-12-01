@@ -17,7 +17,7 @@ var verifyOpenPipelineDQLProcessorCmd = newVerifyOpenPipelineDQLProcessorCmd()
 func newVerifyOpenPipelineDQLProcessorCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "openpipeline-dql-processor [dql-script]",
-		Args:  cobra.MaximumNArgs(1),
+		Args:  maximumNArgs(1),
 		Short: "Verify an OpenPipeline DQL processor script",
 		Long: `Verify an OpenPipeline DQL processor script without applying it.
 
@@ -91,13 +91,18 @@ Examples:
 				return err
 			}
 
-			ap := enrichAgent(printer, "verify", "openpipeline-dql-processor")
+			exitCode := 0
+			if !result.Valid {
+				exitCode = client.ExitError
+			}
+			if handled, err := agentVerdict(cmdContext(cmd), "openpipeline-dql-processor", result, exitCode, "verification failed"); handled {
+				return err
+			}
 
-			// Agent mode, an explicit -o format, or a --jq filter: delegate to the
-			// printer (agent envelope carrying valid/notifications, or
-			// json/yaml/table/wide/csv/toon with jq applied). Otherwise emit the
-			// default human-readable summary.
-			if ap != nil || cmd.Root().PersistentFlags().Lookup("output").Changed || jqFilter(cmdContext(cmd)) != "" {
+			// An explicit -o format or a --jq filter: delegate to the printer
+			// (json/yaml/table/wide/csv/toon with jq applied). Otherwise emit
+			// the default human-readable summary.
+			if cmd.Root().PersistentFlags().Lookup("output").Changed || jqFilter(cmdContext(cmd)) != "" {
 				if err := printer.Print(result); err != nil {
 					return err
 				}
@@ -105,10 +110,7 @@ Examples:
 				printVerifyResultHuman(cmdContext(cmd), result)
 			}
 
-			// A false verdict is a successful API call that must still exit non-zero
-			// in every mode. silentExitError is intercepted in root.go before the
-			// agent error-envelope path, so the ok:true envelope printed above stands
-			// as the sole output and the process still exits with ExitError.
+			// A false verdict is a successful API call that must still exit non-zero.
 			if !result.Valid {
 				return &silentExitError{code: client.ExitError, reason: "verification failed"}
 			}

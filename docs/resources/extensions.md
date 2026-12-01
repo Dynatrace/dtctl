@@ -24,7 +24,7 @@ See [Extensions](../EXTENSIONS.md) for the full guide to managing extensions, ex
 | apply | extension-config | `dtctl apply extension-config` | Apply a configuration to create or update resources | yes | write |
 | describe | extension-config | `dtctl describe extension-config` | Show details of a specific resource | no | read |
 | get | extension-configs | `dtctl get extension-configs` | Display one or many resources | no | read |
-| describe | hub-extensions | `dtctl describe hub-extensions` | Show details of a specific resource | no | read |
+| describe | hub-extension | `dtctl describe hub-extension` | Show details of a specific resource | no | read |
 | get | hub-extensions | `dtctl get hub-extensions` | Display one or many resources | no | read |
 | get | hub-extension-releases | `dtctl get hub-extension-releases` | Display one or many resources | no | read |
 

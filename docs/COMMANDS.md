@@ -87,7 +87,7 @@ _mutating | access: write | safety: OperationCreate_
 | --- | --- |
 | anomaly-detector | `settings:objects:write` |
 | breakpoint | `dev-obs:breakpoints:set` |
-| bucket | `storage:buckets:write` |
+| bucket | `storage:bucket-definitions:write` |
 | dashboard | `document:documents:write` |
 | document | `document:documents:write` |
 | edgeconnect | `app-engine:edge-connects:write` |
@@ -135,7 +135,7 @@ _mutating | access: delete | safety: OperationDelete_
 | anomaly-detector | `settings:objects:write` |
 | app | `app-engine:apps:delete` |
 | breakpoint | `dev-obs:breakpoints:set` |
-| bucket | `storage:buckets:write` |
+| bucket | `storage:bucket-definitions:delete`, `storage:bucket-definitions:read` |
 | dashboard | `document:documents:delete` |
 | document | `document:documents:delete` |
 | edgeconnect | `app-engine:edge-connects:delete` |
@@ -171,7 +171,7 @@ _read-only | access: read_
 | api | _(none declared)_ |
 | app | `app-engine:apps:run` |
 | breakpoint | `dev-obs:breakpoints:set` |
-| bucket | `storage:buckets:read` |
+| bucket | `storage:bucket-definitions:read` |
 | dashboard | `document:documents:read` |
 | document | `document:documents:read` |
 | edgeconnect | `app-engine:edge-connects:read` |
@@ -180,7 +180,7 @@ _read-only | access: read_
 | extension-config | `extensions:configurations:read` |
 | function | `app-engine:apps:run` |
 | group | `iam:groups:read` |
-| hub-extensions | `hub:catalog:read` |
+| hub-extension | `hub:catalog:read` |
 | intent | `app-engine:apps:run` |
 | license | `app-engine:apps:run` |
 | lookup | `storage:files:read` |
@@ -257,7 +257,7 @@ _mutating | access: write | safety: OperationUpdate_
 | document | `document:documents:write` |
 | notebook | `document:documents:write` |
 | segment | `storage:filter-segments:write` |
-| setting | `settings:objects:write` |
+| settings | `settings:objects:write` |
 | workflow | `automation:workflows:write` |
 
 Subcommands:
@@ -286,7 +286,7 @@ Subcommands:
 
 ## exec
 
-Execute queries, workflows, or functions
+Execute workflows, functions, analyzers, SLOs, and code-level profiling
 
 _mutating | access: run | safety: OperationCreate_
 
@@ -296,7 +296,7 @@ _mutating | access: run | safety: OperationCreate_
 | api | _(none declared)_ |
 | function | `app-engine:functions:run` |
 | preview-processor | `openpipeline:configurations:read` |
-| slo | `slo:slos:read`, `slo:objective-templates:read` |
+| slo | `slo:slos:read` |
 | workflow | `automation:workflows:run` |
 
 Subcommands:
@@ -304,6 +304,7 @@ Subcommands:
 | Subcommand | Description |
 | --- | --- |
 | copilot | Chat with Davis CoPilot |
+| profiling | [Experimental] Run a code-level profiling analysis on a process |
 
 
 ## find
@@ -330,7 +331,7 @@ _read-only | access: read_
 | apis | _(none declared)_ |
 | apps | `app-engine:apps:run` |
 | breakpoints | `dev-obs:breakpoints:set` |
-| buckets | `storage:buckets:read` |
+| buckets | `storage:bucket-definitions:read` |
 | copilot-skills | `davis-copilot:conversations:execute` |
 | dashboards | `document:documents:read` |
 | documents | `document:documents:read` |
@@ -358,7 +359,7 @@ _read-only | access: read_
 | snapshots | `dev-obs:breakpoints:set` |
 | trash | `document:trash.documents:read` |
 | users | `iam:users:read` |
-| wfe-task-result | `automation:workflows:read` |
+| workflow-execution-task-result | `automation:workflows:read` |
 | workflow-executions | `automation:workflows:read` |
 | workflows | `automation:workflows:read` |
 
@@ -460,15 +461,15 @@ _mutating | access: write | safety: OperationUpdate_
 
 ## share
 
-Share documents with users or groups
+Share documents with users, groups, or the environment
 
 _mutating | access: write | safety: OperationUpdate_
 
 | Resource | Required scopes |
 | --- | --- |
-| dashboard | `document:documents:write` |
-| document | `document:documents:write` |
-| notebook | `document:documents:write` |
+| dashboard | `document:documents:read`, `document:direct-shares:read`, `document:direct-shares:write` |
+| document | `document:documents:read`, `document:direct-shares:read`, `document:direct-shares:write` |
+| notebook | `document:documents:read`, `document:direct-shares:read`, `document:direct-shares:write` |
 
 
 ## skills
@@ -504,9 +505,9 @@ _mutating | access: write | safety: OperationUpdate_
 
 | Resource | Required scopes |
 | --- | --- |
-| dashboard | `document:documents:write` |
-| document | `document:documents:write` |
-| notebook | `document:documents:write` |
+| dashboard | `document:documents:read`, `document:direct-shares:read` |
+| document | `document:documents:read`, `document:direct-shares:read` |
+| notebook | `document:documents:read`, `document:direct-shares:read` |
 
 
 ## update
@@ -550,7 +551,7 @@ _read-only | access: read_
 
 | Resource | Required scopes |
 | --- | --- |
-| analyzer | `davis:analyzers:read` |
+| analyzer | `davis:analyzers:execute` |
 | openpipeline-dql-processor | `openpipeline:configurations:read` |
 | openpipeline-matcher | `openpipeline:configurations:read` |
 | query | _(none declared)_ |

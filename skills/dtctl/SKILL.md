@@ -16,7 +16,7 @@ dtctl commands                          # compact overview: verbs, resources, su
 # dtctl commands --brief                 # + mutating/access/scopes + flag types
 # dtctl commands --full                  # exhaustive catalog: descriptions, flag defaults, global flags
 dtctl config current-context            # active context
-dtctl config describe-context $(dtctl config current-context) --plain  # env URL + safety level
+dtctl config describe-context "$(dtctl config current-context --no-agent)" --plain  # env URL + safety level
 dtctl auth status --plain               # token type (OAuth vs API/platform) + safety level
 dtctl inventory                         # what data exists HERE: fetchable objects, buckets, entity census, capabilities
 ```
@@ -55,6 +55,7 @@ Resources and aliases are discoverable via `dtctl commands` (run at init). They 
 | get / describe | `dtctl get workflows --mine` · `dtctl describe workflow <id>` |
 | apply / edit / delete | `dtctl apply -f wf.yaml --set env=prod` · `dtctl delete workflow <id>` |
 | exec | `dtctl exec function <id> --payload '{...}'` · `dtctl exec analyzer <id> --input '{...}'` (also workflow, copilot) |
+| exec profiling | `dtctl exec profiling hotspots PROCESS-xxx` · `dtctl exec profiling allocations PROCESS-xxx` (allocation pressure, not live heap; survived bytes are bytes × GCs survived, not a size). Reach for it when the question is *why* code is slow, busy, blocked or growing: hot methods, lock/IO waits behind low CPU, a slow endpoint (`--leaf-type service`), background CPU, a memory leak suspect. Metrics show *that*; profiling shows *which code*. (Experimental code-level profiling of a process, not a SERVICE: map a service to its processes first; folded stacks with per-stack running/lock/io/wait; `--view functions` ranks functions by self/total time summed over all stacks (use it for "which function is hot"), `--focus <function>` shows its callers and callees; optional `--leaf-type total\|service\|background`, `--app-only`, `--limit`, `--default-timeframe-start 'now()-1d'`; window at most 2h; `-o json` gives the same rows) |
 | query / wait | `dtctl query "fetch logs \| limit 10"` · `dtctl wait query ... --for=any` |
 | inspect | `dtctl inspect <file> --head 20` · `--tail`, `--page --offset N --limit M`, `--fields a,b`, `--schema`, `--stats`, `--sample N`, `--list` (row access over a spilled result file — no Grail re-query) |
 | logs / history / restore | `dtctl logs workflow-execution <id>` · `dtctl history dashboard <id>` · `dtctl restore dashboard <id> 3` (version is positional; snapshots exist only if the update passed `--create-snapshot`) |
@@ -132,6 +133,8 @@ title: "{{.environment}} Deployment"
 cron: "{{.schedule | default "0 0 * * *"}}"
 ```
 `dtctl apply -f file.yaml --set environment=prod --set schedule="0 6 * * *"`
+
+A variable with no `--set` and no `default` is an error, and so is a `--set` the template does not use.
 
 ## Dashboards
 

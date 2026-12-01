@@ -31,10 +31,12 @@ class SurfaceTest(unittest.TestCase):
             "exec widget                   experimental  since 0.39.0",
             "  --wait                      experimental  since 0.40.0",
         ))
-        self.assertEqual(s["get widgets"], ("stable", False, None, False))
-        self.assertEqual(s["get widgets --old"], ("stable", True, None, False))
-        self.assertEqual(s["exec widget"], ("experimental", False, "0.39.0", False))
-        self.assertEqual(s["exec widget --wait"], ("experimental", False, "0.40.0", False))
+        self.assertEqual(s["get widgets"], ("stable", False, None, False, None))
+        self.assertEqual(s["get widgets --old"],
+                         ("stable", True, None, False, ("0.38.0", "0.40.0")))
+        self.assertEqual(s["exec widget"], ("experimental", False, "0.39.0", False, None))
+        self.assertEqual(s["exec widget --wait"],
+                         ("experimental", False, "0.40.0", False, None))
 
     def test_parses_the_declared_tag(self):
         s = cc.surface(manifest(
@@ -48,9 +50,193 @@ class SurfaceTest(unittest.TestCase):
         ))
         self.assertFalse(s["(global) --agent"][3])
         self.assertTrue(s["(global) --trace"][3])
-        self.assertEqual(s["get widgets --limit"], ("stable", False, None, True))
-        self.assertEqual(s["get widgets --spill"], ("experimental", False, "0.40.0", True))
-        self.assertEqual(s["get widgets --old"], ("stable", True, None, True))
+        self.assertEqual(s["get widgets --limit"], ("stable", False, None, True, None))
+        self.assertEqual(s["get widgets --spill"],
+                         ("experimental", False, "0.40.0", True, None))
+        self.assertEqual(s["get widgets --old"],
+                         ("stable", True, None, True, ("0.38.0", "0.40.0")))
+
+    def test_parses_a_schedule_with_a_replacement(self):
+        s = cc.surface(manifest(
+            "get widgets                   stable",
+            "  --old                       stable  deprecated 0.46.0 → remove 0.48.0, use `--new`",
+        ))
+        self.assertEqual(s["get widgets --old"][4], ("0.46.0", "0.48.0"))
+
+
+class FlagWithdrawalTest(unittest.TestCase):
+    """A stable flag leaves only through a deprecation recorded on the base."""
+
+    def check(self, base, head):
+        return cc.withdrawal_findings(cc.surface(manifest(*base)),
+                                      cc.surface(manifest(*head)))
+
+    def test_removing_a_flag_deprecated_on_the_base_passes(self):
+        removed, _, demoted = self.check(
+            ["get widgets                   stable",
+             "  --old                       stable  deprecated 0.46.0 → remove 0.48.0, use `--new`",
+             "  --new                       stable  (declared)"],
+            ["get widgets                   stable",
+             "  --new                       stable  (declared)"])
+        self.assertEqual((removed, demoted), ([], []))
+
+    def test_removing_a_deprecated_global_flag_passes(self):
+        removed, _, _ = self.check(
+            ["(global)                      stable",
+             "  --old                       stable  deprecated 0.46.0 → remove 0.48.0"],
+            ["(global)                      stable"])
+        self.assertEqual(removed, [])
+
+    def test_removing_an_undeprecated_flag_is_refused(self):
+        removed, _, _ = self.check(
+            ["get widgets                   stable",
+             "  --old                       stable"],
+            ["get widgets                   stable"])
+        self.assertEqual(removed, ["get widgets --old"])
+
+    def test_a_deprecated_sibling_does_not_cover_another_flag(self):
+        removed, _, _ = self.check(
+            ["get widgets                   stable",
+             "  --keep                      stable",
+             "  --old                       stable  deprecated 0.46.0 → remove 0.48.0"],
+            ["get widgets                   stable"])
+        self.assertEqual(removed, ["get widgets --keep"])
+
+    def test_deprecating_a_flag_is_not_a_demotion(self):
+        removed, _, demoted = self.check(
+            ["get widgets                   stable",
+             "  --old                       stable"],
+            ["get widgets                   stable",
+             "  --old                       stable  deprecated 0.48.0 → remove 0.50.0"])
+        self.assertEqual((removed, demoted), ([], []))
+
+    def test_removing_a_deprecated_command_takes_its_flags(self):
+        removed, _, _ = self.check(
+            ["get gadgets                   stable",
+             "get widgets                   stable  deprecated 0.46.0 → remove 0.48.0",
+             "  --limit                     stable"],
+            ["get gadgets                   stable"])
+        self.assertEqual(removed, [])
+
+    def test_a_deprecated_command_that_stays_does_not_cover_its_flags(self):
+        removed, _, _ = self.check(
+            ["get widgets                   stable  deprecated 0.46.0 → remove 0.48.0",
+             "  --limit                     stable"],
+            ["get widgets                   stable  deprecated 0.46.0 → remove 0.48.0"])
+        self.assertEqual(removed, ["get widgets --limit"])
+
+    def test_a_flag_deprecated_only_in_head_cannot_be_removed_in_the_same_change(self):
+        # The base is what was announced; deprecating and removing at once
+        # skips the release that both warns and works.
+        removed, _, _ = self.check(
+            ["get widgets                   stable",
+             "  --old                       stable"],
+            ["get widgets                   stable  deprecated 0.48.0 → remove 0.50.0"])
+        self.assertEqual(removed, ["get widgets --old"])
+
+
+class PrematureRemovalTest(unittest.TestCase):
+    """A deprecated entry may leave only on its schedule."""
+
+    def check(self, base, head, base_version="0.47.0", head_version="0.47.0"):
+        return cc.premature_removals(
+            cc.surface(manifest(*base)), cc.surface(manifest(*head)),
+            cc.parse_version(base_version), cc.parse_version(head_version))
+
+    @staticmethod
+    def flag(schedule):
+        return ["get widgets                   stable",
+                "  --old                       stable  deprecated %s, use `--new`" % schedule]
+
+    HEAD = ["get widgets                   stable"]
+
+    def test_on_time_removal_passes(self):
+        # Deprecated in 0.45.0 (shipped), removal planned in 0.48.0, and this
+        # change ships in the next minor, 0.48.0.
+        self.assertEqual(self.check(self.flag("0.45.0 → remove 0.48.0"), self.HEAD), [])
+
+    def test_removal_past_the_schedule_passes(self):
+        self.assertEqual(self.check(self.flag("0.40.0 → remove 0.42.0"), self.HEAD), [])
+
+    def test_too_early_removal_is_refused(self):
+        out = self.check(self.flag("0.46.0 → remove 0.49.0"), self.HEAD)
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0][0], "get widgets --old")
+        self.assertIn("removed in 0.48.0", out[0][1])
+        self.assertIn("schedules the removal for 0.49.0", out[0][1])
+
+    def test_a_deprecation_that_has_not_shipped_is_refused(self):
+        # Deprecated on main for the next release, then removed before that
+        # release ever went out: nobody was warned.
+        out = self.check(self.flag("0.48.0 → remove 0.48.0"), self.HEAD)
+        self.assertEqual(len(out), 1)
+        self.assertIn("has not shipped yet", out[0][1])
+
+    def test_the_release_pr_ships_in_its_own_version(self):
+        # On release-please's PR the head names the release being cut.
+        base = self.flag("0.45.0 → remove 0.49.0")
+        self.assertEqual(self.check(base, self.HEAD, "0.48.0", "0.49.0"), [])
+        self.assertEqual(len(self.check(base, self.HEAD, "0.48.0", "0.48.1")), 1)
+
+    def test_an_unreadable_schedule_is_refused(self):
+        out = self.check(["get widgets                   stable",
+                          "  --old                       stable  deprecated"], self.HEAD)
+        self.assertEqual(len(out), 1)
+        self.assertIn("no readable schedule", out[0][1])
+
+    def test_a_deprecated_commands_flags_follow_its_schedule(self):
+        base = ["get gadgets                   stable",
+                "get widgets                   stable  deprecated 0.46.0 → remove 0.49.0",
+                "  --limit                     stable"]
+        head = ["get gadgets                   stable"]
+        keys = [k for k, _ in self.check(base, head)]
+        self.assertEqual(keys, ["get widgets", "get widgets --limit"])
+        self.assertIn("via get widgets", dict(self.check(base, head))["get widgets --limit"])
+
+    def test_entries_that_stay_or_were_never_deprecated_are_not_its_business(self):
+        base = ["get widgets                   stable",
+                "  --keep                      stable  deprecated 0.46.0 → remove 0.49.0",
+                "  --gone                      stable"]
+        head = ["get widgets                   stable",
+                "  --keep                      stable  deprecated 0.46.0 → remove 0.49.0"]
+        self.assertEqual(self.check(base, head), [])
+
+
+class ReplacedByGlobalTest(unittest.TestCase):
+    GLOBAL = [
+        "(global)                      stable",
+        "  --context                   stable",
+    ]
+
+    def run_check(self, command, head_global):
+        base = [
+            "(global)                      stable",
+            command + "                   stable",
+            "  --context                   stable",
+        ]
+        head = head_global + [command + "                   stable"]
+        return cc.withdrawal_findings(
+            cc.surface(manifest(*base)), cc.surface(manifest(*head)))
+
+    def test_allowlisted_key_replaced_by_a_stable_global_passes(self):
+        removed, replaced, demoted = self.run_check("auth login", self.GLOBAL)
+        self.assertEqual((removed, demoted), ([], []))
+        self.assertEqual(replaced, ["auth login --context"])
+
+    def test_same_name_stable_global_does_not_exempt_other_removals(self):
+        removed, replaced, _ = self.run_check("get widgets", self.GLOBAL)
+        self.assertEqual(removed, ["get widgets --context"])
+        self.assertEqual(replaced, [])
+
+    def test_allowlisted_key_without_a_stable_global_is_refused(self):
+        for head_global in (
+            ["(global)                      stable"],
+            ["(global)                      stable",
+             "  --context                   experimental  since 0.40.0"],
+        ):
+            removed, replaced, _ = self.run_check("config init", head_global)
+            self.assertEqual(removed, ["config init --context"])
+            self.assertEqual(replaced, [])
 
 
 class UndeclaredTest(unittest.TestCase):

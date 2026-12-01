@@ -14,19 +14,20 @@ import (
 
 // Config model — see sdk/session.
 type (
-	Config         = session.Config
-	NamedContext   = session.NamedContext
-	Context        = session.Context
-	NamedToken     = session.NamedToken
-	Preferences    = session.Preferences
-	ContextOptions = session.ContextOptions
-	Hooks          = session.Hooks
-	SpillConfig    = session.SpillConfig
-	QueryLimits    = session.QueryLimits
-	SafetyLevel    = session.SafetyLevel
-	StabilityLevel = session.StabilityLevel
-	AliasEntry     = session.AliasEntry
-	AliasFile      = session.AliasFile
+	Config              = session.Config
+	KeyringCleanupError = session.KeyringCleanupError
+	NamedContext        = session.NamedContext
+	Context             = session.Context
+	NamedToken          = session.NamedToken
+	Preferences         = session.Preferences
+	ContextOptions      = session.ContextOptions
+	Hooks               = session.Hooks
+	SpillConfig         = session.SpillConfig
+	QueryLimits         = session.QueryLimits
+	SafetyLevel         = session.SafetyLevel
+	StabilityLevel      = session.StabilityLevel
+	AliasEntry          = session.AliasEntry
+	AliasFile           = session.AliasFile
 )
 
 // Safety levels — the shared semantics of a context's safety-level field.
@@ -69,6 +70,10 @@ func LoadFrom(path string) (*Config, error)              { return session.LoadFr
 func LoadFromWithoutExpansion(p string) (*Config, error) { return session.LoadFromWithoutExpansion(p) }
 func LoadWithoutExpansion() (*Config, error)             { return session.LoadWithoutExpansion() }
 func NewConfig() *Config                                 { return session.NewConfig() }
+
+// IsEnvReference reports whether a config value names an environment variable
+// that is resolved at load — see sdk/session.IsEnvReference.
+func IsEnvReference(s string) bool { return session.IsEnvReference(s) }
 
 // Alias name validation (alias data lives in the shared schema; alias
 // execution stays in cmd/).

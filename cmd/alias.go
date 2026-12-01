@@ -51,6 +51,7 @@ Examples:
   dtctl wf-count`,
 	}
 	stability.MarkStable(c)
+	markLocal(c)
 	return c
 }
 
@@ -60,7 +61,7 @@ func newAliasSetCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "set <name> <expansion>",
 		Short: "Create or update an alias",
-		Args:  cobra.ExactArgs(2),
+		Args:  exactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name, expansion := args[0], args[1]
 
@@ -92,6 +93,7 @@ func newAliasListCmd() *cobra.Command {
 		Use:     "list",
 		Short:   "List all aliases",
 		Aliases: []string{"ls"},
+		Args:    noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadConfigRaw(cmdContext(cmd))
 			if err != nil {
@@ -99,10 +101,21 @@ func newAliasListCmd() *cobra.Command {
 			}
 
 			entries := cfg.ListAliases()
-			if len(entries) == 0 {
+			if len(entries) == 0 && !agentMode(cmdContext(cmd)) {
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), "No aliases configured.")
 				fmt.Fprintln(currentStdout(cmdContext(cmd)), "Use 'dtctl alias set <name> <command>' to create one.")
 				return nil
+			}
+
+			if agentMode(cmdContext(cmd)) {
+				// session.AliasEntry has no json tags, and -o json keeps
+				// its Go field names; agent mode gets snake_case keys.
+				items := make([]aliasAgentItem, 0, len(entries))
+				for _, e := range entries {
+					items = append(items, aliasAgentItem{Name: e.Name, Expansion: e.Expansion})
+				}
+				_, err := printAgentResult(cmdContext(cmd), "alias", "list", items)
+				return err
 			}
 
 			printer := newPrinterCtx(cmdContext(cmd))
@@ -120,7 +133,7 @@ func newAliasDeleteCmd() *cobra.Command {
 		Use:     "delete <name> [name...]",
 		Short:   "Delete one or more aliases",
 		Aliases: []string{"rm"},
-		Args:    cobra.MinimumNArgs(1),
+		Args:    minimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadConfigRaw(cmdContext(cmd))
 			if err != nil {
@@ -147,6 +160,7 @@ func newAliasExportCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "export",
 		Short: "Export aliases to a YAML file",
+		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			file, _ := cmd.Flags().GetString("file")
 
@@ -179,6 +193,7 @@ func newAliasImportCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "import",
 		Short: "Import aliases from a YAML file",
+		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			file, _ := cmd.Flags().GetString("file")
 			overwrite, _ := cmd.Flags().GetBool("overwrite")
@@ -227,4 +242,10 @@ func init() {
 // Declared stable: the invocation and output contract of these commands is
 // additive-only. Stable is never implied -- see AGENTS.md "Stability Tiers".
 func init() {
+}
+
+// aliasAgentItem is one alias in agent mode.
+type aliasAgentItem struct {
+	Name      string `json:"name"`
+	Expansion string `json:"expansion"`
 }

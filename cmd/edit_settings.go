@@ -22,9 +22,8 @@ var editSettingCmd = newEditSettingCmd()
 
 func newEditSettingCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "setting <object-id>",
-		Aliases: []string{"settings"},
-		Short:   "Edit a settings object",
+		Use:   "settings <object-id>",
+		Short: "Edit a settings object",
 		Long: `Edit a settings object by opening it in your default editor.
 
 The settings object will be fetched, opened in your editor (defined by EDITOR env var,
@@ -35,16 +34,16 @@ Use --format=json to edit in JSON format.
 
 Examples:
   # Edit a settings object in YAML (default)
-  dtctl edit setting vu9U3hXa3q0AAAABABRidWlsdGluOnJ1bS53ZWIubmFtZQ...
+  dtctl edit settings vu9U3hXa3q0AAAABABRidWlsdGluOnJ1bS53ZWIubmFtZQ...
 
   # Edit a settings object in JSON
-  dtctl edit setting vu9U3hXa3q0AAAABABRidWlsdGluOnJ1bS53ZWIubmFtZQ... --format=json
+  dtctl edit settings vu9U3hXa3q0AAAABABRidWlsdGluOnJ1bS53ZWIubmFtZQ... --format=json
 
   # Validate the edited value against the API without saving
   # (the editor still opens; changes are validated but not persisted)
-  dtctl edit setting vu9U3hXa3q0AAAABABRidWlsdGluOnJ1bS53ZWIubmFtZQ... --validate-only
+  dtctl edit settings vu9U3hXa3q0AAAABABRidWlsdGluOnJ1bS53ZWIubmFtZQ... --validate-only
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			identifier := args[0]
 			validateOnly, _ := cmd.Flags().GetBool("validate-only")

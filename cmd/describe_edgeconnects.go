@@ -25,7 +25,7 @@ Examples:
   dtctl describe edgeconnect <id>
   dtctl describe ec <id>
 `,
-		Args: cobra.ExactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ecID := args[0]
 
@@ -42,7 +42,7 @@ Examples:
 			}
 
 			// For table output, show detailed human-readable information
-			if outputFormat(cmdContext(cmd)) == "table" {
+			if humanView(cmdContext(cmd)) {
 				const w = 10
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "ID:", w, "%s", ec.ID)
 				output.FprintDescribeKV(currentStdout(cmdContext(cmd)), "Name:", w, "%s", ec.Name)
