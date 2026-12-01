@@ -551,6 +551,47 @@ func TestScopesForInvocation_UnlistedCommandIsUnchanged(t *testing.T) {
 	require.Equal(t, wantReq, req)
 }
 
+// TestCopilotChatRequiresConversationScope holds exec copilot, which runs a
+// call itself, to its own scope although its resource is not in the verb's
+// resource list; a group that only asks for a subcommand stays scope-free.
+func TestCopilotChatRequiresConversationScope(t *testing.T) {
+	for args, want := range map[string][]string{
+		"exec copilot": {"davis-copilot:conversations:execute"},
+		"create aws":   nil,
+		"get gcp":      nil,
+	} {
+		cmd, _, err := rootCmd.Find(strings.Fields(args))
+		require.NoError(t, err, args)
+		verb, resource := verbResource(cmd)
+		got, req := scopesForInvocation(cmd, verb, resource)
+		if want == nil {
+			require.Equal(t, scopeRequirementNone, req, args)
+			continue
+		}
+		require.Equal(t, scopeRequirementKnown, req, args)
+		require.Equal(t, want, got, args)
+	}
+}
+
+// TestCopilotSkillsRequireTheirOwnScope holds the CoPilot skills under exec
+// copilot to the scope each operation declares, not the conversation scope
+// of their parent: --check-scopes finds a command nested below a resource by
+// its whole path.
+func TestCopilotSkillsRequireTheirOwnScope(t *testing.T) {
+	for skill, want := range map[string]string{
+		"nl2dql":          "davis-copilot:nl2dql:execute",
+		"dql2nl":          "davis-copilot:dql2nl:execute",
+		"document-search": "davis-copilot:document-search:execute",
+	} {
+		cmd, _, err := rootCmd.Find([]string{"exec", "copilot", skill})
+		require.NoError(t, err, skill)
+		verb, resource := verbResource(cmd)
+		got, req := scopesForInvocation(cmd, verb, resource)
+		require.Equal(t, scopeRequirementKnown, req, skill)
+		require.Equal(t, []string{want}, got, skill)
+	}
+}
+
 func TestScopePreflight_FlagScopeReachesTheVerdict(t *testing.T) {
 	cmd, _, err := rootCmd.Find([]string{"get", "dashboards"})
 	require.NoError(t, err)

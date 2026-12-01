@@ -388,6 +388,9 @@ func scopesForInvocation(c *cobra.Command, verb, resource string) ([]string, sco
 			}
 		}
 	}
+	if req == scopeRequirementNone {
+		required, req = nestedScopesIn(c, verb)
+	}
 	extra := flagContributedScopes(c, verb, resource)
 	if len(extra) == 0 || req != scopeRequirementKnown {
 		// Augmenting anything but a known requirement would invent one: a per-call
@@ -576,6 +579,32 @@ func attachedDevelopmentVerb(root *cobra.Command, verb string) bool {
 		}
 	}
 	return false
+}
+
+// nestedScopesIn looks c up in the catalog by its whole path below the verb,
+// for a command nested below a resource (exec copilot nl2dql), which the
+// verb's resources do not list. It reports the scopes of c's own node only:
+// an ancestor's entry is not c's requirement.
+func nestedScopesIn(c *cobra.Command, verb string) ([]string, scopeRequirement) {
+	if isRefusal(c) {
+		// A group that only asks for a subcommand (create aws) calls no API.
+		return nil, scopeRequirementNone
+	}
+	var path []string
+	for n := c; n.HasParent() && n.Parent().HasParent(); n = n.Parent() {
+		path = append([]string{n.Name()}, path...)
+	}
+	node, ok := scopeCatalog()[verb]
+	for _, name := range path {
+		if !ok {
+			return nil, scopeRequirementNone
+		}
+		node, ok = node.Subcommands[name]
+	}
+	if ok && len(path) > 0 && len(node.RequiredScopes) > 0 {
+		return node.RequiredScopes, scopeRequirementKnown
+	}
+	return nil, scopeRequirementNone
 }
 
 // resolvePerCallScopes resolves the scopes this specific invocation needs, for a
