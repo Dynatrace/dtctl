@@ -186,6 +186,8 @@ aliases:
 	require.NoError(t, err)
 	defer func() { _ = os.Chdir(origWd) }()
 	require.NoError(t, os.Chdir(tmpDir))
+	// TestMain pins DTCTL_CONFIG; clear it so Load discovers the local file.
+	t.Setenv(config.EnvConfig, "")
 
 	cfg, err := config.Load()
 	require.NoError(t, err)

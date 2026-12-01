@@ -29,6 +29,9 @@ func chdirWithLocalConfig(t *testing.T) (projectDir, globalPath string) {
 	t.Cleanup(xdg.Reload)
 	t.Setenv("XDG_CONFIG_HOME", xdgHome)
 	xdg.Reload()
+	// TestMain pins DTCTL_CONFIG so Run-level tests never discover a host
+	// config; clear it here so auto-discovery can find the local .dtctl.yaml.
+	t.Setenv(config.EnvConfig, "")
 
 	local := `apiVersion: dtctl.io/v1
 kind: Config

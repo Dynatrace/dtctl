@@ -44,6 +44,12 @@ import (
 // the environment, so a developer who exports one would see failures that CI does
 // not show. A test that needs one sets it with t.Setenv.
 //
+// After the scrub it pins DTCTL_CONFIG to a minimal file of the binary's own.
+// Clearing the variable alone would let Load walk from the working directory
+// (or fall back to the global config) and pick up a developer's .dtctl.yaml —
+// including a context-bound query profile that masks commands such as logs.
+// Tests that exercise discovery clear the pin with t.Setenv(config.EnvConfig, "").
+//
 // And it gives the binary a data directory of its own. With the keyring off,
 // tokens go to a file store under XDG_DATA_HOME, and the xdg package reads
 // that variable once: a test that sets it with t.Setenv alone keeps using the
@@ -79,6 +85,17 @@ func TestMain(m *testing.M) {
 	if err := os.Setenv("XDG_DATA_HOME", dataHome); err != nil {
 		panic(err)
 	}
+	configHome, err := os.MkdirTemp("", "dtctl-cmd-test-config-")
+	if err != nil {
+		panic(err)
+	}
+	configPath := filepath.Join(configHome, "config.yaml")
+	if err := os.WriteFile(configPath, []byte("contexts: []\n"), 0o600); err != nil {
+		panic(err)
+	}
+	if err := os.Setenv(config.EnvConfig, configPath); err != nil {
+		panic(err)
+	}
 	xdg.Reload()
 	authBrowserFlowFunc = func(context.Context, *auth.OAuthFlow) (*auth.TokenSet, error) {
 		return nil, errors.New("browser login is disabled in tests")
@@ -86,6 +103,7 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	// os.Exit runs no deferred call.
 	_ = os.RemoveAll(dataHome)
+	_ = os.RemoveAll(configHome)
 	os.Exit(code)
 }
 
@@ -124,24 +142,34 @@ func TestDataDirectoryIsNotTheDevelopersOwn(t *testing.T) {
 const agentEnvChildMarker = "CMD_TEST_AGENT_ENV_CHILD"
 
 // TestAgentEnvIsClearedByTestMain: TestMain must unset every agent-detection
-// variable and every DTCTL_* variable, so a suite run from inside an AI agent
-// session or a configured developer shell behaves like CI. CI sets none of them,
-// so the guard re-executes the test binary with some set and asserts the child
-// sees none.
+// variable and every inherited DTCTL_* variable, so a suite run from inside an
+// AI agent session or a configured developer shell behaves like CI. CI sets none
+// of them, so the guard re-executes the test binary with some set and asserts
+// the child sees none — except DTCTL_DISABLE_KEYRING and the DTCTL_CONFIG pin
+// TestMain installs so discovery cannot reach a host config.
 func TestAgentEnvIsClearedByTestMain(t *testing.T) {
 	if os.Getenv(agentEnvChildMarker) != "" {
 		if info := aidetect.Detect(); info.Detected {
 			t.Fatalf("agent %q is still detected: TestMain must unset every aidetect.EnvVars() variable", info.Name)
 		}
 		for _, kv := range os.Environ() {
-			if name, _, _ := strings.Cut(kv, "="); isDTCTLVar(name) && name != config.EnvDisableKeyring {
-				t.Errorf("%s is still set: TestMain must unset every DTCTL_* variable", name)
+			name, _, _ := strings.Cut(kv, "=")
+			if !isDTCTLVar(name) || name == config.EnvDisableKeyring || name == config.EnvConfig {
+				continue
 			}
+			t.Errorf("%s is still set: TestMain must unset every inherited DTCTL_* variable", name)
+		}
+		cfg := os.Getenv(config.EnvConfig)
+		if cfg == "" {
+			t.Fatal("DTCTL_CONFIG is not set: TestMain must pin it so discovery cannot reach a host config")
+		}
+		if !strings.Contains(cfg, "dtctl-cmd-test-config-") {
+			t.Fatalf("DTCTL_CONFIG is %s, not a file TestMain created", cfg)
 		}
 		return
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestAgentEnvIsClearedByTestMain$", "-test.count=1")
-	cmd.Env = append(os.Environ(), agentEnvChildMarker+"=1", "AI_AGENT=claude-code", "CLAUDECODE=1", "DTCTL_OUTPUT=json", "DTCTL_PLAIN=1", "dtctl_context=mixed-case")
+	cmd.Env = append(os.Environ(), agentEnvChildMarker+"=1", "AI_AGENT=claude-code", "CLAUDECODE=1", "DTCTL_OUTPUT=json", "DTCTL_PLAIN=1", "dtctl_context=mixed-case", "DTCTL_CONFIG=/host/leaked.yaml")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("child run failed: %v\n%s", err, out)
 	}

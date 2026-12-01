@@ -209,7 +209,7 @@ func runFileFlagProbe(serverURL string, p fileFlagProbe) []recordedRead {
 	return rec.reads
 }
 
-func runProbe(serverURL string, argv []string, fsys *recordingFS, stdin io.Reader) {
+func runProbe(serverURL string, argv []string, fsys *recordingFS, stdin io.Reader) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
@@ -220,7 +220,7 @@ func runProbe(serverURL string, argv []string, fsys *recordingFS, stdin io.Reade
 	if cfg := os.Getenv(config.EnvConfig); cfg != "" {
 		env[config.EnvConfig] = cfg
 	}
-	Run(argv, RunOptions{
+	return Run(argv, RunOptions{
 		Concurrent: true,
 		Session: &Session{
 			EnvironmentURL: serverURL,
@@ -442,17 +442,24 @@ func TestIsolateProbeHostPreservesAncestorConfig(t *testing.T) {
 	require.NoError(t, os.Mkdir(work, 0o700))
 
 	isolateProbeHost(t)
+	pinned := os.Getenv(config.EnvConfig)
+	require.NotEmpty(t, pinned)
 	// Put the probe under the ancestor so FindLocalConfig would reach it if the
 	// session overlay dropped the pin (the TMPDIR-under-repo layout in the wild).
 	t.Chdir(work)
 	require.Equal(t, ancestorCfg, config.FindLocalConfig(),
 		"precondition: discovery from the workdir must see the ancestor config")
 
-	runProbe("https://example.apps.dynatrace.com",
+	code := runProbe("https://example.apps.dynatrace.com",
 		[]string{"config", "set", "preferences.editor", "vim"},
 		&recordingFS{},
 		&recordingReader{r: strings.NewReader("")},
 	)
+	require.Zero(t, code, "config set must succeed; a failed probe would leave the ancestor unchanged for the wrong reason")
+
+	written, err := config.LoadFrom(pinned)
+	require.NoError(t, err)
+	require.Equal(t, "vim", written.Preferences.Editor, "editor must be saved to the pinned config, not an ancestor")
 
 	after, err := os.ReadFile(ancestorCfg)
 	require.NoError(t, err)
