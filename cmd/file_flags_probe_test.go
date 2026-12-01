@@ -40,7 +40,11 @@ func isolateProbeHost(t *testing.T) {
 	for _, v := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
 		t.Setenv(v, t.TempDir())
 	}
-	t.Setenv("DTCTL_CONFIG", "")
+	// Pin the config to a file of its own. Clearing DTCTL_CONFIG would let
+	// discovery walk up from the working directory, and t.TempDir() can sit
+	// under a .dtctl.yaml when TMPDIR points into a repository, which the
+	// config-mutating probes would then rewrite.
+	t.Setenv("DTCTL_CONFIG", filepath.Join(t.TempDir(), "config"))
 	xdg.Reload()
 	t.Chdir(t.TempDir())
 }
@@ -388,4 +392,15 @@ func dedupe(s []string) []string {
 		}
 	}
 	return out
+}
+
+// TestIsolateProbeHostPinsConfig guards against config discovery reaching a
+// .dtctl.yaml above the temporary working directory.
+func TestIsolateProbeHostPinsConfig(t *testing.T) {
+	isolateProbeHost(t)
+	cfg := os.Getenv(config.EnvConfig)
+	require.NotEmpty(t, cfg)
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+	require.NotEqual(t, wd, filepath.Dir(cfg), "config is pinned to its own temporary directory")
 }
