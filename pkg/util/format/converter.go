@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -53,16 +54,19 @@ func DetectFormat(data []byte) (Format, error) {
 // YAMLToJSON converts YAML data to JSON. Object keys keep the order they have
 // in the YAML document (see keyorder.go).
 func YAMLToJSON(yamlData []byte) ([]byte, error) {
-	// Parse YAML
-	var data interface{}
-	if err := yaml.Unmarshal(yamlData, &data); err != nil {
+	// Parse YAML once, into the node tree that supplies the key order, and
+	// decode the values from that tree rather than parsing the text again.
+	var node yaml.Node
+	if err := yaml.Unmarshal(yamlData, &node); err != nil {
 		return nil, fmt.Errorf("invalid YAML: %w", err)
 	}
-
-	// The same document as a node tree supplies the key order. It parsed
-	// above, so this cannot fail in practice; without it, keys are sorted.
-	var node yaml.Node
-	_ = yaml.Unmarshal(yamlData, &node)
+	// An empty document leaves the tree empty, and its value nil, as before.
+	var data interface{}
+	if node.Kind != 0 {
+		if err := node.Decode(&data); err != nil {
+			return nil, fmt.Errorf("invalid YAML: %w", err)
+		}
+	}
 
 	// Convert to JSON
 	var buf bytes.Buffer
@@ -156,7 +160,66 @@ func exactNumbers(v any) any {
 
 // ValidateAndConvert validates input data and converts it to JSON
 // It auto-detects the format and converts YAML to JSON if needed
+//
+// It decides every input as detectThenConvert does, with the same output and
+// the same message, but parses it once where the two steps cannot disagree:
+// DetectFormat judges the input without the whitespace around it, and the
+// conversion parses all of it again.
 func ValidateAndConvert(data []byte) ([]byte, error) {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 {
+		return nil, fmt.Errorf("empty data")
+	}
+	lead := len(data) - len(bytes.TrimLeftFunc(data, unicode.IsSpace))
+	before, after := data[:lead], data[lead+len(trimmed):]
+
+	if trimmed[0] == '{' || trimmed[0] == '[' {
+		// DetectFormat's own test for JSON: a decode, not json.Valid, which
+		// also accepts what does not decode, such as a number beyond float64.
+		var js interface{}
+		if err := json.Unmarshal(trimmed, &js); err == nil {
+			// Around plain whitespace, all of data decodes as trimmed did.
+			// Around other whitespace, such as a no-break space, it is decoded
+			// again to keep its refusal.
+			if !onlyOf(before, plainSpace) || !onlyOf(after, plainSpace) {
+				if err := json.Unmarshal(data, &js); err != nil {
+					return nil, fmt.Errorf("invalid JSON: %w", err)
+				}
+			}
+			return data, nil
+		}
+	}
+
+	// YAML. With nothing before the text and only plain whitespace after it,
+	// the trimmed text and all of data are the same document, so one parse
+	// decides. That holds for UTF-8 only: after a UTF-16 byte order mark, a
+	// trailing byte belongs to a character. Otherwise, and whenever the parse
+	// fails, the two steps run, so that every refusal keeps its message.
+	utf16 := bytes.HasPrefix(data, []byte{0xfe, 0xff}) || bytes.HasPrefix(data, []byte{0xff, 0xfe})
+	if utf16 || len(before) > 0 || !onlyOf(after, plainSpace) {
+		return detectThenConvert(data)
+	}
+	var node yaml.Node
+	if err := yaml.Unmarshal(data, &node); err != nil {
+		return detectThenConvert(data)
+	}
+	var value interface{}
+	if node.Kind != 0 {
+		if err := node.Decode(&value); err != nil {
+			return detectThenConvert(data)
+		}
+	}
+	var buf bytes.Buffer
+	if err := orderedJSONFromYAML(&buf, value, &node); err != nil {
+		return nil, fmt.Errorf("failed to convert to JSON: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// detectThenConvert is ValidateAndConvert in two steps: DetectFormat, then
+// the conversion of the format it detected. ValidateAndConvert runs it
+// wherever one parse could decide differently.
+func detectThenConvert(data []byte) ([]byte, error) {
 	format, err := DetectFormat(data)
 	if err != nil {
 		return nil, err
@@ -182,6 +245,19 @@ func ValidateAndConvert(data []byte) ([]byte, error) {
 	default:
 		return nil, fmt.Errorf("unsupported format: %s", format)
 	}
+}
+
+// plainSpace is the whitespace JSON and YAML both allow around a document.
+const plainSpace = " \t\n\r"
+
+// onlyOf reports whether every byte of b is one of set.
+func onlyOf(b []byte, set string) bool {
+	for _, c := range b {
+		if strings.IndexByte(set, c) < 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // PrettyJSON formats JSON with indentation
