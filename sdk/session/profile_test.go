@@ -16,12 +16,37 @@ func TestSegmentPrefix(t *testing.T) {
 		{"", "get", false}, // empty prefix never matches
 		{"get", "", false}, // empty path
 		{"exec analyzer", "exec analyzer foo", true},
+		{" get\t", "get  workflows ", true}, // any run of whitespace separates segments
+		{"get workflows", "get workflowsx", false},
+		{"get\u00a0workflows", "get workflows", true}, // a Unicode space separates too
+		{"get", "\u00a0get workflows", true},
+		{"get", "get\u2028workflows", true},
+		{"get", "get\u00e9", false},
 	}
 	for _, tt := range tests {
 		if got := segmentPrefix(tt.prefix, tt.path); got != tt.want {
 			t.Errorf("segmentPrefix(%q, %q) = %v, want %v", tt.prefix, tt.path, got, tt.want)
 		}
 	}
+}
+
+// segmentPrefix compares the strings in place where segmentPrefixFields
+// splits them. It must decide every input as the split does.
+func FuzzSegmentPrefix(f *testing.F) {
+	for _, c := range [][2]string{
+		{"get", "get workflows"}, {"get", "getterm"}, {"", "get"}, {"get workflows", "get"},
+		{" get\t", "get  workflows "}, {"apply extension-config", "apply"},
+		{"a\u00a0b", "a b"}, {"a b", "a\u00a0b"}, {"a", "\u00a0a"}, {"a", "a\u0085b"},
+		{"\u00e9", "\u00e9 x"}, {"\u3000a", "a"}, {"a\xff", "a\xff b"}, {"a", "a\v"},
+		{"a b", "a b c"}, {"a b", "a bc"}, {"ab", "a b"},
+	} {
+		f.Add(c[0], c[1])
+	}
+	f.Fuzz(func(t *testing.T, prefix, path string) {
+		if got, want := segmentPrefix(prefix, path), segmentPrefixFields(prefix, path); got != want {
+			t.Errorf("segmentPrefix(%q, %q) = %v, strings.Fields gives %v", prefix, path, got, want)
+		}
+	})
 }
 
 func TestProfileAllows(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // ProfileEnvVar is the environment variable that selects the active command
@@ -226,7 +227,50 @@ func (p *Profile) grants(path string) bool {
 // path. Segments are split on whitespace, so "get" is a prefix of "get
 // workflows" but not of an unrelated "getterm"-style command. An empty prefix
 // never matches (the root command is handled separately by the caller).
+//
+// Building the command tree calls it for every command against every entry,
+// several times, so it compares the two strings in place, byte by byte, and
+// stops at the first difference. On reaching a byte outside ASCII, which may
+// start a Unicode space, it splits the strings as strings.Fields does.
 func segmentPrefix(prefix, path string) bool {
+	i, j := 0, 0
+	matched := false
+	for {
+		for i < len(prefix) && asciiSpace[prefix[i]] {
+			i++
+		}
+		for j < len(path) && asciiSpace[path[j]] {
+			j++
+		}
+		if i == len(prefix) {
+			return matched
+		}
+		for ; i < len(prefix) && !asciiSpace[prefix[i]]; i, j = i+1, j+1 {
+			switch {
+			case prefix[i] >= utf8.RuneSelf || j < len(path) && path[j] >= utf8.RuneSelf:
+				return segmentPrefixFields(prefix, path)
+			case j == len(path) || path[j] != prefix[i]:
+				return false
+			}
+		}
+		// The prefix's segment ended; the path's must end with it.
+		switch {
+		case j == len(path) || asciiSpace[path[j]]:
+			matched = true
+		case path[j] >= utf8.RuneSelf:
+			return segmentPrefixFields(prefix, path)
+		default:
+			return false
+		}
+	}
+}
+
+// asciiSpace marks the ASCII bytes unicode.IsSpace reports as space.
+var asciiSpace = [256]bool{'\t': true, '\n': true, '\v': true, '\f': true, '\r': true, ' ': true}
+
+// segmentPrefixFields is segmentPrefix for strings that may hold a Unicode
+// space.
+func segmentPrefixFields(prefix, path string) bool {
 	ps := strings.Fields(prefix)
 	xs := strings.Fields(path)
 	if len(ps) == 0 || len(ps) > len(xs) {
