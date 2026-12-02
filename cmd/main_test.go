@@ -50,6 +50,12 @@ import (
 // including a context-bound query profile that masks commands such as logs.
 // Tests that exercise discovery clear the pin with t.Setenv(config.EnvConfig, "").
 //
+// It also points XDG_CONFIG_HOME at a directory of the binary's own. Clearing
+// the pin marks a discovered local config with markLocal, which loads the
+// global config for host bindings — and that global file may hold inline
+// credentials. Isolating the config home (and reloading xdg) keeps those
+// host credentials out of the suite, matching issue #826.
+//
 // And it gives the binary a data directory of its own. With the keyring off,
 // tokens go to a file store under XDG_DATA_HOME, and the xdg package reads
 // that variable once: a test that sets it with t.Setenv alone keeps using the
@@ -87,6 +93,9 @@ func TestMain(m *testing.M) {
 	}
 	configHome, err := os.MkdirTemp("", "dtctl-cmd-test-config-")
 	if err != nil {
+		panic(err)
+	}
+	if err := os.Setenv("XDG_CONFIG_HOME", configHome); err != nil {
 		panic(err)
 	}
 	configPath := filepath.Join(configHome, "config.yaml")
@@ -132,6 +141,34 @@ func TestDataDirectoryIsNotTheDevelopersOwn(t *testing.T) {
 		// xdg still holds the path it read before, which is the binary's.
 		if !inside() {
 			t.Fatalf("the data directory is %s, outside %s", config.DataDir(), dataHome)
+		}
+	})
+}
+
+// TestConfigDirectoryIsNotTheDevelopersOwn: markLocal loads the global config
+// for host bindings, so the test binary must own XDG_CONFIG_HOME — otherwise a
+// discovery test that clears the DTCTL_CONFIG pin would read the developer's
+// inline credentials (issue #826).
+func TestConfigDirectoryIsNotTheDevelopersOwn(t *testing.T) {
+	configHome := os.Getenv("XDG_CONFIG_HOME")
+	if configHome == "" {
+		t.Fatal("XDG_CONFIG_HOME is not set: TestMain must point it at a directory of the test binary")
+	}
+	if !strings.HasPrefix(filepath.Base(configHome), "dtctl-cmd-test-config-") {
+		t.Fatalf("XDG_CONFIG_HOME is %s, not a directory TestMain created", configHome)
+	}
+	xdg.Reload()
+	inside := func() bool {
+		return strings.HasPrefix(config.ConfigDir(), configHome+string(filepath.Separator))
+	}
+	if !inside() {
+		t.Fatalf("the config directory is %s, outside %s", config.ConfigDir(), configHome)
+	}
+
+	t.Run("a test that sets the variable and nothing else", func(t *testing.T) {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		if !inside() {
+			t.Fatalf("the config directory is %s, outside %s", config.ConfigDir(), configHome)
 		}
 	})
 }

@@ -4,8 +4,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/adrg/xdg"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Dynatrace/dtctl/pkg/config"
@@ -163,7 +165,7 @@ func TestResolveAlias_BuiltinShadowGuard(t *testing.T) {
 // in an auto-discovered local .dtctl.yaml is never honored at resolution time,
 // even though the value is still present in the loaded struct.
 func TestResolveAlias_LocalConfigIgnored(t *testing.T) {
-	// NOT parallel: os.Chdir is process-global and races with other tests.
+	// NOT parallel: os.Chdir and XDG_CONFIG_HOME are process-global.
 	tmpDir := t.TempDir()
 	localConfigPath := filepath.Join(tmpDir, config.LocalConfigName)
 	content := `apiVersion: v1
@@ -182,16 +184,53 @@ aliases:
 		t.Fatalf("write local config: %v", err)
 	}
 
+	// Plant a host-like global config with an inline credential. markLocal
+	// loads the global config for host bindings; without an isolated
+	// XDG_CONFIG_HOME that read would pull the credential into the process
+	// (issue #826). The decoy stays outside the isolated home below.
+	leakedHome := t.TempDir()
+	leakedDir := filepath.Join(leakedHome, "dtctl")
+	require.NoError(t, os.MkdirAll(leakedDir, 0o700))
+	leakedPath := filepath.Join(leakedDir, "config")
+	leakedConfig := `apiVersion: v1
+kind: Config
+tokens:
+  - name: leaked
+    value: dt0c01.LEAKED_INLINE_CREDENTIAL
+contexts:
+  - name: leaked
+    context:
+      environment: https://leaked.apps.dynatrace.com
+      token-ref: leaked
+`
+	require.NoError(t, os.WriteFile(leakedPath, []byte(leakedConfig), 0o600))
+	leakedCfg, err := config.LoadFrom(leakedPath)
+	require.NoError(t, err)
+	require.Len(t, leakedCfg.Tokens, 1, "decoy fixture must carry an inline credential")
+
 	origWd, err := os.Getwd()
 	require.NoError(t, err)
 	defer func() { _ = os.Chdir(origWd) }()
 	require.NoError(t, os.Chdir(tmpDir))
+
+	// Isolate XDG and reload before clearing the pin so discovery cannot
+	// reach the decoy (or developer) global config. Register Cleanup before
+	// Setenv so reload runs after the env var is restored.
+	xdgHome := t.TempDir()
+	t.Cleanup(xdg.Reload)
+	t.Setenv("XDG_CONFIG_HOME", xdgHome)
+	xdg.Reload()
+	require.Equal(t, xdgHome, xdg.ConfigHome)
+	require.True(t, strings.HasPrefix(config.DefaultConfigPath(), xdgHome+string(filepath.Separator)),
+		"markLocal must resolve the global config under the isolated home, not %s", leakedPath)
 	// TestMain pins DTCTL_CONFIG; clear it so Load discovers the local file.
 	t.Setenv(config.EnvConfig, "")
 
 	cfg, err := config.Load()
 	require.NoError(t, err)
 	require.True(t, cfg.IsLocal(), "config must be recognized as local")
+	require.True(t, strings.HasPrefix(config.DefaultConfigPath(), xdgHome+string(filepath.Separator)),
+		"after Load, DefaultConfigPath must still be the isolated home (not the decoy)")
 
 	for _, arg := range []string{"wf", "sh"} {
 		gotArgs, gotShell, err := resolveAlias(context.Background(), []string{arg}, cfg)
