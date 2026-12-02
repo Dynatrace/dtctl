@@ -443,7 +443,7 @@ func executeInner(ctx context.Context, req Request, limits Limits, adm *admissio
 		ExitCode:  code,
 		Stdout:    stdout.Bytes(),
 		Stderr:    stderr.Bytes(),
-		Files:     files.Files(),
+		Files:     files.Take(),
 		Truncated: stdout.truncated || stderr.truncated,
 	}
 

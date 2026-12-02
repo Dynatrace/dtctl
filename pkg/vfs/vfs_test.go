@@ -85,6 +85,32 @@ func TestMapFSWriteAndSnapshot(t *testing.T) {
 	require.Equal(t, []byte("updated"), data)
 }
 
+func TestMapFSTakeHandsOverTheFilesAndKeepsServing(t *testing.T) {
+	m := NewMapFS(map[string][]byte{"in.yaml": []byte("original"), "kept.yaml": []byte("kept")})
+	require.NoError(t, m.WriteFile("./out.yaml", []byte("written"), 0o644))
+	require.NoError(t, m.WriteFile("in.yaml", []byte("updated"), 0o644))
+
+	taken := m.Take()
+	require.Equal(t, map[string][]byte{
+		"in.yaml":   []byte("updated"),
+		"kept.yaml": []byte("kept"),
+		"out.yaml":  []byte("written"),
+	}, taken)
+
+	// A read that arrives after the files were taken still finds them.
+	data, err := m.ReadFile("out.yaml")
+	require.NoError(t, err)
+	require.Equal(t, []byte("written"), data)
+
+	// A write after the files were taken stays in the MapFS: the map that was
+	// handed over is the caller's alone.
+	require.NoError(t, m.WriteFile("late.yaml", []byte("late"), 0o644))
+	require.NoError(t, m.WriteFile("in.yaml", []byte("rewritten"), 0o644))
+	require.NotContains(t, taken, "late.yaml")
+	require.Equal(t, []byte("updated"), taken["in.yaml"])
+	require.Equal(t, []byte("late"), m.Files()["late.yaml"])
+}
+
 func TestMapFSDoesNotRetainInputMap(t *testing.T) {
 	src := map[string][]byte{"a": []byte("one")}
 	m := NewMapFS(src)
