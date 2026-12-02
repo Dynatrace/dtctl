@@ -16,10 +16,10 @@ import (
 // docType is the concrete document type. When empty it is resolved from the
 // payload's "type" field, allowing round-trip apply of documents exported with
 // 'dtctl get document -o yaml'.
-func (a *Applier) applyDocument(data []byte, docType string, opts ApplyOptions) (ApplyResult, error) {
+func (a *Applier) applyDocument(data []byte, docType string, det detected, opts ApplyOptions) (ApplyResult, error) {
 	// Parse to check for ID and name
-	var doc map[string]interface{}
-	if err := json.Unmarshal(data, &doc); err != nil {
+	doc, err := det.object(data)
+	if err != nil {
 		return nil, fmt.Errorf("failed to parse document JSON: %w", err)
 	}
 
@@ -32,7 +32,7 @@ func (a *Applier) applyDocument(data []byte, docType string, opts ApplyOptions) 
 	}
 
 	// Extract and validate content - handle round-trippable format from 'get' command
-	contentData, name, description, validationWarnings := ExtractDocumentContent(data, doc, docType)
+	contentData, content, name, description, validationWarnings := extractDocumentContent(data, doc, docType, true)
 
 	// Labels come from --label flags (opts.Labels) when supplied; otherwise they
 	// ride along in the exported document ('get document -o yaml') so a round-trip
@@ -50,7 +50,7 @@ func (a *Applier) applyDocument(data []byte, docType string, opts ApplyOptions) 
 	}
 
 	// Count tiles/sections for feedback
-	tileCount := countDocumentItems(contentData, docType)
+	tileCount := countItems(content, docType)
 
 	handler := document.NewHandler(a.client)
 
@@ -281,6 +281,15 @@ func extractDocumentLabels(doc map[string]interface{}) []string {
 // (apps such as Notebooks derive e.g. table column order from it).
 // Returns: contentData, name, description, warnings
 func ExtractDocumentContent(data []byte, doc map[string]interface{}, docType string) ([]byte, string, string, []string) {
+	contentData, _, name, description, warnings := extractDocumentContent(data, doc, docType, true)
+	return contentData, name, description, warnings
+}
+
+// extractDocumentContent is ExtractDocumentContent that also returns the
+// decoded form of the content, taken from doc, so that the content need not be
+// decoded again to be counted. Without withBytes it returns no bytes, and
+// spends nothing on extracting and compacting them.
+func extractDocumentContent(data []byte, doc map[string]interface{}, docType string, withBytes bool) ([]byte, map[string]interface{}, string, string, []string) {
 	var warnings []string
 	name, _ := doc["name"].(string)
 	description, _ := doc["description"].(string)
@@ -289,13 +298,18 @@ func ExtractDocumentContent(data []byte, doc map[string]interface{}, docType str
 	if content, hasContent := doc["content"]; hasContent {
 		contentMap, isMap := content.(map[string]interface{})
 		if isMap {
-			rawContent := rawJSONField(data, "content")
+			var rawContent []byte
+			if withBytes {
+				rawContent = rawJSONField(data, "content")
+			}
 			// Check for double-nested content (common mistake)
 			if innerContent, hasInner := contentMap["content"]; hasInner {
 				if inner, ok := innerContent.(map[string]interface{}); ok {
 					warnings = append(warnings, "detected double-nested content (.content.content) - using inner content")
 					contentMap = inner
-					rawContent = rawJSONField(rawContent, "content")
+					if withBytes {
+						rawContent = rawJSONField(rawContent, "content")
+					}
 				}
 			}
 
@@ -313,7 +327,7 @@ func ExtractDocumentContent(data []byte, doc map[string]interface{}, docType str
 				}
 			}
 
-			return compactJSON(rawContent), name, description, warnings
+			return compactIf(withBytes, rawContent), contentMap, name, description, warnings
 		}
 	}
 
@@ -322,19 +336,27 @@ func ExtractDocumentContent(data []byte, doc map[string]interface{}, docType str
 	if docType == "dashboard" {
 		if _, hasTiles := doc["tiles"]; hasTiles {
 			// This is direct content format
-			return compactJSON(data), name, description, warnings
+			return compactIf(withBytes, data), doc, name, description, warnings
 		}
 		warnings = append(warnings, "document has no 'content' or 'tiles' field - structure may be incorrect")
 	} else if docType == "notebook" {
 		if _, hasSections := doc["sections"]; hasSections {
 			// This is direct content format
-			return compactJSON(data), name, description, warnings
+			return compactIf(withBytes, data), doc, name, description, warnings
 		}
 		warnings = append(warnings, "document has no 'content' or 'sections' field - structure may be incorrect")
 	}
 
 	// Fall back to using the whole document as content
-	return compactJSON(data), name, description, warnings
+	return compactIf(withBytes, data), doc, name, description, warnings
+}
+
+// compactIf is compactJSON(data) when the bytes are wanted, and nil otherwise.
+func compactIf(want bool, data []byte) []byte {
+	if !want {
+		return nil
+	}
+	return compactJSON(data)
 }
 
 // rawJSONField returns the raw bytes of a field of a JSON object, or nil if
@@ -365,7 +387,12 @@ func countDocumentItems(contentData []byte, docType string) int {
 	if err := json.Unmarshal(contentData, &content); err != nil {
 		return 0
 	}
+	return countItems(content, docType)
+}
 
+// countItems counts tiles (for dashboards) or sections (for notebooks) in
+// content already decoded.
+func countItems(content map[string]interface{}, docType string) int {
 	if docType == "dashboard" {
 		if tiles, ok := content["tiles"].([]interface{}); ok {
 			return len(tiles)
@@ -454,13 +481,14 @@ func (a *Applier) dryRunDocument(docType string, data []byte, doc map[string]int
 	id, _ := doc["id"].(string)
 
 	// Use the same extraction/validation logic as apply
-	contentData, name, _, warnings := ExtractDocumentContent(data, doc, docType)
+	// A dry run sends nothing, so it needs the content's form, not its bytes.
+	_, content, name, _, warnings := extractDocumentContent(data, doc, docType, false)
 	if name == "" {
 		name = fmt.Sprintf("Untitled %s", docType)
 	}
 
 	// Count tiles/sections
-	tileCount := countDocumentItems(contentData, docType)
+	tileCount := countItems(content, docType)
 
 	// Check if document exists to determine create vs update
 	action := ActionCreated

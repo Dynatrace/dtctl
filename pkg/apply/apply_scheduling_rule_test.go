@@ -70,7 +70,7 @@ func makeSchedulingRuleTestServer(t *testing.T) (*httptest.Server, *client.Clien
 		w.WriteHeader(http.StatusForbidden)
 		w.Write([]byte(`{"error":{"code":403,"message":"forbidden"}}`))
 	})
-	// Used by NewApplier to get current user ID (best-effort, ok to 401).
+	// Looked up for the ownership check of an update (best-effort, ok to 401).
 	mux.HandleFunc("/platform/metadata/v1/user", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 	})

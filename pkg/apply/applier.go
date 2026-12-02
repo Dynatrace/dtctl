@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/Dynatrace/dtctl/pkg/client"
 	"github.com/Dynatrace/dtctl/pkg/hook"
@@ -44,7 +45,12 @@ type Applier struct {
 	client        *client.Client
 	baseURL       string
 	safetyChecker *safety.Checker
+	// currentUserID is the caller's user id once known. resolveUser, when set,
+	// looks it up the first time userID is asked for it, so that a run that
+	// checks no ownership, such as a dry run or a create, makes no call for it.
 	currentUserID string
+	resolveUser   func() string
+	userOnce      sync.Once
 	preApplyHook  string    // hook command (empty = no hook)
 	postApplyHook string    // post-apply hook command (empty = no hook)
 	sourceFile    string    // original filename for hook context
@@ -56,12 +62,43 @@ type Applier struct {
 
 // NewApplier creates a new applier
 func NewApplier(c *client.Client) *Applier {
-	currentUserID, _ := c.CurrentUserID() // Ignore error - will be empty string
 	return &Applier{
-		client:        c,
-		baseURL:       c.BaseURL(),
-		currentUserID: currentUserID,
+		client:  c,
+		baseURL: c.BaseURL(),
+		resolveUser: func() string {
+			id, _ := c.CurrentUserID() // Ignore error - will be empty string
+			return id
+		},
 	}
+}
+
+// userID is the caller's user id, looked up the first time it is needed.
+func (a *Applier) userID() string {
+	a.userOnce.Do(func() {
+		if a.resolveUser != nil {
+			a.currentUserID = a.resolveUser()
+		}
+	})
+	return a.currentUserID
+}
+
+// detected is the object detection decoded from data, handed on to the
+// handler of those bytes so that it need not decode them again. It belongs to
+// one Apply call, which passes it only to a handler that uses it.
+type detected struct {
+	data []byte
+	doc  map[string]interface{}
+}
+
+// object returns data decoded as an object: detection's object when data are
+// the very bytes it decoded, and a fresh decode of data otherwise.
+func (d detected) object(data []byte) (map[string]interface{}, error) {
+	if d.doc != nil && len(data) > 0 && len(data) == len(d.data) && &data[0] == &d.data[0] {
+		return d.doc, nil
+	}
+	var doc map[string]interface{}
+	err := json.Unmarshal(data, &doc)
+	return doc, err
 }
 
 // WithStderr sets where the applier writes its notes, diffs and setup
@@ -155,7 +192,7 @@ func (a *Applier) checkSafety(op safety.Operation, ownership safety.ResourceOwne
 
 // determineOwnership determines resource ownership given an owner ID
 func (a *Applier) determineOwnership(resourceOwnerID string) safety.ResourceOwnership {
-	return safety.DetermineOwnership(resourceOwnerID, a.currentUserID)
+	return safety.DetermineOwnership(resourceOwnerID, a.userID())
 }
 
 // ApplyOptions holds options for apply operation
@@ -233,16 +270,19 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 	// custom document whose content happens to carry a "tasks" field).
 	var resourceType ResourceType
 	var isArray bool
+	var det detected
 	if opts.Type != "" {
 		if bytes.HasPrefix(bytes.TrimSpace(jsonData), []byte("[")) {
 			return nil, fmt.Errorf("--type cannot be used with array input")
 		}
 		resourceType = ResourceDocument
 	} else {
-		resourceType, isArray, err = detectResourceType(jsonData)
+		var doc map[string]interface{}
+		resourceType, isArray, doc, err = detectResourceTypeDecoded(jsonData)
 		if err != nil {
 			return nil, err
 		}
+		det = detected{data: jsonData, doc: doc}
 	}
 
 	// Refuse --admin-access for a non-workflow before anything runs, the
@@ -265,6 +305,8 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 		if err != nil {
 			return nil, fmt.Errorf("failed to inject --id into resource: %w", err)
 		}
+		// Detection decoded the bytes before the id went in.
+		det = detected{}
 	}
 
 	// Run pre-apply hook (if configured and not skipped)
@@ -296,14 +338,20 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 	}
 
 	if opts.DryRun {
-		result, err := a.dryRun(resourceType, jsonData, opts)
+		result, err := a.dryRun(resourceType, jsonData, det, opts)
 		if err != nil {
 			return nil, err
 		}
 		return []ApplyResult{result}, nil
 	}
 
-	results, err := a.applySingle(resourceType, jsonData, opts)
+	// Applied for real, only a document's handler decodes its bytes as an
+	// object. Every other handler decodes them into a type of its own, so it
+	// is not given detection's object to keep alive across its API calls.
+	if !isDocument(resourceType) {
+		det = detected{}
+	}
+	results, err := a.applySingle(resourceType, jsonData, det, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -375,7 +423,7 @@ func checkAdminAccess(resourceType ResourceType, opts ApplyOptions) error {
 }
 
 // applySingle applies a single resource object and returns the result.
-func (a *Applier) applySingle(resourceType ResourceType, jsonData []byte, opts ApplyOptions) ([]ApplyResult, error) {
+func (a *Applier) applySingle(resourceType ResourceType, jsonData []byte, det detected, opts ApplyOptions) ([]ApplyResult, error) {
 	var result ApplyResult
 	var err error
 
@@ -396,13 +444,13 @@ func (a *Applier) applySingle(resourceType ResourceType, jsonData []byte, opts A
 	case ResourceSchedulingRule:
 		result, err = a.applySchedulingRule(jsonData, opts)
 	case ResourceDashboard:
-		result, err = a.applyDocument(jsonData, "dashboard", opts)
+		result, err = a.applyDocument(jsonData, "dashboard", det, opts)
 	case ResourceNotebook:
-		result, err = a.applyDocument(jsonData, "notebook", opts)
+		result, err = a.applyDocument(jsonData, "notebook", det, opts)
 	case ResourceDocument:
 		// Generic document of any type. opts.Type wins when set (--type flag);
 		// otherwise applyDocument resolves the type from the payload's "type" field.
-		result, err = a.applyDocument(jsonData, opts.Type, opts)
+		result, err = a.applyDocument(jsonData, opts.Type, det, opts)
 	case ResourceSLO:
 		result, err = a.applySLO(jsonData)
 	case ResourceBucket:
@@ -477,7 +525,7 @@ func (a *Applier) applyList(resourceType ResourceType, data []byte, opts ApplyOp
 
 	for i, elem := range elements {
 		if opts.DryRun {
-			r, err := a.dryRun(resourceType, elem, opts)
+			r, err := a.dryRun(resourceType, elem, detected{}, opts)
 			if err != nil {
 				errors = append(errors, fmt.Sprintf("item %d: %s", i+1, err))
 				continue
@@ -486,7 +534,7 @@ func (a *Applier) applyList(resourceType ResourceType, data []byte, opts ApplyOp
 			continue
 		}
 
-		itemResults, err := a.applySingle(resourceType, elem, opts)
+		itemResults, err := a.applySingle(resourceType, elem, detected{}, opts)
 		if err != nil {
 			errors = append(errors, fmt.Sprintf("item %d: %s", i+1, err))
 			continue
@@ -512,31 +560,57 @@ func (a *Applier) applyList(resourceType ResourceType, data []byte, opts ApplyOp
 	return results, nil
 }
 
+// isDocument reports whether resources of type t are applied as documents.
+func isDocument(t ResourceType) bool {
+	return t == ResourceDashboard || t == ResourceNotebook || t == ResourceDocument
+}
+
 // detectResourceType determines the resource type from JSON data.
 // Returns the resource type and whether the input is an array of resources.
 func detectResourceType(data []byte) (ResourceType, bool, error) {
-	// Check for array input
+	resourceType, isArray, _, err := detectResourceTypeDecoded(data)
+	return resourceType, isArray, err
+}
+
+// detectResourceTypeDecoded is detectResourceType that also returns the object
+// it decoded, so that the handler need not decode it again: for a single object
+// that was detected, and nil for an array or on an error.
+func detectResourceTypeDecoded(data []byte) (ResourceType, bool, map[string]interface{}, error) {
 	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("[")) {
-		var rawList []json.RawMessage
-		if err := json.Unmarshal(data, &rawList); err != nil {
-			return ResourceUnknown, false, fmt.Errorf("failed to parse JSON array: %w", err)
-		}
-		if len(rawList) == 0 {
-			return ResourceUnknown, false, fmt.Errorf("empty array: cannot detect resource type")
-		}
-		// Detect type from the first element
-		elemType, _, err := detectResourceType(rawList[0])
-		if err != nil {
-			return ResourceUnknown, false, fmt.Errorf("cannot detect resource type from array element: %w", err)
-		}
-		return elemType, true, nil
+		resourceType, isArray, err := detectArrayResourceType(data)
+		return resourceType, isArray, nil, err
 	}
 
 	var raw map[string]interface{}
 	if err := json.Unmarshal(data, &raw); err != nil {
-		return ResourceUnknown, false, fmt.Errorf("failed to parse JSON: %w", err)
+		return ResourceUnknown, false, nil, fmt.Errorf("failed to parse JSON: %w", err)
 	}
+	resourceType, isArray, err := classifyObject(raw)
+	if err != nil {
+		return resourceType, isArray, nil, err
+	}
+	return resourceType, isArray, raw, nil
+}
 
+// detectArrayResourceType detects the type of an array from its first element.
+func detectArrayResourceType(data []byte) (ResourceType, bool, error) {
+	var rawList []json.RawMessage
+	if err := json.Unmarshal(data, &rawList); err != nil {
+		return ResourceUnknown, false, fmt.Errorf("failed to parse JSON array: %w", err)
+	}
+	if len(rawList) == 0 {
+		return ResourceUnknown, false, fmt.Errorf("empty array: cannot detect resource type")
+	}
+	// Detect type from the first element
+	elemType, _, err := detectResourceType(rawList[0])
+	if err != nil {
+		return ResourceUnknown, false, fmt.Errorf("cannot detect resource type from array element: %w", err)
+	}
+	return elemType, true, nil
+}
+
+// classifyObject detects the type of a single object from its decoded fields.
+func classifyObject(raw map[string]interface{}) (ResourceType, bool, error) {
 	// Azure Connection detection (single object)
 	if schema, ok := raw["schemaId"].(string); ok && schema == azureconnection.SchemaID {
 		return ResourceAzureConnection, false, nil
@@ -779,14 +853,14 @@ func rawField(raw map[string]interface{}, key string) (interface{}, bool) {
 
 // dryRun validates what would be applied without actually applying.
 // Returns a DryRunResult with structured information about the planned operation.
-func (a *Applier) dryRun(resourceType ResourceType, data []byte, opts ApplyOptions) (ApplyResult, error) {
-	var doc map[string]interface{}
-	if err := json.Unmarshal(data, &doc); err != nil {
+func (a *Applier) dryRun(resourceType ResourceType, data []byte, det detected, opts ApplyOptions) (ApplyResult, error) {
+	doc, err := det.object(data)
+	if err != nil {
 		return nil, fmt.Errorf("invalid JSON: %w", err)
 	}
 
 	// For documents, check if it would be create or update
-	if resourceType == ResourceDashboard || resourceType == ResourceNotebook || resourceType == ResourceDocument {
+	if isDocument(resourceType) {
 		docType := string(resourceType)
 		if resourceType == ResourceDocument {
 			// Resolve the concrete document type: --type wins, else payload "type".
