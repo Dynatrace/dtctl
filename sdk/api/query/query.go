@@ -390,6 +390,26 @@ func orEmpty(records []map[string]interface{}) []map[string]interface{} {
 	return records
 }
 
+// cancelTimeout bounds the cancel sent for a query whose caller has gone. The
+// request returns only once the cancel has, so the bound is kept short.
+const cancelTimeout = 2 * time.Second
+
+// cancelAfter sends a best-effort cancel for the query behind requestToken once
+// ctx has ended. The cancel runs on a context of its own, detached from ctx but
+// bounded. It must be able to end: dtctl's engine joins a request whose context
+// cannot end to the invocation's, which has ended with the caller, so a cancel
+// sent on context.Background() would be cut off before it left, and the query
+// would run on in Grail.
+//
+// A 401 does not refresh the token: a refresh is not bounded by the cancel's
+// context, and the token served the query's last call moments ago.
+func (h *Handler) cancelAfter(ctx context.Context, requestToken string) {
+	cancelCtx, cancel := context.WithTimeout(
+		httpclient.WithoutTokenRefresh(context.WithoutCancel(ctx)), cancelTimeout)
+	defer cancel()
+	_ = h.Cancel(cancelCtx, requestToken)
+}
+
 // Cancel sends a best-effort cancellation request for a running query.
 func (h *Handler) Cancel(ctx context.Context, requestToken string) error {
 	httpReq := h.client.HTTP().R().SetContext(ctx).
@@ -539,7 +559,7 @@ func (h *Handler) executeAndPoll(ctx context.Context, req ExecuteRequest, opts E
 	// If caller cancelled while execute was in-flight, cancel backend query.
 	if ctx.Err() != nil {
 		if result.RequestToken != "" {
-			_ = h.Cancel(context.Background(), result.RequestToken)
+			h.cancelAfter(ctx, result.RequestToken)
 		}
 		return nil, ctx.Err()
 	}
@@ -583,7 +603,7 @@ func (h *Handler) executeAndPoll(ctx context.Context, req ExecuteRequest, opts E
 		select {
 		case <-pollCtx.Done():
 			if ctx.Err() != nil {
-				_ = h.Cancel(context.Background(), result.RequestToken)
+				h.cancelAfter(ctx, result.RequestToken)
 				return nil, ctx.Err()
 			}
 			if !isRunningState(lastState) {
@@ -610,7 +630,7 @@ func (h *Handler) executeAndPoll(ctx context.Context, req ExecuteRequest, opts E
 			}
 
 			if ctx.Err() != nil {
-				_ = h.Cancel(context.Background(), result.RequestToken)
+				h.cancelAfter(ctx, result.RequestToken)
 				return nil, ctx.Err()
 			}
 			if pollCtx.Err() != nil && !isRunningState(lastState) {

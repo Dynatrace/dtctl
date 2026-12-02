@@ -224,6 +224,8 @@ const refreshWindow = 10 * time.Second
 // expired OAuth access token). The request is retried only when a genuinely
 // new token was obtained; static tokens and failed refreshes surface the
 // original 401. Safe for concurrent requests — one refresh serves them all.
+// A request whose context comes from httpclient.WithoutTokenRefresh is never
+// refreshed: it fails with its 401.
 //
 // resolve runs while tokenMu is held, so Token/SetToken and other 401
 // handling on this client block for its duration — bounded by the refresh
@@ -234,6 +236,9 @@ const refreshWindow = 10 * time.Second
 func (c *Client) EnableTokenRefresh(resolve func(rejected string) (string, error)) {
 	c.http.AddRetryCondition(func(r *resty.Response, err error) bool {
 		if err != nil || r == nil || r.StatusCode() != http.StatusUnauthorized {
+			return false
+		}
+		if r.Request != nil && !httpclient.TokenRefreshAllowed(r.Request.Context()) {
 			return false
 		}
 		c.tokenMu.Lock()
