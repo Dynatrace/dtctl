@@ -24,7 +24,7 @@ func (h *Handler) CreateSDKKey(projectKey, releaseStageKeyOrName string, t SDKKe
 	if err != nil {
 		return nil, err
 	}
-	existing, err := h.ListSDKKeys(projectKey, stage.Key, SDKKeyListOptions{Type: t})
+	existing, err := h.ListSDKKeys(projectKey, stage.Key, SDKKeyListOptions{Types: []SDKKeyType{t}})
 	if err != nil {
 		return nil, err
 	}
