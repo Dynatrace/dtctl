@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -158,4 +159,92 @@ func TestConcurrentWaitForSerializedEndsAtTheDeadline(t *testing.T) {
 	require.Nil(t, res, "the request never ran")
 	require.Less(t, elapsed, budget+500*time.Millisecond, "the wait outlived the request's deadline")
 	require.Zero(t, hits.Load(), "a request that never ran reached its upstream")
+}
+
+// TestConcurrentEndCancelsTheRunningQuery: when the request's budget elapses,
+// or its caller goes away, while a DQL query is still running on Grail, the
+// concurrent engine cancels the query on the backend, as the serialized one
+// does (TestExecute_DurationBudgetCancelsInFlightQuery). The invocation has
+// ended by then, and every request whose context cannot end is joined to the
+// invocation's (see TestConcurrentDeadlineEndsAStalledRequest): a cancel sent
+// on such a context is cut off before it leaves, and the query runs on.
+func TestConcurrentEndCancelsTheRunningQuery(t *testing.T) {
+	// The budget leaves the command ample time to build its tree and start the
+	// query, however loaded the runner; the caller leaves once a poll is in
+	// flight.
+	const budget = 2 * time.Second
+	for name, start := range map[string]func(polling <-chan struct{}) (context.Context, engine.Limits){
+		"the budget elapses": func(<-chan struct{}) (context.Context, engine.Limits) {
+			return context.Background(), engine.Limits{MaxDuration: budget}
+		},
+		"the caller goes away": func(polling <-chan struct{}) (context.Context, engine.Limits) {
+			ctx, cancel := context.WithCancel(context.Background())
+			go func() {
+				<-polling
+				cancel()
+			}()
+			return ctx, engine.Limits{MaxDuration: time.Minute}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			const token = "tok-concurrent-inflight"
+			cancelled := make(chan string, 1)
+			polling := make(chan struct{})
+			var pollingOnce sync.Once
+			release := make(chan struct{})
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/platform/storage/query/v1/query:execute":
+					w.WriteHeader(http.StatusAccepted)
+					_, _ = w.Write([]byte(`{"state":"RUNNING","requestToken":"` + token + `"}`))
+				case "/platform/storage/query/v1/query:poll":
+					// A query that never finishes: each poll is held until the
+					// client gives up, then reports it still running.
+					pollingOnce.Do(func() { close(polling) })
+					select {
+					case <-r.Context().Done():
+					case <-release:
+					case <-time.After(5 * time.Second):
+					}
+					_, _ = w.Write([]byte(`{"state":"RUNNING","requestToken":"` + token + `"}`))
+				case "/platform/storage/query/v1/query:cancel":
+					select {
+					case cancelled <- r.URL.Query().Get("request-token"):
+					default:
+					}
+					w.WriteHeader(http.StatusAccepted)
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			t.Cleanup(upstream.Close)
+			t.Cleanup(func() { close(release) })
+
+			eng := engine.New(engine.Limits{MaxQueued: 8, MaxDuration: time.Minute}, engine.WithConcurrentExecution(2))
+			ctx, limits := start(polling)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				_, _ = eng.ExecuteWithLimits(ctx, tenantRequest(upstream.URL, "tok", `query "fetch logs" --plain`), limits)
+			}()
+			select {
+			case <-done:
+			case <-time.After(20 * time.Second):
+				t.Fatal("the query kept running after its request ended")
+			}
+
+			select {
+			case <-polling:
+			default:
+				t.Fatalf("no query was in flight when the request ended: the %s budget did not cover the command's start", budget)
+			}
+			select {
+			case got := <-cancelled:
+				require.Equal(t, token, got, "the running query must be cancelled on the backend")
+			case <-time.After(2 * time.Second):
+				t.Fatal("the running query was never cancelled on the backend")
+			}
+		})
+	}
 }
