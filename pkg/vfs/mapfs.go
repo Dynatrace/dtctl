@@ -2,6 +2,7 @@ package vfs
 
 import (
 	"io/fs"
+	"maps"
 	"path"
 	"strings"
 	"sync"
@@ -9,7 +10,8 @@ import (
 
 // MapFS is an in-memory FS for embedded invocations: the request's virtual
 // files go in, and anything the invocation writes (writebacks, generated
-// files) can be read back out with Files. Safe for concurrent use.
+// files) can be read back out with Files, or handed over with Take. Safe for
+// concurrent use.
 //
 // Paths are normalized with path.Clean and a stripped leading "/", so
 // "./x.yaml", "x.yaml" and "/x.yaml" address the same entry — a request's
@@ -51,6 +53,21 @@ func (m *MapFS) WriteFile(name string, data []byte, _ fs.FileMode) error {
 	defer m.mu.Unlock()
 	m.files[Key(name)] = append([]byte(nil), data...)
 	return nil
+}
+
+// Take hands over the current contents, keyed by normalized path, without
+// copying the files: the last read of a run, such as the engine's once the
+// command has returned. The MapFS keeps the files under a map of its own, so a
+// read that still arrives finds them, and a write lands there, never in the map
+// Take returned. The MapFS never changes a file's bytes in place, so the two
+// can share them; the caller must not change them in place either while the
+// MapFS is still in use. Files is the snapshot to take when it may be.
+func (m *MapFS) Take() map[string][]byte {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := m.files
+	m.files = maps.Clone(out)
+	return out
 }
 
 // Files returns a snapshot of the current contents, keyed by normalized
