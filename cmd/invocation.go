@@ -317,7 +317,8 @@ func withInvocationEnv(ctx context.Context, cfg *config.Config) *config.Config {
 // from the command's context, so it ends with ctx anyway, or it is a bound the
 // SDK set on purpose: the query execute outlives a cancellation by a short
 // grace so the query it started can still be cancelled on the backend instead
-// of being orphaned (dtctl #621).
+// of being orphaned (dtctl #621), and that cancel, sent once ctx has ended,
+// runs on a bounded context of its own.
 func bindClientContext(c *client.Client, ctx context.Context) {
 	c.HTTP().OnBeforeRequest(func(_ *resty.Client, req *resty.Request) error {
 		if rc := req.Context(); rc.Done() == nil {
