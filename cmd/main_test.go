@@ -68,6 +68,20 @@ func isDTCTLVar(name string) bool {
 	return len(name) >= len("DTCTL_") && strings.EqualFold(name[:len("DTCTL_")], "DTCTL_")
 }
 
+// envWithout returns a copy of environ without entries whose key matches name
+// case-insensitively (Windows environment names are case-insensitive).
+func envWithout(environ []string, name string) []string {
+	out := make([]string, 0, len(environ))
+	for _, kv := range environ {
+		key, _, _ := strings.Cut(kv, "=")
+		if strings.EqualFold(key, name) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
 func TestMain(m *testing.M) {
 	for _, name := range aidetect.EnvVars() {
 		if err := os.Unsetenv(name); err != nil {
@@ -145,16 +159,61 @@ func TestDataDirectoryIsNotTheDevelopersOwn(t *testing.T) {
 	})
 }
 
+// configDirChildMarker tells TestConfigDirectoryIsNotTheDevelopersOwn it is
+// the re-executed child. It must not start with DTCTL_, or TestMain would
+// unset it before the test reads it.
+const configDirChildMarker = "CMD_TEST_CONFIG_DIR_CHILD"
+
 // TestConfigDirectoryIsNotTheDevelopersOwn: markLocal loads the global config
 // for host bindings, so the test binary must own XDG_CONFIG_HOME — otherwise a
 // discovery test that clears the DTCTL_CONFIG pin would read the developer's
-// inline credentials (issue #826).
+// inline credentials (issue #826). The assertion runs in a child started with
+// a decoy host config home and does not call xdg.Reload first, so a missing
+// Reload in TestMain fails instead of being masked.
 func TestConfigDirectoryIsNotTheDevelopersOwn(t *testing.T) {
-	configHome := os.Getenv("XDG_CONFIG_HOME")
-	if configHome == "" {
-		t.Fatal("XDG_CONFIG_HOME is not set: TestMain must point it at a directory of the test binary")
+	if os.Getenv(configDirChildMarker) != "" {
+		configHome := os.Getenv("XDG_CONFIG_HOME")
+		if configHome == "" {
+			t.Fatal("XDG_CONFIG_HOME is not set: TestMain must point it at a directory of the test binary")
+		}
+		if !strings.HasPrefix(filepath.Base(configHome), "dtctl-cmd-test-config-") {
+			t.Fatalf("XDG_CONFIG_HOME is %s, not a directory TestMain created", configHome)
+		}
+		// Do not call xdg.Reload(): the cached path must already be TestMain's
+		// directory. Reloading here would hide a missing Reload in TestMain and
+		// let the decoy host home remain the only failing signal in the env var.
+		if !strings.HasPrefix(config.ConfigDir(), configHome+string(filepath.Separator)) {
+			t.Fatalf("the config directory is %s, outside %s (TestMain must Reload after isolating XDG_CONFIG_HOME)", config.ConfigDir(), configHome)
+		}
+		if !strings.HasPrefix(config.DefaultConfigPath(), configHome+string(filepath.Separator)) {
+			t.Fatalf("DefaultConfigPath is %s, outside %s", config.DefaultConfigPath(), configHome)
+		}
+		return
 	}
-	if !strings.HasPrefix(filepath.Base(configHome), "dtctl-cmd-test-config-") {
+
+	decoyHome := t.TempDir()
+	decoyDir := filepath.Join(decoyHome, "dtctl")
+	if err := os.MkdirAll(decoyDir, 0o700); err != nil {
+		t.Fatalf("mkdir decoy config dir: %v", err)
+	}
+	decoyPath := filepath.Join(decoyDir, "config")
+	if err := os.WriteFile(decoyPath, []byte("contexts: []\n"), 0o600); err != nil {
+		t.Fatalf("write decoy config: %v", err)
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestConfigDirectoryIsNotTheDevelopersOwn$", "-test.count=1")
+	// Drop any inherited XDG_CONFIG_HOME so the decoy is what xdg caches at
+	// process start; TestMain must Setenv+Reload or ConfigDir stays on it.
+	cmd.Env = append(envWithout(os.Environ(), "XDG_CONFIG_HOME"),
+		configDirChildMarker+"=1", "XDG_CONFIG_HOME="+decoyHome)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("child run failed: %v\n%s", err, out)
+	}
+
+	// Parent process: after other tests may have reloaded xdg, restore
+	// TestMain's home and check that Setenv alone does not move ConfigDir.
+	configHome := os.Getenv("XDG_CONFIG_HOME")
+	if configHome == "" || !strings.HasPrefix(filepath.Base(configHome), "dtctl-cmd-test-config-") {
 		t.Fatalf("XDG_CONFIG_HOME is %s, not a directory TestMain created", configHome)
 	}
 	xdg.Reload()
@@ -164,7 +223,6 @@ func TestConfigDirectoryIsNotTheDevelopersOwn(t *testing.T) {
 	if !inside() {
 		t.Fatalf("the config directory is %s, outside %s", config.ConfigDir(), configHome)
 	}
-
 	t.Run("a test that sets the variable and nothing else", func(t *testing.T) {
 		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 		if !inside() {

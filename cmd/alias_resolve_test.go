@@ -208,6 +208,17 @@ contexts:
 	require.NoError(t, err)
 	require.Len(t, leakedCfg.Tokens, 1, "decoy fixture must carry an inline credential")
 
+	// Create every temp directory before chdir, then absolutize. With a
+	// relative GOTMPDIR such as "tmp", t.TempDir() after chdir can fail, and
+	// a relative XDG_CONFIG_HOME stops resolving once the cwd changes.
+	xdgHome := t.TempDir()
+	tmpDir, err = filepath.Abs(tmpDir)
+	require.NoError(t, err)
+	xdgHome, err = filepath.Abs(xdgHome)
+	require.NoError(t, err)
+	leakedPath, err = filepath.Abs(leakedPath)
+	require.NoError(t, err)
+
 	origWd, err := os.Getwd()
 	require.NoError(t, err)
 	defer func() { _ = os.Chdir(origWd) }()
@@ -216,7 +227,6 @@ contexts:
 	// Isolate XDG and reload before clearing the pin so discovery cannot
 	// reach the decoy (or developer) global config. Register Cleanup before
 	// Setenv so reload runs after the env var is restored.
-	xdgHome := t.TempDir()
 	t.Cleanup(xdg.Reload)
 	t.Setenv("XDG_CONFIG_HOME", xdgHome)
 	xdg.Reload()
