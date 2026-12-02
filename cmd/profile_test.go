@@ -369,3 +369,23 @@ func TestApplyProfile_AncestorAnswersMisspelledSubcommand(t *testing.T) {
 		t.Errorf("ran %v; a typo or a block must run nothing", ran)
 	}
 }
+
+// BenchmarkParseUnderProfile parses a query under a profile that lists 180
+// commands, the size of a host's allowlist. Every parse and run builds a tree
+// and matches each of its commands against the profile's entries.
+func BenchmarkParseUnderProfile(b *testing.B) {
+	listed := []string{"query"}
+	walkCommands(rootCmd, func(c *cobra.Command) {
+		if c != rootCmd && !c.HasSubCommands() && len(listed) < 180 {
+			listed = append(listed, commandPathRelative(c, rootCmd))
+		}
+	})
+	opts := ParseOptions{Profile: &config.Profile{Name: "bench", Commands: listed}}
+	argv := []string{"query", "fetch logs | limit 1"}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := Parse(argv, opts); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
