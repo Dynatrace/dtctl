@@ -235,11 +235,23 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 	// The root span covers the entire invocation; shutdown flushes buffered
 	// spans before the process exits (critical for short-lived processes that
 	// OneAgent cannot instrument).
+	//
+	// A concurrent invocation runs inside a host that owns the process's
+	// telemetry: its span joins the trace on the host's context, through the
+	// host's tracer provider, and leaves the process's OTel globals alone.
 	spanName := buildSpanName(spanArgs)
-	safeArgs := extractSafeArgs(spanArgs)
-	tracingCtx, shutdownTracing, tracingErr := tracing.Init(
-		context.Background(), spanName, safeArgs, verbosity(cmdContext(root)),
+	var (
+		tracingCtx      context.Context
+		shutdownTracing func(context.Context)
+		tracingErr      error
 	)
+	if concurrentInvocation(cmdContext(root)) != nil {
+		tracingCtx, shutdownTracing = tracing.Start(cmdContext(root), spanName)
+	} else {
+		tracingCtx, shutdownTracing, tracingErr = tracing.Init(
+			context.Background(), spanName, extractSafeArgs(spanArgs), verbosity(cmdContext(root)),
+		)
+	}
 	setCurrentTracingCtx(cmdContext(root), tracingCtx)
 	rootSpan := trace.SpanFromContext(tracingCtx)
 	defer func() {
@@ -2188,6 +2200,7 @@ func newClientFromConfig(ctx context.Context, cfg *config.Config) (*client.Clien
 	// binding is made here, where the invocation's client is built.
 	if concurrentInvocation(ctx) != nil {
 		bindClientContext(c, ctx)
+		bindTraceContext(c, ctx)
 	}
 
 	// Propagate W3C trace context on every Dynatrace API request.
