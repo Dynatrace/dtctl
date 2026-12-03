@@ -221,21 +221,24 @@ mock environment, with `get workflows`:
 4. **Invocations share a heap.** An out-of-memory kill takes every request in
    flight. The host has to bound memory itself: `GOMEMLIMIT`, a concurrency limit
    sized against the container, and output caps (`Limits.MaxOutputBytes`).
-5. **Host settings still reach requests in a few places.** The `commands`
-   catalog lists plugins found on the host's `PATH`, which carries no tenant
-   data. Tracing is the host's: a concurrent invocation starts its span with
+5. **Host settings still reach requests in a few places.** The `commands` catalog
+   lists plugins found on the host's `PATH`, which carries no tenant data.
+   Tracing is the host's: a concurrent invocation starts its span with
    `tracing.Start`, as a child of the span on the host's context and through the
-   host's tracer provider and propagator, and puts that span on the context of
-   each request it sends, so an instrumented host transport records the calls
-   in the host's trace. It installs no OTel globals and reads no `OTEL_*` or
-   `TRACEPARENT` variable; a host that installs nothing gets no spans. A
-   serialized run still configures the process with `tracing.Init`, as the CLI
-   does. The scrub
-   of `sessionScrubbedEnvVars` is an overlay on the concurrent path, so a
-   `DTCTL_*` variable something reads with `os.Getenv` outside the overlay
-   accessors still sees the host's value: `sdk/session`'s keyring and
-   token-storage switches (`DTCTL_DISABLE_KEYRING`, `DTCTL_TOKEN_STORAGE`),
-   which a sealed session config never reaches. A request's output does not
-   depend on any of them, and a session-backed invocation reads no host config
-   file: alias resolution, the one stage that loads it before the session is
-   consulted, skips the load (`TestSessionInvocationsReadNoHostConfig`).
+   host's tracer provider and propagator. The tree runs on the context that
+   carries that span, and every request it sends gets the span on its context,
+   with the host's baggage when the request carries none, so an instrumented host
+   transport records every call as a child of the invocation's span. The span is
+   named by the command alone (`dtctl query`, never its arguments), since it is
+   exported wherever the host's traces go. It installs no OTel globals and reads
+   no `OTEL_*` or `TRACEPARENT` variable; a host that installs nothing gets no
+   spans. A serialized run still configures the process with `tracing.Init`, as
+   the CLI does. The scrub of `sessionScrubbedEnvVars` is an overlay on the
+   concurrent path, so a `DTCTL_*` variable something reads with `os.Getenv`
+   outside the overlay accessors still sees the host's value: `sdk/session`'s
+   keyring and token-storage switches (`DTCTL_DISABLE_KEYRING`,
+   `DTCTL_TOKEN_STORAGE`), which a sealed session config never reaches. A
+   request's output does not depend on any of them, and a session-backed
+   invocation reads no host config file: alias resolution, the one stage that
+   loads it before the session is consulted, skips the load
+   (`TestSessionInvocationsReadNoHostConfig`).

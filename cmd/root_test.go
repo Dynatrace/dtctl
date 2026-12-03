@@ -30,10 +30,12 @@ import (
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
-// TestBuildSpanName verifies that buildSpanName correctly extracts the verb and
-// resource from a variety of command-line argument slices, including those with
-// leading global flags and their values.
+// TestBuildSpanName verifies that buildSpanName names the command the
+// arguments resolve to, skipping leading global flags and their values, and
+// never includes an argument: the span name is exported wherever the trace
+// goes, and a positional argument can be a query, an id or a path.
 func TestBuildSpanName(t *testing.T) {
+	root := newCommandTree(withInvocation(context.Background(), &invocation{concurrent: true})).root
 	tests := []struct {
 		args []string
 		want string
@@ -68,10 +70,20 @@ func TestBuildSpanName(t *testing.T) {
 		{[]string{"get", "-o"}, "dtctl get"},
 		// Short value-taking flag followed by another flag (not a value).
 		{[]string{"-o", "--plain", "get", "workflows"}, "dtctl get workflows"},
+		// An alias is named by its command.
+		{[]string{"get", "wf"}, "dtctl get workflows"},
+		// A positional argument is never part of the name, whatever it holds:
+		// the query of a query, the id of a get, the path of exec api.
+		{[]string{"query", `fetch logs | filter content == "secret-literal"`}, "dtctl query"},
+		{[]string{"--plain", "query", "fetch logs"}, "dtctl query"},
+		{[]string{"get", "workflow", "wf-123"}, "dtctl get workflows"},
+		{[]string{"exec", "api", "/platform/x?token=abc"}, "dtctl exec api"},
+		// Arguments that name no command are not echoed either.
+		{[]string{"secret-not-a-command"}, "dtctl"},
 	}
 	for _, tt := range tests {
 		t.Run(fmt.Sprintf("args=%v", tt.args), func(t *testing.T) {
-			got := buildSpanName(tt.args)
+			got := buildSpanName(root, tt.args)
 			if got != tt.want {
 				t.Errorf("buildSpanName(%v) = %q, want %q", tt.args, got, tt.want)
 			}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/baggage"
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -20,20 +21,25 @@ import (
 )
 
 // spanTransport answers every request in memory and records, per request, the
-// traceparent header and the span on the request's context: what an
-// instrumented host transport would start its client span from.
+// traceparent header and the span and baggage on the request's context: what
+// an instrumented host transport would start its client span from.
 type spanTransport struct {
 	mu          sync.Mutex
 	traceparent []string
 	parents     []trace.SpanContext
+	baggage     []baggage.Baggage
 }
 
 func (rt *spanTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	rt.mu.Lock()
 	rt.traceparent = append(rt.traceparent, req.Header.Get("Traceparent"))
 	rt.parents = append(rt.parents, trace.SpanContextFromContext(req.Context()))
+	rt.baggage = append(rt.baggage, baggage.FromContext(req.Context()))
 	rt.mu.Unlock()
 	body := `{"buckets":[{"bucketName":"in_memory_bucket","table":"logs","status":"active","retentionDays":35,"version":1,"updatable":true}]}`
+	if strings.HasSuffix(req.URL.Path, "/query:execute") {
+		body = `{"state":"SUCCEEDED","result":{"records":[{"n":1}],"types":[],"metadata":{}}}`
+	}
 	return &http.Response{
 		StatusCode: http.StatusOK,
 		Header:     http.Header{"Content-Type": []string{"application/json"}},
@@ -42,55 +48,85 @@ func (rt *spanTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}, nil
 }
 
+// secretLiteral stands for anything a user may put in a command's arguments.
+const secretLiteral = "secret-literal-4711"
+
 // TestConcurrentExecution_JoinsHostTrace: a host that runs invocations
 // concurrently owns the process's telemetry. An invocation's span is a child
-// of the span on the host's context, recorded by the host's provider; every
-// request it sends carries that trace, in its traceparent and on its context;
-// and the host's provider and propagator are still installed afterwards.
+// of the span on the host's context, recorded by the host's provider and named
+// by its command only; every request it sends carries that trace in its
+// traceparent, and the invocation's span and the host's baggage on its
+// context; and the host's provider and propagator are still installed
+// afterwards.
+//
+// get sends its requests on context.Background(), query on the command's own
+// context: both paths are covered.
 func TestConcurrentExecution_JoinsHostTrace(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	propagator := propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{})
 	otel.SetTracerProvider(provider)
-	otel.SetTextMapPropagator(propagation.TraceContext{})
+	otel.SetTextMapPropagator(propagator)
 	t.Cleanup(func() {
 		otel.SetTracerProvider(noop.NewTracerProvider())
 		otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator())
 		_ = provider.Shutdown(context.Background())
 	})
-
-	rt := &spanTransport{}
-	eng := engine.New(engine.DefaultLimits(), engine.WithConcurrentExecution(2), engine.WithTransport(rt))
-
-	hostCtx, hostSpan := provider.Tracer("host").Start(context.Background(), "host request")
-	res, err := eng.Execute(hostCtx, engine.Request{
-		Command:        "get buckets --plain",
-		EnvironmentURL: "https://tenant.example.invalid",
-		Token:          "tenant-token",
-	})
-	hostSpan.End()
+	member, err := baggage.NewMember("host.key", "host-value")
 	require.NoError(t, err)
-	require.Zero(t, res.ExitCode, "stderr: %s", res.Stderr)
+	hostBaggage, err := baggage.New(member)
+	require.NoError(t, err)
 
-	require.Same(t, provider, otel.GetTracerProvider(), "the invocation replaced the host's tracer provider")
-	require.Equal(t, propagation.TraceContext{}, otel.GetTextMapPropagator(), "the invocation replaced the host's propagator")
+	for _, tc := range []struct {
+		command, span string
+	}{
+		{command: "get buckets --plain", span: "dtctl get buckets"},
+		{command: `query "fetch logs | filter content == \"` + secretLiteral + `\"" --plain`, span: "dtctl query"},
+	} {
+		t.Run(tc.span, func(t *testing.T) {
+			recorder.Reset()
+			rt := &spanTransport{}
+			eng := engine.New(engine.DefaultLimits(), engine.WithConcurrentExecution(2), engine.WithTransport(rt))
 
-	traceID := hostSpan.SpanContext().TraceID()
-	var invocation sdktrace.ReadOnlySpan
-	for _, s := range recorder.Ended() {
-		if s.Name() == "dtctl get buckets" {
-			invocation = s
-		}
-	}
-	require.NotNil(t, invocation, "the host's provider recorded no span for the invocation")
-	require.Equal(t, traceID, invocation.SpanContext().TraceID())
-	require.Equal(t, hostSpan.SpanContext().SpanID(), invocation.Parent().SpanID())
+			hostCtx, hostSpan := provider.Tracer("host").Start(
+				baggage.ContextWithBaggage(context.Background(), hostBaggage), "host request")
+			res, err := eng.Execute(hostCtx, engine.Request{
+				Command:        tc.command,
+				EnvironmentURL: "https://tenant.example.invalid",
+				Token:          "tenant-token",
+			})
+			hostSpan.End()
+			require.NoError(t, err)
+			require.Zero(t, res.ExitCode, "stderr: %s", res.Stderr)
 
-	rt.mu.Lock()
-	defer rt.mu.Unlock()
-	require.NotEmpty(t, rt.parents)
-	for i := range rt.parents {
-		require.Contains(t, rt.traceparent[i], traceID.String(), "request %d left the host's trace", i)
-		require.Equal(t, invocation.SpanContext().SpanID(), rt.parents[i].SpanID(),
-			"request %d's context does not carry the invocation's span", i)
+			require.Same(t, provider, otel.GetTracerProvider(), "the invocation replaced the host's tracer provider")
+			require.Equal(t, propagator, otel.GetTextMapPropagator(), "the invocation replaced the host's propagator")
+
+			traceID := hostSpan.SpanContext().TraceID()
+			var invocation sdktrace.ReadOnlySpan
+			for _, s := range recorder.Ended() {
+				require.NotContains(t, s.Name(), secretLiteral, "a span name carries a command argument")
+				for _, attr := range s.Attributes() {
+					require.NotContains(t, attr.Value.Emit(), secretLiteral, "span attribute %s carries a command argument", attr.Key)
+				}
+				if s.Name() == tc.span {
+					invocation = s
+				}
+			}
+			require.NotNil(t, invocation, "the host's provider recorded no span named %q", tc.span)
+			require.Equal(t, traceID, invocation.SpanContext().TraceID())
+			require.Equal(t, hostSpan.SpanContext().SpanID(), invocation.Parent().SpanID())
+
+			rt.mu.Lock()
+			defer rt.mu.Unlock()
+			require.NotEmpty(t, rt.parents)
+			for i := range rt.parents {
+				require.Contains(t, rt.traceparent[i], traceID.String(), "request %d left the host's trace", i)
+				require.Equal(t, invocation.SpanContext().SpanID(), rt.parents[i].SpanID(),
+					"request %d's context does not carry the invocation's span", i)
+				require.Equal(t, "host-value", rt.baggage[i].Member("host.key").Value(),
+					"request %d's context lost the host's baggage", i)
+			}
+		})
 	}
 }
