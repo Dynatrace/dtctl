@@ -239,17 +239,28 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 	// A concurrent invocation runs inside a host that owns the process's
 	// telemetry: its span joins the trace on the host's context, through the
 	// host's tracer provider, and leaves the process's OTel globals alone.
-	spanName := buildSpanName(spanArgs)
+	spanName := buildSpanName(root, spanArgs)
 	var (
 		tracingCtx      context.Context
 		shutdownTracing func(context.Context)
 		tracingErr      error
 	)
 	if concurrentInvocation(cmdContext(root)) != nil {
+		// tracingErr stays nil: Start creates no exporter, so there is nothing
+		// to fail. Export is the host's, and so are its errors.
 		tracingCtx, shutdownTracing = tracing.Start(cmdContext(root), spanName)
+		// The tree runs on the context that carries the invocation's span, so
+		// a request a command sends on its own context is the span's child,
+		// not the host's. tracingCtx is derived from the command context, so
+		// the invocation and its deadline are unchanged. Every command is
+		// rebound, not only root: a per-invocation tree binds each command to
+		// the invocation's context when it is built (newCommandTree), and
+		// cobra hands a subcommand its parent's context only while its own is
+		// nil.
+		walkCommands(root, func(c *cobra.Command) { c.SetContext(tracingCtx) })
 	} else {
 		tracingCtx, shutdownTracing, tracingErr = tracing.Init(
-			context.Background(), spanName, extractSafeArgs(spanArgs), verbosity(cmdContext(root)),
+			context.Background(), spanName, commandNames(root, spanArgs), verbosity(cmdContext(root)),
 		)
 	}
 	setCurrentTracingCtx(cmdContext(root), tracingCtx)
@@ -2378,65 +2389,36 @@ var shortFlagsTakingValues = map[string]bool{
 }
 
 // buildSpanName derives a safe OTel span name from the supplied command-line
-// arguments (typically the alias-expanded args). Only the verb and resource
-// (first two positional tokens) are included; further positional arguments
-// (e.g. resource IDs or names) and all flag names/values are excluded to avoid
-// leaking sensitive data into trace span names.
+// arguments (typically the alias-expanded args): "dtctl" followed by the names
+// of the command they resolve to on root, e.g. "dtctl get workflows".
 //
-// Leading flags are skipped so that invocations like
-//
-//	dtctl --context prod get workflows
-//
-// correctly produce "dtctl get workflows" instead of just "dtctl".
-// For long flags that accept a separate value token (see flagsTakingValues),
-// and short flags that accept a value (see shortFlagsTakingValues), those
-// value tokens are also skipped.
-func buildSpanName(args []string) string {
-	parts := extractSafeArgs(args)
+// Only command names are used, never an argument: a positional argument can be
+// anything the user typed, such as the DQL of `dtctl query '<dql>'` or the id
+// of `dtctl get workflow <id>`, and a span name is exported wherever the trace
+// goes. An alias resolves to the command's canonical name. Arguments that
+// resolve to no command yield "dtctl".
+func buildSpanName(root *cobra.Command, args []string) string {
+	parts := commandNames(root, args)
 	if len(parts) == 0 {
 		return "dtctl"
 	}
 	return "dtctl " + strings.Join(parts, " ")
 }
 
-// extractSafeArgs returns the first two positional tokens (verb + resource)
-// from the supplied command-line arguments, skipping all flags and their
-// values. The result is safe for use in span names and resource attributes
-// because it never contains flag values, resource IDs, or other potentially
-// sensitive data.
-func extractSafeArgs(args []string) []string {
-	var parts []string
-	i := 0
-	for i < len(args) && len(parts) < 2 {
-		arg := args[i]
-		switch {
-		case strings.HasPrefix(arg, "--"):
-			// Long flag: skip it.
-			i++
-			// For value-taking flags without inline '=' (e.g. --context prod),
-			// also skip the associated value token.
-			flagName := arg
-			if eqIdx := strings.Index(arg, "="); eqIdx >= 0 {
-				flagName = arg[:eqIdx]
-			}
-			if flagsTakingValues[flagName] && !strings.Contains(arg, "=") &&
-				i < len(args) && !strings.HasPrefix(args[i], "-") {
-				i++ // skip the value token
-			}
-		case strings.HasPrefix(arg, "-"):
-			// Short flag (e.g. -v, -o json, -Av).
-			// For value-taking short flags, also skip the next token.
-			i++
-			if shortFlagsTakingValues[arg] &&
-				i < len(args) && !strings.HasPrefix(args[i], "-") {
-				i++ // skip the value token
-			}
-		default:
-			parts = append(parts, arg)
-			i++
-		}
+// commandNames returns the names of the command args resolve to on root, from
+// the first subcommand down, e.g. ["get", "workflows"]. Flags, their values and
+// positional arguments are never part of it. It is nil when args resolve to
+// root itself or to no command at all.
+func commandNames(root *cobra.Command, args []string) []string {
+	found, _, err := root.Find(args)
+	if err != nil || found == nil {
+		return nil
 	}
-	return parts
+	var names []string
+	for c := found; c != nil && c != root; c = c.Parent() {
+		names = append([]string{c.Name()}, names...)
+	}
+	return names
 }
 
 // NewDQLExecutorFromConfig creates a DQL executor from a config and client, with OAuth
