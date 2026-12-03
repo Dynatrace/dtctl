@@ -15,6 +15,8 @@ dtctl uses the [OpenTelemetry](https://opentelemetry.io/) SDK to create and expo
 | `OTEL_EXPORTER_OTLP_ENDPOINT` **is set**  | spans are exported to that OTLP endpoint via HTTP/protobuf                                               |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` **not set** | trace context is still generated and forwarded (no network export)                                       |
 
+A span is named by the command that ran, such as `dtctl get workflows` or `dtctl query`. Arguments (a query, an id, a path) never appear in span names, since spans go wherever the traces are exported.
+
 ### Export spans to Dynatrace via OTLP
 
 Set the standard OpenTelemetry environment variables. The Dynatrace OTLP ingest endpoint accepts spans directly:
@@ -59,3 +61,14 @@ GitHub Actions example:
 | `OTEL_SERVICE_NAME`           | Service name in the trace (default: `dtctl`)                                                         |
 
 All other standard `OTEL_*` environment variables (e.g. `OTEL_RESOURCE_ATTRIBUTES`) are also passed through to the OTel SDK automatically.
+
+### Embedding dtctl (`pkg/engine`)
+
+A program that runs dtctl in its own process with `engine.WithConcurrentExecution` owns that process's telemetry:
+
+- Each invocation's span is a child of the span on the context passed to `Execute`, and is recorded by the tracer provider the program installed (`otel.SetTracerProvider`). dtctl installs nothing and reads none of the variables above.
+- Every request to the Dynatrace API carries the program's trace through the program's propagator (`otel.SetTextMapPropagator`), and has the invocation's span and the program's baggage on its context, so a transport instrumented with OpenTelemetry (passed with `engine.WithTransport`) records each call as a child of the invocation's span.
+- A failed invocation's span records only that it failed, not the error message, which can carry what the user typed or the API returned.
+- A program that installs no tracer provider gets no spans from dtctl, and one that installs no propagator sends no `traceparent` header.
+
+A serialized engine (without `WithConcurrentExecution`) traces like the CLI, from the variables above. When each run ends it puts back the tracer provider, propagator and error handler the program had installed. A program that had installed none stays on OpenTelemetry's defaults, which bind once per process to the first ones set, so from then on they forward to the run's: its spans are still dropped, but its propagator sends `traceparent` and its error handler is dtctl's. Telemetry the program installs later still takes effect; to avoid the forwarding, install it before the first run.

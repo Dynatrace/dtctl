@@ -9,6 +9,8 @@ import (
 
 	"github.com/go-resty/resty/v2"
 	"github.com/spf13/cobra"
+	"go.opentelemetry.io/otel/baggage"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/Dynatrace/dtctl/pkg/apply"
 	"github.com/Dynatrace/dtctl/pkg/client"
@@ -324,6 +326,49 @@ func bindClientContext(c *client.Client, ctx context.Context) {
 		if rc := req.Context(); rc.Done() == nil {
 			req.SetContext(joinContext(rc, ctx))
 		}
+		return nil
+	})
+}
+
+// bindTraceContext puts the invocation's span, and the host's baggage, on the
+// context of every request c sends.
+//
+// The traceparent header reaches the API either way: client.InjectTraceContext
+// writes it from the invocation's span. This is for the host's transport: a
+// concurrent invocation's requests go through the transport its host gave the
+// engine, and an instrumented one starts each request's client span from the
+// span on the request's context, and may read its baggage. Most requests are
+// sent on context.Background(), whose client span would otherwise start a
+// trace of its own.
+//
+// The span is set on every request, not only those without one, so that the
+// context and the header always name the same parent. A request sent on the
+// command's context carries that span already, since the tree runs on the
+// context that carries it (see executeTree); setting it again changes nothing.
+// The request's own baggage, if any, is kept. Only values are added: the
+// request keeps its own deadline and cancellation.
+func bindTraceContext(c *client.Client, ctx context.Context) {
+	// The invocation is captured here, so a request never falls back to the
+	// process-wide tracing context, not even one sent after the invocation
+	// ended.
+	inv := current(ctx)
+	if inv == nil {
+		return
+	}
+	c.HTTP().OnBeforeRequest(func(_ *resty.Client, req *resty.Request) error {
+		tc := inv.tracingCtx
+		if tc == nil {
+			return nil
+		}
+		span := trace.SpanFromContext(tc)
+		if !span.SpanContext().IsValid() {
+			return nil
+		}
+		rc := trace.ContextWithSpan(req.Context(), span)
+		if b := baggage.FromContext(tc); b.Len() > 0 && baggage.FromContext(rc).Len() == 0 {
+			rc = baggage.ContextWithBaggage(rc, b)
+		}
+		req.SetContext(rc)
 		return nil
 	})
 }

@@ -20,6 +20,13 @@
 // orchestrator). Invalid values are silently ignored per the W3C spec: a new root span
 // is created instead.
 //
+// # Embedded use
+//
+// A program that runs dtctl invocations concurrently in its own process (see
+// pkg/engine's WithConcurrentExecution) owns that process's telemetry. Its
+// invocations use Start instead of Init: their span joins the host's trace, on
+// the host's tracer provider, and no global or environment variable is touched.
+//
 // # OTLP export
 //
 // An OTLP HTTP exporter is initialised only when OTEL_EXPORTER_OTLP_ENDPOINT is set.
@@ -99,6 +106,18 @@ func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int
 		)
 	}
 
+	// Init installs process-wide OTel state for the run, and shutdown puts
+	// back what was there before. A program that embeds dtctl and runs it
+	// serialized (pkg/engine without WithConcurrentExecution) otherwise keeps
+	// a shut-down provider installed after the run, and every span it, or a
+	// later concurrent invocation, starts on the global provider is dropped.
+	// What was installed is restored; OTel's own defaults cannot be: they bind
+	// once per process to the first provider and propagator set, so a host
+	// that installed none before the run keeps forwarding to the run's.
+	prevProvider := otel.GetTracerProvider()
+	prevPropagator := otel.GetTextMapPropagator()
+	prevErrorHandler := otel.GetErrorHandler()
+
 	// Route SDK-internal errors (e.g. failed span exports) to stderr only when
 	// verbose output is enabled. At verbosity 0 errors are silently discarded
 	// to avoid noisy output when an OTLP endpoint is misconfigured.
@@ -149,7 +168,7 @@ func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int
 
 	// Root span covers the entire CLI invocation. SpanKindClient is used because
 	// dtctl is a client making outgoing HTTP calls to Dynatrace APIs.
-	spanCtx, span := tp.Tracer(tracerName).Start(parentCtx, spanName,
+	spanCtx, span := tp.Tracer(tracerName, trace.WithInstrumentationVersion(version.Version)).Start(parentCtx, spanName,
 		trace.WithSpanKind(trace.SpanKindClient),
 	)
 
@@ -161,9 +180,34 @@ func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int
 		if err := tp.Shutdown(ctx); err != nil && !isContextErr(err) {
 			fmt.Fprintf(os.Stderr, "dtctl: otel: shutdown: %v\n", err)
 		}
+		otel.SetTracerProvider(prevProvider)
+		otel.SetTextMapPropagator(prevPropagator)
+		otel.SetErrorHandler(prevErrorHandler)
 	}
 
 	return spanCtx, shutdown, exportErr
+}
+
+// Start starts the span of one embedded invocation, as a child of the span ctx
+// carries, and returns the context that carries it and the function that ends
+// it.
+//
+// It is Init for a program that runs dtctl in its own process, side by side,
+// and owns that process's telemetry. Init configures the process: it installs
+// a tracer provider, a propagator and an error handler, and reads OTEL_* and
+// TRACEPARENT from the environment. Start configures nothing. The span comes
+// from the tracer provider the host installed, so it is exported, sampled and
+// propagated however the host decided, and it joins the host's trace. A host
+// that installed no provider gets a non-recording span, which still carries
+// the trace in ctx, if any, to every request through the host's propagator.
+//
+// The span is SpanKindInternal: the host's request is the server span and the
+// calls to the Dynatrace API are client spans, where the host records them.
+func Start(ctx context.Context, spanName string) (context.Context, func(context.Context)) {
+	spanCtx, span := otel.Tracer(tracerName, trace.WithInstrumentationVersion(version.Version)).Start(ctx, spanName,
+		trace.WithSpanKind(trace.SpanKindInternal),
+	)
+	return spanCtx, func(context.Context) { span.End() }
 }
 
 // envCarrier implements propagation.TextMapCarrier backed by environment variables,

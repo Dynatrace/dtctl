@@ -2,12 +2,19 @@ package tracing
 
 import (
 	"context"
+	"errors"
+	"os"
+	"os/exec"
 	"testing"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
+
+	"github.com/Dynatrace/dtctl/pkg/version"
 )
 
 // resetOTelGlobals restores the global OTel tracer provider and propagator to
@@ -127,5 +134,190 @@ func TestInit_NoOTLPEndpoint_NoError(t *testing.T) {
 	defer shutdown(context.Background())
 	if err != nil {
 		t.Errorf("unexpected error when OTLP endpoint is not set: %v", err)
+	}
+}
+
+// installHostTelemetry installs a recording tracer provider, a propagator and
+// an error handler as a host program would, and restores no-op defaults after
+// the test.
+func installHostTelemetry(t *testing.T) (*tracetest.SpanRecorder, *sdktrace.TracerProvider, *[]error) {
+	t.Helper()
+	resetOTelGlobals(t)
+	t.Cleanup(func() { otel.SetErrorHandler(otel.ErrorHandlerFunc(func(error) {})) })
+
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+	handled := &[]error{}
+	otel.SetTracerProvider(provider)
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) { *handled = append(*handled, err) }))
+	return recorder, provider, handled
+}
+
+func TestStart_IsChildOfContextSpan(t *testing.T) {
+	recorder, provider, _ := installHostTelemetry(t)
+
+	hostCtx, hostSpan := provider.Tracer("host").Start(context.Background(), "host request")
+	ctx, end := Start(hostCtx, "dtctl get buckets")
+	if got := trace.SpanFromContext(ctx).SpanContext(); got.TraceID() != hostSpan.SpanContext().TraceID() {
+		t.Errorf("trace id = %s, want the host's %s", got.TraceID(), hostSpan.SpanContext().TraceID())
+	}
+	end(context.Background())
+	hostSpan.End()
+
+	var found bool
+	for _, s := range recorder.Ended() {
+		if s.Name() != "dtctl get buckets" {
+			continue
+		}
+		found = true
+		if s.Parent().SpanID() != hostSpan.SpanContext().SpanID() {
+			t.Errorf("parent span = %s, want the host's %s", s.Parent().SpanID(), hostSpan.SpanContext().SpanID())
+		}
+		if s.SpanKind() != trace.SpanKindInternal {
+			t.Errorf("span kind = %s, want internal", s.SpanKind())
+		}
+		if got := s.InstrumentationScope(); got.Name != "dtctl" || got.Version != version.Version {
+			t.Errorf("instrumentation scope = %s %s, want dtctl %s", got.Name, got.Version, version.Version)
+		}
+	}
+	if !found {
+		t.Fatal("the invocation's span was not recorded by the host's provider")
+	}
+}
+
+// TestStart_LeavesHostTelemetryAlone: unlike Init, Start installs nothing and
+// reads no environment variable, so the host's provider, propagator and error
+// handler stay in place and a TRACEPARENT in the process does not re-parent
+// the span.
+func TestStart_LeavesHostTelemetryAlone(t *testing.T) {
+	t.Setenv("TRACEPARENT", "00-11111111111111111111111111111111-2222222222222222-01")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1")
+	_, provider, handled := installHostTelemetry(t)
+
+	hostCtx, hostSpan := provider.Tracer("host").Start(context.Background(), "host request")
+	defer hostSpan.End()
+	ctx, end := Start(hostCtx, "dtctl get buckets")
+	end(context.Background())
+
+	if otel.GetTracerProvider() != provider {
+		t.Error("Start replaced the host's tracer provider")
+	}
+	if otel.GetTextMapPropagator() != (propagation.TraceContext{}) {
+		t.Error("Start replaced the host's propagator")
+	}
+	otel.Handle(errors.New("probe"))
+	if len(*handled) != 1 {
+		t.Error("Start replaced the host's error handler")
+	}
+	if got := trace.SpanFromContext(ctx).SpanContext().TraceID(); got != hostSpan.SpanContext().TraceID() {
+		t.Errorf("trace id = %s, want the host's, not TRACEPARENT's", got)
+	}
+}
+
+// TestStart_WithoutHostProviderKeepsTrace: a host that installed no provider
+// records nothing, but the trace on its context still reaches the requests.
+func TestStart_WithoutHostProviderKeepsTrace(t *testing.T) {
+	resetOTelGlobals(t)
+	otel.SetTracerProvider(noop.NewTracerProvider())
+
+	traceID, _ := trace.TraceIDFromHex("4bf92f3577b34da6a3ce929d0e0e4736")
+	spanID, _ := trace.SpanIDFromHex("00f067aa0ba902b7")
+	hostCtx := trace.ContextWithRemoteSpanContext(context.Background(), trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID: traceID, SpanID: spanID, TraceFlags: trace.FlagsSampled, Remote: true,
+	}))
+
+	ctx, end := Start(hostCtx, "dtctl get buckets")
+	defer end(context.Background())
+	if got := trace.SpanFromContext(ctx).SpanContext().TraceID(); got != traceID {
+		t.Errorf("trace id = %s, want the host's %s", got, traceID)
+	}
+}
+
+// TestInit_RestoresHostTelemetry: a serialized run in a host program calls
+// Init, which installs its own provider, propagator and error handler for the
+// run. Its shutdown puts back the host's, so the host is not left with a
+// shut-down provider that drops every later span.
+func TestInit_RestoresHostTelemetry(t *testing.T) {
+	t.Setenv("TRACEPARENT", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	_, provider, handled := installHostTelemetry(t)
+
+	_, shutdown, err := Init(context.Background(), "dtctl get buckets", []string{"get", "buckets"}, 0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if otel.GetTracerProvider() == provider {
+		t.Fatal("Init did not install its own provider for the run")
+	}
+	shutdown(context.Background())
+
+	if otel.GetTracerProvider() != provider {
+		t.Error("the host's tracer provider was not restored")
+	}
+	if otel.GetTextMapPropagator() != (propagation.TraceContext{}) {
+		t.Error("the host's propagator was not restored")
+	}
+	otel.Handle(errors.New("probe"))
+	if len(*handled) != 1 {
+		t.Error("the host's error handler was not restored")
+	}
+}
+
+// pristineEnv marks the child process TestInit_PristineProcessHostInstallsLater
+// re-runs itself in: OTel's defaults bind once per process, so a pristine
+// state cannot be had in this one.
+const pristineEnv = "DTCTL_TRACING_TEST_PRISTINE"
+
+// TestInit_PristineProcessHostInstallsLater covers a host that had installed
+// no telemetry before a serialized run. OTel binds its default provider and
+// propagator to the first ones set, so after Init's shutdown those defaults
+// still forward to the run's (see OBSERVABILITY.md). What a host relies on
+// still holds: telemetry it installs afterwards takes effect, and an embedded
+// invocation's span is recorded by it.
+func TestInit_PristineProcessHostInstallsLater(t *testing.T) {
+	if os.Getenv(pristineEnv) != "1" {
+		self, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		child := exec.Command(self, "-test.run=^TestInit_PristineProcessHostInstallsLater$", "-test.count=1")
+		child.Env = append(os.Environ(), pristineEnv+"=1", "OTEL_EXPORTER_OTLP_ENDPOINT=", "TRACEPARENT=")
+		if out, err := child.CombinedOutput(); err != nil {
+			t.Fatalf("pristine run failed: %v\n%s", err, out)
+		}
+		return
+	}
+
+	// A serialized run in a process where nothing was installed.
+	_, shutdown, err := Init(context.Background(), "dtctl get buckets", []string{"get", "buckets"}, 0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	shutdown(context.Background())
+
+	// The host installs its telemetry after the run.
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	defer func() { _ = provider.Shutdown(context.Background()) }()
+	otel.SetTracerProvider(provider)
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	if otel.GetTracerProvider() != provider || otel.GetTextMapPropagator() != (propagation.TraceContext{}) {
+		t.Fatal("telemetry installed after a serialized run did not take effect")
+	}
+
+	hostCtx, hostSpan := provider.Tracer("host").Start(context.Background(), "host request")
+	_, end := Start(hostCtx, "dtctl get buckets")
+	end(context.Background())
+	hostSpan.End()
+	var recorded bool
+	for _, s := range recorder.Ended() {
+		if s.Name() == "dtctl get buckets" && s.Parent().SpanID() == hostSpan.SpanContext().SpanID() {
+			recorded = true
+		}
+	}
+	if !recorded {
+		t.Error("an embedded span after a serialized run was not recorded by the host's provider")
 	}
 }
