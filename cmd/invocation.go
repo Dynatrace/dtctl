@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-resty/resty/v2"
 	"github.com/spf13/cobra"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/Dynatrace/dtctl/pkg/apply"
 	"github.com/Dynatrace/dtctl/pkg/client"
@@ -323,6 +324,30 @@ func bindClientContext(c *client.Client, ctx context.Context) {
 	c.HTTP().OnBeforeRequest(func(_ *resty.Client, req *resty.Request) error {
 		if rc := req.Context(); rc.Done() == nil {
 			req.SetContext(joinContext(rc, ctx))
+		}
+		return nil
+	})
+}
+
+// bindTraceContext puts the invocation's span on the context of every request
+// c sends that carries no span of its own.
+//
+// The traceparent header reaches the API either way (client.InjectTraceContext).
+// This is for the host's transport: a concurrent invocation's requests go
+// through the transport its host gave the engine, and an instrumented one starts
+// each request's client span from the span on the request's context. Most
+// requests are sent on context.Background(), whose client span would otherwise
+// start a trace of its own.
+func bindTraceContext(c *client.Client, ctx context.Context) {
+	c.HTTP().OnBeforeRequest(func(_ *resty.Client, req *resty.Request) error {
+		rc := req.Context()
+		if trace.SpanContextFromContext(rc).IsValid() {
+			return nil
+		}
+		if tc := currentTracingCtx(ctx); tc != nil {
+			if span := trace.SpanFromContext(tc); span.SpanContext().IsValid() {
+				req.SetContext(trace.ContextWithSpan(rc, span))
+			}
 		}
 		return nil
 	})

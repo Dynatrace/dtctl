@@ -2,10 +2,13 @@ package tracing
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 )
@@ -127,5 +130,100 @@ func TestInit_NoOTLPEndpoint_NoError(t *testing.T) {
 	defer shutdown(context.Background())
 	if err != nil {
 		t.Errorf("unexpected error when OTLP endpoint is not set: %v", err)
+	}
+}
+
+// installHostTelemetry installs a recording tracer provider, a propagator and
+// an error handler as a host program would, and restores no-op defaults after
+// the test.
+func installHostTelemetry(t *testing.T) (*tracetest.SpanRecorder, *sdktrace.TracerProvider, *[]error) {
+	t.Helper()
+	resetOTelGlobals(t)
+	t.Cleanup(func() { otel.SetErrorHandler(otel.ErrorHandlerFunc(func(error) {})) })
+
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+	handled := &[]error{}
+	otel.SetTracerProvider(provider)
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) { *handled = append(*handled, err) }))
+	return recorder, provider, handled
+}
+
+func TestStart_IsChildOfContextSpan(t *testing.T) {
+	recorder, provider, _ := installHostTelemetry(t)
+
+	hostCtx, hostSpan := provider.Tracer("host").Start(context.Background(), "host request")
+	ctx, end := Start(hostCtx, "dtctl get buckets")
+	if got := trace.SpanFromContext(ctx).SpanContext(); got.TraceID() != hostSpan.SpanContext().TraceID() {
+		t.Errorf("trace id = %s, want the host's %s", got.TraceID(), hostSpan.SpanContext().TraceID())
+	}
+	end(context.Background())
+	hostSpan.End()
+
+	var found bool
+	for _, s := range recorder.Ended() {
+		if s.Name() != "dtctl get buckets" {
+			continue
+		}
+		found = true
+		if s.Parent().SpanID() != hostSpan.SpanContext().SpanID() {
+			t.Errorf("parent span = %s, want the host's %s", s.Parent().SpanID(), hostSpan.SpanContext().SpanID())
+		}
+		if s.SpanKind() != trace.SpanKindInternal {
+			t.Errorf("span kind = %s, want internal", s.SpanKind())
+		}
+	}
+	if !found {
+		t.Fatal("the invocation's span was not recorded by the host's provider")
+	}
+}
+
+// TestStart_LeavesHostTelemetryAlone: unlike Init, Start installs nothing and
+// reads no environment variable, so the host's provider, propagator and error
+// handler stay in place and a TRACEPARENT in the process does not re-parent
+// the span.
+func TestStart_LeavesHostTelemetryAlone(t *testing.T) {
+	t.Setenv("TRACEPARENT", "00-11111111111111111111111111111111-2222222222222222-01")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1")
+	_, provider, handled := installHostTelemetry(t)
+
+	hostCtx, hostSpan := provider.Tracer("host").Start(context.Background(), "host request")
+	defer hostSpan.End()
+	ctx, end := Start(hostCtx, "dtctl get buckets")
+	end(context.Background())
+
+	if otel.GetTracerProvider() != provider {
+		t.Error("Start replaced the host's tracer provider")
+	}
+	if otel.GetTextMapPropagator() != (propagation.TraceContext{}) {
+		t.Error("Start replaced the host's propagator")
+	}
+	otel.Handle(errors.New("probe"))
+	if len(*handled) != 1 {
+		t.Error("Start replaced the host's error handler")
+	}
+	if got := trace.SpanFromContext(ctx).SpanContext().TraceID(); got != hostSpan.SpanContext().TraceID() {
+		t.Errorf("trace id = %s, want the host's, not TRACEPARENT's", got)
+	}
+}
+
+// TestStart_WithoutHostProviderKeepsTrace: a host that installed no provider
+// records nothing, but the trace on its context still reaches the requests.
+func TestStart_WithoutHostProviderKeepsTrace(t *testing.T) {
+	resetOTelGlobals(t)
+	otel.SetTracerProvider(noop.NewTracerProvider())
+
+	traceID, _ := trace.TraceIDFromHex("4bf92f3577b34da6a3ce929d0e0e4736")
+	spanID, _ := trace.SpanIDFromHex("00f067aa0ba902b7")
+	hostCtx := trace.ContextWithRemoteSpanContext(context.Background(), trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID: traceID, SpanID: spanID, TraceFlags: trace.FlagsSampled, Remote: true,
+	}))
+
+	ctx, end := Start(hostCtx, "dtctl get buckets")
+	defer end(context.Background())
+	if got := trace.SpanFromContext(ctx).SpanContext().TraceID(); got != traceID {
+		t.Errorf("trace id = %s, want the host's %s", got, traceID)
 	}
 }
