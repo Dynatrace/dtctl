@@ -86,11 +86,11 @@ func requireNoSecret(t *testing.T, spans []sdktrace.ReadOnlySpan) {
 		require.NotContains(t, s.Name(), secretLiteral, "a span name carries a command argument")
 		require.NotContains(t, s.Status().Description, secretLiteral, "span %q's status carries the error text", s.Name())
 		for _, attr := range s.Attributes() {
-			require.NotContains(t, attr.Value.Emit(), secretLiteral, "span attribute %s carries a command argument", attr.Key)
+			require.NotContains(t, attr.Value.String(), secretLiteral, "span attribute %s carries a command argument", attr.Key)
 		}
 		for _, ev := range s.Events() {
 			for _, attr := range ev.Attributes {
-				require.NotContains(t, attr.Value.Emit(), secretLiteral, "span event %s carries the error text", ev.Name)
+				require.NotContains(t, attr.Value.String(), secretLiteral, "span event %s carries the error text", ev.Name)
 			}
 		}
 	}
