@@ -11,9 +11,9 @@ import (
 )
 
 func newCreateFMSDKKeyCmd() *cobra.Command {
-	var keyType string
+	var keyType, stage string
 	c := &cobra.Command{
-		Use:     "sdk-key <release-stage-key>",
+		Use:     "sdk-key --stage <stage> --type <type>",
 		Aliases: []string{"sdk-keys"},
 		Short:   "Create an SDK key for a release stage",
 		Long: `Create an SDK key: the credential an SDK of the given type uses to fetch one
@@ -23,15 +23,19 @@ credential.
 
 A stage can hold several keys of a type, so an application can move to a new
 key before the old one is revoked. To reuse an existing key instead, see
-'dtctl get fm sdk-keys <stage> --reveal'.
+'dtctl get fm sdk-keys --stage <stage> --type <type> --reveal'.
 
 Examples:
-  dtctl create fm sdk-key production --type server
-  dtctl create fm sdk-key staging --type web -o json
+  dtctl create fm sdk-key --stage production --type server
+  dtctl create fm sdk-key --stage staging --type web -o json
 `,
-		Args: cobra.ExactArgs(1),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
+			s, err := requireFMStage(cmd, stage)
+			if err != nil {
+				return err
+			}
 			if keyType == "" {
 				return fmt.Errorf("--type is required: server, web or mobile")
 			}
@@ -42,31 +46,35 @@ Examples:
 			if err != nil {
 				return err
 			}
-			res, err := h.CreateSDKKey(project, args[0], featuremanagement.SDKKeyType(keyType))
+			res, err := h.CreateSDKKey(project, s, featuremanagement.SDKKeyType(keyType))
 			if err != nil {
 				return err
 			}
 			var warnings []string
 			if res.Existing > 0 {
-				warnings = append(warnings, fmt.Sprintf("release stage %s already had %d %s key(s); 'dtctl get fm sdk-keys %s --type %s --reveal' shows them for reuse",
+				warnings = append(warnings, fmt.Sprintf("release stage %s already had %d %s key(s); 'dtctl get fm sdk-keys --stage %s --type %s --reveal' shows them for reuse",
 					res.Key.ReleaseStageKey, res.Existing, keyType, res.Key.ReleaseStageKey, keyType))
 			}
 			if useFMTableView(ctx) {
 				output.FprintWarning(currentStderr(ctx), "%s", fmSDKKeyNotice)
 			}
-			return printFMWrite(ctx, printer, "create", "fm/sdk-key",
+			return printFMWrite(ctx, printer, "create", featuremanagement.KindSDKKey,
 				fmt.Sprintf("Created %s SDK key in release stage %s of project %s", keyType, res.Key.ReleaseStageKey, project), true, warnings, res.Key)
 		},
 	}
+	c.Flags().StringVarP(&stage, fmStageFlag, "s", "", fmSDKKeyStageHelp)
 	c.Flags().StringVar(&keyType, "type", "", "the SDK the key is for: server|web|mobile (required)")
 	_ = c.RegisterFlagCompletionFunc("type", cobra.FixedCompletions(fmSDKKeyTypes, cobra.ShellCompDirectiveNoFileComp))
 	return c
 }
 
 func newDeleteFMSDKKeyCmd() *cobra.Command {
-	var yes bool
+	var (
+		yes   bool
+		stage string
+	)
 	c := &cobra.Command{
-		Use:     "sdk-key <release-stage-key> <sdk-key>",
+		Use:     "sdk-key <sdk-key> --stage <stage>",
 		Aliases: []string{"sdk-keys"},
 		Short:   "Revoke an SDK key",
 		Long: `Revoke an SDK key of a release stage. Applications using it stop receiving
@@ -80,13 +88,17 @@ dangerously-unrestricted safety level. It asks for confirmation unless -y is
 given; without a terminal to ask on, it needs -y.
 
 Examples:
-  dtctl delete fm sdk-key production dt01.server_us_AbCd123456.********
-  dtctl delete fm sdk-key production dt01.server_us_AbCd123456 -y
+  dtctl delete fm sdk-key dt01.server_us_AbCd123456.******** --stage production
+  dtctl delete fm sdk-key dt01.server_us_AbCd123456 --stage production -y
 `,
-		Args: cobra.ExactArgs(2),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
-			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("SDK key %s of release stage %s; applications using it stop receiving flags", featuremanagement.MaskSDKKeyArg(args[1]), args[0]))
+			s, err := requireFMStage(cmd, stage)
+			if err != nil {
+				return err
+			}
+			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("SDK key %s of release stage %s; applications using it stop receiving flags", featuremanagement.MaskSDKKeyArg(args[0]), s))
 			if err != nil || !ok {
 				return err
 			}
@@ -94,14 +106,17 @@ Examples:
 			if err != nil {
 				return err
 			}
-			masked, err := h.DeleteSDKKey(project, args[0], args[1])
+			masked, err := h.DeleteSDKKey(project, s, args[0])
 			if err != nil {
 				return err
 			}
-			return printFMDeleted(ctx, printer, "fm/sdk-key", fmt.Sprintf("Revoked SDK key %s of release stage %s", masked, args[0]),
-				map[string]string{"projectKey": project, "releaseStageKey": args[0], "sdkKey": masked})
+			return printFMDeleted(ctx, printer, featuremanagement.KindSDKKey, fmt.Sprintf("Revoked SDK key %s of release stage %s", masked, s),
+				map[string]string{"projectKey": project, "releaseStageKey": s, "sdkKey": masked})
 		},
 	}
+	c.Flags().StringVarP(&stage, fmStageFlag, "s", "", fmSDKKeyStageHelp)
 	addFMYesFlag(c, &yes)
 	return c
 }
+
+const fmSDKKeyStageHelp = "release stage of the key (required; never taken from the context)"

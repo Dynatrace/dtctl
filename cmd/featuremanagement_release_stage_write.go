@@ -11,6 +11,19 @@ import (
 
 var fmReleaseStageTypes = []string{"DEVELOPMENT", "STAGING", "PRODUCTION"}
 
+const fmDisplayOrderHelp = "position among the stages of its type, counting from 1"
+
+// fmStageDisplayOrder converts --display-order, a position among the stages of
+// one type counting from 1 as rule positions do, to the API's 0-based
+// displayOrder.
+func fmStageDisplayOrder(n int) (*int, error) {
+	if n < 1 {
+		return nil, fmt.Errorf("invalid --display-order %d: positions count from 1", n)
+	}
+	order := n - 1
+	return &order, nil
+}
+
 func newCreateFMReleaseStageCmd() *cobra.Command {
 	var (
 		file, name, description, stageType string
@@ -26,7 +39,9 @@ as development, staging or production. Every feature starts off in it, with
 no targeting.
 
 A guarded stage needs an approved change request for every targeting change
-when the project has change requests on.
+when the project has change requests on. --display-order places the stage
+among the stages of its type, counting from 1; without it the stage goes
+first.
 
 -f reads the API's ReleaseStageCreate fields from YAML or JSON, so a stage
 exported with 'dtctl get fm release-stage <key> -o yaml' creates a copy. The
@@ -35,6 +50,7 @@ file's projectKey, if present, must be the target project.
 Examples:
   dtctl create fm release-stage qa --name QA --type STAGING
   dtctl create fm release-stage production-eu --name "Production EU" --type PRODUCTION --guarded
+  dtctl create fm release-stage canary --name Canary --type PRODUCTION --display-order 2
   dtctl create fm release-stage -f stage.yaml
 `,
 		Args: cobra.MaximumNArgs(1),
@@ -85,14 +101,16 @@ Examples:
 					body.Guarded = &guarded
 				}
 				if cmd.Flags().Changed("display-order") {
-					body.DisplayOrder = &displayOrder
+					if body.DisplayOrder, err = fmStageDisplayOrder(displayOrder); err != nil {
+						return err
+					}
 				}
 			}
 			res, err := h.CreateReleaseStage(project, body)
 			if err != nil {
 				return err
 			}
-			return printFMWrite(ctx, printer, "create", "fm/release-stage",
+			return printFMWrite(ctx, printer, "create", featuremanagement.KindReleaseStage,
 				fmt.Sprintf("Created release stage %s in project %s", res.Stage.Key, project), true, nil, res.Stage)
 		},
 	}
@@ -102,7 +120,7 @@ Examples:
 	c.Flags().StringVar(&stageType, "type", "", "DEVELOPMENT|STAGING|PRODUCTION (required unless -f is given)")
 	c.Flags().StringVar(&description, "description", "", "release stage description")
 	c.Flags().BoolVar(&guarded, "guarded", false, "require approved change requests for targeting changes")
-	c.Flags().IntVar(&displayOrder, "display-order", 0, "order among the stages of its type, 0-100 (default first)")
+	c.Flags().IntVar(&displayOrder, "display-order", 0, fmDisplayOrderHelp+" (default first)")
 	markFileFlag(c, "file", fileValuePath)
 	_ = c.RegisterFlagCompletionFunc("type", cobra.FixedCompletions(fmReleaseStageTypes, cobra.ShellCompDirectiveNoFileComp))
 	return c
@@ -113,39 +131,28 @@ func newUpdateFMReleaseStageCmd() *cobra.Command {
 		name, description, stageType, version string
 		guarded                               bool
 		displayOrder                          int
-		order                                 []string
 	)
 	c := &cobra.Command{
-		Use:     "release-stage <stage-key-or-name> | --order <stage>,...",
+		Use:     "release-stage <stage-key-or-name>",
 		Aliases: []string{"release-stages", "stage", "stages"},
-		Short:   "Change a release stage, or the order of all of them",
-		Long: `Change a release stage's fields, or with --order and no stage, the order of
-the project's release stages.
+		Short:   "Change a release stage",
+		Long: `Change a release stage's fields. This is a read-modify-write that sends back
+everything it read, with the version it read; a change that leaves the stage
+as it was sends nothing.
 
-A field update is a read-modify-write that sends back everything it read,
-with the version it read; a change that leaves the stage as it was sends
-nothing.
-
---order names every stage of the project, and each gets its position as its
-display order. Display order ranks stages within their environment type, so
-the list orders the stages of each type among themselves.
+--display-order moves the stage to that position among the stages of its
+type, counting from 1. To reorder several stages, run one update per stage;
+rerunning the commands finishes a reorder that stopped partway.
 
 Examples:
   dtctl update fm release-stage production --guarded
   dtctl update fm release-stage qa --name "Quality assurance"
-  dtctl update fm release-stages --order development,qa,staging,production
+  dtctl update fm release-stage canary --display-order 2
 `,
-		Args: cobra.MaximumNArgs(1),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
-			fields := changedAny(cmd, "name", "description", "type", "guarded", "display-order")
-			reorder := cmd.Flags().Changed("order")
-			switch {
-			case reorder && (fields || len(args) > 0 || version != ""):
-				return fmt.Errorf("--order changes every stage's order and takes no stage, field flags or --version; each stage's version is the one it is read at")
-			case !reorder && len(args) == 0:
-				return fmt.Errorf("pass a release stage, or --order <stage>,... to reorder them all")
-			case !reorder && !fields:
+			if !changedAny(cmd, "name", "description", "type", "guarded", "display-order") {
 				return fmt.Errorf("nothing to update: pass --name, --description, --type, --guarded or --display-order")
 			}
 			var change featuremanagement.ReleaseStageChange
@@ -167,24 +174,17 @@ Examples:
 				change.Guarded = &guarded
 			}
 			if cmd.Flags().Changed("display-order") {
-				change.DisplayOrder = &displayOrder
+				order, err := fmStageDisplayOrder(displayOrder)
+				if err != nil {
+					return err
+				}
+				change.DisplayOrder = order
 			}
 			_, project, h, printer, err := setupFMWrite(cmd, safety.OperationUpdate)
 			if err != nil {
 				return err
 			}
-			if reorder {
-				stages, changed, err := h.ReorderReleaseStages(project, order)
-				if err != nil {
-					return err
-				}
-				msg := fmt.Sprintf("Reordered the release stages of project %s", project)
-				if !changed {
-					msg = fmt.Sprintf("Nothing to change: the release stages of project %s already are in that order", project)
-				}
-				return printFMWrite(ctx, printer, "update", "fm/release-stage", msg, changed, nil, stages)
-			}
-			res, err := h.UpdateReleaseStage(project, args[0], change, featuremanagement.WriteOptions{Version: version})
+			res, err := h.UpdateReleaseStage(project, args[0], change, featuremanagement.WriteOptions{ExpectedVersion: version})
 			if err != nil {
 				return err
 			}
@@ -192,7 +192,7 @@ Examples:
 			if !res.Changed {
 				msg = fmt.Sprintf("Nothing to change: release stage %s already is as requested", res.Stage.Key)
 			}
-			return printFMWrite(ctx, printer, "update", "fm/release-stage", msg, res.Changed, nil, res.Stage)
+			return printFMWrite(ctx, printer, "update", featuremanagement.KindReleaseStage, msg, res.Changed, nil, res.Stage)
 		},
 	}
 	c.Flags().SortFlags = false
@@ -200,9 +200,8 @@ Examples:
 	c.Flags().StringVar(&description, "description", "", "new description")
 	c.Flags().StringVar(&stageType, "type", "", "DEVELOPMENT|STAGING|PRODUCTION")
 	c.Flags().BoolVar(&guarded, "guarded", false, "require approved change requests for targeting changes")
-	c.Flags().IntVar(&displayOrder, "display-order", 0, "order among the stages of its type, 0-100")
-	c.Flags().StringSliceVar(&order, "order", nil, "every stage key, comma-separated, in the new order")
-	c.Flags().StringVar(&version, "version", "", fmVersionHelp)
+	c.Flags().IntVar(&displayOrder, "display-order", 0, fmDisplayOrderHelp)
+	c.Flags().StringVar(&version, "expected-version", "", fmExpectedVersionHelp)
 	_ = c.RegisterFlagCompletionFunc("type", cobra.FixedCompletions(fmReleaseStageTypes, cobra.ShellCompDirectiveNoFileComp))
 	return c
 }
@@ -238,7 +237,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			return printFMDeleted(ctx, printer, "fm/release-stage", fmt.Sprintf("Deleted release stage %s from project %s", key, project),
+			return printFMDeleted(ctx, printer, featuremanagement.KindReleaseStage, fmt.Sprintf("Deleted release stage %s from project %s", key, project),
 				map[string]string{"projectKey": project, "key": key})
 		},
 	}

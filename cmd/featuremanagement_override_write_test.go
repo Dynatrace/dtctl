@@ -110,6 +110,8 @@ func TestFMUpdateOverride_SendsTheFullSet(t *testing.T) {
 		{"override", "new-checkout", "-s", "staging"},
 		{"override", "new-checkout", "-s", "staging", "--variant", "on", "--clear"},
 		{"overrides", "--stage", "staging"},
+		{"override", "new-checkout", "-s", "staging", "--variant", "on", "--add-targeting-key", "user-2"},
+		{"override", "--targeting-keys", "user-2", "--clear"},
 	} {
 		_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteMine, newUpdateFMCmd(), bad...)
 		require.Error(t, err, "%v", bad)

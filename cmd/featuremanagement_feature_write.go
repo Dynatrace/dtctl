@@ -41,7 +41,7 @@ func newCreateFMFeatureCmd() *cobra.Command {
 From flags, the feature gets the variants --variants names (default
 disabled,enabled), each named after its key, and one flag: a BOOLEAN keyed
 like the feature unless --flag-key and --flag-type say otherwise. Give the
-flag a value for every variant with --flag-value <variant>=<value>, or none
+flag a value for every variant with --variant-value <variant>=<value>, or none
 for the service's defaults: the last variant gets true, "Enabled", 100 or
 {"enabled": true}, every other variant the "off" value.
 
@@ -57,7 +57,7 @@ Examples:
   # A STRING flag with a value per variant
   dtctl create fm feature new-checkout --name "New checkout" --variants baseline,variation-a \
     --flag-key checkout-layout --flag-type STRING \
-    --flag-value baseline=classic --flag-value variation-a=one-page
+    --variant-value baseline=classic --variant-value variation-a=one-page
 
   # From a file
   dtctl create fm feature -f feature.yaml
@@ -65,7 +65,7 @@ Examples:
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
-			fieldFlags := []string{"name", "description", "owner", "maintainers", "type", "variants", "flag-key", "flag-type", "flag-value"}
+			fieldFlags := []string{"name", "description", "owner", "maintainers", "type", "variants", "flag-key", "flag-type", "variant-value"}
 			if file != "" && changedAny(cmd, fieldFlags...) {
 				return fmt.Errorf("-f cannot be combined with the field flags; put the fields in the file")
 			}
@@ -131,7 +131,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			return printFMWrite(ctx, printer, "create", "fm/feature",
+			return printFMWrite(ctx, printer, "create", featuremanagement.KindFeature,
 				fmt.Sprintf("Created feature %s in project %s", res.Feature.Key, project), true, nil, res.Feature)
 		},
 	}
@@ -143,7 +143,7 @@ Examples:
 	c.Flags().StringSliceVar(&variants, "variants", nil, "comma-separated variant keys, in display order (default disabled,enabled)")
 	c.Flags().StringVar(&flagKey, "flag-key", "", "key of the initial flag (default: the feature key)")
 	c.Flags().StringVar(&flagType, "flag-type", "", "type of the initial flag: BOOLEAN|STRING|NUMBER|JSON (default BOOLEAN)")
-	c.Flags().StringArrayVar(&flagValues, "flag-value", nil, "the initial flag's value for one variant, as <variant>=<value> (repeatable; one per variant, or none)")
+	c.Flags().StringArrayVar(&flagValues, "variant-value", nil, "the initial flag's value for one variant, as <variant>=<value> (repeatable; one per variant, or none)")
 	c.Flags().StringVar(&owner, "owner", "", "feature owner")
 	c.Flags().StringSliceVar(&maintainers, "maintainers", nil, "comma-separated maintainers")
 	markFileFlag(c, "file", fileValuePath)
@@ -182,10 +182,10 @@ flag schemas and fields this dtctl doesn't know included, with the version
 it read; a change that leaves the feature as it was sends nothing.
 
 --add-variant needs every flag's value for the new variant, one
---variant-value <flag-key>=<value> per flag, parsed by the flag's type. Adding a
+--flag-value <flag-key>=<value> per flag, parsed by the flag's type. Adding a
 variant serves it to nobody until a targeting rule does.
 
---add-flag needs --flag-value <variant>=<value> for every variant: the
+--add-flag needs --variant-value <variant>=<value> for every variant: the
 service fills in default values only when a feature is created. A flag with
 a schema needs 'dtctl create fm feature -f' or apply.
 
@@ -196,9 +196,9 @@ Examples:
   dtctl update fm feature new-checkout --status ARCHIVED
   dtctl update fm feature new-checkout --owner checkout-team --maintainers alice,bob
   dtctl update fm feature new-checkout --add-variant variation-b \
-    --variant-value new-checkout=true --variant-value checkout-layout=express
+    --flag-value new-checkout=true --flag-value checkout-layout=express
   dtctl update fm feature new-checkout --add-flag checkout-theme --flag-type STRING \
-    --flag-value baseline=light --flag-value variation-a=dark
+    --variant-value baseline=light --variant-value variation-a=dark
   dtctl update fm feature new-checkout --remove-flag checkout-theme
 `,
 		Args: cobra.ExactArgs(1),
@@ -224,7 +224,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			opts := featuremanagement.WriteOptions{Version: version}
+			opts := featuremanagement.WriteOptions{ExpectedVersion: version}
 			var res *featuremanagement.FeatureWriteResult
 			switch {
 			case statusChange:
@@ -286,7 +286,7 @@ Examples:
 			if !res.Changed {
 				msg = fmt.Sprintf("Nothing to change: feature %s already is as requested", res.Feature.Key)
 			}
-			return printFMWrite(ctx, printer, "update", "fm/feature", msg, res.Changed, res.Warnings, res.Feature)
+			return printFMWrite(ctx, printer, "update", featuremanagement.KindFeature, msg, res.Changed, res.Warnings, res.Feature)
 		},
 	}
 	c.Flags().SortFlags = false
@@ -299,15 +299,15 @@ Examples:
 	c.Flags().StringVar(&addVariant, "add-variant", "", "add a variant with this key")
 	c.Flags().StringVar(&variantName, "variant-name", "", "display name for --add-variant (default: the key)")
 	c.Flags().IntVar(&displayOrder, "variant-display-order", 0, "display order for --add-variant (default: last)")
-	c.Flags().StringArrayVar(&values, "variant-value", nil, "each flag's value for the new variant, as <flag-key>=<value>; one per flag (repeatable)")
+	c.Flags().StringArrayVar(&values, "flag-value", nil, "each flag's value for the new variant, as <flag-key>=<value>; one per flag (repeatable)")
 	c.Flags().StringVar(&removeVariant, "remove-variant", "", "remove a variant and its value on every flag")
 	c.Flags().StringVar(&addFlag, "add-flag", "", "add a flag with this key")
 	c.Flags().StringVar(&flagType, "flag-type", "", "type for --add-flag: BOOLEAN|STRING|NUMBER|JSON (default BOOLEAN)")
 	c.Flags().StringVar(&flagName, "flag-name", "", "display name for --add-flag (default: the key)")
 	c.Flags().StringVar(&flagDescription, "flag-description", "", "description for --add-flag")
-	c.Flags().StringArrayVar(&flagValues, "flag-value", nil, "the new flag's value for one variant, as <variant>=<value> (repeatable; one per variant)")
+	c.Flags().StringArrayVar(&flagValues, "variant-value", nil, "the new flag's value for one variant, as <variant>=<value> (repeatable; one per variant)")
 	c.Flags().StringVar(&removeFlag, "remove-flag", "", "remove a flag; SDKs that evaluate it get the default in their code")
-	c.Flags().StringVar(&version, "version", "", fmVersionHelp)
+	c.Flags().StringVar(&version, "expected-version", "", fmExpectedVersionHelp)
 	_ = c.RegisterFlagCompletionFunc("status", cobra.FixedCompletions(fmFeatureStates, cobra.ShellCompDirectiveNoFileComp))
 	_ = c.RegisterFlagCompletionFunc("type", cobra.FixedCompletions(fmFeatureTypes, cobra.ShellCompDirectiveNoFileComp))
 	_ = c.RegisterFlagCompletionFunc("flag-type", cobra.FixedCompletions(fmFlagTypes, cobra.ShellCompDirectiveNoFileComp))
@@ -343,7 +343,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			return printFMDeleted(ctx, printer, "fm/feature", fmt.Sprintf("Deleted feature %s from project %s", key, project), map[string]string{"projectKey": project, "key": key})
+			return printFMDeleted(ctx, printer, featuremanagement.KindFeature, fmt.Sprintf("Deleted feature %s from project %s", key, project), map[string]string{"projectKey": project, "key": key})
 		},
 	}
 	addFMYesFlag(c, &yes)

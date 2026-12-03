@@ -16,7 +16,7 @@ type ContextAttributeCreate = sdkfm.ContextAttributeCreate
 // get -o yaml, whose read-only members are dropped.
 func ContextAttributeFile(projectKey string) ResourceFile {
 	return ResourceFile{
-		Kind:     "fm/context-attribute",
+		Kind:     KindContextAttribute,
 		ReadOnly: []string{"modificationInfo", "resourceContext", "version", "usageCount", "builtIn"},
 		Parents:  map[string]string{"projectKey": projectKey},
 	}

@@ -29,7 +29,7 @@ var DefaultVariants = []string{"disabled", "enabled"}
 // are dropped.
 func FeatureFile(projectKey string) ResourceFile {
 	return ResourceFile{
-		Kind:     "fm/feature",
+		Kind:     KindFeature,
 		ReadOnly: []string{"modificationInfo", "resourceContext", "version", "status"},
 		Parents:  map[string]string{"projectKey": projectKey},
 	}
@@ -145,13 +145,13 @@ func ParseFlagValues(t FlagType, pairs []string, variants []Variant) (map[string
 		k, raw, ok := strings.Cut(pair, "=")
 		k = strings.TrimSpace(k)
 		if !ok || k == "" {
-			return nil, fmt.Errorf("invalid flag value %q: want <variant>=<value>", pair)
+			return nil, fmt.Errorf("invalid --variant-value %q: want <variant>=<value>", pair)
 		}
 		if !known[k] {
-			return nil, fmt.Errorf("invalid flag value %q: the feature has no variant %q (variants: %s)", pair, k, variantKeys(variants))
+			return nil, fmt.Errorf("invalid --variant-value %q: the feature has no variant %q (variants: %s)", pair, k, variantKeys(variants))
 		}
 		if _, dup := values[k]; dup {
-			return nil, fmt.Errorf("invalid flag value %q: variant %q has two values", pair, k)
+			return nil, fmt.Errorf("invalid --variant-value %q: variant %q has two values", pair, k)
 		}
 		v, err := ParseFlagValue(t, raw)
 		if err != nil {
@@ -375,7 +375,7 @@ func (h *Handler) ChangeFeatureVariantsAndFlags(projectKey, keyOrName string, c 
 			return nil, err
 		}
 	} else if len(c.Values) > 0 {
-		return nil, fmt.Errorf("--variant-value needs --add-variant")
+		return nil, fmt.Errorf("--flag-value needs --add-variant")
 	}
 	if c.AddFlag != "" {
 		if flagIndex(body.Flags, c.AddFlag) >= 0 {
@@ -388,7 +388,7 @@ func (h *Handler) ChangeFeatureVariantsAndFlags(projectKey, keyOrName string, c 
 		// The update endpoint needs a value for every variant: the service's
 		// defaults apply only when a feature is created.
 		if len(c.FlagValues) == 0 {
-			return nil, fmt.Errorf("--add-flag %s needs --flag-value <variant>=<value> for every variant: %s", c.AddFlag, variantKeys(body.Variants))
+			return nil, fmt.Errorf("--add-flag %s needs --variant-value <variant>=<value> for every variant: %s", c.AddFlag, variantKeys(body.Variants))
 		}
 		values, err := ParseFlagValues(t, c.FlagValues, body.Variants)
 		if err != nil {
@@ -400,7 +400,7 @@ func (h *Handler) ChangeFeatureVariantsAndFlags(projectKey, keyOrName string, c 
 		}
 		body.Flags = append(body.Flags, FeatureFlag{Key: c.AddFlag, Name: name, Description: c.FlagDescription, Type: t, Variants: values})
 	} else if len(c.FlagValues) > 0 {
-		return nil, fmt.Errorf("--flag-value needs --add-flag")
+		return nil, fmt.Errorf("--variant-value needs --add-flag")
 	}
 
 	updated, err := h.sdk.UpdateFeature(context.Background(), projectKey, d.Key, body, opts.version(d.Version))
@@ -428,10 +428,10 @@ func addVariantValues(flags []FeatureFlag, variant string, pairs []string) error
 		k, raw, ok := strings.Cut(pair, "=")
 		k = strings.TrimSpace(k)
 		if !ok || k == "" {
-			return fmt.Errorf("invalid --variant-value %q: want <flag-key>=<value>", pair)
+			return fmt.Errorf("invalid --flag-value %q: want <flag-key>=<value>", pair)
 		}
 		if flagIndex(flags, k) < 0 {
-			return fmt.Errorf("invalid --variant-value %q: the feature has no flag %q", pair, k)
+			return fmt.Errorf("invalid --flag-value %q: the feature has no flag %q", pair, k)
 		}
 		given[k] = raw
 	}
@@ -444,7 +444,7 @@ func addVariantValues(flags []FeatureFlag, variant string, pairs []string) error
 		}
 		v, err := ParseFlagValue(flags[i].Type, raw)
 		if err != nil {
-			return fmt.Errorf("--variant-value for flag %q: %w", flags[i].Key, err)
+			return fmt.Errorf("--flag-value for flag %q: %w", flags[i].Key, err)
 		}
 		vals := map[string]any{}
 		for k, existing := range flags[i].Variants {
@@ -454,7 +454,7 @@ func addVariantValues(flags []FeatureFlag, variant string, pairs []string) error
 		flags[i].Variants = vals
 	}
 	if len(missing) > 0 {
-		return fmt.Errorf("every flag needs a value for variant %q; pass --variant-value <flag-key>=<value> for: %s", variant, strings.Join(missing, ", "))
+		return fmt.Errorf("every flag needs a value for variant %q; pass --flag-value <flag-key>=<value> for: %s", variant, strings.Join(missing, ", "))
 	}
 	return nil
 }
@@ -473,7 +473,7 @@ func (h *Handler) stagesServing(projectKey, featureKey, variant string) []string
 		for i, r := range ft.Targeting.Rules {
 			for _, s := range r.Serve {
 				if s.VariantKey == variant {
-					out = append(out, fmt.Sprintf("rule %d in stage %s still serves removed variant %s; change it before the stage's next targeting write", i, ft.ReleaseStageKey, variant))
+					out = append(out, fmt.Sprintf("rule %d in stage %s still serves removed variant %s; change it before the stage's next targeting write", i+1, ft.ReleaseStageKey, variant))
 				}
 			}
 		}

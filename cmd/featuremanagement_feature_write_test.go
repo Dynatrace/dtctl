@@ -80,7 +80,7 @@ func TestFMUpdateFeature_OneKindOfChange(t *testing.T) {
 func TestFMCreateFeature_FromFile(t *testing.T) {
 	srv := newFMFeatureServer(t)
 	path := filepath.Join(t.TempDir(), "feature.yaml")
-	require.NoError(t, os.WriteFile(path, []byte("kind: fm/feature\nprojectKey: checkout\nkey: new-checkout\nname: New checkout\nversion: 7\nvariants: [{key: off, name: Off}]\n"), 0o600))
+	require.NoError(t, os.WriteFile(path, []byte("kind: feature-management/feature\nprojectKey: checkout\nkey: new-checkout\nname: New checkout\nversion: 7\nvariants: [{key: off, name: Off}]\n"), 0o600))
 	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newCreateFMCmd(), "feature", "-f", path)
 	require.NoError(t, err)
 	require.Len(t, srv.puts, 1)
@@ -100,4 +100,21 @@ func TestFMDeleteFeature_NeedsYesWithoutATerminal(t *testing.T) {
 	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newDeleteFMCmd(), "feature", "new-checkout")
 	require.ErrorContains(t, err, "pass -y to confirm")
 	require.Empty(t, srv.puts)
+}
+
+// Each value flag is named after its key: --variant-value <variant>=<value>
+// gives a new flag its values, --flag-value <flag>=<value> a new variant's.
+func TestFMUpdateFeature_ValueFlagsNamedAfterTheirKey(t *testing.T) {
+	srv := newFMFeatureServer(t)
+	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "feature", "new-checkout",
+		"--add-flag", "beta", "--variant-value", "off=false", "--variant-value", "on=true")
+	require.NoError(t, err)
+	require.Len(t, srv.puts, 1)
+	flags := srv.puts[0]["flags"].([]any)
+	require.Equal(t, map[string]any{"off": false, "on": true}, flags[0].(map[string]any)["variants"])
+
+	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "feature", "new-checkout",
+		"--add-variant", "express", "--flag-value", "nope=1")
+	require.ErrorContains(t, err, `invalid --flag-value "nope=1"`)
+	require.Len(t, srv.puts, 1)
 }

@@ -1,6 +1,7 @@
 package featuremanagement
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/pkg/output"
 	sdkfm "github.com/Dynatrace/dtctl/sdk/api/featuremanagement"
 )
 
@@ -62,7 +64,7 @@ func newFakeApply(t *testing.T) (*fakeApply, *Handler) {
 
 func TestApplyFeature(t *testing.T) {
 	fa, h := newFakeApply(t)
-	file := "kind: fm/feature\nprojectKey: checkout\nkey: new-checkout\nname: Checkout v2\ndescription: ''\ntype: RELEASE\nstatus: ACTIVE\n" +
+	file := "kind: feature-management/feature\nprojectKey: checkout\nkey: new-checkout\nname: Checkout v2\ndescription: ''\ntype: RELEASE\nstatus: ACTIVE\n" +
 		"variants: [{key: off, name: Off, displayOrder: 0}, {key: on, name: On, displayOrder: 1}]\n" +
 		"flags: [{key: new-checkout, name: new-checkout, description: '', type: BOOLEAN, variants: {off: false, on: true}}]\n" +
 		"owner: ''\nmaintainers: []\nlinks: [{url: 'https://example.invalid/t'}]\nversion: 2\n"
@@ -147,11 +149,18 @@ func TestApplyFeatureTargeting(t *testing.T) {
 		t.Errorf("the version went in the body: %v", sent)
 	}
 
-	// A whole-feature export works; the stage's entry is used.
-	fa, h = newFakeApply(t)
-	list := "- releaseStageKey: production\n  targeting: {rules: []}\n- " + strings.ReplaceAll(strings.TrimSpace(targetingFile), "\n", "\n  ") + "\n"
-	if res, err = h.ApplyFeatureTargeting("checkout", "new-checkout", "staging", []byte(list), ApplyOptions{DryRun: true}); err != nil || res.Action != ApplyUpdated || len(fa.writes) != 0 {
-		t.Errorf("list dry run: %+v, %v, %v", res, err, fa.writes)
+	// A file holding several stages, as an export without -s, is refused
+	// with a hint, whether it is a multi-document YAML or a JSON array.
+	stages := map[string]string{
+		"yaml documents": "kind: feature-management/feature-targeting\nreleaseStageKey: production\ntargeting: {rules: []}\n---\n" + targetingFile,
+		"json array":     `[{"releaseStageKey": "production", "targeting": {"rules": []}}, {"releaseStageKey": "staging", "targeting": {"rules": []}}]`,
+	}
+	for name, file := range stages {
+		fa, h = newFakeApply(t)
+		_, err := h.ApplyFeatureTargeting("checkout", "new-checkout", "staging", []byte(file), ApplyOptions{})
+		if err == nil || !strings.Contains(err.Error(), "-s staging -o yaml") || len(fa.writes) != 0 {
+			t.Errorf("%s: err = %v, writes %v", name, err, fa.writes)
+		}
 	}
 }
 
@@ -165,6 +174,10 @@ func TestApplyFeatureTargeting_Checks(t *testing.T) {
 		"dropped rule id":     {"    - id: r1\n", "    - name: kept\n", "re-buckets"},
 		"invented rule id":    {"    - serve: [{variantKey: off", "    - id: r9\n      serve: [{variantKey: off", "does not have"},
 		"other stage":         {"releaseStageKey: staging", "releaseStageKey: production", "targets staging"},
+		"other feature":       {"featureKey: new-checkout", "featureKey: old-checkout", "targets new-checkout"},
+		"other project":       {"projectKey: checkout", "projectKey: billing", "targets checkout"},
+		"wrong kind":          {"projectKey: checkout", "kind: feature-management/feature\nprojectKey: checkout", "kind is feature-management/feature"},
+		"unknown kind":        {"projectKey: checkout", "kind: fm/feature-targeting\nprojectKey: checkout", "kind is fm/feature-targeting"},
 	} {
 		fa, h := newFakeApply(t)
 		file := strings.Replace(targetingFile, tc.from, tc.to, 1)
@@ -184,5 +197,37 @@ func TestApplyFeatureTargeting_Checks(t *testing.T) {
 	dropped := strings.Replace(targetingFile, "    - id: r1\n", "    - name: kept\n", 1)
 	if _, err := h.ApplyFeatureTargeting("checkout", "new-checkout", "staging", []byte(dropped), ApplyOptions{Force: true}); err != nil || len(fa.writes) != 1 {
 		t.Errorf("--force: %v, writes %v", err, fa.writes)
+	}
+}
+
+// What get -o yaml exports applies back as no change: the kind is checked
+// and stripped, and the read model is what apply takes.
+func TestApply_ExportRoundTrip(t *testing.T) {
+	fa, h := newFakeApply(t)
+	f, err := h.GetFeature("checkout", "new-checkout")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := output.NewPrinterWithWriter("yaml", &buf).Print(f); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(buf.String(), "kind: "+KindFeature+"\n") {
+		t.Fatalf("feature export =\n%s", buf.String())
+	}
+	if res, err := h.ApplyFeature("checkout", buf.Bytes(), ApplyOptions{}); err != nil || res.Action != ApplyUnchanged || len(fa.writes) != 0 {
+		t.Errorf("feature round trip: %+v, %v, writes %v\n%s", res, err, fa.writes, buf.String())
+	}
+
+	ft, err := h.GetFeatureTargeting("checkout", "new-checkout", "staging")
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf.Reset()
+	if err := output.NewPrinterWithWriter("yaml", &buf).Print(&TargetingDocuments([]FeatureTargeting{*ft})[0]); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := h.ApplyFeatureTargeting("checkout", "new-checkout", "staging", buf.Bytes(), ApplyOptions{}); err != nil || res.Action != ApplyUnchanged || len(fa.writes) != 0 {
+		t.Errorf("targeting round trip: %+v, %v, writes %v\n%s", res, err, fa.writes, buf.String())
 	}
 }

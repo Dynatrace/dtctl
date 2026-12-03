@@ -84,7 +84,7 @@ func (h *Handler) writeOverrides(projectKey string, current *FeatureOverrides, v
 	if overrides == nil {
 		overrides = []MyOverride{}
 	}
-	return &OverrideWriteResult{Overrides: &FeatureOverrides{FeatureKey: current.FeatureKey, Overrides: overrides}, Changed: true}, nil
+	return &OverrideWriteResult{Overrides: &FeatureOverrides{Kind: KindOverride, FeatureKey: current.FeatureKey, Overrides: overrides}, Changed: true}, nil
 }
 
 // TargetingKeysChange changes the caller's targeting keys: Set replaces

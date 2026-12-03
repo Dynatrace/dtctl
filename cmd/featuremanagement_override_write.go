@@ -27,8 +27,8 @@ func newUpdateFMOverridesCmd() *cobra.Command {
 		addKeys, rmKeys []string
 	)
 	c := &cobra.Command{
-		Use:     "overrides [feature-key-or-name]",
-		Aliases: []string{"override"},
+		Use:     "override [feature-key-or-name]",
+		Aliases: []string{"overrides"},
 		Short:   "Change your own variant overrides or targeting keys",
 		Long: `Change your own variant overrides. They apply only to evaluations carrying one
 of your targeting keys, so you can test a variant without changing targeting
@@ -36,18 +36,20 @@ for anyone else. They are yours alone, so a readwrite-mine context can change
 them.
 
 With a feature, --stage and --variant serve you that variant there; --clear
-removes your override in the stage instead.
+removes your override in the stage instead. These are the only flags a
+feature takes.
 
 Without a feature, the targeting-key flags change your targeting keys in the
 project: the values your SDK evaluations pass, case-sensitive.
---targeting-keys replaces them; --add-targeting-key and
---remove-targeting-key change one at a time.
+--targeting-keys replaces the list; --add-targeting-key and
+--remove-targeting-key change one at a time. These are the only flags
+without a feature.
 
 Examples:
   dtctl update fm override new-checkout --stage staging --variant enabled
   dtctl update fm override new-checkout --stage staging --clear
-  dtctl update fm overrides --add-targeting-key my-user-id
-  dtctl update fm overrides --targeting-keys my-user-id,my-device-id
+  dtctl update fm override --add-targeting-key my-user-id
+  dtctl update fm override --targeting-keys my-user-id,my-device-id
 `,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -56,14 +58,14 @@ Examples:
 			overrideFlags := changedAny(cmd, "stage", "variant", "clear")
 			if len(args) == 0 {
 				if overrideFlags {
-					return fmt.Errorf("--stage, --variant and --clear need a feature: dtctl update fm override <feature> --stage <stage> --variant <variant>")
+					return fmt.Errorf("--stage, --variant and --clear need a feature: dtctl update fm override <feature> --stage <stage> --variant <variant>; without one, pass only the targeting-key flags")
 				}
 				if !keyFlags {
 					return fmt.Errorf("nothing to update: pass a feature with --stage and --variant or --clear, or --targeting-keys, --add-targeting-key or --remove-targeting-key")
 				}
 			} else {
 				if keyFlags {
-					return fmt.Errorf("targeting keys belong to the project, not a feature; change them without a feature argument")
+					return fmt.Errorf("--targeting-keys, --add-targeting-key and --remove-targeting-key change your targeting keys in the project and take no feature; with a feature, pass only --stage with --variant or --clear")
 				}
 				if strings.TrimSpace(stage) == "" {
 					return fmt.Errorf("--stage is required with a feature")
@@ -93,7 +95,7 @@ Examples:
 				if useFMTableView(ctx) {
 					view = featuremanagement.TargetingKeyRows(keys)
 				}
-				return printFMWrite(ctx, printer, "update", "fm/override", msg, changed, nil, view)
+				return printFMWrite(ctx, printer, "update", featuremanagement.KindOverride, msg, changed, nil, view)
 			}
 			var v *string
 			if !clearOverride {
@@ -107,7 +109,7 @@ Examples:
 			if !res.Changed {
 				msg = fmt.Sprintf("Nothing to change: your override of feature %s in stage %s already is as requested", res.Overrides.FeatureKey, stage)
 			}
-			return printFMWrite(ctx, printer, "update", "fm/override", msg, res.Changed, nil, fmOverrideView(cmd, res.Overrides))
+			return printFMWrite(ctx, printer, "update", featuremanagement.KindOverride, msg, res.Changed, nil, fmOverrideView(cmd, res.Overrides))
 		},
 	}
 	c.Flags().SortFlags = false
@@ -125,8 +127,8 @@ func newDeleteFMOverridesCmd() *cobra.Command {
 		yes, all, keys bool
 	)
 	c := &cobra.Command{
-		Use:     "overrides [feature-key-or-name]",
-		Aliases: []string{"override"},
+		Use:     "override [feature-key-or-name]",
+		Aliases: []string{"overrides"},
 		Short:   "Delete your own variant overrides or targeting keys",
 		Long: `Delete your own variant overrides: of one feature in every stage, or with
 --all every override you have in the project. --targeting-keys deletes your
@@ -140,8 +142,9 @@ confirmation unless -y is given; without a terminal to ask on, it needs -y.
 
 Examples:
   dtctl delete fm override new-checkout
-  dtctl delete fm overrides --all
-  dtctl delete fm overrides --all --targeting-keys -y
+  dtctl delete fm override --all
+  dtctl delete fm override --targeting-keys
+  dtctl delete fm override --all --targeting-keys -y
 `,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -177,7 +180,7 @@ Examples:
 					return err
 				}
 				deleted["featureKey"] = res.Overrides.FeatureKey
-				return printFMDeleted(ctx, printer, "fm/override", fmt.Sprintf("Deleted your overrides of feature %s", res.Overrides.FeatureKey), deleted)
+				return printFMDeleted(ctx, printer, featuremanagement.KindOverride, fmt.Sprintf("Deleted your overrides of feature %s", res.Overrides.FeatureKey), deleted)
 			}
 			var done []string
 			if all {
@@ -194,7 +197,7 @@ Examples:
 				deleted["targetingKeys"] = "all"
 				done = append(done, "your targeting keys")
 			}
-			return printFMDeleted(ctx, printer, "fm/override", fmt.Sprintf("Deleted %s in project %s", strings.Join(done, " and "), project), deleted)
+			return printFMDeleted(ctx, printer, featuremanagement.KindOverride, fmt.Sprintf("Deleted %s in project %s", strings.Join(done, " and "), project), deleted)
 		},
 	}
 	c.Flags().BoolVar(&all, "all", false, "delete every override you have in the project")

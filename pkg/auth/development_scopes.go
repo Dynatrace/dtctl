@@ -39,9 +39,23 @@ func DevelopmentResourceFeatures() map[string]string {
 // its writes are refused at readwrite-mine (design decision 12) and their
 // scopes are not requested there.
 var developmentSharedWrites = map[string][]Access{
+	"feature-management/project":                {AccessWrite},
+	"feature-management/release-stage":          {AccessWrite},
+	"feature-management/context-attribute":      {AccessWrite, AccessDelete},
+	"feature-management/sdk-key":                {AccessWrite},
 	"feature-management/feature":                {AccessWrite, AccessDelete},
 	"feature-management/feature-targeting":      {AccessWrite, AccessDelete},
 	"feature-management/feature-targeting-rule": {AccessWrite, AccessDelete},
+}
+
+// developmentUnrestrictedAccess is the access a development-tier resource
+// adds only at dangerously-unrestricted: the deletes dtctl gates like a
+// bucket delete (OperationDeleteBucket), because they take every resource
+// that depends on them along.
+var developmentUnrestrictedAccess = map[string][]Access{
+	"feature-management/project":       {AccessDelete},
+	"feature-management/release-stage": {AccessDelete},
+	"feature-management/sdk-key":       {AccessDelete},
 }
 
 // developmentSharedWriteExtras are scopes a development-tier resource's
@@ -72,6 +86,29 @@ var developmentCommandScopes = map[string][]string{
 	// the catalog lists the full update's scope, the common case.
 	"update feature-management/feature": {"feature-management:features:read", "feature-management:features:write"},
 	"delete feature-management/feature": {"feature-management:features:read", "feature-management:features:delete"},
+
+	// Project updates and deletes read the project first.
+	"update feature-management/project": {"feature-management:projects:read", "feature-management:projects:write"},
+	"delete feature-management/project": {"feature-management:projects:read", "feature-management:projects:delete"},
+
+	// Release stage updates and deletes read the stage first.
+	"update feature-management/release-stage": {"feature-management:release-stages:read", "feature-management:release-stages:write"},
+	"delete feature-management/release-stage": {"feature-management:release-stages:read", "feature-management:release-stages:delete"},
+
+	// Context attribute updates read the attribute first; deletes also read
+	// its usage, to refuse one a rule still references.
+	"update feature-management/context-attribute": {"feature-management:context-attributes:read", "feature-management:context-attributes:write"},
+	"delete feature-management/context-attribute": {"feature-management:context-attributes:read", "feature-management:context-attributes:delete"},
+
+	// A typed apply reads what it replaces. A targeting apply also runs the
+	// rule checks, which read the feature and the context attributes.
+	"apply feature-management/feature":           {"feature-management:features:read", "feature-management:features:write"},
+	"apply feature-management/feature-targeting": fmRuleWriteScopes,
+
+	// SDK key writes resolve the stage and list its keys: a create to count
+	// the keys of its type, a delete to find the full key a masked one names.
+	"create feature-management/sdk-key": {"feature-management:release-stages:read", "feature-management:sdk-keys:read", "feature-management:sdk-keys:write"},
+	"delete feature-management/sdk-key": {"feature-management:release-stages:read", "feature-management:sdk-keys:read", "feature-management:sdk-keys:delete"},
 }
 
 var (
@@ -91,7 +128,8 @@ var (
 //
 // Every level gets the gated resources' read scopes. Their write scopes
 // follow the same per-level rules as addAllExtras: developmentSharedWrites
-// joins from readwrite-all upward.
+// joins from readwrite-all upward, developmentUnrestrictedAccess only at
+// dangerously-unrestricted.
 func LoginScopes(level config.SafetyLevel, enabled map[string]bool) []string {
 	s := newScopeSet()
 	s.add(safetyLevelScopes(level)...)
@@ -106,6 +144,9 @@ func LoginScopes(level config.SafetyLevel, enabled map[string]bool) []string {
 			if grantsSharedWrites(level) {
 				s.addResource(resource, developmentSharedWrites[resource]...)
 				s.add(developmentSharedWriteExtras[resource]...)
+			}
+			if level == config.SafetyLevelDangerouslyUnrestricted {
+				s.addResource(resource, developmentUnrestrictedAccess[resource]...)
 			}
 		}
 	}

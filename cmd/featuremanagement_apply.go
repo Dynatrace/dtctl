@@ -42,11 +42,11 @@ func init() {
 
 // runFMApply reads the file, sets up the handler and runs apply. A dry run
 // is set up like a read: it sends no write, so it needs no safety level.
-// The configured apply hooks run as for untyped apply, with the resource
-// ("fm/feature", "fm/feature-targeting") as their first argument: the
+// The configured apply hooks run as for untyped apply, with the kind
+// (featuremanagement.KindFeature, ...) as their resource argument: the
 // pre-apply hook on the file as JSON, before the dry run or the write, and
 // the post-apply hook on the result after a real apply.
-func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff, noHooks bool, verb, resource string,
+func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff, noHooks bool, verb, kind string,
 	run func(project string, h *featuremanagement.Handler, data []byte) (*featuremanagement.ApplyResult, error)) error {
 	ctx := cmdContext(cmd)
 	data, err := readFileFlag(ctx, "file", file)
@@ -82,7 +82,7 @@ func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff, noHooks bool,
 		if err != nil {
 			return fmt.Errorf("%s: %w", sourceName(file), err)
 		}
-		if err := apply.RunPreApplyHook(hooks.pre, resource, sourceName(file), jsonData, hooks.out, hooks.out); err != nil {
+		if err := apply.RunPreApplyHook(hooks.pre, kind, sourceName(file), jsonData, hooks.out, hooks.out); err != nil {
 			return err
 		}
 	}
@@ -93,7 +93,7 @@ func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff, noHooks bool,
 	if hooks.post != "" && !dryRun {
 		if resultJSON, err := json.Marshal([]fmApplyResult{{Action: res.Action, Key: res.Key, Warnings: res.Warnings,
 			Feature: res.Feature, Targeting: res.Targeting}}); err == nil {
-			apply.RunPostApplyHook(hooks.post, resource, sourceName(file), resultJSON, hooks.out, hooks.out)
+			apply.RunPostApplyHook(hooks.post, kind, sourceName(file), resultJSON, hooks.out, hooks.out)
 		}
 	}
 
@@ -105,14 +105,14 @@ func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff, noHooks bool,
 	if dryRun && action != featuremanagement.ApplyUnchanged {
 		action = "would be " + action
 	}
-	msg := fmt.Sprintf("%s %s (%s)", strings.TrimPrefix(resource, "fm/"), res.Key, action)
+	msg := fmt.Sprintf("%s %s (%s)", strings.TrimPrefix(kind, featuremanagement.Group+"/"), res.Key, action)
 	if !useFMTableView(ctx) {
 		out := fmApplyResult{Action: res.Action, DryRun: dryRun, Key: res.Key, Warnings: res.Warnings,
 			Feature: res.Feature, Targeting: res.Targeting}
 		if showDiff || dryRun {
 			out.Diff = res.Diff
 		}
-		return printFMWrite(ctx, printer, verb, resource, msg, res.Action != featuremanagement.ApplyUnchanged, nil, out)
+		return printFMWrite(ctx, printer, verb, kind, msg, res.Action != featuremanagement.ApplyUnchanged, nil, out)
 	}
 	if res.Targeting != nil {
 		if res.Action != featuremanagement.ApplyUnchanged {
@@ -125,7 +125,7 @@ func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff, noHooks bool,
 		}
 		return printFMTargetingTable(currentStdout(ctx), outputFormat(ctx), printer, []featuremanagement.FeatureTargeting{*res.Targeting}, true)
 	}
-	return printFMWrite(ctx, printer, verb, resource, msg, res.Action != featuremanagement.ApplyUnchanged, res.Warnings, res.Feature)
+	return printFMWrite(ctx, printer, verb, kind, msg, res.Action != featuremanagement.ApplyUnchanged, res.Warnings, res.Feature)
 }
 
 func newApplyFMFeatureCmd() *cobra.Command {
@@ -141,18 +141,19 @@ func newApplyFMFeatureCmd() *cobra.Command {
 changes together, or ones the update flags can't express.
 
 The file is the API's read model, as 'dtctl get fm feature <key> -o yaml'
-exports it. A feature with the file's key is replaced with everything in the
-file, sent with the version the file carries, so if the feature changed
-since the export the write fails with a conflict and nothing is applied.
-Without a version the live one is used. A feature that doesn't exist is
-created.
+exports it, and holds one feature. Its kind, if present, must be
+feature-management/feature, and its projectKey the target project. A
+feature with the file's key is replaced with everything in the file, sent
+with the version the file carries, so if the feature changed since the
+export the write fails with a conflict and nothing is applied. Without a
+version the live one is used. A feature that doesn't exist is created.
 
 Before sending, every flag needs a value for every variant, and variant and
 flag keys must be unique. --show-diff prints the change on stderr; --dry-run
 prints it and sends nothing.
 
 The configured pre-apply and post-apply hooks run as for 'dtctl apply', with
-fm/feature as the resource type; --no-hooks skips them.
+feature-management/feature as the resource type; --no-hooks skips them.
 
 Examples:
   dtctl get fm feature new-checkout -o yaml > feature.yaml
@@ -162,7 +163,7 @@ Examples:
 `,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runFMApply(cmd, file, dryRun, showDiff, noHooks, "apply", "fm/feature",
+			return runFMApply(cmd, file, dryRun, showDiff, noHooks, "apply", featuremanagement.KindFeature,
 				func(project string, h *featuremanagement.Handler, data []byte) (*featuremanagement.ApplyResult, error) {
 					return h.ApplyFeature(project, data, featuremanagement.ApplyOptions{DryRun: dryRun})
 				})
@@ -191,11 +192,13 @@ the way to change several rules together, or anything the rule flags don't
 cover, such as reordering.
 
 The file is the API's read model, as
-'dtctl get fm feature-targeting <feature> -s <stage> -o yaml' exports it; an
-export of every stage works too, and the entry for --stage is used. It is
-sent with the version the file carries, so if the stage changed since the
-export the write fails with a conflict and nothing is applied. Without a
-version the live one is used.
+'dtctl get fm feature-targeting <feature> -s <stage> -o yaml' exports it, and
+holds exactly one stage: an export of every stage (without -s) is refused.
+Its kind, if present, must be feature-management/feature-targeting, and its
+projectKey, featureKey and releaseStageKey must match the command, or
+nothing is changed. It is sent with the version the file carries, so if the
+stage changed since the export the write fails with a conflict and nothing
+is applied. Without a version the live one is used.
 
 Before sending, dtctl runs the targeting commands' checks on every rule:
 served variants exist and total 100%, conditions name context attributes
@@ -206,7 +209,8 @@ unless --force is given. --show-diff prints the change on stderr; --dry-run
 prints it and sends nothing.
 
 The configured pre-apply and post-apply hooks run as for 'dtctl apply', with
-fm/feature-targeting as the resource type; --no-hooks skips them.
+feature-management/feature-targeting as the resource type; --no-hooks skips
+them.
 
 Examples:
   dtctl get fm feature-targeting new-checkout -s staging -o yaml > staging.yaml
@@ -219,7 +223,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			return runFMApply(cmd, file, dryRun, showDiff, noHooks, "apply", "fm/feature-targeting",
+			return runFMApply(cmd, file, dryRun, showDiff, noHooks, "apply", featuremanagement.KindFeatureTargeting,
 				func(project string, h *featuremanagement.Handler, data []byte) (*featuremanagement.ApplyResult, error) {
 					return h.ApplyFeatureTargeting(project, args[0], s, data, featuremanagement.ApplyOptions{DryRun: dryRun, Force: force})
 				})

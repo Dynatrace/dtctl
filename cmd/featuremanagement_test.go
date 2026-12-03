@@ -149,6 +149,21 @@ func TestFeatureManagementWriteScopesResolve(t *testing.T) {
 		"create fm feature":                {"feature-management:features:write"},
 		"update fm feature":                {"feature-management:features:read", "feature-management:features:write"},
 		"delete fm feature":                {"feature-management:features:delete", "feature-management:features:read"},
+		"create fm project":                {"feature-management:projects:write"},
+		"update fm project":                {"feature-management:projects:read", "feature-management:projects:write"},
+		"delete fm project":                {"feature-management:projects:delete", "feature-management:projects:read"},
+		"create fm release-stage":          {"feature-management:release-stages:write"},
+		"update fm release-stage":          {"feature-management:release-stages:read", "feature-management:release-stages:write"},
+		"delete fm release-stage":          {"feature-management:release-stages:delete", "feature-management:release-stages:read"},
+		"create fm context-attribute":      {"feature-management:context-attributes:write"},
+		"update fm context-attribute":      {"feature-management:context-attributes:read", "feature-management:context-attributes:write"},
+		"delete fm context-attribute":      {"feature-management:context-attributes:delete", "feature-management:context-attributes:read"},
+		"create fm sdk-key":                {"feature-management:release-stages:read", "feature-management:sdk-keys:read", "feature-management:sdk-keys:write"},
+		"delete fm sdk-key":                {"feature-management:release-stages:read", "feature-management:sdk-keys:delete", "feature-management:sdk-keys:read"},
+		"apply fm feature":                 {"feature-management:features:read", "feature-management:features:write"},
+		"apply fm feature-targeting":       rule,
+		"update fm override":               {"feature-management:features:read", "feature-management:projects:read", "feature-management:release-stages:read"},
+		"delete fm override":               {"feature-management:features:read", "feature-management:projects:read"},
 	}
 	verbs := commands.BuildVerbs(rootCmd)
 	for path, scopes := range want {
@@ -234,7 +249,7 @@ func fmFeatureForDescribe() *featuremanagement.Feature {
 		ProjectKey: "checkout", Key: "new-checkout", Name: "New checkout",
 		Description: "One-page checkout",
 		Variants: []featuremanagement.Variant{
-			{Key: "baseline", Name: "Baseline", DisplayOrder: &zero},
+			{Key: "baseline", Name: "baseline", DisplayOrder: &zero},
 			{Key: "variation-a", Name: "Variation A", DisplayOrder: &one},
 		},
 		Flags: []featuremanagement.FeatureFlag{
@@ -257,18 +272,6 @@ func TestDescribeFMFeatureTableGolden(t *testing.T) {
 	var buf bytes.Buffer
 	printFMFeatureDescribe(&buf, fmFeatureForDescribe())
 	cmdtestutil.AssertGoldenStripped(t, "describe-fm-feature/table", buf.String())
-}
-
-func TestDescribeFMFeature_VariantNameOnlyWhenItDiffers(t *testing.T) {
-	var buf bytes.Buffer
-	printFMFeatureDescribe(&buf, &featuremanagement.Feature{
-		ProjectKey: "checkout", Key: "f", Name: "F", Status: "ACTIVE", Type: "RELEASE", Version: 1,
-		Variants: []featuremanagement.Variant{{Key: "disabled", Name: "disabled"}, {Key: "var-a", Name: "Var a"}},
-	})
-	out := buf.String()
-	if !strings.Contains(out, "\n  disabled\n") || !strings.Contains(out, "  var-a     Var a\n") {
-		t.Errorf("variants section:\n%s", out)
-	}
 }
 
 func TestDescribeFMFeatureTableGolden_Empty(t *testing.T) {
@@ -307,7 +310,7 @@ func fmTargetingForDescribe() *featuremanagement.FeatureTargeting {
 
 func TestDescribeFMFeatureTargetingTableGolden(t *testing.T) {
 	var buf bytes.Buffer
-	printFMTargetingDescribe(&buf, fmTargetingForDescribe(), "")
+	printFMTargetingDescribe(&buf, fmTargetingForDescribe(), nil, "")
 	cmdtestutil.AssertGoldenStripped(t, "describe-fm-feature-targeting/table", buf.String())
 }
 
@@ -315,7 +318,7 @@ func TestDescribeFMFeatureTargetingTableGolden_NoRules(t *testing.T) {
 	var buf bytes.Buffer
 	printFMTargetingDescribe(&buf, &featuremanagement.FeatureTargeting{
 		FeatureKey: "new-checkout", ReleaseStageKey: "staging", Version: 1,
-	}, "")
+	}, nil, "")
 	cmdtestutil.AssertGoldenStripped(t, "describe-fm-feature-targeting/table-no-rules", buf.String())
 }
 
@@ -329,7 +332,7 @@ func TestDescribeFMFeatureStagesGolden(t *testing.T) {
 			Conditions: []featuremanagement.TargetingCondition{{ValueType: "STRING", ContextKey: "country", Operator: "IS", Values: []any{"CA"}}},
 		}}}},
 		*fmTargetingForDescribe(),
-	})
+	}, nil)
 	cmdtestutil.AssertGoldenStripped(t, "describe-fm-feature/stages", buf.String())
 }
 
@@ -548,5 +551,17 @@ func TestFMDisabledGroupExplainsItself(t *testing.T) {
 	var cmdErr *suggest.CommandError
 	if got := classifyCommandLineError(rootCmd, getCmd, err, false); errors.As(got, &devErr) || !errors.As(got, &cmdErr) {
 		t.Errorf("not signposted: %T %v", got, got)
+	}
+}
+
+// Each variant gets its own color by display order. (Whether the escape
+// codes are written is output.ColorEnabled's call, tested in pkg/output.)
+func TestFMVariantColors(t *testing.T) {
+	zero, one, two := 0, 1, 2
+	colors := newFMVariantColors([]featuremanagement.Variant{
+		{Key: "enabled", DisplayOrder: &two}, {Key: "disabled", DisplayOrder: &zero}, {Key: "var-a", DisplayOrder: &one},
+	})
+	if colors["disabled"] != fmVariantPalette[0] || colors["var-a"] != fmVariantPalette[1] || colors["enabled"] != fmVariantPalette[2] {
+		t.Errorf("colors = %v", colors)
 	}
 }

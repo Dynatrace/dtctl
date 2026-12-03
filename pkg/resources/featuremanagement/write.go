@@ -6,23 +6,22 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/Dynatrace/dtctl/pkg/util/format"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // WriteOptions are the write controls the update commands share.
 type WriteOptions struct {
-	// Version, when set, is sent as the optimistic-locking version in place
-	// of the one just read, so the write fails with 409 unless the resource
-	// is still at it.
-	Version string
+	// ExpectedVersion, when set, is sent as the optimistic-locking version
+	// in place of the one just read, so the write fails with 409 unless the
+	// resource is still at it.
+	ExpectedVersion string
 }
 
 // version returns the optimistic-locking version a write sends: the caller's
 // when set, else the one just read.
 func (o WriteOptions) version(read int) string {
-	if o.Version != "" {
-		return o.Version
+	if o.ExpectedVersion != "" {
+		return o.ExpectedVersion
 	}
 	return strconv.Itoa(read)
 }
@@ -50,21 +49,12 @@ type ResourceFile struct {
 }
 
 // Decode parses data as YAML or JSON into v, after checking the file's
-// optional `kind` and parent keys and dropping the read-only members.
+// optional `kind` (a wrong or unknown one fails) and parent keys, and
+// dropping the kind and the read-only members.
 func (f ResourceFile) Decode(data []byte, v any) error {
-	jsonData, err := format.YAMLToJSON(data)
+	doc, _, err := readApplyFile(data, f.Kind, "put one object in the file")
 	if err != nil {
 		return err
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(jsonData, &doc); err != nil {
-		return fmt.Errorf("the file must hold one object: %w", err)
-	}
-	if k, ok := doc["kind"]; ok {
-		if k != f.Kind {
-			return fmt.Errorf("the file is a %v, not a %s", k, f.Kind)
-		}
-		delete(doc, "kind")
 	}
 	for member, want := range f.Parents {
 		if got, ok := doc[member]; ok && got != want {

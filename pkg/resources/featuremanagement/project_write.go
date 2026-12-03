@@ -13,7 +13,7 @@ type ProjectCreate = sdkfm.ProjectCreate
 // ProjectFile reads a project from a create file: the API's ProjectCreate
 // fields, or a project exported with get -o yaml.
 func ProjectFile() ResourceFile {
-	return ResourceFile{Kind: "fm/project", ReadOnly: []string{"modificationInfo", "resourceContext", "version"}}
+	return ResourceFile{Kind: KindProject, ReadOnly: []string{"modificationInfo", "resourceContext", "version"}}
 }
 
 // ProjectWriteResult is the outcome of a project write.

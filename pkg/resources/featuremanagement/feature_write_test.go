@@ -71,7 +71,7 @@ func TestParseFlagValueAndDefaults(t *testing.T) {
 
 func TestFeatureFile_Decode(t *testing.T) {
 	var body FeatureCreate
-	yaml := "kind: fm/feature\nprojectKey: checkout\nkey: f\nname: F\nstatus: ACTIVE\nversion: 3\nlinks: [{url: x}]\nvariants: [{key: a, name: A}]\n"
+	yaml := "kind: feature-management/feature\nprojectKey: checkout\nkey: f\nname: F\nstatus: ACTIVE\nversion: 3\nlinks: [{url: x}]\nvariants: [{key: a, name: A}]\n"
 	if err := FeatureFile("checkout").Decode([]byte(yaml), &body); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestFeatureFile_Decode(t *testing.T) {
 	if err := FeatureFile("payments").Decode([]byte(yaml), &body); err == nil || !strings.Contains(err.Error(), "targets payments") {
 		t.Errorf("other project err = %v", err)
 	}
-	if err := FeatureFile("checkout").Decode([]byte("kind: fm/project\nkey: x\n"), &body); err == nil {
+	if err := FeatureFile("checkout").Decode([]byte("kind: feature-management/project\nkey: x\n"), &body); err == nil {
 		t.Error("wrong kind: expected an error")
 	}
 }
@@ -240,7 +240,7 @@ func TestFeatureStatusAndMetadata(t *testing.T) {
 	}
 
 	_, h = newFakeFeature(t)
-	if _, err := h.SetFeatureStatus("checkout", "new-checkout", "ARCHIVED", WriteOptions{Version: "2"}); err == nil || !strings.Contains(err.Error(), "changed since it was read") {
+	if _, err := h.SetFeatureStatus("checkout", "new-checkout", "ARCHIVED", WriteOptions{ExpectedVersion: "2"}); err == nil || !strings.Contains(err.Error(), "changed since it was read") {
 		t.Errorf("stale version err = %v", err)
 	}
 }

@@ -1,14 +1,18 @@
 package featuremanagement
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/Dynatrace/dtctl/pkg/diff"
 	"github.com/Dynatrace/dtctl/pkg/util/format"
@@ -50,25 +54,66 @@ type ApplyResult struct {
 	Warnings []string
 }
 
-// readApplyFile parses an apply file into a JSON object, after checking its
-// optional kind.
-func readApplyFile(data []byte, kind string) (map[string]any, []byte, error) {
+// readApplyFile parses an apply file into one JSON object, after checking
+// its optional kind, which it strips. A file holding several objects (a
+// multi-document YAML or a JSON array) is refused with hint.
+func readApplyFile(data []byte, kind, hint string) (map[string]any, []byte, error) {
+	if n, err := yamlDocuments(data); err != nil {
+		return nil, nil, err
+	} else if n > 1 {
+		return nil, nil, fmt.Errorf("the file holds %d YAML documents, but apply takes one %s; %s", n, kind, hint)
+	}
 	jsonData, err := format.YAMLToJSON(data)
 	if err != nil {
 		return nil, nil, err
 	}
-	var doc map[string]any
-	if err := json.Unmarshal(jsonData, &doc); err != nil {
-		return nil, nil, fmt.Errorf("the file must hold one object: %w", err)
+	if trimmed := strings.TrimSpace(string(jsonData)); strings.HasPrefix(trimmed, "[") {
+		return nil, nil, fmt.Errorf("the file holds a list, but apply takes one %s; %s", kind, hint)
 	}
-	if k, ok := doc["kind"]; ok {
-		if k != kind {
-			return nil, nil, fmt.Errorf("the file is a %v, not a %s", k, kind)
-		}
-		delete(doc, "kind")
+	var doc map[string]any
+	if err := json.Unmarshal(jsonData, &doc); err != nil || doc == nil {
+		return nil, nil, fmt.Errorf("the file must hold one %s object", kind)
+	}
+	if err := checkKind(doc, kind); err != nil {
+		return nil, nil, err
 	}
 	clean, err := json.Marshal(doc)
 	return doc, clean, err
+}
+
+// checkKind accepts a document without a kind (the command already names
+// the resource) or with the expected one, and strips it before sending. A
+// wrong or unknown kind is refused.
+func checkKind(doc map[string]any, kind string) error {
+	k, ok := doc["kind"]
+	if !ok {
+		return nil
+	}
+	if k != kind {
+		return fmt.Errorf("the file's kind is %v, but this command applies a %s", k, kind)
+	}
+	delete(doc, "kind")
+	return nil
+}
+
+// yamlDocuments counts the non-empty YAML documents in data. JSON is YAML,
+// so a JSON file counts as one.
+func yamlDocuments(data []byte) (int, error) {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	n := 0
+	for {
+		var v any
+		err := dec.Decode(&v)
+		if errors.Is(err, io.EOF) {
+			return n, nil
+		}
+		if err != nil {
+			return 0, fmt.Errorf("invalid YAML: %w", err)
+		}
+		if v != nil {
+			n++
+		}
+	}
 }
 
 // fileVersion is the optimistic-locking version a file carries, or
@@ -152,9 +197,10 @@ func checkFlagValues(variants []Variant, flags []FeatureFlag) error {
 // ApplyFeature creates or replaces a feature from a file: the API's read
 // model, as get fm feature -o yaml exports it. An existing feature is
 // replaced with the version the file carries (the live one when it has
-// none), so a feature changed since the export fails with a conflict.
+// none), so a feature changed since the export fails with a conflict. A
+// member the file leaves out keeps its live value.
 func (h *Handler) ApplyFeature(projectKey string, data []byte, opts ApplyOptions) (*ApplyResult, error) {
-	doc, clean, err := readApplyFile(data, "fm/feature")
+	doc, clean, err := readApplyFile(data, KindFeature, "export one feature with 'dtctl get fm feature <key> -o yaml'")
 	if err != nil {
 		return nil, err
 	}
@@ -197,6 +243,12 @@ func (h *Handler) ApplyFeature(projectKey string, data []byte, opts ApplyOptions
 	if err != nil {
 		return nil, err
 	}
+	// The update replaces the whole feature, and get -o yaml shows only the
+	// members this dtctl models, so a member the file leaves out keeps its
+	// live value rather than being cleared.
+	if desired, err = withLiveMembers(current, doc); err != nil {
+		return nil, err
+	}
 	live, body := sdkfm.NewFeatureUpdate(current), sdkfm.NewFeatureUpdate(&desired)
 	d, err := unifiedDiff(live, body, "feature "+key)
 	if err != nil {
@@ -218,14 +270,39 @@ func (h *Handler) ApplyFeature(projectKey string, data []byte, opts ApplyOptions
 	return &ApplyResult{Action: ApplyUpdated, Key: key, Diff: d, Feature: &f}, nil
 }
 
+// withLiveMembers returns the file's feature with every top-level member it
+// leaves out taken from the live one.
+func withLiveMembers(current *sdkfm.FeatureDetails, doc map[string]any) (sdkfm.FeatureDetails, error) {
+	var merged sdkfm.FeatureDetails
+	liveJSON, err := json.Marshal(current)
+	if err != nil {
+		return merged, err
+	}
+	var live map[string]any
+	if err := json.Unmarshal(liveJSON, &live); err != nil {
+		return merged, err
+	}
+	for k, v := range doc {
+		live[k] = v
+	}
+	b, err := json.Marshal(live)
+	if err != nil {
+		return merged, err
+	}
+	err = json.Unmarshal(b, &merged)
+	return merged, err
+}
+
 // ApplyFeatureTargeting replaces one stage's targeting of a feature from a
 // file: the API's read model, as get fm feature-targeting <f> -s <stage>
-// -o yaml exports it (an export of every stage works too; the stage's
-// entry is used). It sends the version the file carries (the live one when
+// -o yaml exports it. The file holds exactly one stage; an export of every
+// stage is refused. Its projectKey, featureKey and releaseStageKey, where
+// present, must be the ones the command targets. It sends the version the file carries (the live one when
 // it has none), and refuses a file that drops or changes an existing rule's
 // id unless opts.Force.
 func (h *Handler) ApplyFeatureTargeting(projectKey, featureKeyOrName, stage string, data []byte, opts ApplyOptions) (*ApplyResult, error) {
-	doc, err := targetingDoc(data, stage)
+	doc, _, err := readApplyFile(data, KindFeatureTargeting,
+		fmt.Sprintf("export one stage with 'dtctl get fm feature-targeting %s -s %s -o yaml'", featureKeyOrName, stage))
 	if err != nil {
 		return nil, err
 	}
@@ -292,41 +369,6 @@ func (h *Handler) ApplyFeatureTargeting(projectKey, featureKeyOrName, stage stri
 	return &ApplyResult{Action: ApplyUpdated, Key: key, Diff: d, Targeting: updated, Warnings: ShadowedRules(updated.Targeting.Rules)}, nil
 }
 
-// targetingDoc reads a targeting file: one stage's targeting, or a list of
-// stages from which the one for stage is taken.
-func targetingDoc(data []byte, stage string) (map[string]any, error) {
-	jsonData, err := format.YAMLToJSON(data)
-	if err != nil {
-		return nil, err
-	}
-	var list []map[string]any
-	if json.Unmarshal(jsonData, &list) == nil {
-		var stages []string
-		for _, item := range list {
-			if item["releaseStageKey"] == stage {
-				return withoutKind(item, "fm/feature-targeting")
-			}
-			stages = append(stages, fmt.Sprint(item["releaseStageKey"]))
-		}
-		return nil, fmt.Errorf("the file has no targeting for stage %s (stages: %s)", stage, strings.Join(stages, ", "))
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(jsonData, &doc); err != nil {
-		return nil, fmt.Errorf("the file must hold a targeting object or a list of them: %w", err)
-	}
-	return withoutKind(doc, "fm/feature-targeting")
-}
-
-func withoutKind(doc map[string]any, kind string) (map[string]any, error) {
-	if k, ok := doc["kind"]; ok {
-		if k != kind {
-			return nil, fmt.Errorf("the file is a %v, not a %s", k, kind)
-		}
-		delete(doc, "kind")
-	}
-	return doc, nil
-}
-
 // checkTargeting runs the targeting write commands' checks on a whole
 // targeting: served variants exist and total 100%, conditions name context
 // attributes with their value type and an operator it supports, bucketing
@@ -343,7 +385,7 @@ func (h *Handler) checkTargeting(projectKey, featureKey string, t Targeting) err
 	}
 	types := NewContextKeyTypes(attrs)
 	for i, r := range t.Rules {
-		rule := fmt.Sprintf("rule %d", i)
+		rule := fmt.Sprintf("rule %d", i+1)
 		if r.ID != "" {
 			rule += " (" + ShortRuleID(r.ID) + ")"
 		}
@@ -380,10 +422,10 @@ func (h *Handler) checkTargeting(projectKey, featureKey string, t Targeting) err
 		if r.Rollout != nil {
 			for j, s := range r.Rollout.Steps {
 				if s.Percentage < 0 || s.Percentage > 100 {
-					return fmt.Errorf("%s: rollout step %d is %s%%; a step is a percentage from 0 to 100", rule, j, formatPercent(s.Percentage))
+					return fmt.Errorf("%s: rollout step %d is %s%%; a step is a percentage from 0 to 100", rule, j+1, formatPercent(s.Percentage))
 				}
 				if j > 0 && s.EffectiveTime.Before(r.Rollout.Steps[j-1].EffectiveTime) {
-					return fmt.Errorf("%s: rollout step %d takes effect before the step ahead of it; list steps in time order", rule, j)
+					return fmt.Errorf("%s: rollout step %d takes effect before the step ahead of it; list steps in time order", rule, j+1)
 				}
 			}
 		}

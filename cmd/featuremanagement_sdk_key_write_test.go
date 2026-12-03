@@ -49,11 +49,11 @@ func newFMSDKKeyServer(t *testing.T) *fmWriteServer {
 
 func TestFMCreateSDKKey_PrintsTheKeyAndWarnsAboutExistingOnes(t *testing.T) {
 	srv := newFMSDKKeyServer(t)
-	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteMine, newCreateFMCmd(), "sdk-key", "production", "--type", "server")
+	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteMine, newCreateFMCmd(), "sdk-key", "--stage", "production", "--type", "server")
 	require.Error(t, err)
 	require.Empty(t, srv.puts)
 
-	out, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newCreateFMCmd(), "sdk-key", "production", "--type", "server")
+	out, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newCreateFMCmd(), "sdk-key", "--stage", "production", "--type", "server")
 	require.NoError(t, err)
 	require.Len(t, srv.puts, 1)
 	require.Equal(t, `{"type":"server"}`, srv.puts[0]["body"])
@@ -63,11 +63,11 @@ func TestFMCreateSDKKey_PrintsTheKeyAndWarnsAboutExistingOnes(t *testing.T) {
 func TestFMDeleteSDKKey_AcceptsTheMaskedForm(t *testing.T) {
 	for _, arg := range []string{"dt01.server_us_AbCd123456.********", "dt01.server_us_AbCd123456", fmTestSDKKey} {
 		srv := newFMSDKKeyServer(t)
-		_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newDeleteFMCmd(), "sdk-key", "production", arg, "-y")
+		_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newDeleteFMCmd(), "sdk-key", arg, "--stage", "production", "-y")
 		require.Error(t, err, "readwrite-all must refuse an SDK key delete")
 		require.Empty(t, srv.puts)
 
-		out, err := runFMWrite(t, srv, config.SafetyLevelDangerouslyUnrestricted, newDeleteFMCmd(), "sdk-key", "production", arg, "-y")
+		out, err := runFMWrite(t, srv, config.SafetyLevelDangerouslyUnrestricted, newDeleteFMCmd(), "sdk-key", arg, "--stage", "production", "-y")
 		require.NoError(t, err, arg)
 		require.Len(t, srv.puts, 1)
 		require.True(t, strings.HasSuffix(srv.puts[0]["_path"].(string), "/sdk-keys/"+fmTestSDKKey), "%v", srv.puts[0])
@@ -78,7 +78,7 @@ func TestFMDeleteSDKKey_AcceptsTheMaskedForm(t *testing.T) {
 func TestFMDeleteSDKKey_UnknownKeyNeverEchoesTheSecret(t *testing.T) {
 	srv := newFMSDKKeyServer(t)
 	other := "dt01.server_us_Nope000000." + fmTestSDKSecret + "_0123456789"
-	_, err := runFMWrite(t, srv, config.SafetyLevelDangerouslyUnrestricted, newDeleteFMCmd(), "sdk-key", "production", other, "-y")
+	_, err := runFMWrite(t, srv, config.SafetyLevelDangerouslyUnrestricted, newDeleteFMCmd(), "sdk-key", other, "--stage", "production", "-y")
 	require.ErrorContains(t, err, "has no SDK key dt01.server_us_Nope000000.********")
 	require.NotContains(t, err.Error(), fmTestSDKSecret)
 	require.Empty(t, srv.puts)

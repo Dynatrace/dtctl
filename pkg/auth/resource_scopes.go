@@ -263,8 +263,16 @@ var ResourceScopes = map[string]AccessScopes{
 	// Keys are group-qualified by the group's canonical name
 	// ("feature-management/project", the same as the objects' kind), since
 	// the leaf names are generic enough to collide with other resources.
-	"feature-management/project":       {Read: []string{"feature-management:projects:read"}},
-	"feature-management/release-stage": {Read: []string{"feature-management:release-stages:read"}},
+	"feature-management/project": {
+		Read:   []string{"feature-management:projects:read"},
+		Write:  []string{"feature-management:projects:write"},
+		Delete: []string{"feature-management:projects:delete"},
+	},
+	"feature-management/release-stage": {
+		Read:   []string{"feature-management:release-stages:read"},
+		Write:  []string{"feature-management:release-stages:write"},
+		Delete: []string{"feature-management:release-stages:delete"},
+	},
 	"feature-management/feature": {
 		Read:   []string{"feature-management:features:read"},
 		Write:  []string{"feature-management:features:write"},
@@ -274,18 +282,33 @@ var ResourceScopes = map[string]AccessScopes{
 	// shares the targeting's scopes.
 	"feature-management/feature-targeting":      fmTargetingScopes,
 	"feature-management/feature-targeting-rule": fmTargetingScopes,
-	"feature-management/context-attribute":      {Read: []string{"feature-management:context-attributes:read"}},
+	"feature-management/context-attribute": {
+		Read:   []string{"feature-management:context-attributes:read"},
+		Write:  []string{"feature-management:context-attributes:write"},
+		Delete: []string{"feature-management:context-attributes:delete"},
+	},
 	// Without --stage, get lists every stage's keys, which reads the stages.
-	"feature-management/sdk-key": {Read: []string{
-		"feature-management:sdk-keys:read",
-		"feature-management:release-stages:read",
-	}},
-	// The caller's own overrides: the API requires all three read scopes.
-	"feature-management/override": {Read: []string{
-		"feature-management:projects:read",
-		"feature-management:features:read",
-		"feature-management:release-stages:read",
-	}},
+	"feature-management/sdk-key": {
+		Read:   []string{"feature-management:sdk-keys:read", "feature-management:release-stages:read"},
+		Write:  []string{"feature-management:sdk-keys:write"},
+		Delete: []string{"feature-management:sdk-keys:delete"},
+	},
+	// The caller's own overrides: the API requires all three read scopes. It
+	// gates writes by who is signed in, not by a write scope, so they are
+	// written with read scopes too.
+	"feature-management/override": {
+		Read: []string{
+			"feature-management:projects:read",
+			"feature-management:features:read",
+			"feature-management:release-stages:read",
+		},
+		Write: []string{
+			"feature-management:projects:read",
+			"feature-management:features:read",
+			"feature-management:release-stages:read",
+		},
+		Delete: []string{"feature-management:projects:read", "feature-management:features:read"},
+	},
 }
 
 // fmTargetingScopes are the scopes of a feature's per-stage targeting, which

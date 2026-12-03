@@ -1,16 +1,12 @@
 package cmd
 
 import (
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Dynatrace/dtctl/pkg/config"
-	sdkfm "github.com/Dynatrace/dtctl/sdk/api/featuremanagement"
 )
 
 const fmReleaseStageJSON = `{"key":"qa","name":"QA","description":"","type":"STAGING","displayOrder":1,"color":"blue","version":3}`
@@ -51,47 +47,26 @@ func TestFMUpdateReleaseStage_KeepsUnknownFields(t *testing.T) {
 	require.Equal(t, "3", srv.puts[0]["_version"])
 }
 
-// newFMStagesServer serves three stages and records reorders.
-func newFMStagesServer(t *testing.T) *fmWriteServer {
-	t.Helper()
-	s := &fmWriteServer{}
-	list := `{"items":[{"key":"dev","name":"Dev","type":"DEVELOPMENT","displayOrder":0,"version":1},
-	 {"key":"qa","name":"QA","type":"STAGING","displayOrder":1,"version":4},
-	 {"key":"prod","name":"Prod","type":"PRODUCTION","displayOrder":2,"version":2}],"totalCount":3}`
-	mux := http.NewServeMux()
-	mux.HandleFunc(sdkfm.BasePath+"/projects/checkout/release-stages", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(list))
-	})
-	mux.HandleFunc(sdkfm.BasePath+"/projects/checkout/release-stages/reorder", func(w http.ResponseWriter, r *http.Request) {
-		var sent map[string]any
-		_ = json.NewDecoder(r.Body).Decode(&sent)
-		s.puts = append(s.puts, sent)
-		_, _ = w.Write([]byte(list))
-	})
-	s.Server = httptest.NewServer(mux)
-	t.Cleanup(s.Close)
-	return s
-}
-
-func TestFMUpdateReleaseStages_Order(t *testing.T) {
-	srv := newFMStagesServer(t)
-	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "release-stages", "--order", "qa,dev,prod")
+// --display-order counts from 1 and is sent as the API's 0-based
+// displayOrder; there is no 0th position.
+func TestFMReleaseStage_DisplayOrderCountsFromOne(t *testing.T) {
+	srv := newFMReleaseStageServer(t)
+	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "release-stage", "qa", "--display-order", "1")
 	require.NoError(t, err)
 	require.Len(t, srv.puts, 1)
-	items := srv.puts[0]["items"].([]any)
-	require.Equal(t, map[string]any{"key": "qa", "displayOrder": 0.0, "version": 4.0}, items[0])
-	require.Equal(t, map[string]any{"key": "dev", "displayOrder": 1.0, "version": 1.0}, items[1])
+	require.Equal(t, 0.0, srv.puts[0]["displayOrder"])
 
-	srv = newFMStagesServer(t)
-	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "release-stages", "--order", "dev,qa,prod")
+	srv = newFMReleaseStageServer(t)
+	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "release-stage", "qa", "--display-order", "2")
 	require.NoError(t, err)
-	require.Empty(t, srv.puts, "the stages already were in that order")
+	require.Empty(t, srv.puts, "qa already is 2nd among its type")
 
-	for _, bad := range []string{"dev,qa", "dev,qa,prod,qa", "dev,qa,nope"} {
-		_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "release-stages", "--order", bad)
-		require.Error(t, err, bad)
-	}
-	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "release-stage", "qa", "--order", "dev,qa,prod")
-	require.ErrorContains(t, err, "takes no stage")
-	require.Empty(t, srv.puts)
+	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newCreateFMCmd(), "release-stage", "canary", "--name", "Canary", "--type", "production", "--display-order", "3")
+	require.NoError(t, err)
+	require.Len(t, srv.puts, 1)
+	require.Equal(t, 2.0, srv.puts[0]["displayOrder"])
+
+	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "release-stage", "qa", "--display-order", "0")
+	require.ErrorContains(t, err, "count from 1")
+	require.Len(t, srv.puts, 1)
 }

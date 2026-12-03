@@ -3,7 +3,6 @@ package featuremanagement
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	sdkfm "github.com/Dynatrace/dtctl/sdk/api/featuremanagement"
 )
@@ -15,7 +14,7 @@ type ReleaseStageCreate = sdkfm.ReleaseStageCreate
 // ReleaseStageCreate fields, or a stage exported with get -o yaml.
 func ReleaseStageFile(projectKey string) ResourceFile {
 	return ResourceFile{
-		Kind:     "fm/release-stage",
+		Kind:     KindReleaseStage,
 		ReadOnly: []string{"modificationInfo", "resourceContext", "version"},
 		Parents:  map[string]string{"projectKey": projectKey},
 	}
@@ -87,65 +86,6 @@ func (h *Handler) UpdateReleaseStage(projectKey, keyOrName string, c ReleaseStag
 	}
 	s := fromSDKReleaseStage(updated)
 	return &ReleaseStageWriteResult{Stage: &s, Changed: true}, nil
-}
-
-// ReorderReleaseStages sets the project's release stage order: keys names
-// every stage, and each gets its position as its display order. Display
-// order ranks stages within their environment type, so the list orders the
-// stages of each type among themselves. Stages already in that order are
-// left alone and Changed is false.
-func (h *Handler) ReorderReleaseStages(projectKey string, keys []string) ([]ReleaseStage, bool, error) {
-	stages, err := h.ListReleaseStages(projectKey)
-	if err != nil {
-		return nil, false, err
-	}
-	byKey := map[string]ReleaseStage{}
-	for _, s := range stages {
-		byKey[s.Key] = s
-	}
-	body := sdkfm.ReleaseStageReorder{}
-	seen := map[string]bool{}
-	changed := false
-	for i, k := range keys {
-		k = strings.TrimSpace(k)
-		s, ok := byKey[k]
-		switch {
-		case !ok:
-			return nil, false, fmt.Errorf("--order: project %s has no release stage %q (stages: %s)", projectKey, k, releaseStageKeys(stages))
-		case seen[k]:
-			return nil, false, fmt.Errorf("--order: release stage %q is listed twice", k)
-		}
-		seen[k] = true
-		if s.DisplayOrder != i {
-			changed = true
-		}
-		body.Items = append(body.Items, sdkfm.ReleaseStageOrder{Key: k, DisplayOrder: i, Version: s.Version})
-	}
-	if len(seen) != len(stages) {
-		var missing []string
-		for _, s := range stages {
-			if !seen[s.Key] {
-				missing = append(missing, s.Key)
-			}
-		}
-		return nil, false, fmt.Errorf("--order must name every release stage; missing: %s", strings.Join(missing, ", "))
-	}
-	if !changed {
-		return stages, false, nil
-	}
-	if _, err := h.sdk.ReorderReleaseStages(context.Background(), projectKey, body); err != nil {
-		return nil, false, conflictError(err, "a release stage")
-	}
-	stages, err = h.ListReleaseStages(projectKey)
-	return stages, true, err
-}
-
-func releaseStageKeys(stages []ReleaseStage) string {
-	keys := make([]string, len(stages))
-	for i, s := range stages {
-		keys[i] = s.Key
-	}
-	return strings.Join(keys, ", ")
 }
 
 // DeleteReleaseStage deletes a release stage, its SDK keys and every

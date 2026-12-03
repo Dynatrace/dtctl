@@ -92,7 +92,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			return printFMWrite(ctx, printer, "create", "fm/context-attribute",
+			return printFMWrite(ctx, printer, "create", featuremanagement.KindContextAttribute,
 				fmt.Sprintf("Created context attribute %s in project %s", res.Attribute.Key, project), true, nil, res.Attribute)
 		},
 	}
@@ -141,7 +141,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			res, err := h.UpdateContextAttribute(project, args[0], change, featuremanagement.WriteOptions{Version: version})
+			res, err := h.UpdateContextAttribute(project, args[0], change, featuremanagement.WriteOptions{ExpectedVersion: version})
 			if err != nil {
 				return err
 			}
@@ -149,14 +149,14 @@ Examples:
 			if !res.Changed {
 				msg = fmt.Sprintf("Nothing to change: context attribute %s already is as requested", res.Attribute.Key)
 			}
-			return printFMWrite(ctx, printer, "update", "fm/context-attribute", msg, res.Changed, nil, res.Attribute)
+			return printFMWrite(ctx, printer, "update", featuremanagement.KindContextAttribute, msg, res.Changed, nil, res.Attribute)
 		},
 	}
 	c.Flags().SortFlags = false
 	c.Flags().StringVar(&name, "name", "", "new display name")
 	c.Flags().StringVar(&description, "description", "", "new description")
 	c.Flags().StringVar(&schema, "schema", "", "new schema of the attribute's values")
-	c.Flags().StringVar(&version, "version", "", fmVersionHelp)
+	c.Flags().StringVar(&version, "expected-version", "", fmExpectedVersionHelp)
 	return c
 }
 
@@ -188,7 +188,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			return printFMDeleted(ctx, printer, "fm/context-attribute", fmt.Sprintf("Deleted context attribute %s from project %s", key, project),
+			return printFMDeleted(ctx, printer, featuremanagement.KindContextAttribute, fmt.Sprintf("Deleted context attribute %s from project %s", key, project),
 				map[string]string{"projectKey": project, "key": key})
 		},
 	}

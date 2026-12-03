@@ -89,7 +89,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			return printFMWrite(ctx, printer, "create", "fm/project", fmt.Sprintf("Created project %s", res.Project.Key), true, nil, res.Project)
+			return printFMWrite(ctx, printer, "create", featuremanagement.KindProject, fmt.Sprintf("Created project %s", res.Project.Key), true, nil, res.Project)
 		},
 	}
 	c.Flags().SortFlags = false
@@ -147,7 +147,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			res, err := h.UpdateProject(args[0], change, featuremanagement.WriteOptions{Version: version})
+			res, err := h.UpdateProject(args[0], change, featuremanagement.WriteOptions{ExpectedVersion: version})
 			if err != nil {
 				return err
 			}
@@ -155,7 +155,7 @@ Examples:
 			if !res.Changed {
 				msg = fmt.Sprintf("Nothing to change: project %s already is as requested", res.Project.Key)
 			}
-			return printFMWrite(ctx, printer, "update", "fm/project", msg, res.Changed, nil, res.Project)
+			return printFMWrite(ctx, printer, "update", featuremanagement.KindProject, msg, res.Changed, nil, res.Project)
 		},
 	}
 	c.Flags().SortFlags = false
@@ -164,7 +164,7 @@ Examples:
 	c.Flags().StringVar(&owner, "owner", "", "new owner")
 	c.Flags().StringSliceVar(&maintainers, "maintainers", nil, "replace the maintainers (comma-separated)")
 	c.Flags().BoolVar(&changeRequests, "change-requests", false, "require change requests for targeting in guarded release stages")
-	c.Flags().StringVar(&version, "version", "", fmVersionHelp)
+	c.Flags().StringVar(&version, "expected-version", "", fmExpectedVersionHelp)
 	return c
 }
 
@@ -199,7 +199,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			return printFMDeleted(ctx, printer, "fm/project", fmt.Sprintf("Deleted project %s", key), map[string]string{"key": key})
+			return printFMDeleted(ctx, printer, featuremanagement.KindProject, fmt.Sprintf("Deleted project %s", key), map[string]string{"key": key})
 		},
 	}
 	addFMYesFlag(c, &yes)

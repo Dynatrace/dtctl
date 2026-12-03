@@ -69,10 +69,18 @@ func TestFMApplyFeature_RunsApplyHooks(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, srv.puts, 1)
 
+	// The hook gets the kind as its resource type argument.
+	kindCheck := func(c *config.Config) {
+		c.Preferences.Hooks.PreApply = `sh -c 'test "$0" = feature-management/feature'`
+	}
+	_, err = runFMWriteWith(t, srv, config.SafetyLevelReadWriteAll, kindCheck, newApplyFMCmd(), "feature", "-f", path)
+	require.NoError(t, err)
+	require.Len(t, srv.puts, 2)
+
 	prev := SetCapabilities(Capabilities{})
 	t.Cleanup(func() { SetCapabilities(prev) })
 	_, err = runFMWriteWith(t, srv, config.SafetyLevelReadWriteAll, rejecting, newApplyFMCmd(), "feature", "-f", path)
 	var capErr *CapabilityError
 	require.True(t, errors.As(err, &capErr), "err = %v", err)
-	require.Len(t, srv.puts, 1)
+	require.Len(t, srv.puts, 2)
 }

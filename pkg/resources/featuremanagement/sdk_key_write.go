@@ -59,7 +59,7 @@ func (h *Handler) DeleteSDKKey(projectKey, releaseStageKeyOrName, sdkKey string)
 			return masked, h.sdk.DeleteSDKKey(context.Background(), projectKey, stage.Key, k.SDKKey)
 		}
 	}
-	return "", fmt.Errorf("release stage %s has no SDK key %s; list them with 'dtctl get fm sdk-keys %s'", stage.Key, MaskSDKKeyArg(want), stage.Key)
+	return "", fmt.Errorf("release stage %s has no SDK key %s; list them with 'dtctl get fm sdk-keys --stage %s'", stage.Key, MaskSDKKeyArg(want), stage.Key)
 }
 
 // MaskSDKKeyArg shows an SDK key a caller typed without its secret: masked
