@@ -14,9 +14,13 @@ const (
 	KindReleaseStage     = Group + "/release-stage"
 	KindFeature          = Group + "/feature"
 	KindFeatureTargeting = Group + "/feature-targeting"
-	KindContextAttribute = Group + "/context-attribute"
-	KindSDKKey           = Group + "/sdk-key"
-	KindOverride         = Group + "/override"
+	// KindFeatureTargetingRule is one rule of a stage's targeting. No read
+	// prints it (rules are read through feature-targeting); it names the
+	// rule writes in the agent envelope.
+	KindFeatureTargetingRule = Group + "/feature-targeting-rule"
+	KindContextAttribute     = Group + "/context-attribute"
+	KindSDKKey               = Group + "/sdk-key"
+	KindOverride             = Group + "/override"
 )
 
 // FeatureTargetingDocument is a stage's targeting as get and describe print

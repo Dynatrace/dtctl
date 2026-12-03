@@ -87,10 +87,10 @@ func TestFMTargetingWrites_SafetyLevels(t *testing.T) {
 		group func() *cobra.Command
 		args  []string
 	}{
-		{"create", newCreateFMCmd, []string{"feature-targeting", "new-checkout", "-s", "production", "--variant", "off"}},
-		{"update", newUpdateFMCmd, []string{"feature-targeting", "new-checkout", "-s", "production", "--position", "0", "--variant", "off"}},
-		{"delete", newDeleteFMCmd, []string{"feature-targeting", "new-checkout", "-s", "production", "--position", "0"}},
-		{"disable", newDisableFMCmd, []string{"feature", "new-checkout", "-s", "production"}},
+		{"create", newCreateFMCmd, []string{"targeting-rule", "new-checkout", "-s", "production", "--variant", "off", "--position", "1"}},
+		{"update", newUpdateFMCmd, []string{"targeting-rule", "new-checkout", "1", "-s", "production", "--variant", "off"}},
+		{"delete", newDeleteFMCmd, []string{"feature-targeting-rule", "new-checkout", "1", "-s", "production"}},
+		{"disable", newDisableFMCmd, []string{"feature-targeting", "new-checkout", "-s", "production"}},
 	}
 	for _, w := range writes {
 		for _, level := range []config.SafetyLevel{config.SafetyLevelReadOnly, config.SafetyLevelReadWriteMine} {
@@ -112,14 +112,14 @@ func TestFMTargetingWrites_SafetyLevels(t *testing.T) {
 
 func TestFMTargetingWrites_RequireTheStage(t *testing.T) {
 	srv := newFMWriteServer(t)
-	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newEnableFMCmd(), "feature", "new-checkout")
+	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newEnableFMCmd(), "feature-targeting", "new-checkout")
 	require.ErrorContains(t, err, "--stage is required")
 	require.Empty(t, srv.puts)
 }
 
 func TestFMDisable_ResultAndNoOp(t *testing.T) {
 	srv := newFMWriteServer(t)
-	out, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newDisableFMCmd(), "feature", "new-checkout", "-s", "production")
+	out, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newDisableFMCmd(), "feature-targeting", "new-checkout", "-s", "production")
 	require.NoError(t, err)
 	var res fmTargetingWrite
 	require.NoError(t, json.Unmarshal([]byte(out), &res), out)
@@ -128,7 +128,7 @@ func TestFMDisable_ResultAndNoOp(t *testing.T) {
 	require.False(t, res.Targeting.Enabled)
 	require.Equal(t, "6f1c2b9e-0000-4000-8000-000000000001", res.Targeting.Targeting.Rules[0].ID)
 
-	out, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newDisableFMCmd(), "feature", "new-checkout", "-s", "production")
+	out, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newDisableFMCmd(), "feature-targeting", "new-checkout", "-s", "production")
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal([]byte(out), &res), out)
 	require.False(t, res.Changed, "disabling a disabled stage must be a no-op")
@@ -141,11 +141,11 @@ func TestFMDeleteAll_NeedsConfirmationWithoutATerminal(t *testing.T) {
 	gFlags.plainMode = true
 
 	srv := newFMWriteServer(t)
-	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newDeleteFMCmd(), "feature-targeting", "new-checkout", "-s", "production", "--all")
+	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newDeleteFMCmd(), "targeting-rule", "new-checkout", "-s", "production", "--all")
 	require.ErrorContains(t, err, "pass -y to confirm")
 	require.Empty(t, srv.puts)
 
-	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newDeleteFMCmd(), "feature-targeting", "new-checkout", "-s", "production", "--all", "-y")
+	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newDeleteFMCmd(), "targeting-rule", "new-checkout", "-s", "production", "--all", "-y")
 	require.NoError(t, err)
 	require.Len(t, srv.puts, 1)
 	rules := srv.puts[0]["targeting"].(map[string]any)["rules"].([]any)
@@ -155,7 +155,35 @@ func TestFMDeleteAll_NeedsConfirmationWithoutATerminal(t *testing.T) {
 
 func TestFMUpdate_NeedsSomethingToChange(t *testing.T) {
 	srv := newFMWriteServer(t)
-	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "feature-targeting", "new-checkout", "-s", "production", "--position", "0")
+	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "targeting-rule", "new-checkout", "1", "-s", "production")
 	require.Error(t, err)
 	require.True(t, strings.HasPrefix(err.Error(), "nothing to update"), err.Error())
+}
+
+// Positions number from 1 on every rule command, and the old flags are gone.
+func TestFMTargetingRule_OneBasedPositions(t *testing.T) {
+	srv := newFMWriteServer(t)
+	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newDeleteFMCmd(), "targeting-rule", "new-checkout", "0", "-s", "production")
+	require.ErrorContains(t, err, "positions are 1 to 1")
+	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newCreateFMCmd(), "targeting-rule", "new-checkout", "-s", "production", "--variant", "off", "--position", "0")
+	require.ErrorContains(t, err, "positions number from 1")
+	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newDeleteFMCmd(), "targeting-rule", "new-checkout", "1", "-s", "production", "--all")
+	require.ErrorContains(t, err, "not both")
+	require.Empty(t, srv.puts)
+
+	out, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newCreateFMCmd(), "targeting-rule", "new-checkout", "-s", "production", "--variant", "off", "--position", "2")
+	require.NoError(t, err)
+	var res fmTargetingWrite
+	require.NoError(t, json.Unmarshal([]byte(out), &res), out)
+	require.NotNil(t, res.Position)
+	require.Equal(t, 2, *res.Position, "the result reports the position from 1")
+
+	for _, gone := range [][]string{
+		{"targeting-rule", "new-checkout", "1", "-s", "production", "--move-position", "1"},
+		{"targeting-rule", "new-checkout", "1", "-s", "production", "--version", "4", "--name", "x"},
+		{"targeting-rule", "new-checkout", "-s", "production", "--rule", "1", "--name", "x"},
+	} {
+		_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), gone...)
+		require.ErrorContains(t, err, "unknown flag", gone)
+	}
 }

@@ -56,7 +56,9 @@ const AllRequests = "all requests"
 
 // FormatCondition renders a condition in --condition syntax, with the context key
 // rather than a display name, so what a reader sees is what they can type:
-// `targetingKey = user-1,user-2`, `signup before 2026-11-03T05:00Z`.
+// `targetingKey = user-1,user-2`, `signup before 2026-11-03T05:00Z`. A value
+// that needs it is quoted (`city = "Paris, TX"`), so the text parses back to
+// the same condition.
 func FormatCondition(c TargetingCondition) string {
 	op, ok := operatorSyntax[c.Operator]
 	if !ok {
@@ -68,7 +70,7 @@ func FormatCondition(c TargetingCondition) string {
 	}
 	vals := make([]string, len(c.Values))
 	for i, v := range c.Values {
-		vals[i] = formatConditionValue(c.ValueType, v)
+		vals[i] = QuoteConditionValue(formatConditionValue(c.ValueType, v))
 	}
 	return s + " " + strings.Join(vals, ",")
 }

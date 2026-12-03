@@ -19,29 +19,36 @@ type FeatureTargetingUpdate = sdkfm.FeatureTargetingUpdate
 // TargetingWriteOptions are the write controls every targeting command
 // shares.
 type TargetingWriteOptions struct {
-	// Version, when set, is sent as the optimistic-locking version in place
-	// of the one just read, so the write fails with 409 unless the stage is
-	// still at it. A write with Version set is never retried.
-	Version string
+	// ExpectedVersion, when set, is sent as the optimistic-locking version
+	// in place of the one just read, so the write fails with 409 unless the
+	// stage is still at it. A write with ExpectedVersion set is never
+	// retried.
+	ExpectedVersion string
 	// Now is the instant `now` and offsets resolve to. Zero means the time
 	// the write starts; it is resolved once, so every step of one command
 	// agrees.
 	Now time.Time
 }
 
-// RuleSpec is what a rule write changes. A nil pointer or empty list means
-// the flag was not given.
+// RuleSpec is what a rule write changes. A nil pointer, zero or empty list
+// means the flag was not given.
 type RuleSpec struct {
-	// Position selects the rule on update and delete, and is where a new
-	// rule goes on create (default: last).
-	Position string
-	// MovePosition moves the rule on update.
-	MovePosition string
+	// Rule selects the rule on update and delete: a 1-based position, or a
+	// rule id (full or a unique prefix).
+	Rule string
+	// Position is where create puts the new rule, from 1; zero means last.
+	Position int
+	// MoveTo moves the rule on update to this 1-based position.
+	MoveTo int
 
-	Conditions      []string // --condition: add, or replace the condition on the same key
-	ConditionAdd    []string // --condition-add
-	ConditionRemove []string // --condition-remove
-	ConditionClear  []string // --condition-clear: context keys
+	// A rule's conditions are rows, as in the UI: a key can appear in
+	// several (targetingKey = a,b and targetingKey != c).
+	Conditions            []string // --condition (create): the rule's conditions
+	AddConditions         []string // --add-condition: append a row
+	RemoveConditions      []string // --remove-condition: '<key>', '<key> <op>' or '<key> <op> <values>'
+	ClearConditions       bool     // --clear-conditions
+	AddConditionValues    []string // --add-condition-values: '<key> <op> <values>'
+	RemoveConditionValues []string // --remove-condition-values
 
 	Variant      *string
 	Rollout      []string
@@ -53,7 +60,8 @@ type RuleSpec struct {
 // needsKeyTypes reports whether the spec names context keys, whose value
 // types (and existence) come from the project's context attributes.
 func (s RuleSpec) needsKeyTypes() bool {
-	return len(s.Conditions)+len(s.ConditionAdd)+len(s.ConditionRemove) > 0 || (s.BucketingKey != nil && *s.BucketingKey != "")
+	return len(s.Conditions)+len(s.AddConditions)+len(s.RemoveConditions)+len(s.AddConditionValues)+len(s.RemoveConditionValues) > 0 ||
+		(s.BucketingKey != nil && *s.BucketingKey != "")
 }
 
 // TargetingWriteResult is the outcome of a targeting write.
@@ -64,9 +72,9 @@ type TargetingWriteResult struct {
 	// Changed is false when the stage already was what the command asked
 	// for, so nothing was sent.
 	Changed bool
-	// Position is the 0-based position of the rule the command wrote, or -1
-	// for a whole-stage write (enable, disable, delete --all, a deleted
-	// rule).
+	// Position is the 0-based index of the rule the command wrote or
+	// deleted, or -1 for a whole-stage write (enable, disable, delete
+	// --all).
 	Position int
 	// RuleID is the id of the rule the command wrote or deleted, when the
 	// server returned one.
@@ -81,36 +89,58 @@ type TargetingWriteResult struct {
 // CreateTargetingRule adds a rule to one stage's targeting. Existing rules
 // go back unchanged, ids included; the new one goes without an id, which the
 // service assigns.
+//
+// spec.Position places the rule (1-based; zero or one past the last rule
+// appends). A retry after a 409 inserts the rule in front of the rule that
+// was at that position on the first read, wherever it is now, and fails if
+// that rule is gone; a position one past the last rule still appends.
 func (h *Handler) CreateTargetingRule(projectKey, featureKeyOrName, stage string, spec RuleSpec, opts TargetingWriteOptions) (*TargetingWriteResult, error) {
 	if spec.Variant == nil {
 		return nil, fmt.Errorf("--variant is required")
 	}
+	anchor := &rulePin{flag: "--position", spec: strconv.Itoa(spec.Position)}
+	appendAtEnd := spec.Position == 0
 	return h.writeTargeting(projectKey, featureKeyOrName, stage, opts, spec, func(env *ruleEnv, ft *FeatureTargeting) (int, string, error) {
 		rule := TargetingRule{}
 		if err := env.apply(&rule, spec); err != nil {
 			return 0, "", err
 		}
-		at := len(ft.Targeting.Rules)
-		if spec.Position != "" {
-			p, err := ResolveRulePosition(ft.Targeting.Rules, spec.Position, true)
+		rules := ft.Targeting.Rules
+		at := len(rules)
+		switch {
+		case anchor.pinned:
+			// A retry: in front of the rule that was at the position.
+			i, err := anchor.index(rules)
 			if err != nil {
 				return 0, "", err
 			}
-			at = p
+			at = i
+		case !appendAtEnd:
+			if err := checkInsertPosition("--position", spec.Position, len(rules)+1); err != nil {
+				return 0, "", err
+			}
+			if spec.Position == len(rules)+1 {
+				appendAtEnd = true
+				break
+			}
+			at = spec.Position - 1
+			anchor.id, anchor.pinned = rules[at].ID, true
 		}
-		rules := append([]TargetingRule{}, ft.Targeting.Rules[:at]...)
-		rules = append(rules, rule)
-		ft.Targeting.Rules = append(rules, ft.Targeting.Rules[at:]...)
+		out := append([]TargetingRule{}, rules[:at]...)
+		out = append(out, rule)
+		ft.Targeting.Rules = append(out, rules[at:]...)
 		return at, "", nil
 	})
 }
 
 // UpdateTargetingRule changes one rule; what spec leaves unset is kept.
+// spec.MoveTo moves it to that 1-based position.
 func (h *Handler) UpdateTargetingRule(projectKey, featureKeyOrName, stage string, spec RuleSpec, opts TargetingWriteOptions) (*TargetingWriteResult, error) {
-	if spec.Position == "" {
-		return nil, fmt.Errorf("--position is required: pass a 0-based position or a rule id")
+	if spec.Rule == "" {
+		return nil, fmt.Errorf("the rule to change is required: a position from 1 or a rule id")
 	}
-	rule, move := &rulePin{flag: "--position", spec: spec.Position}, &rulePin{flag: "--move-position", spec: spec.MovePosition}
+	rule := &rulePin{spec: spec.Rule}
+	move := &rulePin{flag: "--move-to", spec: strconv.Itoa(spec.MoveTo)}
 	return h.writeTargeting(projectKey, featureKeyOrName, stage, opts, spec, func(env *ruleEnv, ft *FeatureTargeting) (int, string, error) {
 		rules := ft.Targeting.Rules
 		i, err := rule.index(rules)
@@ -118,7 +148,15 @@ func (h *Handler) UpdateTargetingRule(projectKey, featureKeyOrName, stage string
 			return 0, "", err
 		}
 		target := -1
-		if spec.MovePosition != "" {
+		if spec.MoveTo != 0 {
+			if !move.pinned {
+				if err := checkInsertPosition("--move-to", spec.MoveTo, len(rules)); err != nil {
+					return 0, "", err
+				}
+			}
+			// The rule at --move-to on the first read is where the rule
+			// goes, so a retry after a concurrent insert puts it in that
+			// rule's place again.
 			if target, err = move.index(rules); err != nil {
 				return 0, "", err
 			}
@@ -127,40 +165,47 @@ func (h *Handler) UpdateTargetingRule(projectKey, featureKeyOrName, stage string
 			return 0, "", err
 		}
 		if target >= 0 && target != i {
-			rule := rules[i]
+			moved := rules[i]
 			rest := append(append([]TargetingRule{}, rules[:i]...), rules[i+1:]...)
-			moved := append([]TargetingRule{}, rest[:target]...)
-			moved = append(moved, rule)
-			ft.Targeting.Rules = append(moved, rest[target:]...)
+			out := append([]TargetingRule{}, rest[:target]...)
+			out = append(out, moved)
+			ft.Targeting.Rules = append(out, rest[target:]...)
 			return target, "", nil
 		}
 		return i, "", nil
 	})
 }
 
-// DeleteTargetingRule removes one rule.
-func (h *Handler) DeleteTargetingRule(projectKey, featureKeyOrName, stage, position string, opts TargetingWriteOptions) (*TargetingWriteResult, error) {
-	if position == "" {
-		return nil, fmt.Errorf("pass --position <position-or-id>, or --all")
+// DeleteTargetingRule removes one rule, named by a 1-based position or an
+// id.
+func (h *Handler) DeleteTargetingRule(projectKey, featureKeyOrName, stage, ruleRef string, opts TargetingWriteOptions) (*TargetingWriteResult, error) {
+	if ruleRef == "" {
+		return nil, fmt.Errorf("pass the rule to delete (a position from 1 or a rule id), or --all")
 	}
-	rule := &rulePin{flag: "--position", spec: position}
-	return h.writeTargeting(projectKey, featureKeyOrName, stage, opts, RuleSpec{}, func(_ *ruleEnv, ft *FeatureTargeting) (int, string, error) {
+	rule := &rulePin{spec: ruleRef}
+	deletedAt := -1
+	res, err := h.writeTargeting(projectKey, featureKeyOrName, stage, opts, RuleSpec{}, func(_ *ruleEnv, ft *FeatureTargeting) (int, string, error) {
 		rules := ft.Targeting.Rules
 		i, err := rule.index(rules)
 		if err != nil {
 			return 0, "", err
 		}
+		deletedAt = i
 		id := rules[i].ID
 		ft.Targeting.Rules = append(append([]TargetingRule{}, rules[:i]...), rules[i+1:]...)
 		return -1, id, nil
 	})
+	if res != nil {
+		res.Position = deletedAt
+	}
+	return res, err
 }
 
-// rulePin is a rule a --position (or --move-position) named on the first
-// read. writeTargeting re-applies an edit after a 409 on a fresh read, where
-// another writer may have inserted, moved or removed rules: the retry then
-// finds the same rule by its id rather than the position, which may name a
-// different rule by now, and fails if that rule is gone.
+// rulePin is a rule a <rule> argument (or create's --position) named on the
+// first read. writeTargeting re-applies an edit after a 409 on a fresh read,
+// where another writer may have inserted, moved or removed rules: the retry
+// then finds the same rule by its id rather than the position, which may
+// name a different rule by now, and fails if that rule is gone.
 type rulePin struct {
 	flag, spec string
 	id         string
@@ -169,11 +214,8 @@ type rulePin struct {
 
 func (p *rulePin) index(rules []TargetingRule) (int, error) {
 	if !p.pinned {
-		i, err := ResolveRulePosition(rules, p.spec, false)
+		i, err := ResolveRulePosition(rules, p.spec)
 		if err != nil {
-			if p.flag != "--position" {
-				err = fmt.Errorf("%s: %w", p.flag, err)
-			}
 			return 0, err
 		}
 		p.id, p.pinned = rules[i].ID, true
@@ -184,7 +226,11 @@ func (p *rulePin) index(rules []TargetingRule) (int, error) {
 			return i, nil
 		}
 	}
-	return 0, fmt.Errorf("%s %s: rule %s was removed by another write since it was read; re-run against the current rules", p.flag, p.spec, cmp.Or(p.id, "(no id)"))
+	what := "rule " + p.spec
+	if p.flag != "" {
+		what = p.flag + " " + p.spec
+	}
+	return 0, fmt.Errorf("%s: rule %s was removed by another write since it was read; re-run against the current rules", what, cmp.Or(p.id, "(no id)"))
 }
 
 // ClearTargetingRules removes every rule from a stage and leaves its on/off
@@ -275,7 +321,7 @@ func (h *Handler) writeTargeting(projectKey, featureKeyOrName, stage string, opt
 			return result, nil
 		}
 
-		version := opts.Version
+		version := opts.ExpectedVersion
 		if version == "" {
 			version = strconv.Itoa(current.Version)
 		}
@@ -283,7 +329,7 @@ func (h *Handler) writeTargeting(projectKey, featureKeyOrName, stage string, opt
 			FeatureTargetingUpdate{Enabled: next.Enabled, Targeting: next.Targeting}, version)
 		if err != nil {
 			if errors.Is(err, httpclient.ErrConflict) {
-				if opts.Version == "" && attempt == 0 {
+				if opts.ExpectedVersion == "" && attempt == 0 {
 					if current, err = h.GetFeatureTargeting(projectKey, featureKey, current.ReleaseStageKey); err != nil {
 						return nil, err
 					}
@@ -308,32 +354,32 @@ func (h *Handler) writeTargeting(projectKey, featureKeyOrName, stage string, opt
 	}
 }
 
-// apply changes one rule as spec says, in a fixed order: conditions cleared,
-// set, extended and reduced, then variant, rollout, bucketing key and name.
+// apply changes one rule as spec says, in a fixed order: conditions cleared
+// and removed, then added, then values changed in a row, then variant,
+// rollout, bucketing key and name. Removes run before adds, so one write
+// replaces a condition.
 func (env *ruleEnv) apply(rule *TargetingRule, spec RuleSpec) error {
-	for _, key := range spec.ConditionClear {
-		rule.Conditions = withoutKey(rule.Conditions, key)
+	if spec.ClearConditions {
+		rule.Conditions = nil
 	}
-	set := map[string]bool{}
-	for _, s := range spec.Conditions {
+	for _, s := range spec.RemoveConditions {
+		if err := env.removeConditions(rule, s); err != nil {
+			return err
+		}
+	}
+	for _, s := range append(append([]string{}, spec.Conditions...), spec.AddConditions...) {
 		c, err := env.condition(s)
 		if err != nil {
 			return err
 		}
-		if !set[c.ContextKey] {
-			// The first --condition on a key replaces what the rule had on
-			// it; further ones on the same key add to it.
-			rule.Conditions = withoutKey(rule.Conditions, c.ContextKey)
-			set[c.ContextKey] = true
-		}
 		rule.Conditions = append(rule.Conditions, c)
 	}
-	for _, s := range spec.ConditionAdd {
+	for _, s := range spec.AddConditionValues {
 		if err := env.changeValues(rule, s, true); err != nil {
 			return err
 		}
 	}
-	for _, s := range spec.ConditionRemove {
+	for _, s := range spec.RemoveConditionValues {
 		if err := env.changeValues(rule, s, false); err != nil {
 			return err
 		}
@@ -383,39 +429,41 @@ func (env *ruleEnv) condition(s string) (TargetingCondition, error) {
 	return env.keyTypes.TypedCondition(env.projectKey, e, env.now)
 }
 
-// changeValues adds or removes values in the rule's condition with the same
-// context key and operator. Adding creates the condition when there is none;
-// removing the last value removes it. Values already there (or not there)
-// are skipped.
+// changeValues adds or removes values in the rule's one condition with that
+// context key and operator; removing the last value removes the condition.
+// Values already there (or not there) are skipped. No such condition, or
+// two of them, is an error: --add-condition adds a row, and a rule with two
+// alike rows has to be told which one.
 func (env *ruleEnv) changeValues(rule *TargetingRule, s string, add bool) error {
-	flag := "--condition-remove"
+	flag := "--remove-condition-values"
 	if add {
-		flag = "--condition-add"
+		flag = "--add-condition-values"
 	}
 	e, err := ParseConditionExpr(s)
 	if err != nil {
 		return fmt.Errorf("%s: %w", flag, err)
 	}
 	if !IsListOperator(e.Operator) {
-		return fmt.Errorf("%s %q: %s does not take a list of values; use --condition to replace the condition", flag, s, e.Operator)
+		return fmt.Errorf("%s %q: %s does not take a list of values; use --remove-condition and --add-condition to replace the condition", flag, s, e.Operator)
 	}
 	c, err := env.keyTypes.TypedCondition(env.projectKey, e, env.now)
 	if err != nil {
 		return err
 	}
-	idx := -1
+	var found []int
 	for i, existing := range rule.Conditions {
 		if existing.ContextKey == c.ContextKey && existing.Operator == c.Operator {
-			idx = i
-			break
+			found = append(found, i)
 		}
 	}
-	if idx < 0 {
-		if add {
-			rule.Conditions = append(rule.Conditions, c)
-		}
-		return nil
+	switch len(found) {
+	case 0:
+		return fmt.Errorf("%s %q: the rule has no '%s %s' condition; --add-condition adds one", flag, s, e.ContextKey, e.Operator)
+	case 1:
+	default:
+		return fmt.Errorf("%s %q: the rule has %d '%s %s' conditions; use --remove-condition and --add-condition to change one", flag, s, len(found), e.ContextKey, e.Operator)
 	}
+	idx := found[0]
 	existing := &rule.Conditions[idx]
 	have := map[string]bool{}
 	for _, v := range existing.Values {
@@ -448,14 +496,59 @@ func (env *ruleEnv) changeValues(rule *TargetingRule, s string, add bool) error 
 	return nil
 }
 
-func withoutKey(cs []TargetingCondition, key string) []TargetingCondition {
-	out := cs[:0:0]
-	for _, c := range cs {
-		if c.ContextKey != key {
-			out = append(out, c)
+// removeConditions removes the rows a --remove-condition selector names:
+// every condition on a key ('country'), those with a key and operator
+// ('targetingKey !='), or the one with exactly these values, in any order
+// ('targetingKey != user-3'). A selector that matches nothing is an error,
+// since it is most likely a typo.
+func (env *ruleEnv) removeConditions(rule *TargetingRule, s string) error {
+	e, err := ParseConditionSelector(s)
+	if err != nil {
+		return fmt.Errorf("--remove-condition: %w", err)
+	}
+	var want *TargetingCondition
+	if len(e.Values) > 0 {
+		c, err := env.keyTypes.TypedCondition(env.projectKey, e, env.now)
+		if err != nil {
+			return fmt.Errorf("--remove-condition: %w", err)
+		}
+		want = &c
+	}
+	kept := rule.Conditions[:0:0]
+	for _, c := range rule.Conditions {
+		match := c.ContextKey == e.ContextKey && (e.Operator == "" || c.Operator == conditionOperators[e.Operator])
+		if match && want != nil {
+			match = sameConditionValues(c, *want)
+		}
+		if !match {
+			kept = append(kept, c)
 		}
 	}
-	return out
+	if len(kept) == len(rule.Conditions) {
+		return fmt.Errorf("--remove-condition %q: no condition on the rule matches", s)
+	}
+	rule.Conditions = kept
+	return nil
+}
+
+// sameConditionValues reports whether two conditions hold the same values,
+// in any order.
+func sameConditionValues(a, b TargetingCondition) bool {
+	if len(a.Values) != len(b.Values) {
+		return false
+	}
+	have := map[string]int{}
+	for _, v := range a.Values {
+		have[conditionValueKey(a.ValueType, v)]++
+	}
+	for _, v := range b.Values {
+		k := conditionValueKey(b.ValueType, v)
+		if have[k] == 0 {
+			return false
+		}
+		have[k]--
+	}
+	return true
 }
 
 // copyTargeting deep-copies a stage's targeting through its JSON encoding,

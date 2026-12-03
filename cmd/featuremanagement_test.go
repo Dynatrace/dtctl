@@ -141,16 +141,16 @@ func TestFeatureManagementWriteScopesResolve(t *testing.T) {
 	rule := []string{"feature-management:context-attributes:read", "feature-management:features:read",
 		"feature-management:release-stage-targetings:read", "feature-management:release-stage-targetings:write"}
 	want := map[string][]string{
-		"create fm feature-targeting": rule,
-		"update fm feature-targeting": rule,
-		"delete fm feature-targeting": targeting,
-		"enable fm feature":           targeting,
-		"disable fm feature":          targeting,
+		"create fm feature-targeting-rule": rule,
+		"update fm feature-targeting-rule": rule,
+		"delete fm feature-targeting-rule": targeting,
+		"enable fm feature-targeting":      targeting,
+		"disable fm feature-targeting":     targeting,
 	}
 	verbs := commands.BuildVerbs(rootCmd)
 	for path, scopes := range want {
 		parts := strings.Fields(path)
-		leaf, ok := verbs[parts[0]].Subcommands["fm"].Subcommands[parts[2]]
+		leaf, ok := verbs[parts[0]].Subcommands[fmGroupName].Subcommands[parts[2]]
 		if !ok {
 			t.Errorf("%s is not in the catalog", path)
 			continue

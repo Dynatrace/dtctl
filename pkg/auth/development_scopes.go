@@ -39,7 +39,8 @@ func DevelopmentResourceFeatures() map[string]string {
 // its writes are refused at readwrite-mine (design decision 12) and their
 // scopes are not requested there.
 var developmentSharedWrites = map[string][]Access{
-	"fm/feature-targeting": {AccessWrite, AccessDelete},
+	"feature-management/feature-targeting":      {AccessWrite, AccessDelete},
+	"feature-management/feature-targeting-rule": {AccessWrite, AccessDelete},
 }
 
 // developmentCommandScopes is CommandScopes for development-tier commands:
@@ -50,13 +51,12 @@ var developmentSharedWrites = map[string][]Access{
 var developmentCommandScopes = map[string][]string{
 	// Targeting writes read the stage first, and a rule write also reads the
 	// feature (for its variants) and the context attributes (for each
-	// condition's value type). enable and disable fm feature write the
-	// targeting, not the feature.
-	"create fm/feature-targeting": fmRuleWriteScopes,
-	"update fm/feature-targeting": fmRuleWriteScopes,
-	"delete fm/feature-targeting": fmTargetingWriteScopes,
-	"enable fm/feature":           fmTargetingWriteScopes,
-	"disable fm/feature":          fmTargetingWriteScopes,
+	// condition's value type). enable and disable write the targeting.
+	"create feature-management/feature-targeting-rule": fmRuleWriteScopes,
+	"update feature-management/feature-targeting-rule": fmRuleWriteScopes,
+	"delete feature-management/feature-targeting-rule": fmTargetingWriteScopes,
+	"enable feature-management/feature-targeting":      fmTargetingWriteScopes,
+	"disable feature-management/feature-targeting":     fmTargetingWriteScopes,
 }
 
 var (

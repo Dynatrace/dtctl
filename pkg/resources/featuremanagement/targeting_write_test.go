@@ -3,6 +3,7 @@ package featuremanagement
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -61,9 +62,81 @@ func TestParseConditionExpr(t *testing.T) {
 			t.Errorf("ParseConditionExpr(%q) err = %v, want %q", bad.in, err, bad.wantErr)
 		}
 	}
-	e, err := ParseConditionExpr("targetingKey = user-1, user-2")
-	if err != nil || e.ContextKey != "targetingKey" || e.Operator != "=" || strings.Join(e.Values, "|") != "user-1|user-2" {
-		t.Errorf("parsed = %+v, %v", e, err)
+	for _, tt := range []struct{ in, key, op, values string }{
+		{"targetingKey = user-1, user-2", "targetingKey", "=", "user-1|user-2"},
+		// Symbolic operators need no spaces; the two-character ones win.
+		{"targetingKey=user1,user2,user3", "targetingKey", "=", "user1|user2|user3"},
+		{"country!=us", "country", "!=", "us"},
+		{"app.version>=2.3.0", "app.version", ">=", "2.3.0"},
+		{"n<=5", "n", "<=", "5"},
+		{"app.version^1.2.0", "app.version", "^", "1.2.0"},
+		{"plan.tier= pro, enterprise", "plan.tier", "=", "pro|enterprise"},
+		// Word operators with spaces, including the negated ones.
+		{"city contains new york", "city", "contains", "new york"},
+		{"plan !exists", "plan", "!exists", ""},
+		{"d between 2026-01-01T00:00Z,2026-02-01T00:00Z", "d", "between", "2026-01-01T00:00Z|2026-02-01T00:00Z"},
+		// Quoted values hold commas, quotes, backslashes and edge spaces.
+		{`city = "Paris, TX",Austin`, "city", "=", "Paris, TX|Austin"},
+		{`k = "say \"hi\"" , " padded "`, "k", "=", `say "hi"| padded `},
+		{`k = "a\\b",""`, "k", "=", `a\b|`},
+		{`k="x"`, "k", "=", "x"},
+	} {
+		e, err := ParseConditionExpr(tt.in)
+		if err != nil || e.ContextKey != tt.key || e.Operator != tt.op || strings.Join(e.Values, "|") != tt.values {
+			t.Errorf("ParseConditionExpr(%q) = %+v, %v", tt.in, e, err)
+		}
+	}
+	for _, bad := range []struct{ in, wantErr string }{
+		{"countrycontainsus", "want '<context-key> <operator> <values>'"},
+		{"k containsx", "unknown operator"},
+		{"k=!exists", "unknown operator"},
+		{`k = "open`, "unterminated quoted value"},
+		{`k = "a"b`, "followed by a comma or the end"},
+		{`k = a"b`, "quote the whole value"},
+		{`k = "a\nb"`, "escapes only"},
+		{"k = a,", "empty value"},
+	} {
+		if _, err := ParseConditionExpr(bad.in); err == nil || !strings.Contains(err.Error(), bad.wantErr) {
+			t.Errorf("ParseConditionExpr(%q) err = %v, want %q", bad.in, err, bad.wantErr)
+		}
+	}
+}
+
+// What get and describe print parses back to the same condition.
+func TestFormatConditionRoundTrips(t *testing.T) {
+	for _, values := range [][]any{
+		{"plain", "two words"},
+		{"Paris, TX", `say "hi"`, ` padded `, "", `back\slash`},
+	} {
+		c := TargetingCondition{ValueType: "STRING", ContextKey: "city", Operator: "IS", Values: values}
+		text := FormatCondition(c)
+		e, err := ParseConditionExpr(text)
+		if err != nil {
+			t.Fatalf("ParseConditionExpr(%q): %v", text, err)
+		}
+		for i, v := range values {
+			if e.Values[i] != v {
+				t.Errorf("%q: value %d = %q, want %q", text, i, e.Values[i], v)
+			}
+		}
+	}
+	if got := FormatCondition(TargetingCondition{ContextKey: "targetingKey", Operator: "IS", Values: []any{"user-1", "user-2"}}); got != "targetingKey = user-1,user-2" {
+		t.Errorf("plain values were quoted: %s", got)
+	}
+}
+
+func TestParseConditionSelector(t *testing.T) {
+	for _, tt := range []struct{ in, key, op, values string }{
+		{"country", "country", "", ""},
+		{"targetingKey !=", "targetingKey", "!=", ""},
+		{"targetingKey!=", "targetingKey", "!=", ""},
+		{"plan exists", "plan", "exists", ""},
+		{`city = "Paris, TX"`, "city", "=", "Paris, TX"},
+	} {
+		e, err := ParseConditionSelector(tt.in)
+		if err != nil || e.ContextKey != tt.key || e.Operator != tt.op || strings.Join(e.Values, "|") != tt.values {
+			t.Errorf("ParseConditionSelector(%q) = %+v, %v", tt.in, e, err)
+		}
 	}
 }
 
@@ -151,21 +224,20 @@ func TestResolveRulePosition(t *testing.T) {
 	rules := []TargetingRule{{ID: "6f1c2b9e-1"}, {ID: "a93d07e1-2"}, {ID: "a93d0999-3"}}
 	tests := []struct {
 		in      string
-		insert  bool
 		want    int
 		wantErr string
 	}{
-		{in: "0", want: 0},
-		{in: "2", want: 2},
-		{in: "3", wantErr: "positions are 0 to 2"},
-		{in: "3", insert: true, want: 3},
+		{in: "1", want: 0},
+		{in: "3", want: 2},
+		{in: "0", wantErr: "positions are 1 to 3"},
+		{in: "4", wantErr: "positions are 1 to 3"},
 		{in: "6F1C", want: 0},
 		{in: "a93d07e1", want: 1},
 		{in: "a93d0", wantErr: "ambiguous"},
 		{in: "ffff", wantErr: `no rule has id "ffff"`},
 	}
 	for _, tt := range tests {
-		got, err := ResolveRulePosition(rules, tt.in, tt.insert)
+		got, err := ResolveRulePosition(rules, tt.in)
 		if tt.wantErr != "" {
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Errorf("ResolveRulePosition(%q) err = %v, want %q", tt.in, err, tt.wantErr)
@@ -187,7 +259,7 @@ type fakeStage struct {
 	conflict int // answer this many PUTs with 409 after moving the version on
 	// concurrent is the other writer behind each of those 409s.
 	concurrent func(*sdkfm.FeatureTargetingDetails)
-	attrs    []sdkfm.ContextAttributeDetails
+	attrs      []sdkfm.ContextAttributeDetails
 }
 
 const writeFeaturePath = sdkfm.BasePath + "/projects/checkout/features/new-checkout"
@@ -273,7 +345,7 @@ func rulesOf(t *testing.T, put map[string]any) []map[string]any {
 func TestCreateTargetingRule_InsertsKeepingIDsAndUnknownFields(t *testing.T) {
 	fs, h := newFakeStage(t, twoRules)
 	res, err := h.CreateTargetingRule("checkout", "new-checkout", "production", RuleSpec{
-		Position:   "0",
+		Position:   1,
 		Variant:    str("baseline=50,variation-a=50"),
 		Conditions: []string{"account.id = acct-1,acct-2", "app.version >= 2.3.0"},
 		Rollout:    []string{"now=10", "+7d=100,linear"},
@@ -307,7 +379,7 @@ func TestCreateTargetingRule_ValidatesBeforeWriting(t *testing.T) {
 	for _, spec := range []RuleSpec{
 		{Variant: str("nope")},
 		{Variant: str("baseline"), Conditions: []string{"plan.tier = pro"}},
-		{Variant: str("baseline"), Position: "9"},
+		{Variant: str("baseline"), Position: 9},
 		{Variant: str("baseline"), BucketingKey: str("org.id")},
 	} {
 		if _, err := h.CreateTargetingRule("checkout", "new-checkout", "production", spec, TargetingWriteOptions{Now: testNow}); err == nil {
@@ -322,9 +394,9 @@ func TestCreateTargetingRule_ValidatesBeforeWriting(t *testing.T) {
 func TestUpdateTargetingRule_ConditionAddRemove(t *testing.T) {
 	fs, h := newFakeStage(t, twoRules)
 	res, err := h.UpdateTargetingRule("checkout", "new-checkout", "production", RuleSpec{
-		Position:        "6f1c",
-		ConditionAdd:    []string{"targetingKey = user-3,user-2"},
-		ConditionRemove: []string{"targetingKey = user-1"},
+		Rule:                  "6f1c",
+		AddConditionValues:    []string{"targetingKey = user-3,user-2"},
+		RemoveConditionValues: []string{"targetingKey = user-1"},
 	}, TargetingWriteOptions{Now: testNow})
 	if err != nil {
 		t.Fatal(err)
@@ -341,8 +413,8 @@ func TestUpdateTargetingRule_ConditionAddRemove(t *testing.T) {
 func TestUpdateTargetingRule_RemovingLastValueRemovesCondition(t *testing.T) {
 	fs, h := newFakeStage(t, twoRules)
 	if _, err := h.UpdateTargetingRule("checkout", "new-checkout", "production", RuleSpec{
-		Position:        "0",
-		ConditionRemove: []string{"targetingKey = user-1,user-2"},
+		Rule:                  "1",
+		RemoveConditionValues: []string{"targetingKey = user-1,user-2"},
 	}, TargetingWriteOptions{Now: testNow}); err != nil {
 		t.Fatal(err)
 	}
@@ -353,14 +425,14 @@ func TestUpdateTargetingRule_RemovingLastValueRemovesCondition(t *testing.T) {
 
 func TestUpdateTargetingRule_MoveAndShadowWarning(t *testing.T) {
 	_, h := newFakeStage(t, twoRules)
-	res, err := h.UpdateTargetingRule("checkout", "new-checkout", "production", RuleSpec{Position: "1", MovePosition: "0"}, TargetingWriteOptions{Now: testNow})
+	res, err := h.UpdateTargetingRule("checkout", "new-checkout", "production", RuleSpec{Rule: "2", MoveTo: 1}, TargetingWriteOptions{Now: testNow})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.Position != 0 || res.Targeting.Targeting.Rules[0].ID != "a93d07e1-0002" {
 		t.Errorf("result = %+v", res)
 	}
-	if len(res.Warnings) != 1 || res.Warnings[0] != "rule 1 will not be evaluated: rule 0 matches all requests" {
+	if len(res.Warnings) != 1 || res.Warnings[0] != "rule 2 will not be evaluated: rule 1 matches all requests" {
 		t.Errorf("warnings = %v", res.Warnings)
 	}
 }
@@ -368,7 +440,7 @@ func TestUpdateTargetingRule_MoveAndShadowWarning(t *testing.T) {
 func TestUpdateTargetingRule_RollbackIsANoOpWhenAlreadyAtZero(t *testing.T) {
 	fs, h := newFakeStage(t, `[{"id":"r1","serve":[{"variantKey":"baseline","percentage":100}],
 	  "rollout":{"steps":[{"effectiveTime":"2026-11-20T00:00:00Z","percentage":0}]}}]`)
-	res, err := h.UpdateTargetingRule("checkout", "new-checkout", "production", RuleSpec{Position: "r1", Rollout: []string{"now=0"}}, TargetingWriteOptions{Now: testNow})
+	res, err := h.UpdateTargetingRule("checkout", "new-checkout", "production", RuleSpec{Rule: "r1", Rollout: []string{"now=0"}}, TargetingWriteOptions{Now: testNow})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -434,7 +506,7 @@ func TestWriteTargeting_RetriesOnceOnConflict(t *testing.T) {
 	}
 }
 
-// A numeric --position names a rule on the first read: when another writer
+// A numeric <rule> names a rule on the first read: when another writer
 // inserts a rule ahead of it before the write, the retry still changes that
 // rule, and fails when that rule is gone.
 func TestWriteTargeting_RetryKeepsTheRuleThePositionNamed(t *testing.T) {
@@ -452,7 +524,7 @@ func TestWriteTargeting_RetryKeepsTheRuleThePositionNamed(t *testing.T) {
 	fs, h := newFakeStage(t, twoRules)
 	fs.conflict, fs.concurrent = 1, insertFirst
 	name := "renamed"
-	if _, err := h.UpdateTargetingRule("checkout", "new-checkout", "production", RuleSpec{Position: "1", Name: &name}, TargetingWriteOptions{}); err != nil {
+	if _, err := h.UpdateTargetingRule("checkout", "new-checkout", "production", RuleSpec{Rule: "2", Name: &name}, TargetingWriteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if r := fs.ft.Targeting.Rules[2]; r.ID != "a93d07e1-0002" || r.Name != name {
@@ -461,7 +533,7 @@ func TestWriteTargeting_RetryKeepsTheRuleThePositionNamed(t *testing.T) {
 
 	fs, h = newFakeStage(t, twoRules)
 	fs.conflict, fs.concurrent = 1, insertFirst
-	if _, err := h.DeleteTargetingRule("checkout", "new-checkout", "production", "1", TargetingWriteOptions{}); err != nil {
+	if _, err := h.DeleteTargetingRule("checkout", "new-checkout", "production", "2", TargetingWriteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := ids(fs); len(got) != 2 || got[0] != "c0ffee00-0003" || got[1] != "6f1c2b9e-0001" {
@@ -471,7 +543,7 @@ func TestWriteTargeting_RetryKeepsTheRuleThePositionNamed(t *testing.T) {
 	fs, h = newFakeStage(t, twoRules)
 	fs.conflict = 1
 	fs.concurrent = func(ft *sdkfm.FeatureTargetingDetails) { ft.Targeting.Rules = ft.Targeting.Rules[:1] }
-	_, err := h.DeleteTargetingRule("checkout", "new-checkout", "production", "1", TargetingWriteOptions{})
+	_, err := h.DeleteTargetingRule("checkout", "new-checkout", "production", "2", TargetingWriteOptions{})
 	if err == nil || !strings.Contains(err.Error(), "rule a93d07e1-0002 was removed by another write") || len(fs.ft.Targeting.Rules) != 1 {
 		t.Errorf("err = %v, rules = %v; want the retry to refuse", err, ids(fs))
 	}
@@ -479,8 +551,133 @@ func TestWriteTargeting_RetryKeepsTheRuleThePositionNamed(t *testing.T) {
 
 func TestWriteTargeting_ExplicitVersionIsNotRetried(t *testing.T) {
 	fs, h := newFakeStage(t, twoRules)
-	_, err := h.SetTargetingEnabled("checkout", "new-checkout", "production", false, TargetingWriteOptions{Version: "3"})
+	_, err := h.SetTargetingEnabled("checkout", "new-checkout", "production", false, TargetingWriteOptions{ExpectedVersion: "3"})
 	if !errors.Is(err, httpclient.ErrConflict) || len(fs.puts) != 1 {
 		t.Errorf("err = %v, puts = %d; want one 409", err, len(fs.puts))
+	}
+}
+
+// create --position N on a retry goes in front of the rule that was at N on
+// the first read, and fails when that rule is gone; count+1 still appends.
+func TestCreateTargetingRule_RetryKeepsThePositionsRule(t *testing.T) {
+	insertFirst := func(ft *sdkfm.FeatureTargetingDetails) {
+		ft.Targeting.Rules = append([]sdkfm.TargetingRule{{ID: "c0ffee00-0003"}}, ft.Targeting.Rules...)
+	}
+	ids := func(fs *fakeStage) []string {
+		var out []string
+		for _, r := range fs.ft.Targeting.Rules {
+			out = append(out, r.ID)
+		}
+		return out
+	}
+	create := func(fs *fakeStage, h *Handler, pos int) error {
+		_, err := h.CreateTargetingRule("checkout", "new-checkout", "production", RuleSpec{Variant: str("baseline"), Position: pos}, TargetingWriteOptions{Now: testNow})
+		return err
+	}
+
+	fs, h := newFakeStage(t, twoRules)
+	fs.conflict, fs.concurrent = 1, insertFirst
+	if err := create(fs, h, 2); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(fs); len(got) != 4 || got[1] != "6f1c2b9e-0001" || !strings.HasPrefix(got[2], "new") || got[3] != "a93d07e1-0002" {
+		t.Errorf("create --position 2 after a concurrent insert left %v; want the new rule in front of a93d07e1", got)
+	}
+
+	fs, h = newFakeStage(t, twoRules)
+	fs.conflict, fs.concurrent = 1, insertFirst
+	if err := create(fs, h, 3); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(fs); len(got) != 4 || !strings.HasPrefix(got[3], "new") {
+		t.Errorf("create --position 3 (append) after a concurrent insert left %v", got)
+	}
+
+	fs, h = newFakeStage(t, twoRules)
+	fs.conflict = 1
+	fs.concurrent = func(ft *sdkfm.FeatureTargetingDetails) { ft.Targeting.Rules = ft.Targeting.Rules[:1] }
+	if err := create(fs, h, 2); err == nil || !strings.Contains(err.Error(), "rule a93d07e1-0002 was removed by another write") {
+		t.Errorf("err = %v; want the retry to refuse", err)
+	}
+	if err := create(fs, h, 5); err == nil || !strings.Contains(err.Error(), "positions are 1 to") {
+		t.Errorf("out of range: err = %v", err)
+	}
+}
+
+// Conditions are rows: a key can appear in several, --add-condition always
+// appends, and --remove-condition narrows by key, operator and values.
+func TestUpdateTargetingRule_ConditionRows(t *testing.T) {
+	conds := func(t *testing.T, fs *fakeStage) []string {
+		t.Helper()
+		var out []string
+		list, _ := rulesOf(t, fs.puts[len(fs.puts)-1])[0]["conditions"].([]any)
+		for _, c := range list {
+			m := c.(map[string]any)
+			out = append(out, fmt.Sprintf("%s %s %v", m["contextKey"], m["operator"], m["values"]))
+		}
+		return out
+	}
+	// Rule 1 of twoRules plus a second targetingKey row, as in the UI.
+	withNot := strings.Replace(twoRules, `"values":["user-1","user-2"]}]`,
+		`"values":["user-1","user-2"]},{"valueType":"STRING","contextKey":"targetingKey","operator":"IS_NOT","values":["user-3"]}]`, 1)
+	update := func(t *testing.T, spec RuleSpec) (*fakeStage, error) {
+		t.Helper()
+		fs, h := newFakeStage(t, withNot)
+		spec.Rule = "1"
+		_, err := h.UpdateTargetingRule("checkout", "new-checkout", "production", spec, TargetingWriteOptions{Now: testNow})
+		return fs, err
+	}
+
+	fs, err := update(t, RuleSpec{AddConditions: []string{"targetingKey!=user-4"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := conds(t, fs); len(got) != 3 || got[2] != "targetingKey IS_NOT [user-4]" {
+		t.Errorf("after --add-condition: %q", got)
+	}
+	// Remove runs before add, so one write replaces a condition.
+	fs, err = update(t, RuleSpec{RemoveConditions: []string{"targetingKey !="}, AddConditions: []string{"targetingKey != user-5"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := conds(t, fs); len(got) != 2 || got[1] != "targetingKey IS_NOT [user-5]" {
+		t.Errorf("after replace: %q", got)
+	}
+
+	for _, tt := range []struct {
+		name   string
+		remove string
+		want   int
+	}{
+		{"by key", "targetingKey", 0},
+		{"by key and operator", "targetingKey !=", 1},
+		{"exact, values in any order", "targetingKey = user-2,user-1", 1},
+		{"exact, no spaces", "targetingKey!=user-3", 1},
+	} {
+		fs, err := update(t, RuleSpec{RemoveConditions: []string{tt.remove}})
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		if got := conds(t, fs); len(got) != tt.want {
+			t.Errorf("%s: conditions = %q", tt.name, got)
+		}
+	}
+
+	for _, tt := range []struct {
+		spec    RuleSpec
+		wantErr string
+	}{
+		{RuleSpec{RemoveConditions: []string{"country"}}, "no condition on the rule matches"},
+		{RuleSpec{RemoveConditions: []string{"targetingKey = user-1"}}, "no condition on the rule matches"},
+		{RuleSpec{AddConditionValues: []string{"account.id = acct-9"}}, "--add-condition adds one"},
+		{RuleSpec{AddConditions: []string{"targetingKey != user-9"}, AddConditionValues: []string{"targetingKey != user-4"}}, "has 2 'targetingKey !=' conditions"},
+	} {
+		if _, err := update(t, tt.spec); err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+			t.Errorf("%+v: err = %v, want %q", tt.spec, err, tt.wantErr)
+		}
+	}
+
+	if fs, err := update(t, RuleSpec{ClearConditions: true}); err != nil || len(conds(t, fs)) != 0 {
+		t.Errorf("--clear-conditions: %v, %v", err, conds(t, fs))
 	}
 }

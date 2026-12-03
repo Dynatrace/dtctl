@@ -20,14 +20,19 @@ import (
 // command text approval policy matches.
 const fmTargetingStageHelp = "release stage key (required; never taken from the context)"
 
-const fmVersionHelp = "fail with 409 unless the current optimistic-locking version matches"
+const fmExpectedVersionHelp = "fail with 409 unless the current optimistic-locking version matches"
 
 // fmConditionHelp is the condition syntax, shared by the rule commands' help.
-const fmConditionHelp = `Conditions (--condition '<context-key> <operator> <values>'):
+const fmConditionHelp = `Conditions ('<context-key> <operator> <values>'):
   Values are comma-separated. The value type comes from the project's context
   attribute with that context key; targetingKey is always STRING. '<key> = a,b'
   matches any of the values. All of a rule's conditions must match, and a rule
   with none matches all requests.
+
+  Spaces around the symbolic operators are optional ('country!=us',
+  'targetingKey=user-1,user-2'); the word operators need them. A value is
+  bare (no comma or quote; surrounding spaces are trimmed) or "quoted" (any
+  text, with \" and \\ as escapes): 'city = "Paris, TX",Austin'.
 
   STRING      =  !=  contains  !contains  starts-with  ends-with  empty  !empty
   NUMBER      =  !=  >  >=  <  <=
@@ -40,6 +45,13 @@ const fmConditionHelp = `Conditions (--condition '<context-key> <operator> <valu
   (2026-12-01T09:00Z, 2026-12-01T10:00+01:00), Unix seconds, now, or an
   offset from now (+30m, +2h, +1d).`
 
+// fmRuleArgHelp explains the <rule> argument of update and delete.
+const fmRuleArgHelp = `The rule is a position from 1, as 'dtctl get fm feature-targeting' numbers
+them, or a rule id (the full id or a unique prefix). A plain number is always
+a position. Scripts and agents should pass the id, since a reorder can shift
+positions between commands; a retry after a concurrent write also follows
+the rule the first read found, not the position.`
+
 // fmTargetingWrite is the result of a targeting write under -o json|yaml and
 // in the --agent envelope: what changed, and the stage's targeting after it.
 type fmTargetingWrite struct {
@@ -47,7 +59,7 @@ type fmTargetingWrite struct {
 	Changed         bool                                `json:"changed" yaml:"changed"`
 	FeatureKey      string                              `json:"featureKey" yaml:"featureKey"`
 	ReleaseStageKey string                              `json:"releaseStageKey" yaml:"releaseStageKey"`
-	Position        *int                                `json:"position,omitempty" yaml:"position,omitempty"`
+	Position        *int                                `json:"position,omitempty" yaml:"position,omitempty"` // from 1
 	RuleID          string                              `json:"ruleId,omitempty" yaml:"ruleId,omitempty"`
 	Removed         int                                 `json:"removed,omitempty" yaml:"removed,omitempty"`
 	Targeting       *featuremanagement.FeatureTargeting `json:"targeting" yaml:"targeting"`
@@ -89,7 +101,7 @@ func requireFMStage(cmd *cobra.Command, stage string) (string, error) {
 // printFMTargetingWrite reports a targeting write: a line on stderr and the
 // stage's rules on stdout in table view, or the write's result otherwise.
 // Warnings about shadowed rules go to stderr either way.
-func printFMTargetingWrite(ctx context.Context, printer output.Printer, action, message string, res *featuremanagement.TargetingWriteResult) error {
+func printFMTargetingWrite(ctx context.Context, printer output.Printer, action, kind, message string, res *featuremanagement.TargetingWriteResult) error {
 	stderr := currentStderr(ctx)
 	if useFMTableView(ctx) {
 		if res.Changed {
@@ -110,21 +122,22 @@ func printFMTargetingWrite(ctx context.Context, printer output.Printer, action, 
 		RuleID: res.RuleID, Removed: res.Removed, Targeting: ft,
 	}
 	if res.Position >= 0 {
-		p := res.Position
+		p := res.Position + 1
 		out.Position = &p
 	}
-	if ap := enrichAgent(printer, action, "fm/feature-targeting"); ap != nil && !res.Changed {
+	if ap := enrichAgent(printer, action, kind); ap != nil && !res.Changed {
 		ap.Context().Suggestions = append(ap.Context().Suggestions, "nothing changed: the stage already was what the command asked for")
 	}
 	return printer.Print(out)
 }
 
-// ruleRef names a rule in messages: its position and short id.
-func ruleRef(position int, id string) string {
+// ruleRef names a rule in messages: its 1-based position and short id. index
+// is the rule's 0-based index.
+func ruleRef(index int, id string) string {
 	if id == "" {
-		return fmt.Sprintf("rule %d", position)
+		return fmt.Sprintf("rule %d", index+1)
 	}
-	return fmt.Sprintf("rule %d (%s)", position, featuremanagement.ShortRuleID(id))
+	return fmt.Sprintf("rule %d (%s)", index+1, featuremanagement.ShortRuleID(id))
 }
 
 // fmRuleFlags binds the rule-content flags create and update share.
@@ -150,14 +163,15 @@ func (f *fmRuleFlags) spec(cmd *cobra.Command) featuremanagement.RuleSpec {
 	return s
 }
 
-func newCreateFMFeatureTargetingCmd() *cobra.Command {
+func newCreateFMTargetingRuleCmd() *cobra.Command {
 	var (
-		stage, position, version string
-		rule                     fmRuleFlags
+		stage, version string
+		position       int
+		rule           fmRuleFlags
 	)
 	c := &cobra.Command{
-		Use:     "feature-targeting <feature-key-or-name> --stage <stage> --variant <variant>",
-		Aliases: []string{"feature-targeting-rule"},
+		Use:     "feature-targeting-rule <feature-key-or-name> --stage <stage> --variant <variant>",
+		Aliases: fmTargetingRuleAliases,
 		Short:   "Add a targeting rule to one release stage of a feature",
 		Long: `Add a rule to one release stage's targeting of a feature.
 
@@ -166,9 +180,11 @@ and sends every rule back with the version it read. Existing rules go back
 unchanged, ids included, so their users stay in the same rollout buckets. If
 the stage changes in between, the write is retried once on a fresh read.
 
-The rule goes last unless --position says where: a 0-based position, or a
-rule id to take that rule's place and move it down. Rules are evaluated
-top-down and the first match wins.
+The rule goes last unless --position says where, as a position from 1: the
+new rule takes that place and the rules from there move down, and one past
+the last rule appends. Rules are evaluated top-down and the first match wins.
+A retry after a concurrent write puts the rule in front of the rule that was
+at --position on the first read, and fails if that rule is gone.
 
 ` + fmConditionHelp + `
 
@@ -181,17 +197,17 @@ The feature is a key; a name is accepted too. The project comes from
 --project, or from the context's default project.
 
 Examples:
-  # Target a list of users
-  dtctl create fm feature-targeting new-checkout --stage production --variant variation-a \
-    --condition 'targetingKey = user-1,user-2' --position 0
+  # Target a list of users, as the first rule
+  dtctl create fm targeting-rule new-checkout --stage production --variant variation-a \
+    --condition 'targetingKey = user-1,user-2' --position 1
 
   # Roll out to accounts, 10% now and 100% in a week, bucketed by account
-  dtctl create fm feature-targeting new-checkout --stage production --variant variation-a \
+  dtctl create fm targeting-rule new-checkout --stage production --variant variation-a \
     --condition 'account.id = acct-1,acct-2' --bucketing-key account.id \
     --rollout now=10 --rollout +7d=100,linear
 
   # Typed conditions, all of which must match, and a 50/50 split
-  dtctl create fm feature-targeting new-checkout --stage production --variant baseline=50,variation-a=50 \
+  dtctl create fm targeting-rule new-checkout --stage production --variant baseline=50,variation-a=50 \
     --condition 'plan.tier = enterprise,pro' --condition 'app.version >= 2.3.0'
 `,
 		Args: cobra.ExactArgs(1),
@@ -203,19 +219,22 @@ Examples:
 			if !cmd.Flags().Changed("variant") {
 				return fmt.Errorf("--variant is required: the variant to serve, or a split like baseline=50,variation-a=50")
 			}
+			if cmd.Flags().Changed("position") && position < 1 {
+				return fmt.Errorf("--position %d is out of range: positions number from 1", position)
+			}
 			_, project, h, printer, err := setupFMWrite(cmd, safety.OperationUpdate)
 			if err != nil {
 				return err
 			}
 			spec := rule.spec(cmd)
 			spec.Position = position
-			res, err := h.CreateTargetingRule(project, args[0], s, spec, featuremanagement.TargetingWriteOptions{Version: version})
+			res, err := h.CreateTargetingRule(project, args[0], s, spec, featuremanagement.TargetingWriteOptions{ExpectedVersion: version})
 			if err != nil {
 				return err
 			}
 			ft := res.Targeting
 			msg := fmt.Sprintf("Created %s in stage %s of feature %s", ruleRef(res.Position, res.RuleID), ft.ReleaseStageKey, ft.FeatureKey)
-			return printFMTargetingWrite(cmdContext(cmd), printer, "create", msg, res)
+			return printFMTargetingWrite(cmdContext(cmd), printer, "create", featuremanagement.KindFeatureTargetingRule, msg, res)
 		},
 	}
 	c.Flags().SortFlags = false
@@ -224,29 +243,36 @@ Examples:
 	c.Flags().StringVar(&rule.variant, "variant", "", "variant to serve, or a split like baseline=50,variation-a=50 (required)")
 	c.Flags().StringArrayVar(&rule.rollout, "rollout", nil, "rollout step as <time>=<percent>[,linear] (repeatable; default: no rollout)")
 	c.Flags().StringVar(&rule.bucketingKey, "bucketing-key", "", "context key that splits users into rollout buckets (default: targetingKey); doesn't change which requests match")
-	c.Flags().StringVar(&position, "position", "", "where to insert: a 0-based position, or a rule id to take that rule's place (default: last)")
+	c.Flags().IntVar(&position, "position", 0, "where to insert, from 1; one past the last rule appends (default: last)")
 	c.Flags().StringVar(&rule.name, "name", "", "optional display name; never used to address the rule")
-	c.Flags().StringVar(&version, "version", "", fmVersionHelp)
+	c.Flags().StringVar(&version, "expected-version", "", fmExpectedVersionHelp)
 	return c
 }
 
-func newUpdateFMFeatureTargetingCmd() *cobra.Command {
+// fmTargetingRuleAliases are the rule noun's other spellings.
+var fmTargetingRuleAliases = []string{"feature-targeting-rules", "targeting-rule", "targeting-rules"}
+
+// fmUpdateRuleFlags are the update flags that change something.
+var fmUpdateRuleFlags = []string{"add-condition", "remove-condition", "clear-conditions", "add-condition-values", "remove-condition-values",
+	"variant", "rollout", "clear-rollout", "bucketing-key", "move-to", "name"}
+
+func newUpdateFMTargetingRuleCmd() *cobra.Command {
 	var (
-		stage, position, movePosition, version   string
-		conditionAdd, conditionRemove, condClear []string
-		clearRollout                             bool
-		rule                                     fmRuleFlags
+		stage, version                  string
+		moveTo                          int
+		addConditions, removeConditions []string
+		addValues, removeValues         []string
+		clearConditions, clearRollout   bool
+		rule                            fmRuleFlags
 	)
 	c := &cobra.Command{
-		Use:     "feature-targeting <feature-key-or-name> --position <position-or-id> --stage <stage>",
-		Aliases: []string{"feature-targeting-rule"},
+		Use:     "feature-targeting-rule <feature-key-or-name> <rule> --stage <stage>",
+		Aliases: fmTargetingRuleAliases,
 		Short:   "Change one targeting rule in one release stage of a feature",
 		Long: `Change one rule in one release stage's targeting of a feature. The parts of
 the rule you pass no flag for are kept.
 
---position selects the rule: a 0-based position, or its id (the full id or a
-unique prefix, as 'dtctl get fm feature-targeting' shows). Scripts and agents
-should pass the id, since a reorder can shift positions between commands.
+` + fmRuleArgHelp + `
 
 This is a read-modify-write that sends every rule back with the version it
 read, ids unchanged. If the stage changes in between, the write is retried
@@ -256,55 +282,73 @@ safe to repeat.
 
 ` + fmConditionHelp + `
 
---condition replaces the rule's condition on the same context key, or adds
-one. --condition-add and --condition-remove add or remove values in the
-condition with that key and operator without retyping the list (any operator
-that takes a list, not between): values already there, or not there, are
-skipped, and removing the last value removes the condition.
---condition-clear <key> drops the conditions on a context key.
+A rule's conditions are rows, as in the UI's Edit Conditions dialog, and a
+context key can appear in several (targetingKey = a,b and targetingKey != c):
+
+  --add-condition            add a row
+  --remove-condition         remove rows: every one on a key ('country'), with a
+                             key and operator ('targetingKey !='), or exactly
+                             one ('targetingKey != user-3')
+  --clear-conditions         remove every row, so the rule matches all requests
+  --add-condition-values     add values to the row with that key and operator
+  --remove-condition-values  remove values from it; the last value removes the row
+
+Removes run before adds, so one command replaces a condition; to replace
+every condition, combine --clear-conditions with --add-condition. The value
+flags work on operators that take a list (not between), skip values already
+there (or not there), and refuse when the rule has no row with that key and
+operator, or two.
+
+--move-to moves the rule to a position from 1.
 
 Examples:
   # Add a user to a list and remove another
-  dtctl update fm feature-targeting new-checkout --position 0 --stage production \
-    --condition-add 'targetingKey = user-3' --condition-remove 'targetingKey = user-1'
+  dtctl update fm targeting-rule new-checkout 1 --stage production \
+    --add-condition-values 'targetingKey = user-3' --remove-condition-values 'targetingKey = user-1'
+
+  # Add a condition, and drop the ones on country
+  dtctl update fm targeting-rule new-checkout 1 --stage production \
+    --add-condition 'app.version >= 2.3.0' --remove-condition country
 
   # Change the rollout: 25% now, 100% tomorrow, rising linearly
-  dtctl update fm feature-targeting new-checkout --position a93d07e1 --stage production \
+  dtctl update fm targeting-rule new-checkout a93d07e1 --stage production \
     --rollout now=25 --rollout +1d=100,linear
 
   # Roll back
-  dtctl update fm feature-targeting new-checkout --position a93d07e1 --stage production --rollout now=0
+  dtctl update fm targeting-rule new-checkout a93d07e1 --stage production --rollout now=0
 
   # Move a rule to the top
-  dtctl update fm feature-targeting new-checkout --position 2 --stage production --move-position 0
+  dtctl update fm targeting-rule new-checkout 2 --stage production --move-to 1
 `,
-		Args: cobra.ExactArgs(1),
+		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := requireFMStage(cmd, stage)
 			if err != nil {
 				return err
 			}
-			if !cmd.Flags().Changed("position") {
-				return fmt.Errorf("--position is required: the rule to change, by 0-based position or id")
-			}
 			if clearRollout && len(rule.rollout) > 0 {
 				return fmt.Errorf("--clear-rollout and --rollout cannot be combined")
 			}
-			spec := rule.spec(cmd)
-			spec.Position = position
-			spec.MovePosition = movePosition
-			spec.ConditionAdd = conditionAdd
-			spec.ConditionRemove = conditionRemove
-			spec.ConditionClear = condClear
-			spec.ClearRollout = clearRollout
-			if !fmRuleSpecChanges(cmd) {
-				return fmt.Errorf("nothing to update: pass at least one of --condition, --condition-add, --condition-remove, --condition-clear, --variant, --rollout, --clear-rollout, --bucketing-key, --move-position or --name")
+			if cmd.Flags().Changed("move-to") && moveTo < 1 {
+				return fmt.Errorf("--move-to %d is out of range: positions number from 1", moveTo)
 			}
+			if !fmFlagsChanged(cmd, fmUpdateRuleFlags) {
+				return fmt.Errorf("nothing to update: pass at least one of --%s", strings.Join(fmUpdateRuleFlags, ", --"))
+			}
+			spec := rule.spec(cmd)
+			spec.Rule = args[1]
+			spec.MoveTo = moveTo
+			spec.AddConditions = addConditions
+			spec.RemoveConditions = removeConditions
+			spec.ClearConditions = clearConditions
+			spec.AddConditionValues = addValues
+			spec.RemoveConditionValues = removeValues
+			spec.ClearRollout = clearRollout
 			_, project, h, printer, err := setupFMWrite(cmd, safety.OperationUpdate)
 			if err != nil {
 				return err
 			}
-			res, err := h.UpdateTargetingRule(project, args[0], s, spec, featuremanagement.TargetingWriteOptions{Version: version})
+			res, err := h.UpdateTargetingRule(project, args[0], s, spec, featuremanagement.TargetingWriteOptions{ExpectedVersion: version})
 			if err != nil {
 				return err
 			}
@@ -314,29 +358,29 @@ Examples:
 			if !res.Changed {
 				msg = fmt.Sprintf("Nothing to change: %s in stage %s of feature %s already is as requested", ref, ft.ReleaseStageKey, ft.FeatureKey)
 			}
-			return printFMTargetingWrite(cmdContext(cmd), printer, "update", msg, res)
+			return printFMTargetingWrite(cmdContext(cmd), printer, "update", featuremanagement.KindFeatureTargetingRule, msg, res)
 		},
 	}
 	c.Flags().SortFlags = false
 	c.Flags().StringVarP(&stage, fmStageFlag, "s", "", fmTargetingStageHelp)
-	c.Flags().StringVar(&position, "position", "", "rule to change, by 0-based position or id (required)")
-	c.Flags().StringArrayVar(&rule.conditions, "condition", nil, "add a condition, or replace the one on the same context key (repeatable)")
-	c.Flags().StringArrayVar(&conditionAdd, "condition-add", nil, "add values to the condition with this key and operator; creates it if needed (repeatable)")
-	c.Flags().StringArrayVar(&conditionRemove, "condition-remove", nil, "remove values from the condition with this key and operator; the last value removes the condition (repeatable)")
-	c.Flags().StringArrayVar(&condClear, "condition-clear", nil, "remove the conditions on this context key (repeatable)")
+	c.Flags().StringArrayVar(&addConditions, "add-condition", nil, "add a condition as '<context-key> <operator> <values>' (repeatable)")
+	c.Flags().StringArrayVar(&removeConditions, "remove-condition", nil, "remove conditions: '<key>', '<key> <operator>' or '<key> <operator> <values>' (repeatable)")
+	c.Flags().BoolVar(&clearConditions, "clear-conditions", false, "remove every condition, so the rule matches all requests")
+	c.Flags().StringArrayVar(&addValues, "add-condition-values", nil, "add values to the condition with this key and operator, as '<key> <operator> <values>' (repeatable)")
+	c.Flags().StringArrayVar(&removeValues, "remove-condition-values", nil, "remove values from the condition with this key and operator; the last value removes it (repeatable)")
 	c.Flags().StringVar(&rule.variant, "variant", "", "new variant to serve, or a split")
 	c.Flags().StringArrayVar(&rule.rollout, "rollout", nil, "replace the rollout steps, each <time>=<percent>[,linear] (repeatable)")
 	c.Flags().BoolVar(&clearRollout, "clear-rollout", false, "remove the rollout, so the rule serves 100% of matches")
 	c.Flags().StringVar(&rule.bucketingKey, "bucketing-key", "", "new context key for rollout buckets; doesn't change which requests match")
-	c.Flags().StringVar(&movePosition, "move-position", "", "move the rule to this 0-based position, or to the place of the rule with this id")
+	c.Flags().IntVar(&moveTo, "move-to", 0, "move the rule to this position, from 1")
 	c.Flags().StringVar(&rule.name, "name", "", "new display name")
-	c.Flags().StringVar(&version, "version", "", fmVersionHelp)
+	c.Flags().StringVar(&version, "expected-version", "", fmExpectedVersionHelp)
 	return c
 }
 
-// fmRuleSpecChanges reports whether an update was given anything to change.
-func fmRuleSpecChanges(cmd *cobra.Command) bool {
-	for _, name := range []string{"condition", "condition-add", "condition-remove", "condition-clear", "variant", "rollout", "clear-rollout", "bucketing-key", "move-position", "name"} {
+// fmFlagsChanged reports whether any of the named flags was given.
+func fmFlagsChanged(cmd *cobra.Command, names []string) bool {
+	for _, name := range names {
 		if cmd.Flags().Changed(name) {
 			return true
 		}
@@ -344,17 +388,19 @@ func fmRuleSpecChanges(cmd *cobra.Command) bool {
 	return false
 }
 
-func newDeleteFMFeatureTargetingCmd() *cobra.Command {
+func newDeleteFMTargetingRuleCmd() *cobra.Command {
 	var (
-		stage, position, version string
-		all, yes                 bool
+		stage, version string
+		all, yes       bool
 	)
 	c := &cobra.Command{
-		Use:     "feature-targeting <feature-key-or-name> --stage <stage> (--position <position-or-id> | --all)",
-		Aliases: []string{"feature-targeting-rule"},
+		Use:     "feature-targeting-rule <feature-key-or-name> (<rule> | --all) --stage <stage>",
+		Aliases: fmTargetingRuleAliases,
 		Short:   "Remove targeting rules from one release stage of a feature",
 		Long: `Remove one rule from one release stage's targeting of a feature, or every
 rule with --all.
+
+` + fmRuleArgHelp + `
 
 The stage's targeting itself always exists: --all leaves it with no rules,
 and doesn't change whether targeting is on. Requests in a stage with no rules
@@ -366,12 +412,12 @@ version it read, ids unchanged.
 
 Examples:
   # Remove one rule
-  dtctl delete fm feature-targeting new-checkout --position 2 --stage production
+  dtctl delete fm targeting-rule new-checkout 2 --stage production
 
   # Remove every rule in a stage
-  dtctl delete fm feature-targeting new-checkout --stage staging --all
+  dtctl delete fm targeting-rule new-checkout --stage staging --all
 `,
-		Args: cobra.ExactArgs(1),
+		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			s, err := requireFMStage(cmd, stage)
@@ -379,10 +425,10 @@ Examples:
 				return err
 			}
 			switch {
-			case all && cmd.Flags().Changed("position"):
-				return fmt.Errorf("--position and --all cannot be combined")
-			case !all && !cmd.Flags().Changed("position"):
-				return fmt.Errorf("pass --position <position-or-id>, or --all")
+			case all && len(args) == 2:
+				return fmt.Errorf("pass a rule or --all, not both")
+			case !all && len(args) < 2:
+				return fmt.Errorf("pass the rule to delete (a position from 1 or a rule id), or --all")
 			}
 			if all && !yes {
 				if plainMode(ctx) || agentMode(ctx) {
@@ -397,7 +443,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			opts := featuremanagement.TargetingWriteOptions{Version: version}
+			opts := featuremanagement.TargetingWriteOptions{ExpectedVersion: version}
 			if all {
 				res, err := h.ClearTargetingRules(project, args[0], s, opts)
 				if err != nil {
@@ -408,23 +454,22 @@ Examples:
 				if !res.Changed {
 					msg = fmt.Sprintf("Nothing to delete: stage %s of feature %s has no rules", ft.ReleaseStageKey, ft.FeatureKey)
 				}
-				return printFMTargetingWrite(ctx, printer, "delete", msg, res)
+				return printFMTargetingWrite(ctx, printer, "delete", featuremanagement.KindFeatureTargetingRule, msg, res)
 			}
-			res, err := h.DeleteTargetingRule(project, args[0], s, position, opts)
+			res, err := h.DeleteTargetingRule(project, args[0], s, args[1], opts)
 			if err != nil {
 				return err
 			}
 			ft := res.Targeting
-			msg := fmt.Sprintf("Deleted rule %s (%s) from stage %s of feature %s", position, featuremanagement.ShortRuleID(res.RuleID), ft.ReleaseStageKey, ft.FeatureKey)
-			return printFMTargetingWrite(ctx, printer, "delete", msg, res)
+			msg := fmt.Sprintf("Deleted %s from stage %s of feature %s", ruleRef(res.Position, res.RuleID), ft.ReleaseStageKey, ft.FeatureKey)
+			return printFMTargetingWrite(ctx, printer, "delete", featuremanagement.KindFeatureTargetingRule, msg, res)
 		},
 	}
 	c.Flags().SortFlags = false
 	c.Flags().StringVarP(&stage, fmStageFlag, "s", "", fmTargetingStageHelp)
-	c.Flags().StringVar(&position, "position", "", "rule to remove, by 0-based position or id (required unless --all)")
 	c.Flags().BoolVar(&all, "all", false, "remove every rule in the stage; asks for confirmation unless -y")
 	c.Flags().BoolVarP(&yes, "yes", "y", false, "skip the confirmation prompt")
-	c.Flags().StringVar(&version, "version", "", fmVersionHelp)
+	c.Flags().StringVar(&version, "expected-version", "", fmExpectedVersionHelp)
 	markPrompts(c, "yes")
 	return c
 }
@@ -436,17 +481,18 @@ func onOffWord(b bool) string {
 	return "off"
 }
 
-// newFMFeatureToggleCmd builds `enable fm feature` and `disable fm feature`,
-// which flip one stage's targeting switch and change nothing else.
-func newFMFeatureToggleCmd(enable bool) *cobra.Command {
+// newFMTargetingToggleCmd builds `enable fm feature-targeting` and `disable
+// fm feature-targeting`, which flip one stage's targeting switch and change
+// nothing else.
+func newFMTargetingToggleCmd(enable bool) *cobra.Command {
 	var stage, version string
 	verb, state := "disable", "off"
 	if enable {
 		verb, state = "enable", "on"
 	}
 	c := &cobra.Command{
-		Use:     "feature <feature-key-or-name> --stage <stage>",
-		Aliases: []string{"features"},
+		Use:     "feature-targeting <feature-key-or-name> --stage <stage>",
+		Aliases: []string{"feature-targetings"},
 		Short:   fmt.Sprintf("Turn a feature's targeting %s in one release stage", state),
 		Long: fmt.Sprintf(`Turn a feature's targeting %[1]s in one release stage: the stage's on/off switch.
 The rules are left as they are. A stage already %[1]s is left alone, and the
@@ -457,7 +503,7 @@ code. This is a read-modify-write that sends the stage's rules back
 unchanged, ids included, with the version it read.
 
 Examples:
-  dtctl %[2]s fm feature new-checkout --stage production
+  dtctl %[2]s fm feature-targeting new-checkout --stage production
 `, state, verb),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -469,7 +515,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			res, err := h.SetTargetingEnabled(project, args[0], s, enable, featuremanagement.TargetingWriteOptions{Version: version})
+			res, err := h.SetTargetingEnabled(project, args[0], s, enable, featuremanagement.TargetingWriteOptions{ExpectedVersion: version})
 			if err != nil {
 				return err
 			}
@@ -478,11 +524,11 @@ Examples:
 			if !res.Changed {
 				msg = fmt.Sprintf("Nothing to change: targeting of feature %s in stage %s is already %s", ft.FeatureKey, ft.ReleaseStageKey, state)
 			}
-			return printFMTargetingWrite(cmdContext(cmd), printer, verb, msg, res)
+			return printFMTargetingWrite(cmdContext(cmd), printer, verb, featuremanagement.KindFeatureTargeting, msg, res)
 		},
 	}
 	c.Flags().SortFlags = false
 	c.Flags().StringVarP(&stage, fmStageFlag, "s", "", fmTargetingStageHelp)
-	c.Flags().StringVar(&version, "version", "", fmVersionHelp)
+	c.Flags().StringVar(&version, "expected-version", "", fmExpectedVersionHelp)
 	return c
 }

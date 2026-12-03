@@ -54,7 +54,8 @@ func valueCount(op string) int {
 }
 
 // IsListOperator reports whether an operator takes a list of values, which
-// --condition-add and --condition-remove can change one value at a time.
+// --add-condition-values and --remove-condition-values can change one value
+// at a time.
 func IsListOperator(op string) bool { return valueCount(op) == -1 }
 
 // ConditionExpr is a parsed --condition expression, before its values are
@@ -65,36 +66,225 @@ type ConditionExpr struct {
 	Values     []string
 }
 
-// ParseConditionExpr parses '<context-key> <operator> <values>', values
-// comma-separated. It checks the operator and the number of values; the value
-// type comes later, from the project's context attributes.
+// conditionGrammar is the condition syntax, for error messages.
+const conditionGrammar = "'<context-key> <operator> <values>'"
+
+// ParseConditionExpr parses a condition:
+//
+//	condition = key [ws] op [ws] [values]
+//	values    = value { "," value }
+//	value     = bare | "quoted"
+//
+// Spaces around a symbolic operator (= != > >= < <= ^ ~) are optional, so
+// 'country!=us' reads as 'country != us'; a word operator (contains, before,
+// exists, ...) needs them, since it could otherwise be part of the key. A
+// bare value has no comma or quote and is trimmed; a quoted value holds any
+// text, with \" and \\ as escapes. ParseConditionExpr checks the operator
+// and the number of values; the value type comes later, from the project's
+// context attributes.
 func ParseConditionExpr(s string) (ConditionExpr, error) {
-	fields := strings.Fields(s)
-	if len(fields) < 2 {
-		return ConditionExpr{}, fmt.Errorf("invalid condition %q: want '<context-key> <operator> <values>'", s)
+	e, hasOp, err := tokenizeCondition(s)
+	if err != nil {
+		return ConditionExpr{}, err
 	}
-	e := ConditionExpr{ContextKey: fields[0], Operator: fields[1]}
-	if _, ok := conditionOperators[e.Operator]; !ok {
-		return ConditionExpr{}, fmt.Errorf("invalid condition %q: unknown operator %q (one of %s)", s, e.Operator, strings.Join(sortedOperators(), " "))
+	if !hasOp {
+		return ConditionExpr{}, fmt.Errorf("invalid condition %q: want %s", s, conditionGrammar)
 	}
-	if rest := strings.TrimSpace(strings.Join(fields[2:], " ")); rest != "" {
-		for _, v := range strings.Split(rest, ",") {
-			v = strings.TrimSpace(v)
-			if v == "" {
-				return ConditionExpr{}, fmt.Errorf("invalid condition %q: empty value", s)
-			}
-			e.Values = append(e.Values, v)
-		}
-	}
-	switch n := valueCount(e.Operator); {
-	case n == 0 && len(e.Values) > 0:
-		return ConditionExpr{}, fmt.Errorf("invalid condition %q: %s takes no values", s, e.Operator)
-	case n == -1 && len(e.Values) == 0:
-		return ConditionExpr{}, fmt.Errorf("invalid condition %q: %s needs at least one value", s, e.Operator)
-	case n > 0 && len(e.Values) != n:
-		return ConditionExpr{}, fmt.Errorf("invalid condition %q: %s takes %d value(s), got %d", s, e.Operator, n, len(e.Values))
+	if err := checkValueCount(s, e); err != nil {
+		return ConditionExpr{}, err
 	}
 	return e, nil
+}
+
+// ParseConditionSelector parses what --remove-condition takes: '<key>' (every
+// row on the key), '<key> <op>' (the rows with that operator) or
+// '<key> <op> <values>' (the row with exactly those values), in the
+// condition syntax.
+func ParseConditionSelector(s string) (ConditionExpr, error) {
+	e, _, err := tokenizeCondition(s)
+	if err != nil {
+		return ConditionExpr{}, err
+	}
+	if len(e.Values) > 0 {
+		if err := checkValueCount(s, e); err != nil {
+			return ConditionExpr{}, err
+		}
+	}
+	return e, nil
+}
+
+func checkValueCount(s string, e ConditionExpr) error {
+	switch n := valueCount(e.Operator); {
+	case n == 0 && len(e.Values) > 0:
+		return fmt.Errorf("invalid condition %q: %s takes no values", s, e.Operator)
+	case n == -1 && len(e.Values) == 0:
+		return fmt.Errorf("invalid condition %q: %s needs at least one value", s, e.Operator)
+	case n > 0 && len(e.Values) != n:
+		return fmt.Errorf("invalid condition %q: %s takes %d value(s), got %d", s, e.Operator, n, len(e.Values))
+	}
+	return nil
+}
+
+// symbolicOperators are the operators that need no spaces around them,
+// longest first so 'a>=1' is not read as 'a > =1'.
+var symbolicOperators = []string{"!=", ">=", "<=", "=", "<", ">", "^", "~"}
+
+// operatorChars are the characters symbolic operators are made of. A key
+// ends at the first of them.
+const operatorChars = "=!<>^~"
+
+func isSpace(b byte) bool { return b == ' ' || b == '\t' || b == '\n' || b == '\r' }
+
+// tokenizeCondition splits a condition, or a selector, into its key, its
+// operator (if any) and its values. hasOp is false when s is a key alone.
+func tokenizeCondition(s string) (e ConditionExpr, hasOp bool, err error) {
+	i, n := 0, len(s)
+	skip := func() bool {
+		start := i
+		for i < n && isSpace(s[i]) {
+			i++
+		}
+		return i > start
+	}
+	skip()
+	start := i
+	for i < n && !isSpace(s[i]) && !strings.ContainsRune(operatorChars, rune(s[i])) {
+		i++
+	}
+	e.ContextKey = s[start:i]
+	if e.ContextKey == "" {
+		return e, false, fmt.Errorf("invalid condition %q: want %s", s, conditionGrammar)
+	}
+	spaced := skip()
+	if i == n {
+		return e, false, nil
+	}
+
+	switch {
+	case s[i] == '!' && i+1 < n && isLetter(s[i+1]), s[i] != '!' && !strings.ContainsRune(operatorChars, rune(s[i])):
+		// A word operator: it needs a space before it and after it.
+		start := i
+		for i < n && !isSpace(s[i]) {
+			i++
+		}
+		e.Operator = s[start:i]
+		if _, ok := conditionOperators[e.Operator]; !ok || isSymbolic(e.Operator) || !spaced {
+			return e, false, unknownOperator(s, e.Operator)
+		}
+	default:
+		start := i
+		for i < n && strings.ContainsRune(operatorChars, rune(s[i])) {
+			i++
+		}
+		run := s[start:i]
+		for _, op := range symbolicOperators {
+			if run == op {
+				e.Operator = op
+				break
+			}
+		}
+		if e.Operator == "" {
+			// '==', '=<', '=>': an operator dtctl does not know, rather than
+			// a known one followed by a value.
+			return e, false, unknownOperator(s, run)
+		}
+	}
+	skip()
+	if i < n {
+		if e.Values, err = parseConditionValues(s, s[i:]); err != nil {
+			return e, false, err
+		}
+	}
+	return e, true, nil
+}
+
+func isSymbolic(op string) bool {
+	for _, o := range symbolicOperators {
+		if o == op {
+			return true
+		}
+	}
+	return false
+}
+
+func isLetter(b byte) bool { return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') }
+
+func unknownOperator(s, op string) error {
+	return fmt.Errorf("invalid condition %q: unknown operator %q (one of %s; a word operator needs spaces around it)", s, op, strings.Join(sortedOperators(), " "))
+}
+
+// parseConditionValues splits the values part of a condition: comma-separated,
+// each bare (no comma or quote, trimmed) or "quoted" (any text, with \" and
+// \\ as escapes).
+func parseConditionValues(s, rest string) ([]string, error) {
+	var out []string
+	i, n := 0, len(rest)
+	for {
+		for i < n && isSpace(rest[i]) {
+			i++
+		}
+		if i < n && rest[i] == '"' {
+			var b strings.Builder
+			i++
+			closed := false
+			for i < n {
+				c := rest[i]
+				if c == '\\' {
+					if i+1 >= n || (rest[i+1] != '"' && rest[i+1] != '\\') {
+						return nil, fmt.Errorf("invalid condition %q: in a quoted value, a backslash escapes only \" and \\", s)
+					}
+					b.WriteByte(rest[i+1])
+					i += 2
+					continue
+				}
+				if c == '"' {
+					closed = true
+					i++
+					break
+				}
+				b.WriteByte(c)
+				i++
+			}
+			if !closed {
+				return nil, fmt.Errorf("invalid condition %q: unterminated quoted value", s)
+			}
+			out = append(out, b.String())
+			for i < n && isSpace(rest[i]) {
+				i++
+			}
+			if i < n && rest[i] != ',' {
+				return nil, fmt.Errorf("invalid condition %q: a quoted value must be followed by a comma or the end", s)
+			}
+		} else {
+			start := i
+			for i < n && rest[i] != ',' {
+				if rest[i] == '"' {
+					return nil, fmt.Errorf("invalid condition %q: a quote may only start a value; quote the whole value", s)
+				}
+				i++
+			}
+			v := strings.TrimSpace(rest[start:i])
+			if v == "" {
+				return nil, fmt.Errorf("invalid condition %q: empty value (quote it, \"\", to match an empty string)", s)
+			}
+			out = append(out, v)
+		}
+		if i >= n {
+			return out, nil
+		}
+		i++ // the comma
+	}
+}
+
+// QuoteConditionValue writes a value the way the condition syntax reads it
+// back: bare when it can be, quoted when it is empty, holds a comma or a
+// quote, or starts or ends with a space.
+func QuoteConditionValue(v string) string {
+	if v != "" && !strings.ContainsAny(v, ",\"") && strings.TrimSpace(v) == v {
+		return v
+	}
+	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+	return `"` + r.Replace(v) + `"`
 }
 
 func sortedOperators() []string {
@@ -366,29 +556,24 @@ func ParseRollout(specs []string, now time.Time) (*Rollout, error) {
 	return r, nil
 }
 
-// ResolveRulePosition finds a rule by --position: a 0-based position or a
-// rule id, full or a unique prefix. insert allows the position one past the
-// last rule, where create appends.
-func ResolveRulePosition(rules []TargetingRule, s string, insert bool) (int, error) {
+// ResolveRulePosition finds the rule a <rule> argument names and returns its
+// 0-based index: a 1-based position, as get and describe number the rules, or
+// a rule id, full or a unique prefix. A plain number is always a position,
+// never an id prefix.
+func ResolveRulePosition(rules []TargetingRule, s string) (int, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return 0, fmt.Errorf("--position must not be empty")
+		return 0, fmt.Errorf("the rule must not be empty: pass a position from 1 or a rule id")
 	}
 	if isDigits(s) {
 		n, err := strconv.Atoi(s)
-		limit := len(rules) - 1
-		if insert {
-			limit = len(rules)
+		switch {
+		case len(rules) == 0:
+			return 0, fmt.Errorf("position %s is out of range: the stage has no rules; 'dtctl create fm targeting-rule' adds one", s)
+		case err != nil || n < 1 || n > len(rules):
+			return 0, fmt.Errorf("position %s is out of range: positions are 1 to %d", s, len(rules))
 		}
-		if err != nil || n > limit {
-			switch {
-			case len(rules) == 0 && !insert:
-				return 0, fmt.Errorf("position %s is out of range: the stage has no rules", s)
-			default:
-				return 0, fmt.Errorf("position %s is out of range: positions are 0 to %d", s, limit)
-			}
-		}
-		return n, nil
+		return n - 1, nil
 	}
 	var matches []int
 	lower := strings.ToLower(s)
@@ -399,7 +584,7 @@ func ResolveRulePosition(rules []TargetingRule, s string, insert bool) (int, err
 	}
 	switch len(matches) {
 	case 0:
-		return 0, fmt.Errorf("no rule has id %q (pass a 0-based position or a rule id from 'dtctl get fm feature-targeting')", s)
+		return 0, fmt.Errorf("no rule has id %q (pass a position from 1 or a rule id from 'dtctl get fm feature-targeting')", s)
 	case 1:
 		return matches[0], nil
 	default:
@@ -409,4 +594,14 @@ func ResolveRulePosition(rules []TargetingRule, s string, insert bool) (int, err
 		}
 		return 0, fmt.Errorf("rule id prefix %q is ambiguous: it matches %s", s, strings.Join(ids, ", "))
 	}
+}
+
+// checkInsertPosition checks a 1-based position a new or moved rule goes
+// to. last is the highest allowed: one past the end for create, the last
+// rule for a move.
+func checkInsertPosition(flag string, n, last int) error {
+	if n < 1 || n > last {
+		return fmt.Errorf("%s %d is out of range: positions are 1 to %d", flag, n, last)
+	}
+	return nil
 }

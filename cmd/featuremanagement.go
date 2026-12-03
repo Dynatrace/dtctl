@@ -117,7 +117,7 @@ var createFMCmd = newCreateFMCmd()
 
 func newCreateFMCmd() *cobra.Command {
 	c := newFMGroupCmd("Create Feature Management resources")
-	c.AddCommand(newCreateFMFeatureTargetingCmd())
+	c.AddCommand(newCreateFMTargetingRuleCmd())
 	return c
 }
 
@@ -125,7 +125,7 @@ var updateFMCmd = newUpdateFMCmd()
 
 func newUpdateFMCmd() *cobra.Command {
 	c := newFMGroupCmd("Update Feature Management resources")
-	c.AddCommand(newUpdateFMFeatureTargetingCmd())
+	c.AddCommand(newUpdateFMTargetingRuleCmd())
 	return c
 }
 
@@ -133,7 +133,7 @@ var deleteFMCmd = newDeleteFMCmd()
 
 func newDeleteFMCmd() *cobra.Command {
 	c := newFMGroupCmd("Delete Feature Management resources")
-	c.AddCommand(newDeleteFMFeatureTargetingCmd())
+	c.AddCommand(newDeleteFMTargetingRuleCmd())
 	return c
 }
 
@@ -141,7 +141,7 @@ var enableFMCmd = newEnableFMCmd()
 
 func newEnableFMCmd() *cobra.Command {
 	c := newFMGroupCmd("Turn Feature Management targeting on")
-	c.AddCommand(newFMFeatureToggleCmd(true))
+	c.AddCommand(newFMTargetingToggleCmd(true))
 	return c
 }
 
@@ -149,7 +149,7 @@ var disableFMCmd = newDisableFMCmd()
 
 func newDisableFMCmd() *cobra.Command {
 	c := newFMGroupCmd("Turn Feature Management targeting off")
-	c.AddCommand(newFMFeatureToggleCmd(false))
+	c.AddCommand(newFMTargetingToggleCmd(false))
 	return c
 }
 
