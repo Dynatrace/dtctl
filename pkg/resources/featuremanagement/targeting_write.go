@@ -1,6 +1,7 @@
 package featuremanagement
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -109,16 +110,17 @@ func (h *Handler) UpdateTargetingRule(projectKey, featureKeyOrName, stage string
 	if spec.Position == "" {
 		return nil, fmt.Errorf("--position is required: pass a 0-based position or a rule id")
 	}
+	rule, move := &rulePin{flag: "--position", spec: spec.Position}, &rulePin{flag: "--move-position", spec: spec.MovePosition}
 	return h.writeTargeting(projectKey, featureKeyOrName, stage, opts, spec, func(env *ruleEnv, ft *FeatureTargeting) (int, string, error) {
 		rules := ft.Targeting.Rules
-		i, err := ResolveRulePosition(rules, spec.Position, false)
+		i, err := rule.index(rules)
 		if err != nil {
 			return 0, "", err
 		}
 		target := -1
 		if spec.MovePosition != "" {
-			if target, err = ResolveRulePosition(rules, spec.MovePosition, false); err != nil {
-				return 0, "", fmt.Errorf("--move-position: %w", err)
+			if target, err = move.index(rules); err != nil {
+				return 0, "", err
 			}
 		}
 		if err := env.apply(&rules[i], spec); err != nil {
@@ -141,9 +143,10 @@ func (h *Handler) DeleteTargetingRule(projectKey, featureKeyOrName, stage, posit
 	if position == "" {
 		return nil, fmt.Errorf("pass --position <position-or-id>, or --all")
 	}
+	rule := &rulePin{flag: "--position", spec: position}
 	return h.writeTargeting(projectKey, featureKeyOrName, stage, opts, RuleSpec{}, func(_ *ruleEnv, ft *FeatureTargeting) (int, string, error) {
 		rules := ft.Targeting.Rules
-		i, err := ResolveRulePosition(rules, position, false)
+		i, err := rule.index(rules)
 		if err != nil {
 			return 0, "", err
 		}
@@ -151,6 +154,37 @@ func (h *Handler) DeleteTargetingRule(projectKey, featureKeyOrName, stage, posit
 		ft.Targeting.Rules = append(append([]TargetingRule{}, rules[:i]...), rules[i+1:]...)
 		return -1, id, nil
 	})
+}
+
+// rulePin is a rule a --position (or --move-position) named on the first
+// read. writeTargeting re-applies an edit after a 409 on a fresh read, where
+// another writer may have inserted, moved or removed rules: the retry then
+// finds the same rule by its id rather than the position, which may name a
+// different rule by now, and fails if that rule is gone.
+type rulePin struct {
+	flag, spec string
+	id         string
+	pinned     bool
+}
+
+func (p *rulePin) index(rules []TargetingRule) (int, error) {
+	if !p.pinned {
+		i, err := ResolveRulePosition(rules, p.spec, false)
+		if err != nil {
+			if p.flag != "--position" {
+				err = fmt.Errorf("%s: %w", p.flag, err)
+			}
+			return 0, err
+		}
+		p.id, p.pinned = rules[i].ID, true
+		return i, nil
+	}
+	for i, r := range rules {
+		if p.id != "" && r.ID == p.id {
+			return i, nil
+		}
+	}
+	return 0, fmt.Errorf("%s %s: rule %s was removed by another write since it was read; re-run against the current rules", p.flag, p.spec, cmp.Or(p.id, "(no id)"))
 }
 
 // ClearTargetingRules removes every rule from a stage and leaves its on/off

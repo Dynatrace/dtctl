@@ -185,6 +185,8 @@ type fakeStage struct {
 	ft       sdkfm.FeatureTargetingDetails
 	puts     []map[string]any
 	conflict int // answer this many PUTs with 409 after moving the version on
+	// concurrent is the other writer behind each of those 409s.
+	concurrent func(*sdkfm.FeatureTargetingDetails)
 	attrs    []sdkfm.ContextAttributeDetails
 }
 
@@ -220,6 +222,9 @@ func newFakeStage(t *testing.T, rules string) (*fakeStage, *Handler) {
 			if fs.conflict > 0 {
 				fs.conflict--
 				fs.ft.Version++
+				if fs.concurrent != nil {
+					fs.concurrent(&fs.ft)
+				}
 			}
 			if r.URL.Query().Get("optimistic-locking-version") != strconv.Itoa(fs.ft.Version) {
 				w.WriteHeader(http.StatusConflict)
@@ -426,6 +431,49 @@ func TestWriteTargeting_RetriesOnceOnConflict(t *testing.T) {
 	}
 	if len(fs.puts) != 2 {
 		t.Errorf("puts = %d, want 2", len(fs.puts))
+	}
+}
+
+// A numeric --position names a rule on the first read: when another writer
+// inserts a rule ahead of it before the write, the retry still changes that
+// rule, and fails when that rule is gone.
+func TestWriteTargeting_RetryKeepsTheRuleThePositionNamed(t *testing.T) {
+	insertFirst := func(ft *sdkfm.FeatureTargetingDetails) {
+		ft.Targeting.Rules = append([]sdkfm.TargetingRule{{ID: "c0ffee00-0003"}}, ft.Targeting.Rules...)
+	}
+	ids := func(fs *fakeStage) []string {
+		var out []string
+		for _, r := range fs.ft.Targeting.Rules {
+			out = append(out, r.ID)
+		}
+		return out
+	}
+
+	fs, h := newFakeStage(t, twoRules)
+	fs.conflict, fs.concurrent = 1, insertFirst
+	name := "renamed"
+	if _, err := h.UpdateTargetingRule("checkout", "new-checkout", "production", RuleSpec{Position: "1", Name: &name}, TargetingWriteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if r := fs.ft.Targeting.Rules[2]; r.ID != "a93d07e1-0002" || r.Name != name {
+		t.Errorf("update after a concurrent insert changed the wrong rule: %+v", fs.ft.Targeting.Rules)
+	}
+
+	fs, h = newFakeStage(t, twoRules)
+	fs.conflict, fs.concurrent = 1, insertFirst
+	if _, err := h.DeleteTargetingRule("checkout", "new-checkout", "production", "1", TargetingWriteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(fs); len(got) != 2 || got[0] != "c0ffee00-0003" || got[1] != "6f1c2b9e-0001" {
+		t.Errorf("delete after a concurrent insert left %v", got)
+	}
+
+	fs, h = newFakeStage(t, twoRules)
+	fs.conflict = 1
+	fs.concurrent = func(ft *sdkfm.FeatureTargetingDetails) { ft.Targeting.Rules = ft.Targeting.Rules[:1] }
+	_, err := h.DeleteTargetingRule("checkout", "new-checkout", "production", "1", TargetingWriteOptions{})
+	if err == nil || !strings.Contains(err.Error(), "rule a93d07e1-0002 was removed by another write") || len(fs.ft.Targeting.Rules) != 1 {
+		t.Errorf("err = %v, rules = %v; want the retry to refuse", err, ids(fs))
 	}
 }
 
