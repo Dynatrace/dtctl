@@ -37,8 +37,11 @@ func (rt *spanTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	rt.baggage = append(rt.baggage, baggage.FromContext(req.Context()))
 	rt.mu.Unlock()
 	body := `{"buckets":[{"bucketName":"in_memory_bucket","table":"logs","status":"active","retentionDays":35,"version":1,"updatable":true}]}`
-	if strings.HasSuffix(req.URL.Path, "/query:execute") {
+	switch {
+	case strings.HasSuffix(req.URL.Path, "/query:execute"):
 		body = `{"state":"SUCCEEDED","result":{"records":[{"n":1}],"types":[],"metadata":{}}}`
+	case strings.Contains(req.URL.Path, "/extensions"):
+		body = `{"items":[{"extensionName":"com.example.ext","version":"1.0.0"}],"totalCount":1}`
 	}
 	return &http.Response{
 		StatusCode: http.StatusOK,
@@ -59,8 +62,8 @@ const secretLiteral = "secret-literal-4711"
 // context; and the host's provider and propagator are still installed
 // afterwards.
 //
-// get sends its requests on context.Background(), query on the command's own
-// context: both paths are covered.
+// get buckets sends its requests on context.Background(); query and get
+// extensions send theirs on the command's own context: both paths are covered.
 func TestConcurrentExecution_JoinsHostTrace(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
@@ -81,6 +84,7 @@ func TestConcurrentExecution_JoinsHostTrace(t *testing.T) {
 		command, span string
 	}{
 		{command: "get buckets --plain", span: "dtctl get buckets"},
+		{command: "get extensions --plain", span: "dtctl get extensions"},
 		{command: `query "fetch logs | filter content == \"` + secretLiteral + `\"" --plain`, span: "dtctl query"},
 	} {
 		t.Run(tc.span, func(t *testing.T) {
