@@ -13,6 +13,7 @@ type ReleaseStageType = sdkfm.ReleaseStageType
 // ReleaseStage is the CLI view of a release stage. JSON and YAML keys are the
 // API's own, in the API's order; the *Display fields exist only for the table.
 type ReleaseStage struct {
+	Kind                string           `json:"kind" yaml:"kind" table:"-"`
 	Key                 string           `json:"key" yaml:"key" table:"KEY"`
 	Name                string           `json:"name" yaml:"name" table:"NAME"`
 	Description         string           `json:"description" yaml:"description" table:"DESCRIPTION,wide"`
@@ -32,6 +33,7 @@ func (r *ReleaseStage) IsGuarded() bool { return r.Guarded != nil && *r.Guarded 
 
 func fromSDKReleaseStage(s *sdkfm.ReleaseStageDetails) ReleaseStage {
 	r := ReleaseStage{
+		Kind:             KindReleaseStage,
 		Key:              s.Key,
 		Name:             s.Name,
 		Description:      s.Description,

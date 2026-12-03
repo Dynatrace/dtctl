@@ -123,7 +123,7 @@ Examples:
 				return nil
 			}
 
-			enrichAgent(printer, "describe", "fm/feature")
+			enrichAgent(printer, "describe", featuremanagement.KindFeature)
 			return printer.Print(f)
 		},
 	}

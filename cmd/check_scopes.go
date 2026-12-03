@@ -245,10 +245,12 @@ func verbResource(c *cobra.Command) (verb, resource string) {
 }
 
 // shownResource is the resource a scope verdict or error names. For a leaf of
-// a resource group whose scopes are keyed by group ("fm/project"), that is the
-// group and the leaf as typed (`fm projects`): the bare leaf would name a
-// different command (`get projects` does not exist). Every other command keeps
-// the resource verbResource gives it, so existing verdicts read as before.
+// a resource group whose scopes are keyed by group
+// ("feature-management/project"), that is the group's canonical name and the
+// leaf (`feature-management projects`), whichever alias was typed: the bare
+// leaf would name a different command (`get projects` does not exist). Every
+// other command keeps the resource verbResource gives it, so existing
+// verdicts read as before.
 func shownResource(c *cobra.Command, verb, resource string) string {
 	if groupQualifiedLeaf(c, verb) {
 		return c.Parent().Name() + " " + resource
@@ -435,7 +437,8 @@ func scopesForInvocation(c *cobra.Command, verb, resource string) ([]string, sco
 	if req == scopeRequirementNone && groupQualifiedLeaf(c, verb) {
 		// A leaf of a resource group (`get fm projects`) is not a direct
 		// resource of its verb either; its scopes are keyed by group in the
-		// canonical table ("fm/project"), as the catalog's nested nodes read them.
+		// canonical table ("feature-management/project"), as the catalog's
+		// nested nodes read them.
 		if v, ok := scopeCatalog()[verb]; ok {
 			if s := auth.ScopesForCommand(verb, c.Parent().Name()+"/"+resource, auth.Access(v.Access)); len(s) > 0 {
 				required, req = s, scopeRequirementKnown

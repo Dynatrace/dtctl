@@ -116,7 +116,7 @@ Examples:
 				return nil
 			}
 
-			enrichAgent(printer, "describe", "fm/context-attribute")
+			enrichAgent(printer, "describe", featuremanagement.KindContextAttribute)
 			return printer.Print(a)
 		},
 	}

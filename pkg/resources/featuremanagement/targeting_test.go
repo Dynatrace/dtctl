@@ -63,8 +63,8 @@ func TestShadowedRules(t *testing.T) {
 	cond := []TargetingCondition{{ContextKey: "k", Operator: "IS", Values: []any{"v"}}}
 	got := ShadowedRules([]TargetingRule{{Conditions: cond}, {}, {Conditions: cond}, {}})
 	want := []string{
-		"rule 2 will not be evaluated: rule 1 matches all requests",
-		"rule 3 will not be evaluated: rule 1 matches all requests",
+		"rule 3 will not be evaluated: rule 2 matches all requests",
+		"rule 4 will not be evaluated: rule 2 matches all requests",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ShadowedRules = %q, want %q", got, want)
@@ -92,7 +92,7 @@ func TestTargetingRows(t *testing.T) {
 	if rows[0].Targeting != "off" || rows[0].Conditions != "(no rules)" || rows[0].Position != "-" {
 		t.Errorf("empty stage row = %+v", rows[0])
 	}
-	if rows[1].Position != "0" || rows[1].ID != "6f1c2b9e" || rows[1].Conditions != "targetingKey = u1 and n > 3" {
+	if rows[1].Position != "1" || rows[1].ID != "6f1c2b9e" || rows[1].Conditions != "targetingKey = u1 and n > 3" {
 		t.Errorf("rule row = %+v", rows[1])
 	}
 	if rows[2].Conditions != AllRequests || rows[2].Targeting != "on" {

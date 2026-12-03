@@ -19,14 +19,16 @@ type (
 // stage. FeatureKey is added by dtctl, since the API's response does not
 // name the feature.
 type FeatureOverrides struct {
+	Kind       string       `json:"kind" yaml:"kind"`
 	FeatureKey string       `json:"featureKey" yaml:"featureKey"`
 	Overrides  []MyOverride `json:"overrides" yaml:"overrides"`
 }
 
-// OverridesSummary is everything `describe fm overrides` shows: the caller's
+// OverridesSummary is everything `describe fm override` shows: the caller's
 // targeting keys (the overrides profile) and every override they have in the
 // project, under the API's own field names.
 type OverridesSummary struct {
+	Kind          string               `json:"kind" yaml:"kind"`
 	TargetingKeys []string             `json:"targetingKeys" yaml:"targetingKeys"`
 	Items         []FeatureMyOverrides `json:"items" yaml:"items"`
 }
@@ -109,7 +111,7 @@ func (h *Handler) GetFeatureOverrides(projectKey, featureKeyOrName string) (*Fea
 	if overrides == nil {
 		overrides = []MyOverride{}
 	}
-	return &FeatureOverrides{FeatureKey: featureKey, Overrides: overrides}, nil
+	return &FeatureOverrides{Kind: KindOverride, FeatureKey: featureKey, Overrides: overrides}, nil
 }
 
 // GetOverridesSummary returns the caller's targeting keys and every override
@@ -127,5 +129,5 @@ func (h *Handler) GetOverridesSummary(projectKey string) (*OverridesSummary, err
 	if keys == nil {
 		keys = []string{}
 	}
-	return &OverridesSummary{TargetingKeys: keys, Items: items}, nil
+	return &OverridesSummary{Kind: KindOverride, TargetingKeys: keys, Items: items}, nil
 }

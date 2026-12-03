@@ -21,6 +21,7 @@ type (
 // Feature is the CLI view of a feature. JSON and YAML keys are the API's own,
 // in the API's order; the *Display fields exist only for the table.
 type Feature struct {
+	Kind                string           `json:"kind" yaml:"kind" table:"-"`
 	ProjectKey          string           `json:"projectKey" yaml:"projectKey" table:"-"`
 	Key                 string           `json:"key" yaml:"key" table:"KEY"`
 	Name                string           `json:"name" yaml:"name" table:"NAME"`
@@ -41,6 +42,7 @@ type Feature struct {
 
 func fromSDKFeature(s *sdkfm.FeatureDetails) Feature {
 	f := Feature{
+		Kind:             KindFeature,
 		ProjectKey:       s.ProjectKey,
 		Key:              s.Key,
 		Name:             s.Name,

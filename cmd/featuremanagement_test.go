@@ -19,7 +19,7 @@ import (
 // Feature Management is one development feature: a single opt-in must grant
 // the fm group on every verb, or the stability floor keeps blocking the rest.
 func TestFeatureManagementIsOneDevelopmentFeature(t *testing.T) {
-	want := []string{"get fm", "describe fm"}
+	want := []string{"get feature-management", "describe feature-management"}
 	reg := stability.DefaultRegistry()
 	paths := reg.Paths(featureManagementDevelopmentFeature)
 	granted := reg.EnabledPaths(map[string]bool{featureManagementDevelopmentFeature: true})
@@ -37,7 +37,7 @@ func TestFeatureManagementIsOneDevelopmentFeature(t *testing.T) {
 func TestFeatureManagementNotRegisteredByDefault(t *testing.T) {
 	applyDevelopmentRegistration(nil)
 	for _, verb := range []string{"get", "describe"} {
-		if c, _, err := rootCmd.Find([]string{verb, "fm"}); err == nil && c.Name() == "fm" {
+		if c, _, err := rootCmd.Find([]string{verb, "fm"}); err == nil && c.Name() == fmGroupName {
 			t.Errorf("%s fm is registered without the opt-in", verb)
 		}
 	}
@@ -67,8 +67,9 @@ var fmLeafScopes = map[string][]string{
 	"feature-targeting":  {"feature-management:release-stage-targetings:read"},
 	"context-attributes": {"feature-management:context-attributes:read"},
 	"context-attribute":  {"feature-management:context-attributes:read"},
-	"sdk-keys":           {"feature-management:sdk-keys:read"},
+	"sdk-keys":           {"feature-management:release-stages:read", "feature-management:sdk-keys:read"},
 	"overrides":          {"feature-management:features:read", "feature-management:projects:read", "feature-management:release-stages:read"},
+	"override":           {"feature-management:features:read", "feature-management:projects:read", "feature-management:release-stages:read"},
 }
 
 // With the opt-in, the catalog lists the group-qualified scope on each leaf
@@ -79,7 +80,7 @@ func TestFeatureManagementScopesResolve(t *testing.T) {
 
 	verbs := commands.BuildVerbs(rootCmd)
 	for _, verb := range []string{"get", "describe"} {
-		group, ok := verbs[verb].Subcommands["fm"]
+		group, ok := verbs[verb].Subcommands[fmGroupName]
 		if !ok {
 			t.Fatalf("%s fm is not in the catalog", verb)
 		}
@@ -95,7 +96,12 @@ func TestFeatureManagementScopesResolve(t *testing.T) {
 		}
 	}
 
-	for _, path := range [][]string{{"get", "fm", "projects"}, {"get", "fm", "release-stages"}, {"describe", "fm", "release-stage"}, {"describe", "fm", "overrides"}} {
+	// Either spelling of the group, and either number of the noun, resolves
+	// to the canonical, group-qualified entry.
+	for _, path := range [][]string{
+		{"get", "fm", "projects"}, {"get", "feature-management", "project"}, {"get", "fm", "release-stages"},
+		{"get", "fm", "sdk-key"}, {"describe", "fm", "release-stage"}, {"describe", "feature-management", "overrides"},
+	} {
 		c, _, err := rootCmd.Find(path)
 		if err != nil {
 			t.Fatal(err)
@@ -114,12 +120,12 @@ func TestFeatureManagementScopesResolve(t *testing.T) {
 		t.Fatal(err)
 	}
 	verb, resource := verbResource(c)
-	if shown := shownResource(c, verb, resource); shown != "fm projects" {
-		t.Errorf("shown resource = %q, want \"fm projects\"", shown)
+	if shown := shownResource(c, verb, resource); shown != "feature-management projects" {
+		t.Errorf("shown resource = %q, want \"feature-management projects\"", shown)
 	}
 	msg := (&ScopeError{Verb: verb, Resource: shownResource(c, verb, resource), Missing: fmLeafScopes["projects"]}).Error()
-	if !strings.Contains(msg, `"get fm projects"`) {
-		t.Errorf("scope error = %q, want it to name \"get fm projects\"", msg)
+	if !strings.Contains(msg, `"get feature-management projects"`) {
+		t.Errorf("scope error = %q, want it to name \"get feature-management projects\"", msg)
 	}
 }
 
@@ -377,4 +383,58 @@ func TestGetFMOverridesTableGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmdtestutil.AssertGoldenStripped(t, "get-fm-overrides/feature-table", buf.String())
+}
+
+// Singular and plural name the same command under either group spelling.
+func TestFMNounsAcceptSingularAndPlural(t *testing.T) {
+	applyDevelopmentRegistration(map[string]bool{config.DevelopmentAll: true})
+	t.Cleanup(func() { applyDevelopmentRegistration(nil) })
+
+	pairs := map[string][][2]string{
+		"get": {{"projects", "project"}, {"release-stages", "release-stage"}, {"features", "feature"},
+			{"feature-targeting", "feature-targetings"}, {"context-attributes", "context-attribute"},
+			{"sdk-keys", "sdk-key"}, {"overrides", "override"}},
+		"describe": {{"project", "projects"}, {"release-stage", "release-stages"}, {"feature", "features"},
+			{"feature-targeting", "feature-targetings"}, {"context-attribute", "context-attributes"},
+			{"override", "overrides"}},
+	}
+	for verb, nouns := range pairs {
+		for _, n := range nouns {
+			a, _, errA := rootCmd.Find([]string{verb, "fm", n[0]})
+			b, _, errB := rootCmd.Find([]string{verb, "feature-management", n[1]})
+			if errA != nil || errB != nil || a != b || a.Parent().Name() != fmGroupName {
+				t.Errorf("%s fm %s and %s feature-management %s resolve to %v and %v (%v, %v)", verb, n[0], verb, n[1], a.CommandPath(), b.CommandPath(), errA, errB)
+			}
+		}
+	}
+}
+
+// Without --stage, -o yaml prints one document per stage, each with its
+// kind; -o json prints one array.
+func TestGetFMFeatureTargetingDocuments(t *testing.T) {
+	items := []featuremanagement.FeatureTargeting{
+		{FeatureKey: "new-checkout", ReleaseStageKey: "development", Version: 1},
+		{FeatureKey: "new-checkout", ReleaseStageKey: "production", Enabled: true, Version: 6},
+	}
+	var buf bytes.Buffer
+	if err := printFMTargetingDocuments(&buf, "yaml", output.NewPrinterWithWriter("yaml", &buf), items); err != nil {
+		t.Fatal(err)
+	}
+	docs := strings.Split(buf.String(), "---\n")
+	if len(docs) != 2 {
+		t.Fatalf("yaml = %d documents, want 2:\n%s", len(docs), buf.String())
+	}
+	for i, d := range docs {
+		if !strings.HasPrefix(d, "kind: "+featuremanagement.KindFeatureTargeting+"\n") || !strings.Contains(d, "releaseStageKey: "+items[i].ReleaseStageKey) {
+			t.Errorf("document %d =\n%s", i, d)
+		}
+	}
+
+	buf.Reset()
+	if err := printFMTargetingDocuments(&buf, "json", output.NewPrinterWithWriter("json", &buf), items); err != nil {
+		t.Fatal(err)
+	}
+	if out := buf.String(); !strings.HasPrefix(out, "[") || strings.Count(out, `"kind": "feature-management/feature-targeting"`) != 2 {
+		t.Errorf("json =\n%s", out)
+	}
 }

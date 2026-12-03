@@ -1,4 +1,5 @@
-- releaseStageKey: production
+- kind: feature-management/sdk-key
+  releaseStageKey: production
   sdkKey: dt01.server_us_Abcdefghij.********
   type: server
   modificationInfo:
@@ -7,6 +8,7 @@
     lastModifiedBy: 00000000-0000-4000-8000-0000000000a1
     lastModifiedTime: 2026-10-01T08:00:00Z
   version: 1
-- releaseStageKey: production
+- kind: feature-management/sdk-key
+  releaseStageKey: staging
   sdkKey: dt01.web_us_Klmnopqrst.********
   type: web

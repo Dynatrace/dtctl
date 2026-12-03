@@ -3707,6 +3707,7 @@ func fmProjectFixtures() []featuremanagement.Project {
 	on, off := true, false
 	return []featuremanagement.Project{
 		{
+			Kind:                  featuremanagement.KindProject,
 			Key:                   "checkout",
 			Name:                  "Checkout",
 			Description:           "Flags for the checkout flow",
@@ -3723,6 +3724,7 @@ func fmProjectFixtures() []featuremanagement.Project {
 			Version:             4,
 		},
 		{
+			Kind:                  featuremanagement.KindProject,
 			Key:                   "payments",
 			Name:                  "Payments",
 			Owner:                 "00000000-0000-4000-8000-0000000000b1",
@@ -3836,14 +3838,16 @@ func TestGolden_FMReleaseStages(t *testing.T) {
 	}
 	assertFMGoldens(t, "release-stage", []featuremanagement.ReleaseStage{
 		{
-			Key: "production", Name: "Production", Description: "Customer-facing traffic",
+			Kind: featuremanagement.KindReleaseStage,
+			Key:  "production", Name: "Production", Description: "Customer-facing traffic",
 			Type: "PRODUCTION", Guarded: &on, GuardedDisplay: "on", DisplayOrder: 2,
 			ModificationInfo: mi, LastModifiedDisplay: "2026-11-03 14:30:00",
 			ResourceContext: &featuremanagement.ResourceContext{Operations: []string{"write"}},
 			Version:         3,
 		},
 		{
-			Key: "development", Name: "Development", Type: "DEVELOPMENT", GuardedDisplay: "off",
+			Kind: featuremanagement.KindReleaseStage,
+			Key:  "development", Name: "Development", Type: "DEVELOPMENT", GuardedDisplay: "off",
 			ModificationInfo: mi, LastModifiedDisplay: "2026-11-03 14:30:00", Version: 1,
 		},
 	})
@@ -3857,6 +3861,7 @@ func TestGolden_FMFeatures(t *testing.T) {
 	}
 	assertFMGoldens(t, "feature", []featuremanagement.Feature{
 		{
+			Kind:       featuremanagement.KindFeature,
 			ProjectKey: "checkout", Key: "new-checkout", Name: "New checkout", Description: "One-page checkout",
 			Variants: []featuremanagement.Variant{
 				{Key: "baseline", Name: "Baseline", DisplayOrder: &zero},
@@ -3875,6 +3880,7 @@ func TestGolden_FMFeatures(t *testing.T) {
 			Status: "ACTIVE", Type: "RELEASE", Version: 5,
 		},
 		{
+			Kind:       featuremanagement.KindFeature,
 			ProjectKey: "checkout", Key: "kill-switch", Name: "Kill switch",
 			Variants: []featuremanagement.Variant{}, Flags: []featuremanagement.FeatureFlag{}, FlagsDisplay: "0",
 			Owner: "00000000-0000-4000-8000-0000000000b1", Maintainers: []string{},
@@ -3891,7 +3897,7 @@ func TestGolden_FMFeatureTargeting(t *testing.T) {
 		CreatedBy: "00000000-0000-4000-8000-0000000000a1", CreatedTime: time.Date(2026, 10, 1, 8, 0, 0, 0, time.UTC),
 		LastModifiedBy: "00000000-0000-4000-8000-0000000000a2", LastModifiedTime: time.Date(2026, 11, 3, 14, 30, 0, 0, time.UTC),
 	}
-	assertFMGoldensIn(t, "feature-targeting", []featuremanagement.FeatureTargeting{
+	assertFMGoldensIn(t, "feature-targeting", featuremanagement.TargetingDocuments([]featuremanagement.FeatureTargeting{
 		{
 			ProjectKey: "checkout", FeatureKey: "new-checkout", ReleaseStageKey: "production", Enabled: true, Version: 6,
 			Targeting: featuremanagement.Targeting{Rules: []featuremanagement.TargetingRule{
@@ -3914,7 +3920,7 @@ func TestGolden_FMFeatureTargeting(t *testing.T) {
 			ProjectKey: "checkout", FeatureKey: "new-checkout", ReleaseStageKey: "development", Version: 1,
 			Targeting: featuremanagement.Targeting{Rules: []featuremanagement.TargetingRule{}}, ModificationInfo: mi,
 		},
-	}, []string{"json", "yaml", "toon"})
+	}), []string{"json", "yaml", "toon"})
 }
 
 func TestGolden_FMContextAttributes(t *testing.T) {
@@ -3925,12 +3931,14 @@ func TestGolden_FMContextAttributes(t *testing.T) {
 	}
 	assertFMGoldens(t, "context-attribute", []featuremanagement.ContextAttribute{
 		{
-			Key: "plan-tier", Name: "Plan tier", Description: "Customer plan tier", Schema: `{"type":"string"}`,
+			Kind: featuremanagement.KindContextAttribute,
+			Key:  "plan-tier", Name: "Plan tier", Description: "Customer plan tier", Schema: `{"type":"string"}`,
 			Type: "STRING", ContextKey: "plan.tier", ProjectKey: "checkout", ModificationInfo: mi, Version: 2,
 			UsageCount: &three, UsagesDisplay: "3", BuiltInDisplay: "no", LastModifiedDisplay: "2026-11-03 14:30:00",
 		},
 		{
-			Key: "targeting-key", Name: "Targeting key", Schema: `{"type":"string"}`,
+			Kind: featuremanagement.KindContextAttribute,
+			Key:  "targeting-key", Name: "Targeting key", Schema: `{"type":"string"}`,
 			Type: "STRING", ContextKey: "targetingKey", ProjectKey: "checkout", ModificationInfo: mi, Version: 1,
 			BuiltIn: true, UsagesDisplay: "-", BuiltInDisplay: "yes", LastModifiedDisplay: "2026-11-03 14:30:00",
 		},
@@ -3945,9 +3953,9 @@ func TestGolden_FMSDKKeys(t *testing.T) {
 		LastModifiedBy: "00000000-0000-4000-8000-0000000000a1", LastModifiedTime: time.Date(2026, 10, 1, 8, 0, 0, 0, time.UTC),
 	}
 	assertFMGetGoldens(t, "sdk-key", []featuremanagement.SDKKey{
-		{ReleaseStageKey: "production", SDKKey: "dt01.server_us_Abcdefghij.********", Type: "server", ModificationInfo: mi,
+		{Kind: featuremanagement.KindSDKKey, ReleaseStageKey: "production", SDKKey: "dt01.server_us_Abcdefghij.********", Type: "server", ModificationInfo: mi,
 			CreatedDisplay: "2026-10-01 08:00:00", CreatedByDisplay: mi.CreatedBy, Version: &one},
-		{ReleaseStageKey: "production", SDKKey: "dt01.web_us_Klmnopqrst.********", Type: "web", CreatedDisplay: "-"},
+		{Kind: featuremanagement.KindSDKKey, ReleaseStageKey: "staging", SDKKey: "dt01.web_us_Klmnopqrst.********", Type: "web", CreatedDisplay: "-"},
 	}, fmGetFormats)
 }
 
@@ -3959,7 +3967,7 @@ func TestGolden_FMOverrides(t *testing.T) {
 			{ReleaseStageKey: "development", ReleaseStageName: "Development", VariantKey: "variation-a", VariantName: "Variation A"}}},
 	}
 	structured := []string{"json", "yaml", "toon"}
-	assertFMGetGoldens(t, "override", items, structured)
+	assertFMGetGoldens(t, "override", featuremanagement.ProjectOverrideDocuments(items), structured)
 
 	on := "variation-a"
 	at := time.Date(2026, 11, 3, 14, 30, 0, 0, time.UTC)
@@ -3967,9 +3975,9 @@ func TestGolden_FMOverrides(t *testing.T) {
 		name string
 		v    any
 	}{
-		{"fm-override-feature", &featuremanagement.FeatureOverrides{FeatureKey: "new-checkout", Overrides: []featuremanagement.MyOverride{
+		{"fm-override-feature", &featuremanagement.FeatureOverrides{Kind: featuremanagement.KindOverride, FeatureKey: "new-checkout", Overrides: []featuremanagement.MyOverride{
 			{ReleaseStageKey: "development", VariantKey: &on, LastModifiedTime: &at}, {ReleaseStageKey: "production"}}}},
-		{"fm-overrides-summary", &featuremanagement.OverridesSummary{TargetingKeys: []string{"user-1"}, Items: items}},
+		{"fm-overrides-summary", &featuremanagement.OverridesSummary{Kind: featuremanagement.KindOverride, TargetingKeys: []string{"user-1"}, Items: items}},
 	} {
 		for _, format := range structured {
 			t.Run(tc.name+"/"+format, func(t *testing.T) {

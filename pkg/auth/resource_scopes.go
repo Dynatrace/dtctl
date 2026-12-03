@@ -260,21 +260,33 @@ var ResourceScopes = map[string]AccessScopes{
 	// Feature Management (/platform/feature-management/v0.1). Development
 	// tier: these entries feed the catalog and --check-scopes, but login asks
 	// for them only when the feature is opted into (developmentResources).
-	// Keys are group-qualified ("fm/project"), since the leaf names are
-	// generic enough to collide with other resources.
-	"fm/project":           {Read: []string{"feature-management:projects:read"}},
-	"fm/release-stage":     {Read: []string{"feature-management:release-stages:read"}},
-	"fm/feature":           {Read: []string{"feature-management:features:read"}},
-	"fm/feature-targeting": {Read: []string{"feature-management:release-stage-targetings:read"}},
-	"fm/context-attribute": {Read: []string{"feature-management:context-attributes:read"}},
-	"fm/sdk-key":           {Read: []string{"feature-management:sdk-keys:read"}},
+	// Keys are group-qualified by the group's canonical name
+	// ("feature-management/project", the same as the objects' kind), since
+	// the leaf names are generic enough to collide with other resources.
+	"feature-management/project":       {Read: []string{"feature-management:projects:read"}},
+	"feature-management/release-stage": {Read: []string{"feature-management:release-stages:read"}},
+	"feature-management/feature":       {Read: []string{"feature-management:features:read"}},
+	// A targeting rule is part of its stage's targeting, so the rule noun
+	// shares the targeting's scopes.
+	"feature-management/feature-targeting":      fmTargetingScopes,
+	"feature-management/feature-targeting-rule": fmTargetingScopes,
+	"feature-management/context-attribute":      {Read: []string{"feature-management:context-attributes:read"}},
+	// Without --stage, get lists every stage's keys, which reads the stages.
+	"feature-management/sdk-key": {Read: []string{
+		"feature-management:sdk-keys:read",
+		"feature-management:release-stages:read",
+	}},
 	// The caller's own overrides: the API requires all three read scopes.
-	"fm/override": {Read: []string{
+	"feature-management/override": {Read: []string{
 		"feature-management:projects:read",
 		"feature-management:features:read",
 		"feature-management:release-stages:read",
 	}},
 }
+
+// fmTargetingScopes are the scopes of a feature's per-stage targeting, which
+// its rules share.
+var fmTargetingScopes = AccessScopes{Read: []string{"feature-management:release-stage-targetings:read"}}
 
 // sharing reads the document's metadata for the ownership check, then works
 // on its direct shares (/platform/document/v1/direct-shares), whose

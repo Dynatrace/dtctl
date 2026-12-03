@@ -1,3 +1,4 @@
+kind: feature-management/release-stage
 key: production
 name: Production
 description: Customer-facing traffic

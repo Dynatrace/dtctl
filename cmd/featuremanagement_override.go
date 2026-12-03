@@ -70,15 +70,15 @@ Examples:
 			if useFMTableView(ctx) {
 				return printer.PrintList(featuremanagement.ProjectOverrideRows(items))
 			}
-			return printer.PrintList(items)
+			return printer.PrintList(featuremanagement.ProjectOverrideDocuments(items))
 		},
 	}
 }
 
 func newDescribeFMOverridesCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:     "overrides",
-		Aliases: []string{"override"},
+		Use:     "override",
+		Aliases: []string{"overrides"},
 		Short:   "Show your targeting keys and every override",
 		Long: `Show your own override setup in a Feature Management project: the
 targeting keys your overrides apply to (your overrides profile), and every
@@ -88,10 +88,10 @@ The project comes from --project, or from the context's default project.
 
 Examples:
   # Your targeting keys and overrides
-  dtctl describe fm overrides
+  dtctl describe fm override
 
   # Output as JSON or YAML
-  dtctl describe fm overrides -o yaml
+  dtctl describe fm override -o yaml
 `,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -115,7 +115,7 @@ Examples:
 				return nil
 			}
 
-			enrichAgent(printer, "describe", "fm/override")
+			enrichAgent(printer, "describe", featuremanagement.KindOverride)
 			return printer.Print(sum)
 		},
 	}

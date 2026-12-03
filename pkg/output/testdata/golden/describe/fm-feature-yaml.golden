@@ -1,3 +1,4 @@
+kind: feature-management/feature
 projectKey: checkout
 key: new-checkout
 name: New checkout

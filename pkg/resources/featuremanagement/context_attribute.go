@@ -19,6 +19,7 @@ type (
 // are the API's own, in the API's order; the *Display fields exist only for
 // the table.
 type ContextAttribute struct {
+	Kind                string               `json:"kind" yaml:"kind" table:"-"`
 	Key                 string               `json:"key" yaml:"key" table:"KEY"`
 	Name                string               `json:"name" yaml:"name" table:"NAME"`
 	Description         string               `json:"description" yaml:"description" table:"DESCRIPTION,wide"`
@@ -38,6 +39,7 @@ type ContextAttribute struct {
 
 func fromSDKContextAttribute(s *sdkfm.ContextAttributeDetails) ContextAttribute {
 	a := ContextAttribute{
+		Kind:             KindContextAttribute,
 		Key:              s.Key,
 		Name:             s.Name,
 		Description:      s.Description,

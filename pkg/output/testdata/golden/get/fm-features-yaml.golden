@@ -1,4 +1,5 @@
-- projectKey: checkout
+- kind: feature-management/feature
+  projectKey: checkout
   key: new-checkout
   name: New checkout
   description: One-page checkout
@@ -39,7 +40,8 @@
   status: ACTIVE
   type: RELEASE
   version: 5
-- projectKey: checkout
+- kind: feature-management/feature
+  projectKey: checkout
   key: kill-switch
   name: Kill switch
   description: ""

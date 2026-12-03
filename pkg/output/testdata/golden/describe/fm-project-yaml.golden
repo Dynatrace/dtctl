@@ -1,3 +1,4 @@
+kind: feature-management/project
 key: checkout
 name: Checkout
 description: Flags for the checkout flow

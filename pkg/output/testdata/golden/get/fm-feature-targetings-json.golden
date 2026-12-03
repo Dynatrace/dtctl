@@ -1,5 +1,6 @@
 [
   {
+    "kind": "feature-management/feature-targeting",
     "projectKey": "checkout",
     "featureKey": "new-checkout",
     "releaseStageKey": "production",
@@ -73,6 +74,7 @@
     }
   },
   {
+    "kind": "feature-management/feature-targeting",
     "projectKey": "checkout",
     "featureKey": "new-checkout",
     "releaseStageKey": "development",

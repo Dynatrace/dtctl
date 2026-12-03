@@ -1,3 +1,4 @@
+kind: feature-management/context-attribute
 key: plan-tier
 name: Plan tier
 description: Customer plan tier

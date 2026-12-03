@@ -1,5 +1,6 @@
 [
   {
+    "kind": "feature-management/feature",
     "projectKey": "checkout",
     "key": "new-checkout",
     "name": "New checkout",
@@ -58,6 +59,7 @@
     "version": 5
   },
   {
+    "kind": "feature-management/feature",
     "projectKey": "checkout",
     "key": "kill-switch",
     "name": "Kill switch",

@@ -39,13 +39,15 @@ whether targeting is on, and the ordered rules that pick a variant.
 
 Table output lists each stage (on/off and its rule count), then each
 stage's rules. Rules are evaluated top-down and the first match wins; a rule
-with no conditions matches all requests. The # column is the rule's 0-based
-position and ID the prefix of its id; the write commands take either with
---position. Conditions are shown one per line in --condition syntax, with
+with no conditions matches all requests. The # column is the rule's
+position, numbered from 1, and ID the prefix of its id; the write commands
+take either. Conditions are shown one per line in --condition syntax, with
 context keys.
 
 -o json or -o yaml prints the API's targeting unchanged, full rule ids
-included.
+included, plus a kind field (feature-management/feature-targeting). Without
+--stage, -o yaml prints one YAML document per stage, separated by ---, and
+-o json an array with one object per stage.
 
 The feature is a key; a name is accepted too when no feature has it as a key.
 The project comes from --project, or from the context's default project.
@@ -59,6 +61,9 @@ Examples:
 
   # The API's targeting, unchanged
   dtctl get fm feature-targeting new-checkout -s production -o json
+
+  # Every stage, one YAML document each
+  dtctl get fm feature-targeting new-checkout -o yaml
 `,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -83,7 +88,7 @@ Examples:
 					return err
 				}
 				if !useFMTableView(ctx) {
-					return printer.Print(ft)
+					return printer.Print(&featuremanagement.FeatureTargetingDocument{Kind: featuremanagement.KindFeatureTargeting, FeatureTargeting: *ft})
 				}
 				items = []featuremanagement.FeatureTargeting{*ft}
 			} else {
@@ -92,7 +97,7 @@ Examples:
 					return err
 				}
 				if !useFMTableView(ctx) {
-					return printer.PrintList(items)
+					return printFMTargetingDocuments(currentStdout(ctx), outputFormat(ctx), printer, items)
 				}
 			}
 			return printFMTargetingTable(currentStdout(ctx), outputFormat(ctx), printer, items, cmd.Flags().Changed(fmStageFlag))
@@ -100,6 +105,25 @@ Examples:
 	}
 	c.Flags().StringVarP(&stage, fmStageFlag, "s", "", "release stage key (default: every stage)")
 	return c
+}
+
+// printFMTargetingDocuments prints every stage's targeting in a structured
+// format, each with its kind. YAML gets one document per stage, so each can
+// be applied on its own; every other format gets one list.
+func printFMTargetingDocuments(w io.Writer, format string, printer output.Printer, items []featuremanagement.FeatureTargeting) error {
+	docs := featuremanagement.TargetingDocuments(items)
+	if format != "yaml" && format != "yml" {
+		return printer.PrintList(docs)
+	}
+	for i := range docs {
+		if i > 0 {
+			fmt.Fprintln(w, "---")
+		}
+		if err := printer.Print(&docs[i]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // printFMTargetingTable prints targeting in its tabular view. CSV gets one
@@ -136,7 +160,7 @@ func newDescribeFMFeatureTargetingCmd() *cobra.Command {
 		Aliases: []string{"feature-targetings", "feature-targeting-rule", "feature-targeting-rules"},
 		Short:   "Show a feature's targeting in one release stage",
 		Long: `Show a feature's targeting in one release stage the way the UI does:
-numbered rules (0-based, as the write commands take them), "all requests" for
+numbered rules (from 1, as the write commands take them), "all requests" for
 a rule with no conditions, the variant served, the rollout schedule and the
 bucketing key. Conditions are shown one per line in --condition syntax.
 
@@ -151,7 +175,7 @@ Examples:
   # Describe the production targeting of a feature
   dtctl describe fm feature-targeting new-checkout --stage production
 
-  # Output as JSON or YAML (the API's targeting, unchanged)
+  # Output as JSON or YAML (the API's targeting, plus its kind)
   dtctl describe fm feature-targeting new-checkout -s production -o yaml
 `,
 		Args: cobra.ExactArgs(1),
@@ -182,8 +206,8 @@ Examples:
 				return nil
 			}
 
-			enrichAgent(printer, "describe", "fm/feature-targeting")
-			return printer.Print(ft)
+			enrichAgent(printer, "describe", featuremanagement.KindFeatureTargeting)
+			return printer.Print(&featuremanagement.FeatureTargetingDocument{Kind: featuremanagement.KindFeatureTargeting, FeatureTargeting: *ft})
 		},
 	}
 	c.Flags().StringVarP(&stage, fmStageFlag, "s", "", "release stage key (required)")
@@ -206,7 +230,7 @@ func printFMTargetingDescribe(w io.Writer, ft *featuremanagement.FeatureTargetin
 		fmt.Fprintln(w)
 		fmt.Fprintln(w, "No rules.")
 	}
-	posWidth := len(fmt.Sprint(len(rules) - 1))
+	posWidth := len(fmt.Sprint(len(rules)))
 	indent := strings.Repeat(" ", posWidth+2)
 	const lw = 13
 	line := func(label, value string) {
@@ -217,7 +241,7 @@ func printFMTargetingDescribe(w io.Writer, ft *featuremanagement.FeatureTargetin
 	}
 	for i, r := range rules {
 		fmt.Fprintln(w)
-		head := fmt.Sprintf("%-*d  %s", posWidth, i, featuremanagement.ShortRuleID(r.ID))
+		head := fmt.Sprintf("%-*d  %s", posWidth, i+1, featuremanagement.ShortRuleID(r.ID))
 		if r.Name != "" {
 			head += "  " + r.Name
 		}

@@ -1,6 +1,7 @@
 [2]:
   - enabled: true
     featureKey: new-checkout
+    kind: feature-management/feature-targeting
     modificationInfo:
       createdBy: 00000000-0000-4000-8000-0000000000a1
       createdTime: "2026-10-01T08:00:00Z"
@@ -38,6 +39,7 @@
     version: 6
   - enabled: false
     featureKey: new-checkout
+    kind: feature-management/feature-targeting
     modificationInfo:
       createdBy: 00000000-0000-4000-8000-0000000000a1
       createdTime: "2026-10-01T08:00:00Z"

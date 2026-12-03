@@ -1,5 +1,6 @@
 [
   {
+    "kind": "feature-management/release-stage",
     "key": "production",
     "name": "Production",
     "description": "Customer-facing traffic",
@@ -20,6 +21,7 @@
     "version": 3
   },
   {
+    "kind": "feature-management/release-stage",
     "key": "development",
     "name": "Development",
     "description": "",

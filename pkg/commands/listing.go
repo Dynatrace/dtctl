@@ -533,10 +533,11 @@ func newNestedNode(verbName string, cmd *cobra.Command) *Verb {
 }
 
 // nestedScopes resolves the scopes of a command below a resource group. The
-// group-qualified name ("fm/projects") is tried first, so a group whose leaves
-// have generic names keys its entries by group rather than claiming the bare
-// name for every verb; the bare leaf name is the fallback the older groups
-// (aws, azure, gcp) rely on.
+// group-qualified name ("feature-management/projects", by the group's
+// canonical name whatever alias was typed) is tried first, so a group whose
+// leaves have generic names keys its entries by group rather than claiming
+// the bare name for every verb; the bare leaf name is the fallback the older
+// groups (aws, azure, gcp) rely on.
 func nestedScopes(verbName string, cmd *cobra.Command, access auth.Access) []string {
 	if p := cmd.Parent(); p != nil && p.Name() != verbName {
 		if scopes := auth.ScopesForCommand(verbName, p.Name()+"/"+cmd.Name(), access); len(scopes) > 0 {

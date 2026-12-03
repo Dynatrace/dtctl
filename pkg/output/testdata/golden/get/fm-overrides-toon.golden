@@ -1,5 +1,6 @@
 [1]:
   - featureKey: new-checkout
     featureName: New checkout
+    kind: feature-management/override
     overrides[1]{releaseStageKey,releaseStageName,variantKey,variantName}:
       development,Development,variation-a,Variation A

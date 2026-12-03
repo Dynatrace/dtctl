@@ -18,6 +18,7 @@ flags[2]:
       baseline: blue
       "variation-a": green
 key: new-checkout
+kind: feature-management/feature
 maintainers: []
 modificationInfo:
   createdBy: 00000000-0000-4000-8000-0000000000a1

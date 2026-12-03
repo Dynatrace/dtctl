@@ -1,3 +1,4 @@
+kind: feature-management/override
 targetingKeys:
   - user-1
 items:

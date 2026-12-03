@@ -1,4 +1,5 @@
-- key: checkout
+- kind: feature-management/project
+  key: checkout
   name: Checkout
   description: Flags for the checkout flow
   owner: 00000000-0000-4000-8000-0000000000a1
@@ -18,7 +19,8 @@
       - write
       - delete
   version: 4
-- key: payments
+- kind: feature-management/project
+  key: payments
   name: Payments
   description: ""
   owner: 00000000-0000-4000-8000-0000000000b1

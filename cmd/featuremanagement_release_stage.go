@@ -105,7 +105,7 @@ Examples:
 				return nil
 			}
 
-			enrichAgent(printer, "describe", "fm/release-stage")
+			enrichAgent(printer, "describe", featuremanagement.KindReleaseStage)
 			return printer.Print(rs)
 		},
 	}

@@ -14,13 +14,14 @@ import (
 // login scope list does not change because an unfinished command exists in
 // the tree. The safety-level composition (safetyLevelScopes) never reads them.
 var developmentResources = map[string]string{
-	"fm/project":           "feature-management",
-	"fm/release-stage":     "feature-management",
-	"fm/feature":           "feature-management",
-	"fm/feature-targeting": "feature-management",
-	"fm/context-attribute": "feature-management",
-	"fm/sdk-key":           "feature-management",
-	"fm/override":          "feature-management",
+	"feature-management/project":                "feature-management",
+	"feature-management/release-stage":          "feature-management",
+	"feature-management/feature":                "feature-management",
+	"feature-management/feature-targeting":      "feature-management",
+	"feature-management/feature-targeting-rule": "feature-management",
+	"feature-management/context-attribute":      "feature-management",
+	"feature-management/sdk-key":                "feature-management",
+	"feature-management/override":               "feature-management",
 }
 
 // DevelopmentResourceFeatures returns a copy of the resource-to-feature map,

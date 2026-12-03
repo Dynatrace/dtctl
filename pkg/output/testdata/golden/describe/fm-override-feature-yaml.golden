@@ -1,3 +1,4 @@
+kind: feature-management/override
 featureKey: new-checkout
 overrides:
   - releaseStageKey: development

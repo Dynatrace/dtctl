@@ -1,5 +1,6 @@
 [
   {
+    "kind": "feature-management/project",
     "key": "checkout",
     "name": "Checkout",
     "description": "Flags for the checkout flow",
@@ -28,6 +29,7 @@
     "version": 4
   },
   {
+    "kind": "feature-management/project",
     "key": "payments",
     "name": "Payments",
     "description": "",

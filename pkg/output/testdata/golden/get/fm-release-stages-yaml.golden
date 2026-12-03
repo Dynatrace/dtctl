@@ -1,4 +1,5 @@
-- key: production
+- kind: feature-management/release-stage
+  key: production
   name: Production
   description: Customer-facing traffic
   type: PRODUCTION
@@ -13,7 +14,8 @@
     operations:
       - write
   version: 3
-- key: development
+- kind: feature-management/release-stage
+  key: development
   name: Development
   description: ""
   type: DEVELOPMENT

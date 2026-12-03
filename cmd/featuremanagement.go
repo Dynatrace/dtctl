@@ -17,10 +17,13 @@ import (
 // verb, so a single opt-in grants the whole surface.
 const featureManagementDevelopmentFeature = "feature-management"
 
-// The fm group's name and alias, shared by every verb's group.
+// The fm group's canonical name and its alias, shared by every verb's group.
+// The canonical name is what cobra reports as the group's Name(), so it is
+// what the scope table and the stability registry key the group's leaves by,
+// whichever spelling the caller typed.
 const (
-	fmGroupName  = "fm"
-	fmGroupAlias = "feature-management"
+	fmGroupName  = featuremanagement.Group
+	fmGroupAlias = "fm"
 )
 
 // newFMGroupCmd builds one verb's `fm` group. The group only routes to its
@@ -158,7 +161,7 @@ Examples:
 				return nil
 			}
 
-			enrichAgent(printer, "describe", "fm/project")
+			enrichAgent(printer, "describe", featuremanagement.KindProject)
 			return printer.Print(p)
 		},
 	}

@@ -24,6 +24,7 @@ type (
 // own, in the API's order, so `-o json|yaml` prints the API read model; the
 // *Display fields exist only for the table.
 type Project struct {
+	Kind                  string           `json:"kind" yaml:"kind" table:"-"`
 	Key                   string           `json:"key" yaml:"key" table:"KEY"`
 	Name                  string           `json:"name" yaml:"name" table:"NAME"`
 	Description           string           `json:"description" yaml:"description" table:"DESCRIPTION,wide"`
@@ -47,6 +48,7 @@ func (p *Project) ChangeRequestsEnabled() bool {
 // fromSDKProject converts the SDK read model and fills the display fields.
 func fromSDKProject(s *sdkfm.ProjectDetails) Project {
 	p := Project{
+		Kind:             KindProject,
 		Key:              s.Key,
 		Name:             s.Name,
 		Description:      s.Description,

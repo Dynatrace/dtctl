@@ -190,13 +190,13 @@ func ShortRuleID(id string) string {
 
 // ShadowedRules returns a warning for every rule placed below a rule with no
 // conditions, which matches all requests, so the lower rule is never
-// evaluated. Positions are 0-based, as dtctl takes them.
+// evaluated. Positions number from 1, as get and describe show them.
 func ShadowedRules(rules []TargetingRule) []string {
 	var out []string
 	for i, r := range rules {
 		if len(r.Conditions) == 0 {
 			for j := i + 1; j < len(rules); j++ {
-				out = append(out, fmt.Sprintf("rule %d will not be evaluated: rule %d matches all requests", j, i))
+				out = append(out, fmt.Sprintf("rule %d will not be evaluated: rule %d matches all requests", j+1, i+1))
 			}
 			break
 		}
@@ -237,7 +237,7 @@ func TargetingRows(items []FeatureTargeting) []TargetingRow {
 			rows = append(rows, TargetingRow{
 				Stage:      ft.ReleaseStageKey,
 				Targeting:  state,
-				Position:   strconv.Itoa(i),
+				Position:   strconv.Itoa(i + 1),
 				ID:         ShortRuleID(r.ID),
 				Name:       r.Name,
 				Conditions: strings.Join(FormatConditions(r.Conditions), " "),
@@ -293,7 +293,7 @@ func TargetingRuleRows(ft FeatureTargeting) []TargetingRuleRow {
 	rows := make([]TargetingRuleRow, 0, len(ft.Targeting.Rules))
 	for i, r := range ft.Targeting.Rules {
 		rows = append(rows, TargetingRuleRow{
-			Position:   strconv.Itoa(i),
+			Position:   strconv.Itoa(i + 1),
 			ID:         ShortRuleID(r.ID),
 			Name:       r.Name,
 			Conditions: strings.Join(FormatConditions(r.Conditions), "\n"),

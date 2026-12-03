@@ -77,11 +77,21 @@ func TestListSDKKeys_MaskedRevealedAndFiltered(t *testing.T) {
 	}
 
 	// --reveal returns full values; --type narrows the list.
-	keys, err = h.ListSDKKeys("checkout", "production", SDKKeyListOptions{Type: "web", Reveal: true})
+	keys, err = h.ListSDKKeys("checkout", "production", SDKKeyListOptions{Types: []SDKKeyType{"web"}, Reveal: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(keys) != 1 || keys[0].SDKKey != "dt01.web_us_Webkey0001."+testSDKKeySecret || keys[0].Type != "web" {
 		t.Errorf("revealed web keys = %+v", keys)
+	}
+
+	// No stage: every stage's keys, each tagged with its stage; --type takes
+	// several values.
+	keys, err = h.ListSDKKeys("checkout", "", SDKKeyListOptions{Types: []SDKKeyType{"web", "server"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(keys) != 4 || keys[0].ReleaseStageKey != "production" || keys[0].Kind != KindSDKKey {
+		t.Errorf("every-stage keys = %+v", keys)
 	}
 }
