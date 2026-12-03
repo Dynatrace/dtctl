@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/Dynatrace/dtctl/pkg/apply"
 	"github.com/Dynatrace/dtctl/pkg/config"
 )
 
@@ -48,4 +50,29 @@ func TestFMApplyFeatureTargeting_NeedsAStage(t *testing.T) {
 	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newApplyFMCmd(), "feature-targeting", "new-checkout", "-f", path)
 	require.ErrorContains(t, err, "--stage is required")
 	require.Empty(t, srv.puts)
+}
+
+// Typed apply runs the configured apply hooks like untyped apply: a failing
+// pre-apply hook blocks the write, and a hook the host does not allow fails
+// the command rather than being skipped.
+func TestFMApplyFeature_RunsApplyHooks(t *testing.T) {
+	path := writeFMApplyFile(t, fmApplyFeatureYAML)
+	rejecting := func(c *config.Config) { c.Preferences.Hooks.PreApply = "false" }
+
+	srv := newFMFeatureServer(t)
+	_, err := runFMWriteWith(t, srv, config.SafetyLevelReadWriteAll, rejecting, newApplyFMCmd(), "feature", "-f", path)
+	var rejected *apply.HookRejectedError
+	require.True(t, errors.As(err, &rejected), "err = %v", err)
+	require.Empty(t, srv.puts)
+
+	_, err = runFMWriteWith(t, srv, config.SafetyLevelReadWriteAll, rejecting, newApplyFMCmd(), "feature", "-f", path, "--no-hooks")
+	require.NoError(t, err)
+	require.Len(t, srv.puts, 1)
+
+	prev := SetCapabilities(Capabilities{})
+	t.Cleanup(func() { SetCapabilities(prev) })
+	_, err = runFMWriteWith(t, srv, config.SafetyLevelReadWriteAll, rejecting, newApplyFMCmd(), "feature", "-f", path)
+	var capErr *CapabilityError
+	require.True(t, errors.As(err, &capErr), "err = %v", err)
+	require.Len(t, srv.puts, 1)
 }

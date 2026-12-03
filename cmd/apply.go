@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/apply"
+	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/stability"
 	"github.com/Dynatrace/dtctl/pkg/suggest"
 	"github.com/Dynatrace/dtctl/pkg/util/template"
@@ -231,24 +233,17 @@ resources in sync with their file definitions.
 			}
 
 			// Configure pre-apply and post-apply hooks
-			if !noHooks {
-				// Capability gate: hooks execute arbitrary configured commands.
-				// Fail loudly when the config requests one the host forbids —
-				// silently skipping a validation hook would be worse.
-				if !currentCaps(cmdContext(cmd)).ApplyHooks && (cfg.GetPreApplyHook() != "" || cfg.GetPostApplyHook() != "") {
-					return &CapabilityError{Feature: "apply hooks"}
-				}
-				if hookCmd := cfg.GetPreApplyHook(); hookCmd != "" {
-					applier = applier.WithPreApplyHook(hookCmd).WithSourceFile(sourceName(file))
-				}
-				if hookCmd := cfg.GetPostApplyHook(); hookCmd != "" {
-					applier = applier.WithPostApplyHook(hookCmd).WithSourceFile(sourceName(file))
-				}
-				// Hook output (stdout and stderr) always goes to stderr so that
-				// stdout carries only the structured result — JSON, YAML, or table
-				// — regardless of output mode, and regardless of hook success or failure.
-				applier = applier.WithHookOutputs(currentStderr(cmdContext(cmd)), currentStderr(cmdContext(cmd)))
+			hooks, err := applyHooksFor(cmd, cfg, noHooks)
+			if err != nil {
+				return err
 			}
+			if hooks.pre != "" {
+				applier = applier.WithPreApplyHook(hooks.pre)
+			}
+			if hooks.post != "" {
+				applier = applier.WithPostApplyHook(hooks.post)
+			}
+			applier = applier.WithHookOutputs(hooks.out, hooks.out)
 
 			// Apply the resource
 			opts := apply.ApplyOptions{
@@ -340,3 +335,29 @@ func init() {
 
 // Declared stable: the invocation and output contract of this command is
 // additive-only. Stable is never implied -- see AGENTS.md "Stability Tiers".
+
+// applyHooks are the pre- and post-apply hook commands an apply runs, and
+// where their output goes.
+type applyHooks struct {
+	pre, post string
+	// out takes hook stdout and stderr alike, so stdout carries only the
+	// structured result (JSON, YAML or table) whatever the output mode, and
+	// whether the hook succeeds or fails.
+	out io.Writer
+}
+
+// applyHooksFor reads the configured apply hooks, none under --no-hooks.
+// Hooks execute arbitrary configured commands, so a host that does not grant
+// ApplyHooks refuses an apply that has one configured: silently skipping a
+// validation hook would be worse.
+func applyHooksFor(cmd *cobra.Command, cfg *config.Config, noHooks bool) (applyHooks, error) {
+	h := applyHooks{out: currentStderr(cmdContext(cmd))}
+	if noHooks {
+		return h, nil
+	}
+	h.pre, h.post = cfg.GetPreApplyHook(), cfg.GetPostApplyHook()
+	if (h.pre != "" || h.post != "") && !currentCaps(cmdContext(cmd)).ApplyHooks {
+		return applyHooks{}, &CapabilityError{Feature: "apply hooks"}
+	}
+	return h, nil
+}

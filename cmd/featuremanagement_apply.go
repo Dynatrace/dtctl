@@ -1,14 +1,19 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/Dynatrace/dtctl/pkg/apply"
+	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/output"
 	"github.com/Dynatrace/dtctl/pkg/resources/featuremanagement"
 	"github.com/Dynatrace/dtctl/pkg/safety"
+	"github.com/Dynatrace/dtctl/pkg/util/format"
 )
 
 // fmApplyResult is what a typed FM apply prints outside the table view.
@@ -37,35 +42,59 @@ func init() {
 
 // runFMApply reads the file, sets up the handler and runs apply. A dry run
 // is set up like a read: it sends no write, so it needs no safety level.
-func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff bool, verb, resource string,
-	apply func(project string, h *featuremanagement.Handler, data []byte) (*featuremanagement.ApplyResult, error)) error {
+// The configured apply hooks run as for untyped apply, with the resource
+// ("fm/feature", "fm/feature-targeting") as their first argument: the
+// pre-apply hook on the file as JSON, before the dry run or the write, and
+// the post-apply hook on the result after a real apply.
+func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff, noHooks bool, verb, resource string,
+	run func(project string, h *featuremanagement.Handler, data []byte) (*featuremanagement.ApplyResult, error)) error {
 	ctx := cmdContext(cmd)
 	data, err := readFileFlag(ctx, "file", file)
 	if err != nil {
 		return err
 	}
 	var (
+		cfg     *config.Config
 		project string
 		h       *featuremanagement.Handler
 		printer output.Printer
 	)
 	if dryRun {
-		cfg, c, p, err := setup(ctx)
-		if err != nil {
+		var c *client.Client
+		if cfg, c, printer, err = setup(ctx); err != nil {
 			return err
 		}
 		if project, err = resolveFMProject(cmd, cfg); err != nil {
 			return err
 		}
-		h, printer = featuremanagement.NewHandler(c), p
+		h = featuremanagement.NewHandler(c)
 	} else {
-		if _, project, h, printer, err = setupFMWrite(cmd, safety.OperationUpdate); err != nil {
+		if cfg, project, h, printer, err = setupFMWrite(cmd, safety.OperationUpdate); err != nil {
 			return err
 		}
 	}
-	res, err := apply(project, h, data)
+	hooks, err := applyHooksFor(cmd, cfg, noHooks)
+	if err != nil {
+		return err
+	}
+	if hooks.pre != "" {
+		jsonData, err := format.YAMLToJSON(data)
+		if err != nil {
+			return fmt.Errorf("%s: %w", sourceName(file), err)
+		}
+		if err := apply.RunPreApplyHook(hooks.pre, resource, sourceName(file), jsonData, hooks.out, hooks.out); err != nil {
+			return err
+		}
+	}
+	res, err := run(project, h, data)
 	if err != nil {
 		return fmt.Errorf("%s: %w", sourceName(file), err)
+	}
+	if hooks.post != "" && !dryRun {
+		if resultJSON, err := json.Marshal([]fmApplyResult{{Action: res.Action, Key: res.Key, Warnings: res.Warnings,
+			Feature: res.Feature, Targeting: res.Targeting}}); err == nil {
+			apply.RunPostApplyHook(hooks.post, resource, sourceName(file), resultJSON, hooks.out, hooks.out)
+		}
 	}
 
 	stderr := currentStderr(ctx)
@@ -101,8 +130,8 @@ func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff bool, verb, re
 
 func newApplyFMFeatureCmd() *cobra.Command {
 	var (
-		file             string
-		dryRun, showDiff bool
+		file                      string
+		dryRun, showDiff, noHooks bool
 	)
 	c := &cobra.Command{
 		Use:     "feature -f <file>",
@@ -122,6 +151,9 @@ Before sending, every flag needs a value for every variant, and variant and
 flag keys must be unique. --show-diff prints the change on stderr; --dry-run
 prints it and sends nothing.
 
+The configured pre-apply and post-apply hooks run as for 'dtctl apply', with
+fm/feature as the resource type; --no-hooks skips them.
+
 Examples:
   dtctl get fm feature new-checkout -o yaml > feature.yaml
   # edit feature.yaml, then
@@ -130,7 +162,7 @@ Examples:
 `,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runFMApply(cmd, file, dryRun, showDiff, "apply", "fm/feature",
+			return runFMApply(cmd, file, dryRun, showDiff, noHooks, "apply", "fm/feature",
 				func(project string, h *featuremanagement.Handler, data []byte) (*featuremanagement.ApplyResult, error) {
 					return h.ApplyFeature(project, data, featuremanagement.ApplyOptions{DryRun: dryRun})
 				})
@@ -139,6 +171,7 @@ Examples:
 	c.Flags().StringVarP(&file, "file", "f", "", "file containing the feature (YAML or JSON)")
 	c.Flags().BoolVar(&dryRun, "dry-run", false, "check the file and print the change without applying it")
 	c.Flags().BoolVar(&showDiff, "show-diff", false, "print the change on stderr")
+	c.Flags().BoolVar(&noHooks, "no-hooks", false, "skip pre-apply and post-apply hooks")
 	_ = c.MarkFlagRequired("file")
 	markFileFlag(c, "file", fileValuePath)
 	return c
@@ -146,8 +179,8 @@ Examples:
 
 func newApplyFMFeatureTargetingCmd() *cobra.Command {
 	var (
-		file, stage             string
-		dryRun, showDiff, force bool
+		file, stage                      string
+		dryRun, showDiff, force, noHooks bool
 	)
 	c := &cobra.Command{
 		Use:     "feature-targeting <feature-key-or-name> --stage <stage> -f <file>",
@@ -172,6 +205,9 @@ keeping it without its id, re-buckets that rule's users, so it is refused
 unless --force is given. --show-diff prints the change on stderr; --dry-run
 prints it and sends nothing.
 
+The configured pre-apply and post-apply hooks run as for 'dtctl apply', with
+fm/feature-targeting as the resource type; --no-hooks skips them.
+
 Examples:
   dtctl get fm feature-targeting new-checkout -s staging -o yaml > staging.yaml
   # edit staging.yaml, then
@@ -183,7 +219,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			return runFMApply(cmd, file, dryRun, showDiff, "apply", "fm/feature-targeting",
+			return runFMApply(cmd, file, dryRun, showDiff, noHooks, "apply", "fm/feature-targeting",
 				func(project string, h *featuremanagement.Handler, data []byte) (*featuremanagement.ApplyResult, error) {
 					return h.ApplyFeatureTargeting(project, args[0], s, data, featuremanagement.ApplyOptions{DryRun: dryRun, Force: force})
 				})
@@ -193,6 +229,7 @@ Examples:
 	c.Flags().StringVarP(&file, "file", "f", "", "file containing the stage's targeting (YAML or JSON)")
 	c.Flags().BoolVar(&dryRun, "dry-run", false, "check the file and print the change without applying it")
 	c.Flags().BoolVar(&showDiff, "show-diff", false, "print the change on stderr")
+	c.Flags().BoolVar(&noHooks, "no-hooks", false, "skip pre-apply and post-apply hooks")
 	c.Flags().BoolVar(&force, "force", false, "apply a file that drops an existing rule's id, re-bucketing its users")
 	_ = c.MarkFlagRequired("file")
 	markFileFlag(c, "file", fileValuePath)

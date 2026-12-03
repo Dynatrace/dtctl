@@ -70,6 +70,13 @@ func newFMWriteServer(t *testing.T) *fmWriteServer {
 // with --project checkout, and returns its stdout.
 func runFMWrite(t *testing.T, srv *fmWriteServer, level config.SafetyLevel, group *cobra.Command, args ...string) (string, error) {
 	t.Helper()
+	return runFMWriteWith(t, srv, level, nil, group, args...)
+}
+
+// runFMWriteWith is runFMWrite with a change to the saved config, such as a
+// configured apply hook.
+func runFMWriteWith(t *testing.T, srv *fmWriteServer, level config.SafetyLevel, change func(*config.Config), group *cobra.Command, args ...string) (string, error) {
+	t.Helper()
 	setupPlatformCmdTest(t, srv.Server, "json")
 	// The shell running the tests may be an AI agent's, which turns agent mode
 	// on by detection; these tests read the plain -o json result.
@@ -84,6 +91,9 @@ func runFMWrite(t *testing.T, srv *fmWriteServer, level config.SafetyLevel, grou
 	cur, err := cfg.CurrentContextObj()
 	require.NoError(t, err)
 	cfg.SetContextWithOptions(cfg.CurrentContext, cur.Environment, "", &config.ContextOptions{SafetyLevel: level})
+	if change != nil {
+		change(cfg)
+	}
 	require.NoError(t, cfg.SaveTo(cfgFile(context.Background())))
 
 	group.SetArgs(append(args, "--project", "checkout"))
