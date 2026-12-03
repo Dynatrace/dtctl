@@ -71,4 +71,4 @@ A program that runs dtctl in its own process with `engine.WithConcurrentExecutio
 - A failed invocation's span records only that it failed, not the error message, which can carry what the user typed or the API returned.
 - A program that installs no tracer provider gets no spans from dtctl, and one that installs no propagator sends no `traceparent` header.
 
-A serialized engine (without `WithConcurrentExecution`) traces like the CLI, from the variables above, and puts the program's tracer provider, propagator and error handler back when each run ends.
+A serialized engine (without `WithConcurrentExecution`) traces like the CLI, from the variables above. When each run ends it puts back the tracer provider, propagator and error handler the program had installed. A program that had installed none stays on OpenTelemetry's defaults, which bind once per process to the first ones set, so from then on they forward to the run's: its spans are still dropped, but its propagator sends `traceparent` and its error handler is dtctl's. Telemetry the program installs later still takes effect; to avoid the forwarding, install it before the first run.

@@ -3,6 +3,8 @@ package tracing
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
 	"testing"
 
 	"go.opentelemetry.io/otel"
@@ -260,5 +262,62 @@ func TestInit_RestoresHostTelemetry(t *testing.T) {
 	otel.Handle(errors.New("probe"))
 	if len(*handled) != 1 {
 		t.Error("the host's error handler was not restored")
+	}
+}
+
+// pristineEnv marks the child process TestInit_PristineProcessHostInstallsLater
+// re-runs itself in: OTel's defaults bind once per process, so a pristine
+// state cannot be had in this one.
+const pristineEnv = "DTCTL_TRACING_TEST_PRISTINE"
+
+// TestInit_PristineProcessHostInstallsLater covers a host that had installed
+// no telemetry before a serialized run. OTel binds its default provider and
+// propagator to the first ones set, so after Init's shutdown those defaults
+// still forward to the run's (see OBSERVABILITY.md). What a host relies on
+// still holds: telemetry it installs afterwards takes effect, and an embedded
+// invocation's span is recorded by it.
+func TestInit_PristineProcessHostInstallsLater(t *testing.T) {
+	if os.Getenv(pristineEnv) != "1" {
+		self, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		child := exec.Command(self, "-test.run=^TestInit_PristineProcessHostInstallsLater$", "-test.count=1")
+		child.Env = append(os.Environ(), pristineEnv+"=1", "OTEL_EXPORTER_OTLP_ENDPOINT=", "TRACEPARENT=")
+		if out, err := child.CombinedOutput(); err != nil {
+			t.Fatalf("pristine run failed: %v\n%s", err, out)
+		}
+		return
+	}
+
+	// A serialized run in a process where nothing was installed.
+	_, shutdown, err := Init(context.Background(), "dtctl get buckets", []string{"get", "buckets"}, 0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	shutdown(context.Background())
+
+	// The host installs its telemetry after the run.
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	defer func() { _ = provider.Shutdown(context.Background()) }()
+	otel.SetTracerProvider(provider)
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	if otel.GetTracerProvider() != provider || otel.GetTextMapPropagator() != (propagation.TraceContext{}) {
+		t.Fatal("telemetry installed after a serialized run did not take effect")
+	}
+
+	hostCtx, hostSpan := provider.Tracer("host").Start(context.Background(), "host request")
+	_, end := Start(hostCtx, "dtctl get buckets")
+	end(context.Background())
+	hostSpan.End()
+	var recorded bool
+	for _, s := range recorder.Ended() {
+		if s.Name() == "dtctl get buckets" && s.Parent().SpanID() == hostSpan.SpanContext().SpanID() {
+			recorded = true
+		}
+	}
+	if !recorded {
+		t.Error("an embedded span after a serialized run was not recorded by the host's provider")
 	}
 }
