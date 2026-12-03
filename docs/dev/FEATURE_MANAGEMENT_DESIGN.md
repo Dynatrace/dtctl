@@ -72,9 +72,11 @@ dtctl get fm release-stages
 dtctl describe fm release-stage production
 dtctl create fm release-stage canary --name "Canary" --type PRODUCTION
 dtctl update fm release-stage canary --description "5% of production traffic"
-dtctl update fm release-stage canary --display-order 2   # position in the project's stage order
+dtctl update fm release-stage canary --display-order 2   # 2nd among stages of its type, from 1
 dtctl delete fm release-stage canary
 ```
+
+`--display-order` numbers from 1 like rule positions, and dtctl converts it to the API's 0-based `displayOrder`. Reordering several stages is one write per stage; a rerun finishes a reorder that stopped partway.
 
 ### feature
 
@@ -183,13 +185,15 @@ dtctl describe fm override                                    # your targeting k
 dtctl get fm overrides                                        # your overrides across the project
 dtctl get fm override new-checkout                            # your override per stage for one feature
 dtctl update fm override --add-targeting-key my-user-id       # no feature: your targeting keys
+dtctl update fm override --targeting-keys my-user-id,my-device-id   # replace the list
 dtctl update fm override new-checkout --stage staging --variant variation-a
 dtctl update fm override new-checkout --stage staging --clear
 dtctl delete fm override new-checkout
 dtctl delete fm override --all
+dtctl delete fm override --targeting-keys                     # clear your targeting keys
 ```
 
-Singular and plural are aliases, as everywhere in dtctl. Without a feature, `update` takes only `--add-targeting-key` / `--remove-targeting-key`; with one, only `--stage`, `--variant` and `--clear`. Any other mix is an error.
+Singular and plural are aliases, as everywhere in dtctl. Without a feature, `update` takes only `--targeting-keys` / `--add-targeting-key` / `--remove-targeting-key`; with one, only `--stage`, `--variant` and `--clear`. Any other mix is an error.
 
 ---
 
@@ -247,7 +251,7 @@ Changes that the flags can't express, or that should land together, go through a
 - **Atomic.** The file keeps the version it was exported with, so if the object changed since, the write fails with a 409 and nothing is applied.
 - **Checked first.** dtctl runs the same checks as the write commands before sending: variants exist, condition types match, splits total 100, rollout steps are valid, and every flag has a value for every variant.
 - **Rule ids.** New rules have no id, and reordering is moving entries in the list. Dropping or changing an existing rule's id re-buckets users, so `--show-diff` flags it and the apply refuses it without `--force`.
-- **Shape.** The file is the API's read model (`valueType`, API operators, epoch seconds) plus a flat `kind` field that `get -o yaml` / `-o json` add from phase 1, for example `kind: feature-management/feature`. Typed apply checks it, fails on a wrong or unknown `kind`, and strips it before sending. Field sniffing can't tell FM payloads apart, and their own `type` field would hit the generic document fallback, so the marker is what lets the untyped `apply -f` in phase 4 take files exported today.
+- **Shape.** The file is the API's read model (`valueType`, API operators, epoch seconds) plus a flat `kind` field that `get -o yaml` / `-o json` add from phase 1, for example `kind: feature-management/feature`. Typed apply checks it, fails on a wrong or unknown `kind`, accepts a file without one (the subcommand already names the resource), and strips it before sending. Field sniffing can't tell FM payloads apart, and their own `type` field would hit the generic document fallback, so the marker is what lets the untyped `apply -f` in phase 4 take files exported today.
 - **Parents.** The feature positional and `--stage` stay required, so the target is visible in the command for approval policy. A file whose `projectKey`, `featureKey` or `releaseStageKey` disagrees with the command fails and changes nothing.
 - **One stage per file.** `get fm feature-targeting <feature> -o yaml` without `-s` prints one YAML document per stage; typed apply takes exactly one, and a file with several fails with a hint to export with `-s <stage>`.
 - **Flags.** `--dry-run` and `--show-diff`; `--bundle` arrives with change requests in phase 3.
@@ -288,7 +292,7 @@ The `sdk/api/featuremanagement` Go API stays stable across releases even while t
 
 Tracked in [AI-1674](https://dt-rnd.atlassian.net/browse/AI-1674).
 
-`pkg/auth/resource_scopes.go` gets one entry per resource, keyed by the group-qualified name (`fm/project`, `fm/feature`, ...), mapping to the matching `feature-management:<resource>:read|write|delete` scopes. A targeting rule delete is a targeting update, so it needs `release-stage-targetings:write` (`fm/feature-targeting-rule` shares the `fm/feature-targeting` scopes), and overrides need only `projects:read`, `features:read` and `release-stages:read`.
+`pkg/auth/resource_scopes.go` gets one entry per resource, keyed by the canonical group-qualified name (`feature-management/project`, `feature-management/feature`, ...), the same as `kind`, mapping to the matching `feature-management:<resource>:read|write|delete` scopes. A targeting rule delete is a targeting update, so it needs `release-stage-targetings:write` (`feature-management/feature-targeting-rule` shares the `feature-management/feature-targeting` scopes), and overrides need only `projects:read`, `features:read` and `release-stages:read`.
 
 The scope catalog, `--check-scopes`, the agent-mode preflight and `engine.Parse` look up the group-qualified name for leaves under the `fm` group, since today they use the leaf name alone; tests cover nested FM commands in each.
 
