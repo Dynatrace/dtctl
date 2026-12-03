@@ -11,6 +11,8 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
+
+	"github.com/Dynatrace/dtctl/pkg/version"
 )
 
 // resetOTelGlobals restores the global OTel tracer provider and propagator to
@@ -174,6 +176,9 @@ func TestStart_IsChildOfContextSpan(t *testing.T) {
 		if s.SpanKind() != trace.SpanKindInternal {
 			t.Errorf("span kind = %s, want internal", s.SpanKind())
 		}
+		if got := s.InstrumentationScope(); got.Name != "dtctl" || got.Version != version.Version {
+			t.Errorf("instrumentation scope = %s %s, want dtctl %s", got.Name, got.Version, version.Version)
+		}
 	}
 	if !found {
 		t.Fatal("the invocation's span was not recorded by the host's provider")
@@ -225,5 +230,35 @@ func TestStart_WithoutHostProviderKeepsTrace(t *testing.T) {
 	defer end(context.Background())
 	if got := trace.SpanFromContext(ctx).SpanContext().TraceID(); got != traceID {
 		t.Errorf("trace id = %s, want the host's %s", got, traceID)
+	}
+}
+
+// TestInit_RestoresHostTelemetry: a serialized run in a host program calls
+// Init, which installs its own provider, propagator and error handler for the
+// run. Its shutdown puts back the host's, so the host is not left with a
+// shut-down provider that drops every later span.
+func TestInit_RestoresHostTelemetry(t *testing.T) {
+	t.Setenv("TRACEPARENT", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	_, provider, handled := installHostTelemetry(t)
+
+	_, shutdown, err := Init(context.Background(), "dtctl get buckets", []string{"get", "buckets"}, 0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if otel.GetTracerProvider() == provider {
+		t.Fatal("Init did not install its own provider for the run")
+	}
+	shutdown(context.Background())
+
+	if otel.GetTracerProvider() != provider {
+		t.Error("the host's tracer provider was not restored")
+	}
+	if otel.GetTextMapPropagator() != (propagation.TraceContext{}) {
+		t.Error("the host's propagator was not restored")
+	}
+	otel.Handle(errors.New("probe"))
+	if len(*handled) != 1 {
+		t.Error("the host's error handler was not restored")
 	}
 }
