@@ -230,10 +230,13 @@ mock environment, with `get workflows`:
    with the host's baggage when the request carries none, so an instrumented host
    transport records every call as a child of the invocation's span. The span is
    named by the command alone (`dtctl query`, never its arguments), since it is
-   exported wherever the host's traces go. It installs no OTel globals and reads
-   no `OTEL_*` or `TRACEPARENT` variable; a host that installs nothing gets no
-   spans. A serialized run still configures the process with `tracing.Init`, as
-   the CLI does. The scrub of `sessionScrubbedEnvVars` is an overlay on the
+   exported wherever the host's traces go, and a failure is recorded without its
+   error text. It installs no OTel globals and reads no `OTEL_*` or
+   `TRACEPARENT` variable: a host that installs no provider gets no spans, and
+   one that installs no propagator sends no `traceparent`. A serialized run
+   still configures the process with `tracing.Init`, as the CLI does, and
+   restores the host's provider, propagator and error handler when it ends.
+   See also [OBSERVABILITY.md](../OBSERVABILITY.md#embedding-dtctl-pkgengine). The scrub of `sessionScrubbedEnvVars` is an overlay on the
    concurrent path, so a `DTCTL_*` variable something reads with `os.Getenv`
    outside the overlay accessors still sees the host's value: `sdk/session`'s
    keyring and token-storage switches (`DTCTL_DISABLE_KEYRING`,

@@ -106,6 +106,15 @@ func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int
 		)
 	}
 
+	// Init installs process-wide OTel state for the run, and shutdown puts
+	// back what was there before. A program that embeds dtctl and runs it
+	// serialized (pkg/engine without WithConcurrentExecution) otherwise keeps
+	// a shut-down provider installed after the run, and every span it, or a
+	// later concurrent invocation, starts on the global provider is dropped.
+	prevProvider := otel.GetTracerProvider()
+	prevPropagator := otel.GetTextMapPropagator()
+	prevErrorHandler := otel.GetErrorHandler()
+
 	// Route SDK-internal errors (e.g. failed span exports) to stderr only when
 	// verbose output is enabled. At verbosity 0 errors are silently discarded
 	// to avoid noisy output when an OTLP endpoint is misconfigured.
@@ -156,7 +165,7 @@ func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int
 
 	// Root span covers the entire CLI invocation. SpanKindClient is used because
 	// dtctl is a client making outgoing HTTP calls to Dynatrace APIs.
-	spanCtx, span := tp.Tracer(tracerName).Start(parentCtx, spanName,
+	spanCtx, span := tp.Tracer(tracerName, trace.WithInstrumentationVersion(version.Version)).Start(parentCtx, spanName,
 		trace.WithSpanKind(trace.SpanKindClient),
 	)
 
@@ -168,6 +177,9 @@ func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int
 		if err := tp.Shutdown(ctx); err != nil && !isContextErr(err) {
 			fmt.Fprintf(os.Stderr, "dtctl: otel: shutdown: %v\n", err)
 		}
+		otel.SetTracerProvider(prevProvider)
+		otel.SetTextMapPropagator(prevPropagator)
+		otel.SetErrorHandler(prevErrorHandler)
 	}
 
 	return spanCtx, shutdown, exportErr
@@ -189,7 +201,7 @@ func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int
 // The span is SpanKindInternal: the host's request is the server span and the
 // calls to the Dynatrace API are client spans, where the host records them.
 func Start(ctx context.Context, spanName string) (context.Context, func(context.Context)) {
-	spanCtx, span := otel.Tracer(tracerName).Start(ctx, spanName,
+	spanCtx, span := otel.Tracer(tracerName, trace.WithInstrumentationVersion(version.Version)).Start(ctx, spanName,
 		trace.WithSpanKind(trace.SpanKindInternal),
 	)
 	return spanCtx, func(context.Context) { span.End() }

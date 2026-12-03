@@ -245,7 +245,8 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		shutdownTracing func(context.Context)
 		tracingErr      error
 	)
-	if concurrentInvocation(cmdContext(root)) != nil {
+	hostTracing := concurrentInvocation(cmdContext(root)) != nil
+	if hostTracing {
 		// tracingErr stays nil: Start creates no exporter, so there is nothing
 		// to fail. Export is the host's, and so are its errors.
 		tracingCtx, shutdownTracing = tracing.Start(cmdContext(root), spanName)
@@ -265,6 +266,20 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 	}
 	setCurrentTracingCtx(cmdContext(root), tracingCtx)
 	rootSpan := trace.SpanFromContext(tracingCtx)
+	// failSpan marks the invocation's span as failed. The CLI records why; a
+	// host's spans go to the host's backend, and an error can carry what the
+	// user typed or the API returned (an id, a query fragment), so there only
+	// the failure is recorded.
+	failSpan := func(reason string, err error) {
+		if hostTracing {
+			rootSpan.SetStatus(codes.Error, "command failed")
+			return
+		}
+		rootSpan.SetStatus(codes.Error, reason)
+		if err != nil {
+			rootSpan.RecordError(err)
+		}
+	}
 	defer func() {
 		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -303,7 +318,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 				if reason == "" {
 					reason = "silent non-zero exit"
 				}
-				rootSpan.SetStatus(codes.Error, reason)
+				failSpan(reason, nil)
 			}
 			return silent.code
 		}
@@ -335,8 +350,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		allHints = append(allHints, indexHints...)
 
 		// Record the error on the root span so it appears in traces.
-		rootSpan.SetStatus(codes.Error, err.Error())
-		rootSpan.RecordError(err)
+		failSpan(err.Error(), err)
 
 		// Two failures leave --agent/--plain unread in the flag vars: masked
 		// commands (profile mask, blocked-command filter) disable flag parsing

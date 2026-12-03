@@ -348,8 +348,15 @@ func bindClientContext(c *client.Client, ctx context.Context) {
 // The request's own baggage, if any, is kept. Only values are added: the
 // request keeps its own deadline and cancellation.
 func bindTraceContext(c *client.Client, ctx context.Context) {
+	// The invocation is captured here, so a request never falls back to the
+	// process-wide tracing context, not even one sent after the invocation
+	// ended.
+	inv := current(ctx)
+	if inv == nil {
+		return
+	}
 	c.HTTP().OnBeforeRequest(func(_ *resty.Client, req *resty.Request) error {
-		tc := currentTracingCtx(ctx)
+		tc := inv.tracingCtx
 		if tc == nil {
 			return nil
 		}
