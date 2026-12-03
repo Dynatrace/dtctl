@@ -235,7 +235,9 @@ mock environment, with `get workflows`:
    `TRACEPARENT` variable: a host that installs no provider gets no spans, and
    one that installs no propagator sends no `traceparent`. A serialized run
    still configures the process with `tracing.Init`, as the CLI does, and
-   restores the host's provider, propagator and error handler when it ends.
+   restores the provider, propagator and error handler the host had installed
+   when it ends; a host that had installed none stays on OTel's defaults, which
+   then forward to the run's (they bind once per process).
    See also [OBSERVABILITY.md](../OBSERVABILITY.md#embedding-dtctl-pkgengine). The scrub of `sessionScrubbedEnvVars` is an overlay on the
    concurrent path, so a `DTCTL_*` variable something reads with `os.Getenv`
    outside the overlay accessors still sees the host's value: `sdk/session`'s

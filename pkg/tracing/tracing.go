@@ -111,6 +111,9 @@ func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int
 	// serialized (pkg/engine without WithConcurrentExecution) otherwise keeps
 	// a shut-down provider installed after the run, and every span it, or a
 	// later concurrent invocation, starts on the global provider is dropped.
+	// What was installed is restored; OTel's own defaults cannot be: they bind
+	// once per process to the first provider and propagator set, so a host
+	// that installed none before the run keeps forwarding to the run's.
 	prevProvider := otel.GetTracerProvider()
 	prevPropagator := otel.GetTextMapPropagator()
 	prevErrorHandler := otel.GetErrorHandler()
