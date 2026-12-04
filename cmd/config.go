@@ -98,8 +98,16 @@ func newConfigIfMissing(cfg *config.Config, err error) (*config.Config, error) {
 // so that changes made to the file in the meantime survive and the write lands
 // in the file the command started from, even if discovery would now pick
 // another one.
-func updateConfigFile(ctx context.Context, path string, mutate func(*config.Config) error) error {
-	cfg, err := newConfigIfMissing(config.LoadFromWithoutExpansion(path))
+//
+// existed says the file was there when the command read it. Such a file that
+// is gone by now was removed on purpose (a project .dtctl.yaml taken out of the
+// working tree), so it is not created again with only this command's changes.
+func updateConfigFile(ctx context.Context, path string, existed bool, mutate func(*config.Config) error) error {
+	loaded, err := config.LoadFromWithoutExpansion(path)
+	if existed && errors.Is(err, config.ErrConfigNotFound) {
+		return fmt.Errorf("%s was removed while the command ran; not creating it again: %w", path, err)
+	}
+	cfg, err := newConfigIfMissing(loaded, err)
 	if err != nil {
 		return err
 	}

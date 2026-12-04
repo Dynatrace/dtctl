@@ -188,7 +188,7 @@ func TestAuthLogin_KeepsChangesMadeDuringTheBrowserWait(t *testing.T) {
 
 // TestAuthLogin_WritesBackTheFileItStartedFrom (#822): a project .dtctl.yaml
 // removed during the wait must not send the login's write to the global
-// config.
+// config, nor be created again holding only the login's context.
 func TestAuthLogin_WritesBackTheFileItStartedFrom(t *testing.T) {
 	const envURL = "https://abc12345.apps.dynatrace.com"
 	global := loginConfigYAML("prod", loginTestContext{"prod", envURL, "prod-oauth", config.SafetyLevelReadWriteAll})
@@ -202,18 +202,75 @@ func TestAuthLogin_WritesBackTheFileItStartedFrom(t *testing.T) {
 	})
 
 	code, stderr := runCommandLine(t, "auth", "login", "--context", "project")
-	if code != 0 {
-		t.Fatalf("auth login: exit %d\n%s", code, stderr)
+	if code == 0 {
+		t.Fatalf("auth login succeeded although its config file was removed:\n%s", stderr)
+	}
+	if !strings.Contains(stderr, "was removed while the command ran") {
+		t.Errorf("stderr does not say the file was removed:\n%s", stderr)
+	}
+	if !strings.Contains(stderr, "--token-ref prod-oauth") {
+		t.Errorf("stderr does not say how to use the stored tokens:\n%s", stderr)
 	}
 	if got := readConfigFile(t, globalPath); got != global {
 		t.Errorf("the global config was rewritten:\n%s", got)
 	}
+	if _, err := os.Stat(localPath); !os.IsNotExist(err) {
+		t.Errorf("the removed project config was created again (stat err %v):\n%s", err, readConfigFile(t, localPath))
+	}
+}
+
+// TestAuthLogin_PrunesTheConfigInitPlaceholder: in a project `config init`
+// created, logging in to a real context removes the template's
+// ${DT_ENVIRONMENT_URL} context while the variable is unset.
+func TestAuthLogin_PrunesTheConfigInitPlaceholder(t *testing.T) {
+	const envURL = "https://abc12345.apps.dynatrace.com"
+	t.Setenv("DT_ENVIRONMENT_URL", "")
+	global := loginConfigYAML("prod", loginTestContext{"prod", envURL, "prod-oauth", config.SafetyLevelReadOnly})
+	localPath := setupLoginProject(t, global, "")
+	if err := os.Remove(localPath); err != nil {
+		t.Fatal(err)
+	}
+	stubBrowserLogin(t, nil)
+
+	if code, stderr := runCommandLine(t, "config", "init"); code != 0 {
+		t.Fatalf("config init: exit %d\n%s", code, stderr)
+	}
+	if got := readConfigFile(t, localPath); !strings.Contains(got, "my-environment") {
+		t.Fatalf("config init wrote no my-environment context:\n%s", got)
+	}
+	code, stderr := runCommandLine(t, "auth", "login", "--context", "prod", "--environment", envURL)
+	if code != 0 {
+		t.Fatalf("auth login: exit %d\n%s", code, stderr)
+	}
 	cfg, err := config.LoadFromWithoutExpansion(localPath)
 	if err != nil {
-		t.Fatalf("the login did not write the project config back: %v", err)
+		t.Fatalf("load project config: %v", err)
 	}
-	if cfg.CurrentContext != "project" {
-		t.Errorf("current context %q, want project", cfg.CurrentContext)
+	if _, err := cfg.GetContext("my-environment"); err == nil {
+		t.Errorf("the config init placeholder was not pruned:\n%s", readConfigFile(t, localPath))
+	}
+	if _, err := cfg.GetContext("prod"); err != nil || cfg.CurrentContext != "prod" {
+		t.Errorf("the login's context is missing or not current (%v):\n%s", err, readConfigFile(t, localPath))
+	}
+}
+
+// TestAuthLogin_ProjectReferenceTheLoaderRejects: a project context whose
+// ${VAR} environment the loader does not adopt (not a bare origin) gets the
+// URL the login used, not the reference back.
+func TestAuthLogin_ProjectReferenceTheLoaderRejects(t *testing.T) {
+	const envURL = "https://abc12345.apps.dynatrace.com"
+	t.Setenv("DTCTL_TEST_LOGIN_ENV", envURL+"/ui")
+	global := loginConfigYAML("prod", loginTestContext{"prod", envURL, "prod-oauth", config.SafetyLevelReadOnly})
+	localPath := setupLoginProject(t, global,
+		loginConfigYAML("project", loginTestContext{"project", "${DTCTL_TEST_LOGIN_ENV}", "prod-oauth", config.SafetyLevelReadOnly}))
+	stubBrowserLogin(t, nil)
+
+	code, stderr := runCommandLine(t, "auth", "login", "--context", "project", "--environment", envURL)
+	if code != 0 {
+		t.Fatalf("auth login: exit %d\n%s", code, stderr)
+	}
+	if got := readConfigFile(t, localPath); strings.Contains(got, "${DTCTL_TEST_LOGIN_ENV}") || !strings.Contains(got, envURL) {
+		t.Errorf("the rejected reference was written back instead of the login's URL:\n%s", got)
 	}
 }
 

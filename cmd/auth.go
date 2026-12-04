@@ -523,12 +523,19 @@ func finalizeLoginConfig(cfg *config.Config, contextName, environment, tokenName
 // ${DT_ENVIRONMENT_URL}). A context whose environment is a reference that
 // still resolves to the environment logged in to keeps the reference, so the
 // login does not write one machine's expansion into the file.
-func applyLoginToConfig(raw *config.Config, contextName, environment, tokenName string, safetyLevel config.SafetyLevel) {
+//
+// Whether a reference is kept is judged by the loader's own rules for the file
+// (local is true for an auto-discovered .dtctl.yaml), so a reference the loader
+// would not adopt is not written back. A placeholder is any environment that
+// expands to nothing, in a project file too: the ${DT_ENVIRONMENT_URL} context
+// `config init` writes is pruned once the variable is unset and a real context
+// is logged in to.
+func applyLoginToConfig(raw *config.Config, local bool, contextName, environment, tokenName string, safetyLevel config.SafetyLevel) {
 	placeholderNames := make(map[string]bool)
 	envRef := ""
 	for _, nc := range raw.Contexts {
-		expanded := os.ExpandEnv(nc.Context.Environment)
-		if expanded == "" {
+		expanded := config.ResolveEnvironment(nc.Context.Environment, local)
+		if os.ExpandEnv(nc.Context.Environment) == "" {
 			placeholderNames[nc.Name] = true
 		}
 		if nc.Name == contextName && expanded != nc.Context.Environment &&
@@ -1153,10 +1160,14 @@ Non-interactive login (CI/CD):
 			// Load config. The file is read again after the token has been
 			// obtained (see below); configPath pins which file that is.
 			configPath := configWritePath(cmdContext(cmd))
-			cfg, err := newConfigIfMissing(loadConfig(cmdContext(cmd)))
+			cfg, loadErr := loadConfig(cmdContext(cmd))
+			// A file that is there now must still be there to write back to.
+			fileExisted := loadErr == nil
+			cfg, err := newConfigIfMissing(cfg, loadErr)
 			if err != nil {
 				return err
 			}
+			localFile := cfg.IsLocal()
 
 			// levels.saved is what the context stores from here on;
 			// levels.requested is what the login asks the identity provider for.
@@ -1315,11 +1326,19 @@ Non-interactive login (CI/CD):
 			// meanwhile (a context added in another terminal). Apply the login's
 			// changes to the file as it is now, not to the copy read before the
 			// wait, and write it back to the file that copy came from.
-			if err := updateConfigFile(cmdContext(cmd), configPath, func(fresh *config.Config) error {
-				applyLoginToConfig(fresh, contextName, environment, tokenName, levels.saved)
+			if err := updateConfigFile(cmdContext(cmd), configPath, fileExisted, func(fresh *config.Config) error {
+				applyLoginToConfig(fresh, localFile, contextName, environment, tokenName, levels.saved)
 				return nil
 			}); err != nil {
-				return fmt.Errorf("failed to save config: %w", err)
+				// The tokens are stored already; say where, so they can be used.
+				return &diagnostic.Error{
+					Operation: "auth login",
+					Message:   fmt.Sprintf("failed to save config: %v", err),
+					Suggestions: []string{
+						fmt.Sprintf("The tokens are stored in %s as '%s'; point a context at them: dtctl ctx set %s --environment %q --token-ref %s", storage.Label(), tokenName, shellWord(contextName), environment, shellWord(tokenName)),
+					},
+					Err: err,
+				}
 			}
 
 			output.FprintSuccess(currentStderr(cmdContext(cmd)), "Context '%s' configured and activated", contextName)

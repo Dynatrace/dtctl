@@ -116,7 +116,7 @@ Dynatrace Account Management console (myaccount.dynatrace.com).`,
 			// The file is read again, so changes made during the browser wait
 			// survive, and written back to the file it was loaded from.
 			if ctx.AccountUUID == "" {
-				saveErr := updateConfigFile(cmdContext(cmd), configPath, func(fresh *config.Config) error {
+				saveErr := updateConfigFile(cmdContext(cmd), configPath, true, func(fresh *config.Config) error {
 					nc, err := fresh.GetContext(contextName)
 					if err != nil {
 						return err

@@ -1322,15 +1322,27 @@ func (c *Config) resolveLocalEnvironments() {
 			c.rawEnvironments = make(map[string]string)
 		}
 		c.rawEnvironments[c.Contexts[i].Name] = raw
-		if !isWholeValueEnvRef(raw) {
-			continue
-		}
-		resolved := os.ExpandEnv(raw)
-		if urls.IsDynatraceEnvironmentOrigin(resolved) != nil {
-			continue
-		}
-		c.Contexts[i].Context.Environment = resolved
+		c.Contexts[i].Context.Environment = ResolveEnvironment(raw, true)
 	}
+}
+
+// ResolveEnvironment returns the environment URL the loader makes of raw, a
+// context's environment as a file read without expansion spells it. local
+// selects the rules of an auto-discovered .dtctl.yaml (see
+// resolveLocalEnvironments), where a value the loader does not adopt stays the
+// literal it was written as; otherwise the expansion of a trusted file applies.
+func ResolveEnvironment(raw string, local bool) string {
+	if !local {
+		return expandEnvPreservingShellParams(raw)
+	}
+	if !isWholeValueEnvRef(raw) {
+		return raw
+	}
+	resolved := os.ExpandEnv(raw)
+	if urls.IsDynatraceEnvironmentOrigin(resolved) != nil {
+		return raw
+	}
+	return resolved
 }
 
 // isWholeValueEnvRef reports whether s is exactly one environment-variable

@@ -79,6 +79,10 @@ func NewConfig() *Config                                 { return session.NewCon
 // that is resolved at load — see sdk/session.IsEnvReference.
 func IsEnvReference(s string) bool { return session.IsEnvReference(s) }
 
+// ResolveEnvironment returns the environment URL the loader makes of a raw
+// context environment — see sdk/session.ResolveEnvironment.
+func ResolveEnvironment(raw string, local bool) string { return session.ResolveEnvironment(raw, local) }
+
 // Alias name validation (alias data lives in the shared schema; alias
 // execution stays in cmd/).
 func ValidateAliasName(name string) error { return session.ValidateAliasName(name) }
