@@ -9,7 +9,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/prompt"
 	"github.com/Dynatrace/dtctl/pkg/resources/resolver"
 	"github.com/Dynatrace/dtctl/pkg/resources/workflow"
 	"github.com/Dynatrace/dtctl/pkg/safety"
@@ -358,7 +357,7 @@ Examples:
 
 			// Confirm deletion unless --force or --plain
 			if !forceDelete && !plainMode(cmdContext(cmd)) {
-				if !prompt.ConfirmDeletionWith(currentStdin(cmdContext(cmd)), currentStdout(cmdContext(cmd)), "workflow", wf.Title, workflowID) {
+				if !confirmDeletion(cmdContext(cmd), "workflow", wf.Title, workflowID) {
 					fmt.Fprintln(currentStdout(cmdContext(cmd)), "Deletion cancelled")
 					return nil
 				}

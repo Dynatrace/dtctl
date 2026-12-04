@@ -6,7 +6,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/prompt"
 	"github.com/Dynatrace/dtctl/pkg/resources/livedebugger"
 	"github.com/Dynatrace/dtctl/pkg/safety"
 )
@@ -122,7 +121,7 @@ Examples:
 					if err != nil {
 						return err
 					}
-					if count > 0 && !prompt.ConfirmWith(currentStdin(cmdContext(cmd)), currentStdout(cmdContext(cmd)), filterChangeConfirmMessage(count, true)) {
+					if count > 0 && !confirm(cmdContext(cmd), filterChangeConfirmMessage(count, true)) {
 						return printBreakpointMessage(cmdContext(cmd), "create", "Cancelled")
 					}
 				}

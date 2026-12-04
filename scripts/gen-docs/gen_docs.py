@@ -117,15 +117,19 @@ def build_resource_index(catalog: dict) -> dict[str, list[dict]]:
             continue
         resources = info.get("resources") or []
         scopes_by_resource = info.get("required_scopes_by_resource") or {}
+        # A resource may declare its own safety operation (`exec slo` only
+        # reads although `exec` as a family creates).
+        ops_by_resource = info.get("resource_safety_operations") or {}
         for raw_resource in sorted(resources):
             canon = canonical_resource(raw_resource, known_resources)
+            op = ops_by_resource.get(raw_resource)
             record = {
                 "verb": verb,
                 "resource_as_written": raw_resource,
                 "description": info.get("description", ""),
-                "mutating": bool(info.get("mutating", False)),
+                "mutating": (op != "OperationRead") if op else bool(info.get("mutating", False)),
                 "access": info.get("access"),
-                "safety_operation": info.get("safety_operation"),
+                "safety_operation": op or info.get("safety_operation"),
                 "required_scopes": scopes_by_resource.get(raw_resource, []),
                 "verb_flags": info.get("flags") or {},
                 "required_args": info.get("required_args") or [],

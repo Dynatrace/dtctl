@@ -89,6 +89,13 @@ type Verb struct {
 	// Omitted entirely when every resource under the verb is stable, which is
 	// the overwhelming majority, so the common case costs nothing.
 	ResourceStability map[string]string `json:"resource_stability,omitempty" yaml:"resource_stability,omitempty"`
+	// ResourceSafetyOps maps a resource to the safety operation its command
+	// declares (SafetyOperationAnnotation), for the resources that declare one.
+	// The verb's own mutating/safety_operation is the family's default: under
+	// `exec` it says OperationCreate, while `exec analyzer` and `exec slo` only
+	// read and run in a readonly context. A resource listed here with
+	// OperationRead does not mutate.
+	ResourceSafetyOps map[string]string `json:"resource_safety_operations,omitempty" yaml:"resource_safety_operations,omitempty"`
 	// Stability is the effective stability tier (the weakest along the path from
 	// root), omitted when it is the default `stable`. An agent that reads no
 	// `stability` key is looking at surface it may safely automate against.
@@ -154,7 +161,7 @@ var MutatingVerbs = map[string]string{
 	"claim":   "OperationCreate",
 	"unshare": "OperationUpdate",
 	"update":  "OperationUpdate",
-	"exec":    "OperationCreate", // semantically mutating (runs workflows, functions)
+	"exec":    "OperationCreate", // the family default (workflows, functions); read-only exec commands declare SafetyOperationAnnotation
 	"enable":  "OperationUpdate", // PUTs updated monitoring/credential config to the tenant
 	"disable": "OperationUpdate", // PUTs updated monitoring config with enabled=false
 }
@@ -199,6 +206,17 @@ var unadvertisedResources = map[string]bool{
 	"exec api": true,
 }
 
+// SafetyOperationAnnotation declares, on the command itself, the operation it
+// passes to the safety check ("OperationRead", "OperationCreate", ...), for a
+// command whose operation is not its verb's MutatingVerbs entry. The catalog
+// reports it in place of the verb's: `exec` is OperationCreate as a family, but
+// several exec commands only read.
+const SafetyOperationAnnotation = "dtctl.io/safety-operation"
+
+// ScopeGroupAnnotation marks a command group whose subcommands share its
+// scopes (`exec profiling`): its leaves report the group's scopes.
+const ScopeGroupAnnotation = "dtctl.io/scope-group"
+
 // MaskedAnnotation marks a command a surface stage (profile, blocked commands,
 // stability floor, deprecated surface) masks for the current run. The catalog
 // leaves it out even when it is unadvertised.
@@ -213,6 +231,24 @@ func advertisedResources(verb string, resources []string) []string {
 			continue
 		}
 		out = append(out, r)
+	}
+	return out
+}
+
+// safetyOpsOfAdvertised narrows a verb's resource safety operations to the
+// resources the caller is shown, as stabilityOfAdvertised does for tiers.
+func safetyOpsOfAdvertised(verb string, v *Verb) map[string]string {
+	if len(v.ResourceSafetyOps) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(v.ResourceSafetyOps))
+	for _, r := range advertisedResources(verb, v.Resources) {
+		if op, ok := v.ResourceSafetyOps[r]; ok {
+			out[r] = op
+		}
+	}
+	if len(out) == 0 {
+		return nil
 	}
 	return out
 }
@@ -362,6 +398,7 @@ func buildVerbs(root *cobra.Command) map[string]*Verb {
 		if len(subs) > 0 {
 			var resources []string
 			var resourceStability map[string]string
+			var resourceSafetyOps map[string]string
 			subcommands := make(map[string]*Verb)
 			resourceFlags := make(map[string][]string)
 
@@ -393,12 +430,19 @@ func buildVerbs(root *cobra.Command) map[string]*Verb {
 					if names := flagNames(sub); len(names) > 0 {
 						resourceFlags[subName] = names
 					}
+					if op := sub.Annotations[SafetyOperationAnnotation]; op != "" {
+						if resourceSafetyOps == nil {
+							resourceSafetyOps = map[string]string{}
+						}
+						resourceSafetyOps[subName] = op
+					}
 				}
 			}
 
 			if len(resources) > 0 {
 				verb.Resources = resources
 				verb.ResourceStability = resourceStability
+				verb.ResourceSafetyOps = resourceSafetyOps
 			}
 			if len(resourceFlags) > 0 {
 				verb.ResourceFlags = resourceFlags
@@ -427,8 +471,10 @@ func buildVerbs(root *cobra.Command) map[string]*Verb {
 }
 
 // buildNestedVerb describes a subcommand that has subcommands of its own, at
-// any depth. Every level inherits the verb's mutating status: `enable aws
-// monitoring` mutates exactly as `enable` does.
+// any depth. Every level inherits the verb's mutating status (`enable aws
+// monitoring` mutates exactly as `enable` does) unless the command declares
+// its own operation (SafetyOperationAnnotation): `exec copilot nl2dql` only
+// reads.
 //
 // A leaf child lists its flags by name in the parent's resource_flags, like a
 // verb's resources do, instead of as full flag objects.
@@ -446,7 +492,13 @@ func buildNestedVerb(verbName string, cmd *cobra.Command, children []*cobra.Comm
 			v.Subcommands[child.Name()] = buildNestedVerb(verbName, child, nested)
 			continue
 		}
-		v.Subcommands[child.Name()] = newNestedNode(verbName, child)
+		leaf := newNestedNode(verbName, child)
+		// A leaf of a scope group has no scope entry of its own: it needs
+		// what the group needs (`exec profiling hotspots`).
+		if len(leaf.RequiredScopes) == 0 && cmd.Annotations[ScopeGroupAnnotation] != "" {
+			leaf.RequiredScopes = append([]string(nil), v.RequiredScopes...)
+		}
+		v.Subcommands[child.Name()] = leaf
 		if names := flagNames(child); len(names) > 0 {
 			if v.ResourceFlags == nil {
 				v.ResourceFlags = make(map[string][]string)
@@ -458,14 +510,21 @@ func buildNestedVerb(verbName string, cmd *cobra.Command, children []*cobra.Comm
 }
 
 // newNestedNode returns a subcommand entry that carries the verb's mutating
-// status, access level and the scopes its name maps to.
+// status (or the command's declared operation), access level and the scopes
+// its name maps to.
 func newNestedNode(verbName string, cmd *cobra.Command) *Verb {
 	v := &Verb{Description: cmd.Short}
 	if safetyOp, ok := MutatingVerbs[verbName]; ok {
 		v.Mutating = true
 		v.SafetyOp = safetyOp
 	}
+	// The access level names the scope family (`exec` is "run" whatever the
+	// operation), so it is derived before a declared operation applies.
 	v.Access = string(auth.AccessForVerb(verbName, v.SafetyOp))
+	if op := cmd.Annotations[SafetyOperationAnnotation]; op != "" {
+		v.SafetyOp = op
+		v.Mutating = op != "OperationRead"
+	}
 	if scopes := auth.ScopesForCommand(verbName, cmd.Name(), auth.Access(v.Access)); len(scopes) > 0 {
 		v.RequiredScopes = append([]string(nil), scopes...)
 	}
@@ -853,6 +912,8 @@ func NewBrief(l *Listing) *Listing {
 			Resources: advertisedResources(name, verb.Resources),
 			// Retained for the same reason as the verb's own Stability below.
 			ResourceStability: stabilityOfAdvertised(name, verb),
+			// Retained for the same reason as mutating status.
+			ResourceSafetyOps: safetyOpsOfAdvertised(name, verb),
 			// DQL scopes are not derivable from resource_scopes, so retain them.
 			RequiredScopes: verb.RequiredScopes,
 			// Retained for the same reason as mutating status: an agent always
@@ -884,6 +945,7 @@ func newBriefSubcommand(sub *Verb) *Verb {
 		Access:            sub.Access,
 		Resources:         sub.Resources,
 		ResourceStability: sub.ResourceStability,
+		ResourceSafetyOps: sub.ResourceSafetyOps,
 		RequiredScopes:    sub.RequiredScopes,
 		Stability:         sub.Stability,
 		Deprecated:        sub.Deprecated,

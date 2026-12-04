@@ -6,7 +6,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/prompt"
 	"github.com/Dynatrace/dtctl/pkg/resources/notification"
 	"github.com/Dynatrace/dtctl/pkg/safety"
 	"github.com/Dynatrace/dtctl/pkg/stability"
@@ -120,7 +119,7 @@ Examples:
 
 			// Confirm deletion unless --force or --plain
 			if !forceDelete && !plainMode(cmdContext(cmd)) {
-				if !prompt.ConfirmDeletionWith(currentStdin(cmdContext(cmd)), currentStdout(cmdContext(cmd)), "notification", n.NotificationType, notifID) {
+				if !confirmDeletion(cmdContext(cmd), "notification", n.NotificationType, notifID) {
 					fmt.Fprintln(currentStdout(cmdContext(cmd)), "Deletion cancelled")
 					return nil
 				}

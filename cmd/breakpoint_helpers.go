@@ -440,7 +440,9 @@ func printGraphQLResponse(ctx context.Context, operation string, payload map[str
 		return fmt.Errorf("failed to encode %s response: %w", operation, err)
 	}
 
-	_, _ = fmt.Fprintln(currentStdoutOr(ctx, rootCmd.OutOrStdout()), string(encoded))
+	// A diagnostic dump, not the result: stderr, so stdout stays the one
+	// document (the agent envelope or -o json) a caller parses (#813).
+	_, _ = fmt.Fprintln(currentStderr(ctx), string(encoded))
 	return nil
 }
 

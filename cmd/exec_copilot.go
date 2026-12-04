@@ -126,6 +126,7 @@ Examples:
 	stability.MarkFlagStable(c, "chat-context")
 	c.Flags().String("instruction", "", "formatting instructions (e.g., 'Answer in bullet points')")
 	c.Flags().Bool("no-docs", false, "disable Dynatrace documentation retrieval")
+	markSafetyOperation(c, safety.OperationRead)
 	stability.MarkStable(c)
 	return c
 }
@@ -197,6 +198,7 @@ Examples:
 	c.Flags().StringP("file", "f", "", "read prompt from file, or - for stdin")
 	markFileFlag(c, "file", fileValuePath)
 	rejectEmptyFlag(c, "file")
+	markSafetyOperation(c, safety.OperationRead)
 	stability.MarkStable(c)
 	return c
 }
@@ -268,6 +270,7 @@ Examples:
 	c.Flags().StringP("file", "f", "", "read DQL query from file, or - for stdin")
 	markFileFlag(c, "file", fileValuePath)
 	rejectEmptyFlag(c, "file")
+	markSafetyOperation(c, safety.OperationRead)
 	stability.MarkStable(c)
 	return c
 }
@@ -333,6 +336,7 @@ Examples:
 	}
 	c.Flags().StringSlice("collections", []string{}, "document collections to search (e.g., notebooks,dashboards)")
 	c.Flags().StringSlice("exclude", []string{}, "document IDs to exclude from results")
+	markSafetyOperation(c, safety.OperationRead)
 	stability.MarkStable(c)
 	return c
 }

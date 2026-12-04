@@ -3,6 +3,8 @@ package cmd
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/Dynatrace/dtctl/pkg/commands"
+	"github.com/Dynatrace/dtctl/pkg/safety"
 	"github.com/Dynatrace/dtctl/pkg/stability"
 )
 
@@ -68,4 +70,32 @@ func init() {
 // Declared stable: the invocation and output contract of this command is
 // additive-only. Stable is never implied -- see AGENTS.md "Stability Tiers".
 func init() {
+}
+
+// markSafetyOperation declares the operation c passes to the safety check, so
+// `dtctl commands` reports it instead of its verb's default. `exec` is
+// OperationCreate as a family, which told an agent in a readonly context that
+// `exec analyzer` or `exec slo` would be refused when they only read (#827).
+// Declare it in the constructor, next to the setupWithSafety call it mirrors;
+// a command whose operation depends on its input (`exec api`, `exec function`)
+// declares none and keeps the verb's. Guard: TestExecCatalogMatchesSafetyCalls.
+func markSafetyOperation(c *cobra.Command, op safety.Operation) {
+	setCommandAnnotation(c, commands.SafetyOperationAnnotation, catalogSafetyOp(op))
+}
+
+// catalogSafetyOp is op as the catalog spells it ("OperationRead").
+func catalogSafetyOp(op safety.Operation) string {
+	switch op {
+	case safety.OperationRead:
+		return "OperationRead"
+	case safety.OperationCreate:
+		return "OperationCreate"
+	case safety.OperationUpdate:
+		return "OperationUpdate"
+	case safety.OperationDelete:
+		return "OperationDelete"
+	case safety.OperationDeleteBucket:
+		return "OperationDeleteBucket"
+	}
+	panic("markSafetyOperation: unknown operation " + string(op))
 }

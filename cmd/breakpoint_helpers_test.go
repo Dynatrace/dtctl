@@ -413,21 +413,21 @@ func TestBuildGraphQLResponse(t *testing.T) {
 }
 
 func TestPrintGraphQLResponse(t *testing.T) {
-	originalOut := rootCmd.OutOrStdout()
-	defer rootCmd.SetOut(originalOut)
-
-	var out bytes.Buffer
-	rootCmd.SetOut(&out)
+	var out, errOut bytes.Buffer
+	ctx := withInvocation(context.Background(), &invocation{stdout: &out, stderr: &errOut})
 
 	payload := map[string]interface{}{
 		"data": map[string]interface{}{"ok": true},
 	}
 
-	if err := printGraphQLResponse(context.Background(), "getWorkspaceRules", payload); err != nil {
+	if err := printGraphQLResponse(ctx, "getWorkspaceRules", payload); err != nil {
 		t.Fatalf("printGraphQLResponse returned error: %v", err)
 	}
 
-	output := out.String()
+	if out.Len() != 0 {
+		t.Fatalf("the verbose dump must not touch stdout, got %q", out.String())
+	}
+	output := errOut.String()
 	if !strings.Contains(output, "\"operation\": \"getWorkspaceRules\"") {
 		t.Fatalf("missing operation in output: %q", output)
 	}

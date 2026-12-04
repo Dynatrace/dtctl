@@ -9,9 +9,10 @@ import (
 )
 
 // Confirm prompts the user for yes/no confirmation
-// Returns true if user confirms, false otherwise
+// Returns true if user confirms, false otherwise. Like every prompt here it
+// writes to stderr: stdout belongs to the command's result.
 func Confirm(message string) bool {
-	return ConfirmWith(os.Stdin, os.Stdout, message)
+	return ConfirmWith(os.Stdin, os.Stderr, message)
 }
 
 // ConfirmWith is Confirm on the given streams, for a caller that owns the
@@ -33,7 +34,7 @@ func ConfirmWith(in io.Reader, out io.Writer, message string) bool {
 // ConfirmDeletion prompts for confirmation of a destructive operation
 // Shows resource details and requires explicit confirmation
 func ConfirmDeletion(resourceType, name, id string) bool {
-	return ConfirmDeletionWith(os.Stdin, os.Stdout, resourceType, name, id)
+	return ConfirmDeletionWith(os.Stdin, os.Stderr, resourceType, name, id)
 }
 
 // ConfirmDeletionWith is ConfirmDeletion on the given streams.
@@ -50,7 +51,7 @@ func ConfirmDeletionWith(in io.Reader, out io.Writer, resourceType, name, id str
 // Requires the user to type the resource name exactly to confirm
 // Returns true if confirmed, false otherwise
 func ConfirmDataDeletion(resourceType, name string) bool {
-	return ConfirmDataDeletionWith(os.Stdin, os.Stdout, resourceType, name)
+	return ConfirmDataDeletionWith(os.Stdin, os.Stderr, resourceType, name)
 }
 
 // ConfirmDataDeletionWith is ConfirmDataDeletion on the given streams.

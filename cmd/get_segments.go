@@ -131,7 +131,7 @@ Examples:
 						return fmt.Errorf("confirmation value %q does not match segment UID %q", confirmFlag, uid)
 					}
 				} else {
-					if !prompt.ConfirmDataDeletionWith(currentStdin(cmdContext(cmd)), currentStdout(cmdContext(cmd)), "segment", displayName) {
+					if !confirmDataDeletion(cmdContext(cmd), "segment", displayName) {
 						fmt.Fprintln(currentStdout(cmdContext(cmd)), "Deletion cancelled")
 						return nil
 					}
