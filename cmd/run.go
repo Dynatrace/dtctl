@@ -205,6 +205,13 @@ func Run(argv []string, opts RunOptions) (code int) {
 
 		runBlocked = opts.BlockedCommands
 		defer func() { runBlocked = nil }()
+
+		// The singleton tree parses root flags into gFlags, and initConfig
+		// writes auto-detected agent and plain mode there too. Put back what
+		// the caller had, so an in-process caller (the serialized engine path,
+		// tests) does not inherit --agent from the previous invocation (#867).
+		prevFlags := gFlags
+		defer func() { gFlags = prevFlags }()
 	}
 
 	cleanup, err := applyRunEnvironment(ctx, opts)

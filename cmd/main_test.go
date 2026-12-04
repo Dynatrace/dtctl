@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -124,10 +125,26 @@ func TestMain(m *testing.M) {
 		return nil, errors.New("browser login is disabled in tests")
 	}
 	code := m.Run()
+	if code == 0 {
+		code = checkAgentModeNotLeaked()
+	}
 	// os.Exit runs no deferred call.
 	_ = os.RemoveAll(dataHome)
 	_ = os.RemoveAll(configHome)
 	os.Exit(code)
+}
+
+// checkAgentModeNotLeaked fails the run when a test left agent mode on in the
+// shared root flags. Agent mode turns table output into the JSON envelope, so a
+// leak makes later tests fail only in a full run, depending on test order
+// (#867). A test that sets gFlags.agentMode must restore it with t.Cleanup or
+// defer.
+func checkAgentModeNotLeaked() int {
+	if gFlags.agentMode {
+		fmt.Fprintln(os.Stderr, "FAIL: a test left gFlags.agentMode set; restore it with t.Cleanup or defer (#867)")
+		return 1
+	}
+	return 0
 }
 
 // TestDataDirectoryIsNotTheDevelopersOwn: the data directory holds the file

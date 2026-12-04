@@ -1138,6 +1138,13 @@ func captureAuthStderr(t *testing.T, fn func()) string {
 		t.Fatalf("os.Pipe: %v", err)
 	}
 	os.Stderr = w
+	// Restored by cleanup, not after fn returns: fn may call t.Fatal or panic,
+	// and a swapped os.Stderr would swallow every later test's output (#825).
+	t.Cleanup(func() {
+		os.Stderr = orig
+		_ = w.Close()
+		_ = r.Close()
+	})
 	done := make(chan string, 1)
 	go func() {
 		var buf bytes.Buffer
@@ -1145,8 +1152,8 @@ func captureAuthStderr(t *testing.T, fn func()) string {
 		done <- buf.String()
 	}()
 	fn()
-	_ = w.Close()
 	os.Stderr = orig
+	_ = w.Close()
 	return <-done
 }
 
@@ -3034,4 +3041,89 @@ func TestAuthLogin_ProjectConfigRequestsOnlyScopesTheBindingRequests(t *testing.
 			t.Errorf("stderr reports scopes left out:\n%s", stderr)
 		}
 	})
+}
+
+// TestAuthLogin_BrowserFlow_StoresTokenAndSavesConfig runs a browser login to
+// its end: the flow and the userinfo call are stubbed, everything after them
+// (token storage, the config write) is the real code (#825).
+func TestAuthLogin_BrowserFlow_StoresTokenAndSavesConfig(t *testing.T) {
+	viper.Reset()
+	resetAuthLoginFlags(t)
+	t.Setenv(config.EnvTokenStorage, "file")
+	setXDGHome(t, "XDG_DATA_HOME", t.TempDir())
+
+	const (
+		ctxName   = "browser-ctx"
+		tokenName = "browser-ctx-oauth"
+		envURL    = "https://abc12345.apps.dynatrace.com"
+	)
+	configPath := setupAuthTestConfig(t, "other-ctx", "https://other.apps.dynatrace.com", "other-token")
+	gFlags.cfgFile = configPath
+	t.Cleanup(func() { gFlags.cfgFile = "" })
+
+	origCheck, origFlow, origUser := authCheckKeyringFunc, authBrowserFlowFunc, authUserInfoFunc
+	t.Cleanup(func() {
+		authCheckKeyringFunc, authBrowserFlowFunc, authUserInfoFunc = origCheck, origFlow, origUser
+	})
+	authCheckKeyringFunc = func() error { return nil }
+	authBrowserFlowFunc = func(context.Context, *auth.OAuthFlow) (*auth.TokenSet, error) {
+		return &auth.TokenSet{
+			AccessToken:  "browser-access-token",
+			RefreshToken: "browser-refresh-token",
+			TokenType:    "Bearer",
+			ExpiresIn:    3600,
+			ExpiresAt:    time.Now().Add(time.Hour),
+		}, nil
+	}
+	var userInfoToken string
+	authUserInfoFunc = func(_ *auth.OAuthFlow, accessToken string) (*auth.UserInfo, error) {
+		userInfoToken = accessToken
+		return &auth.UserInfo{Name: "Test User", Email: "user@example.invalid"}, nil
+	}
+
+	stderr := captureAuthStderr(t, func() {
+		rootCmd.SetArgs([]string{"auth", "login", "--context", ctxName, "--environment", envURL})
+		if err := rootCmd.Execute(); err != nil {
+			t.Fatalf("auth login: %v", err)
+		}
+	})
+
+	if userInfoToken != "browser-access-token" {
+		t.Errorf("userinfo called with %q, want the browser flow's access token", userInfoToken)
+	}
+	for _, want := range []string{
+		"Logged in as: Test User (user@example.invalid)",
+		"Tokens stored in",
+		"Context '" + ctxName + "' configured and activated",
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, stderr)
+		}
+	}
+
+	saved, err := config.LoadFrom(configPath)
+	if err != nil {
+		t.Fatalf("load saved config: %v", err)
+	}
+	if saved.CurrentContext != ctxName {
+		t.Errorf("current context = %q, want %q", saved.CurrentContext, ctxName)
+	}
+	nc, err := saved.GetContext(ctxName)
+	if err != nil {
+		t.Fatalf("context not saved: %v", err)
+	}
+	if nc.Context.Environment != envURL || nc.Context.TokenRef != tokenName {
+		t.Errorf("context = %+v, want environment %q and token-ref %q", nc.Context, envURL, tokenName)
+	}
+	if _, err := saved.GetContext("other-ctx"); err != nil {
+		t.Errorf("existing context was dropped: %v", err)
+	}
+
+	tm, err := auth.NewTokenManager(auth.OAuthConfigFromEnvironmentURL(envURL))
+	if err != nil {
+		t.Fatalf("token manager: %v", err)
+	}
+	if got, err := tm.GetToken(tokenName); err != nil || got != "browser-access-token" {
+		t.Errorf("stored token = %q, %v; want the browser flow's access token", got, err)
+	}
 }

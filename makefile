@@ -194,11 +194,13 @@ markdownlint-fix:
 # .github/workflows/docs-generate.yml) fails a PR only if that managed block is
 # checked in stale. Requires python3; does not need dtctl on PATH (invokes
 # ./bin/dtctl directly) and needs no auth (commands --full is a static dump).
+# --no-agent: inside an AI agent's shell dtctl would otherwise wrap the catalog
+# in the agent envelope and every generated table would come out empty (#867).
 docs-generate: build
 	@echo "Generating reference docs from dtctl's command catalog..."
 	@tmpdir=$$(mktemp -d) && \
 	trap 'rm -rf "$$tmpdir"' EXIT && \
-	./bin/dtctl commands --full -o json > "$$tmpdir/commands-full.json" && \
+	./bin/dtctl commands --full -o json --no-agent > "$$tmpdir/commands-full.json" && \
 	python3 scripts/gen-docs/gen_all.py "$$tmpdir/commands-full.json" docs && \
 	echo "Wrote docs/resources/*.md, docs/COMMANDS.md, docs/TOKEN_SCOPES.md, and scripts/gen-docs/INDEX.md"
 
