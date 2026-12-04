@@ -3,6 +3,7 @@ package featuremanagement
 import (
 	"context"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -163,6 +164,60 @@ func FormatRolloutSummary(r *Rollout) string {
 // FormatRolloutStep renders one step for the describe view's schedule.
 func FormatRolloutStep(s RolloutStep) string {
 	return formatPercent(s.Percentage) + "% at " + FormatInstantSpaced(s.EffectiveTime) + transitionSuffix(s.Transition)
+}
+
+// RolloutPercentAt is the percentage a rollout serves at now: 0 before its
+// first step, the last reached step's percentage, or, while the next step
+// is linear, the point on the line between the two. ok is false when the
+// rollout has no steps.
+func RolloutPercentAt(r *Rollout, now time.Time) (pct float64, ok bool) {
+	if r == nil || len(r.Steps) == 0 {
+		return 0, false
+	}
+	steps := r.Steps
+	if now.Before(steps[0].EffectiveTime) {
+		return 0, true
+	}
+	i := 0
+	for i+1 < len(steps) && !steps[i+1].EffectiveTime.After(now) {
+		i++
+	}
+	if i+1 == len(steps) || steps[i+1].Transition != sdkfm.RolloutTransitionLinear {
+		return steps[i].Percentage, true
+	}
+	from, to := steps[i], steps[i+1]
+	span := to.EffectiveTime.Sub(from.EffectiveTime)
+	if span <= 0 {
+		return to.Percentage, true
+	}
+	frac := float64(now.Sub(from.EffectiveTime)) / float64(span)
+	return from.Percentage + (to.Percentage-from.Percentage)*frac, true
+}
+
+// FormatRolloutNow says where a rollout stands at now, for the describe
+// view: `37.5% (ramping linearly to 100% by <time>)`, `10% (next: 50% at
+// <time>)`, `0% (starts <time>)` or `100% (complete)`; "" without steps.
+// A linear percentage is rounded to one decimal, so it is an estimate.
+func FormatRolloutNow(r *Rollout, now time.Time) string {
+	pct, ok := RolloutPercentAt(r, now)
+	if !ok {
+		return ""
+	}
+	cur := formatPercent(math.Round(pct*10)/10) + "%"
+	steps := r.Steps
+	if now.Before(steps[0].EffectiveTime) {
+		return cur + " (starts " + FormatInstantSpaced(steps[0].EffectiveTime) + ")"
+	}
+	for _, s := range steps {
+		if !s.EffectiveTime.After(now) {
+			continue
+		}
+		if s.Transition == sdkfm.RolloutTransitionLinear {
+			return cur + " (ramping linearly to " + formatPercent(s.Percentage) + "% by " + FormatInstantSpaced(s.EffectiveTime) + ")"
+		}
+		return cur + " (next: " + formatPercent(s.Percentage) + "% at " + FormatInstantSpaced(s.EffectiveTime) + ")"
+	}
+	return cur + " (complete)"
 }
 
 func transitionSuffix(t sdkfm.RolloutTransition) string {

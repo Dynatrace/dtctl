@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -262,6 +263,7 @@ func printFMTargetingDescribe(w io.Writer, ft *featuremanagement.FeatureTargetin
 					cont(featuremanagement.FormatRolloutStep(s))
 				}
 			}
+			line("Now:", featuremanagement.FormatRolloutNow(r.Rollout, time.Now()))
 		}
 		if r.BucketingKey != "" {
 			line("Bucketing:", r.BucketingKey)

@@ -296,3 +296,32 @@ func TestShortRuleID(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatRolloutNow(t *testing.T) {
+	at := func(d int) time.Time { return time.Date(2026, 12, 4+d, 20, 0, 0, 0, time.UTC) }
+	r := &Rollout{Steps: []RolloutStep{
+		{EffectiveTime: at(0), Percentage: 10},
+		{EffectiveTime: at(1), Percentage: 10},
+		{EffectiveTime: at(5), Percentage: 50, Transition: "LINEAR"},
+		{EffectiveTime: at(6), Percentage: 100},
+	}}
+	cases := []struct {
+		now  time.Time
+		want string
+	}{
+		{at(-1), "0% (starts 2026-12-04 20:00Z)"},
+		{at(0), "10% (next: 10% at 2026-12-05 20:00Z)"},
+		{at(2), "20% (ramping linearly to 50% by 2026-12-09 20:00Z)"},
+		{at(3).Add(time.Hour), "30.4% (ramping linearly to 50% by 2026-12-09 20:00Z)"},
+		{at(5), "50% (next: 100% at 2026-12-10 20:00Z)"},
+		{at(9), "100% (complete)"},
+	}
+	for _, tc := range cases {
+		if got := FormatRolloutNow(r, tc.now); got != tc.want {
+			t.Errorf("at %s: got %q, want %q", tc.now, got, tc.want)
+		}
+	}
+	if got := FormatRolloutNow(nil, at(0)); got != "" {
+		t.Errorf("no rollout: got %q", got)
+	}
+}
