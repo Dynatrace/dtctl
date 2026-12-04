@@ -148,3 +148,40 @@ func TestDeleteBreakpointRows_VerboseDumpGoesToStderr(t *testing.T) {
 	require.NotContains(t, resp, "operation", "the GraphQL dump must not be what stdout decodes to")
 	require.Contains(t, errOut.String(), `"operation": "deleteRuleV2"`)
 }
+
+// TestDeleteAllBreakpoints_DryRunAgentIsOneEnvelope: the --all dry run returns
+// before the prompt (markPrompts lists dry-run for the whole command), prints
+// one envelope and deletes nothing.
+func TestDeleteAllBreakpoints_DryRunAgentIsOneEnvelope(t *testing.T) {
+	withBreakpointFlags(t, true, true)
+
+	var out, errOut bytes.Buffer
+	ctx := withInvocation(context.Background(), &invocation{stdout: &out, stderr: &errOut, stdin: strings.NewReader("")})
+	rows := []breakpointRow{
+		{ID: "bp-1", Filename: "A.java", Line: 1},
+		{ID: "bp-2", Filename: "B.java", Line: 2},
+	}
+	ops := breakpointDeleteOps{
+		deleteAll: func(*livedebugger.Handler, string) (map[string]interface{}, error) {
+			t.Fatal("a dry run must not delete")
+			return nil, nil
+		},
+	}
+	// yes=false and an empty stdin: a prompt would read EOF and cancel.
+	require.NoError(t, runDeleteAllBreakpointsWithOps(ctx, nil, "ws", rows, false, false, ops))
+
+	var resp struct {
+		OK     bool `json:"ok"`
+		Result struct {
+			DryRun  bool              `json:"dry_run"`
+			Details map[string]string `json:"details"`
+		} `json:"result"`
+	}
+	dec := json.NewDecoder(&out)
+	require.NoError(t, dec.Decode(&resp))
+	require.False(t, dec.More(), "stdout must hold exactly one envelope")
+	require.True(t, resp.OK)
+	require.True(t, resp.Result.DryRun)
+	require.Equal(t, "2", resp.Result.Details["count"])
+	require.Empty(t, errOut.String(), "a dry run asks nothing")
+}

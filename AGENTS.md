@@ -554,7 +554,7 @@ to add.
 A command that asks for confirmation on stdin is declared too, with the flags
 that skip the prompt: `markPrompts(c, "yes", "dry-run")` (`"force"`,
 `"confirm"`). List `"dry-run"` only when the dry run returns *before* the
-question; `delete scheduling-rule` asks first, so its is not listed. Ask
+question; `delete scheduling-rule` asks first, so it is not listed there. Ask
 through `confirm`/`confirmDeletion`/`confirmDataDeletion` (`cmd/confirm.go`),
 never `pkg/prompt` directly: they put the question on stderr, so stdout stays
 the result. A command that asks only for a single argument (`restore trash`)

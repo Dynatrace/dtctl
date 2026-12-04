@@ -125,8 +125,11 @@ func runGetBreakpointsWithDeps(cmd *cobra.Command, args []string, deps liveDebug
 		return err
 	}
 
+	// The dump is a diagnostic on stderr; the rows are still the result.
 	if verbose {
-		return printGraphQLResponse(cmdContext(cmd), "getWorkspaceRules", workspaceRulesResp)
+		if err := printGraphQLResponse(cmdContext(cmd), "getWorkspaceRules", workspaceRulesResp); err != nil {
+			return err
+		}
 	}
 
 	rows, err := extractBreakpointRows(workspaceRulesResp)

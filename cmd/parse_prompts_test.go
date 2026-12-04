@@ -140,7 +140,8 @@ func declName(decl ast.Decl, pos token.Pos) string {
 // the flags that skip each one's question, so a rename or a dropped
 // declaration cannot quietly make Parse report that a command which asks for
 // confirmation needs no input. "dry-run" is listed only where the dry run
-// returns before the question: delete scheduling-rule asks first. A "+one-argument" suffix is markPromptsOneArgument.
+// returns before the question: delete scheduling-rule asks first. A
+// "+one-argument" suffix is markPromptsOneArgument.
 func TestPromptingCommandsAreDeclared(t *testing.T) {
 	want := map[string]string{
 		"dtctl create breakpoint":       "yes,dry-run",
