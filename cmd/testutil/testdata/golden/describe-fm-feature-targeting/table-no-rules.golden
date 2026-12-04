@@ -6,3 +6,5 @@ Version:       1
 No rules.
 
 Default: requests that match no rule get the default defined in code.
+
+Targeting is off; turn it on with: dtctl enable fm feature-targeting new-checkout --stage staging

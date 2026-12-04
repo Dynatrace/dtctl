@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/pkg/resources/featuremanagement"
 	sdkfm "github.com/Dynatrace/dtctl/sdk/api/featuremanagement"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
@@ -225,4 +226,40 @@ func TestFMUpdateRule_FlagHints(t *testing.T) {
 		require.NotNil(t, fe, flag)
 		require.Equal(t, want, fe.Suggestion.Value)
 	}
+}
+
+// A created rule shadowed by a catch-all above it gets the fix with the
+// warning: move it there, or place it with --position next time.
+func TestFMCreateRule_ShadowedWarningNamesTheFix(t *testing.T) {
+	c := newCreateFMTargetingRuleCmd()
+	c.Flags().String(fmProjectFlag, "", "")
+	require.NoError(t, c.Flags().Set(fmProjectFlag, "checkout"))
+	rules := []featuremanagement.TargetingRule{{ID: "6f1c2b9e-1"}, {ID: "a93d07e1-2"}}
+	res := &featuremanagement.TargetingWriteResult{
+		Targeting: &featuremanagement.FeatureTargeting{FeatureKey: "new-checkout", ReleaseStageKey: "production"},
+		Position:  1, RuleID: "a93d07e1-2",
+		Warnings: featuremanagement.ShadowedRules(rules),
+	}
+	res.Targeting.Targeting.Rules = rules
+	adviseShadowedNewRule(c, res)
+	require.Equal(t, []string{"rule 2 will not be evaluated: rule 1 matches all requests; move it above with " +
+		"'dtctl update fm feature-targeting-rule new-checkout a93d07e1-2 -s production --project checkout --move-to 1', or create it with --position 1 next time"}, res.Warnings)
+	require.Equal(t, "rule 2 (a93d07e1-2)", fullRuleRef(res.Position, res.RuleID))
+}
+
+// advisedAPIError is an API failure that carries its own advice.
+type advisedAPIError struct{ api *httpclient.APIError }
+
+func (e advisedAPIError) Error() string { return e.api.Error() }
+
+func (e advisedAPIError) Unwrap() error { return e.api }
+
+func (advisedAPIError) Suggestions() []string { return []string{"retry with --expected-version 1"} }
+
+// An error that explains an API failure keeps its advice in the envelope in
+// place of the generic advice for the status ("use 'dtctl apply'").
+func TestErrorToDetail_AdvisedAPIError(t *testing.T) {
+	d := errorToDetail(context.Background(), advisedAPIError{httpclient.NewAPIError(http.StatusConflict, "conflict", "")})
+	require.Equal(t, "conflict", d.Code)
+	require.Equal(t, []string{"retry with --expected-version 1"}, d.Suggestions)
 }

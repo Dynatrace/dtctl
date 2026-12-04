@@ -1473,14 +1473,21 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 	// more specific context.
 	var apiErr *httpclient.APIError
 	if errors.As(err, &apiErr) {
+		// The same troubleshooting advice a diagnostic.Error carries for the
+		// same status: without it an SDK failure reaches a caller with a code
+		// and nothing to do about it. An error that explains this failure
+		// carries its own advice, which the generic one would contradict (a
+		// version conflict on an apply was told to use apply).
+		suggestions := diagnostic.SuggestionsForStatusCode(apiErr.StatusCode)
+		var advised interface{ Suggestions() []string }
+		if errors.As(err, &advised) {
+			suggestions = advised.Suggestions()
+		}
 		return &output.ErrorDetail{
-			Code:       output.ClassifyHTTPError(apiErr.StatusCode),
-			Message:    errorText(err),
-			StatusCode: apiErr.StatusCode,
-			// The same troubleshooting advice a diagnostic.Error carries for the
-			// same status: without it an SDK failure reaches a caller with a code
-			// and nothing to do about it.
-			Suggestions: diagnostic.SuggestionsForStatusCode(apiErr.StatusCode),
+			Code:        output.ClassifyHTTPError(apiErr.StatusCode),
+			Message:     errorText(err),
+			StatusCode:  apiErr.StatusCode,
+			Suggestions: suggestions,
 		}
 	}
 

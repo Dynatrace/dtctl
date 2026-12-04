@@ -337,7 +337,7 @@ func (h *Handler) writeTargeting(projectKey, featureKeyOrName, stage string, opt
 				}
 				return nil, conflictError(err, fmt.Sprintf("the targeting of feature %q in stage %q", featureKey, current.ReleaseStageKey), opts.ExpectedVersion, current.Version)
 			}
-			return nil, err
+			return nil, rolloutsDisabledError(err)
 		}
 		if updated == nil || updated.ReleaseStageKey == "" {
 			// The server returned no body: what was sent is the new state.

@@ -257,6 +257,23 @@ func TestResolveRulePosition(t *testing.T) {
 	}
 }
 
+// A plain number stays a position; one that is out of range but starts a
+// rule id says so, and a full id or a prefix with a non-digit is an id.
+func TestResolveRulePositionDigitPrefix(t *testing.T) {
+	id := "49060335-ab12-4562-b3fc-2c963f66afa6"
+	rules := []TargetingRule{{ID: "6f1c2b9e-1"}, {ID: id}}
+	_, err := ResolveRulePosition(rules, "49060335")
+	want := `position 49060335 is out of range: positions run 1..2; "49060335" looks like the start of rule id 49060335-a..., so pass more of the id (or the full id)`
+	if err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+	for _, in := range []string{id, ShortRuleID(id)} {
+		if got, err := ResolveRulePosition(rules, in); err != nil || got != 1 {
+			t.Errorf("ResolveRulePosition(%q) = %d, %v; want 1", in, got, err)
+		}
+	}
+}
+
 // fakeStage is a stateful Feature Management backend holding one feature's
 // targeting in one stage. It enforces optimistic locking like the service.
 type fakeStage struct {
@@ -691,5 +708,33 @@ func TestUpdateTargetingRule_ConditionRows(t *testing.T) {
 
 	if fs, err := update(t, RuleSpec{ClearConditions: true}); err != nil || len(conds(t, fs)) != 0 {
 		t.Errorf("--clear-conditions: %v, %v", err, conds(t, fs))
+	}
+}
+
+// An expected version above the current one has not been "changed since";
+// the conflict's advice says what its message says.
+func TestConflictError_HigherExpectedVersion(t *testing.T) {
+	api := httpclient.NewAPIError(http.StatusConflict, "version mismatch", "")
+	err := conflictError(api, "feature \"x\"", "99", 1)
+	if !errors.Is(err, httpclient.ErrConflict) || !strings.Contains(err.Error(), "version 99 (--expected-version) doesn't match the current version 1") {
+		t.Errorf("err = %v", err)
+	}
+	var advised interface{ Suggestions() []string }
+	if !errors.As(err, &advised) || !strings.Contains(advised.Suggestions()[0], "--expected-version 1") {
+		t.Errorf("err = %v, want advice naming --expected-version 1", err)
+	}
+}
+
+// The service's 412 for a rollout on an environment without stepped
+// rollouts reads as that, without the raw API text.
+func TestRolloutsDisabledError(t *testing.T) {
+	api := httpclient.NewAPIError(http.StatusPreconditionFailed, "Precondition Failed", "Stepped rollouts are not enabled")
+	err := rolloutsDisabledError(api)
+	if !errors.Is(err, api) || strings.Contains(err.Error(), "API error") || !strings.Contains(err.Error(), "rollouts are not enabled on this environment") {
+		t.Errorf("err = %v", err)
+	}
+	other := httpclient.NewAPIError(http.StatusPreconditionFailed, "Precondition Failed", "")
+	if rolloutsDisabledError(other) != other {
+		t.Error("an unrelated 412 must pass through")
 	}
 }

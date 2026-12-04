@@ -292,7 +292,7 @@ func fmTargetingForDescribe() *featuremanagement.FeatureTargeting {
 
 func TestDescribeFMFeatureTargetingTableGolden(t *testing.T) {
 	var buf bytes.Buffer
-	printFMTargetingDescribe(&buf, fmTargetingForDescribe())
+	printFMTargetingDescribe(&buf, fmTargetingForDescribe(), "")
 	cmdtestutil.AssertGoldenStripped(t, "describe-fm-feature-targeting/table", buf.String())
 }
 
@@ -300,7 +300,7 @@ func TestDescribeFMFeatureTargetingTableGolden_NoRules(t *testing.T) {
 	var buf bytes.Buffer
 	printFMTargetingDescribe(&buf, &featuremanagement.FeatureTargeting{
 		FeatureKey: "new-checkout", ReleaseStageKey: "staging", Version: 1,
-	})
+	}, "")
 	cmdtestutil.AssertGoldenStripped(t, "describe-fm-feature-targeting/table-no-rules", buf.String())
 }
 

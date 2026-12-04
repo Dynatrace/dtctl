@@ -587,8 +587,16 @@ func ResolveRulePosition(rules []TargetingRule, s string) (int, error) {
 		n, err := strconv.Atoi(s)
 		switch {
 		case len(rules) == 0:
-			return 0, fmt.Errorf("position %s is out of range: the stage has no rules; 'dtctl create fm targeting-rule' adds one", s)
+			return 0, fmt.Errorf("position %s is out of range: the stage has no rules; 'dtctl create fm feature-targeting-rule' adds one", s)
 		case err != nil || n < 1 || n > len(rules):
+			// A plain number is always a position, but an all-digit rule id
+			// prefix looks like one; say so rather than only "out of range".
+			for _, r := range rules {
+				if strings.HasPrefix(r.ID, s) {
+					return 0, fmt.Errorf("position %s is out of range: positions run 1..%d; %q looks like the start of rule id %s..., so pass more of the id (or the full id)",
+						s, len(rules), s, ShortRuleID(r.ID))
+				}
+			}
 			return 0, fmt.Errorf("position %s is out of range: positions are 1 to %d", s, len(rules))
 		}
 		return n - 1, nil

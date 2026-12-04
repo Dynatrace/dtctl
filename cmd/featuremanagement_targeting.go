@@ -200,7 +200,7 @@ Examples:
 			}
 
 			if useActionDescribeTextView(ctx) {
-				printFMTargetingDescribe(currentStdout(ctx), ft)
+				printFMTargetingDescribe(currentStdout(ctx), ft, fmProjectArg(cmd))
 				for _, w := range featuremanagement.ShadowedRules(ft.Targeting.Rules) {
 					output.FprintWarning(currentStderr(ctx), "%s", w)
 				}
@@ -217,8 +217,9 @@ Examples:
 }
 
 // printFMTargetingDescribe renders one stage's targeting: the stage, then
-// each rule as a numbered block, then the default note.
-func printFMTargetingDescribe(w io.Writer, ft *featuremanagement.FeatureTargeting) {
+// each rule as a numbered block, then the default note, and how to turn the
+// targeting on when it is off. projectArg is repeated in that command line.
+func printFMTargetingDescribe(w io.Writer, ft *featuremanagement.FeatureTargeting, projectArg string) {
 	const kw = 15
 	output.FprintDescribeKV(w, "Feature:", kw, "%s", ft.FeatureKey)
 	output.FprintDescribeKV(w, "Stage:", kw, "%s", ft.ReleaseStageKey)
@@ -273,6 +274,10 @@ func printFMTargetingDescribe(w io.Writer, ft *featuremanagement.FeatureTargetin
 	}
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Default: requests that match no rule get the default defined in code.")
+	if !ft.Enabled {
+		fmt.Fprintf(w, "\nTargeting is off; turn it on with: dtctl enable fm feature-targeting %s --stage %s%s\n",
+			ft.FeatureKey, ft.ReleaseStageKey, projectArg)
+	}
 }
 
 func onOffString(b bool) string {
