@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/Dynatrace/dtctl/pkg/config"
 	sdkfm "github.com/Dynatrace/dtctl/sdk/api/featuremanagement"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // fmWriteServer is a Feature Management backend with one feature's targeting
@@ -37,6 +39,12 @@ func newFMWriteServer(t *testing.T) *fmWriteServer {
 	mux := http.NewServeMux()
 	mux.HandleFunc(feature, func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(sdkfm.FeatureDetails{Key: "new-checkout", Variants: []sdkfm.Variant{{Key: "on"}, {Key: "off"}}})
+	})
+	mux.HandleFunc(sdkfm.BasePath+"/projects/checkout", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(sdkfm.ProjectDetails{Key: "checkout"})
+	})
+	mux.HandleFunc(sdkfm.BasePath+"/projects/checkout/release-stages", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(sdkfm.ReleaseStageList{Items: []sdkfm.ReleaseStageDetails{{Key: "production", Type: "PRODUCTION"}}})
 	})
 	mux.HandleFunc(sdkfm.BasePath+"/projects/checkout/context-attributes", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(sdkfm.ContextAttributeList{})
@@ -185,5 +193,36 @@ func TestFMTargetingRule_OneBasedPositions(t *testing.T) {
 	} {
 		_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), gone...)
 		require.ErrorContains(t, err, "unknown flag", gone)
+	}
+}
+
+// The API's 404 for a stage that does not exist names its targeting entity;
+// the command names the stage.
+func TestFMTargetingWrites_UnknownStage(t *testing.T) {
+	srv := newFMWriteServer(t)
+	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newEnableFMCmd(), "feature-targeting", "new-checkout", "-s", "nope")
+	require.ErrorContains(t, err, `release stage "nope" not found in project checkout (stages: production)`)
+	require.True(t, errors.Is(err, httpclient.ErrNotFound), "not a not-found: %v", err)
+}
+
+func TestFMUpdateRule_ClearConditionsCombinesOnlyWithAdd(t *testing.T) {
+	for _, flag := range []string{"--remove-condition", "--add-condition-values", "--remove-condition-values"} {
+		srv := newFMWriteServer(t)
+		_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(),
+			"targeting-rule", "new-checkout", "1", "-s", "production", "--clear-conditions", flag, "country = us")
+		require.ErrorContains(t, err, "--clear-conditions combines only with --add-condition", flag)
+		require.Empty(t, srv.puts)
+	}
+}
+
+// A flag spelled as other tools spell it names the one the command has.
+func TestFMUpdateRule_FlagHints(t *testing.T) {
+	update := newUpdateFMCmd()
+	leaf, _, err := update.Find([]string{"feature-targeting-rule"})
+	require.NoError(t, err)
+	for flag, want := range map[string]string{"move-position": "move-to", "version": "expected-version"} {
+		fe := adviseFlag(leaf, flag)
+		require.NotNil(t, fe, flag)
+		require.Equal(t, want, fe.Suggestion.Value)
 	}
 }

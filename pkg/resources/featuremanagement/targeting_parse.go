@@ -1,6 +1,7 @@
 package featuremanagement
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -267,6 +268,9 @@ func parseConditionValues(s, rest string) ([]string, error) {
 			if v == "" {
 				return nil, fmt.Errorf("invalid condition %q: empty value (quote it, \"\", to match an empty string)", s)
 			}
+			if andWord.MatchString(v) {
+				return nil, andInValueError(s)
+			}
 			out = append(out, v)
 		}
 		if i >= n {
@@ -276,11 +280,25 @@ func parseConditionValues(s, rest string) ([]string, error) {
 	}
 }
 
+// andWord finds " and " between words: in a bare value it is almost always
+// two conditions written as one.
+var andWord = regexp.MustCompile(`(?i)\s+and\s+`)
+
+// andInValueError refuses a bare value with " and " in it, which reads as
+// two conditions in one --condition: 'country != us and targetingKey
+// starts-with qa-' would otherwise match the country "us and targetingKey
+// starts-with qa-".
+func andInValueError(s string) error {
+	loc := andWord.FindStringIndex(s)
+	return fmt.Errorf("invalid condition %q: a value contains \" and \"; conditions are not joined with and: each one is its own --condition flag (--condition '%s' --condition '%s'). If \" and \" is part of the value, quote it",
+		s, strings.TrimSpace(s[:loc[0]]), strings.TrimSpace(s[loc[1]:]))
+}
+
 // QuoteConditionValue writes a value the way the condition syntax reads it
-// back: bare when it can be, quoted when it is empty, holds a comma or a
-// quote, or starts or ends with a space.
+// back: bare when it can be, quoted when it is empty, holds a comma, a quote
+// or whitespace, so "us and ca" shows as one value and reads back as one.
 func QuoteConditionValue(v string) string {
-	if v != "" && !strings.ContainsAny(v, ",\"") && strings.TrimSpace(v) == v {
+	if v != "" && !strings.ContainsAny(v, ",\" \t\n\r") {
 		return v
 	}
 	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`)
@@ -456,59 +474,59 @@ func isDigits(s string) bool {
 	return true
 }
 
-// ParseServe reads --variant: one variant served at 100%, or a split like
-// baseline=50,variation-a=50 that totals 100. Every key must be one of the
-// feature's variants.
+// ErrVariantSplit refuses a rule that splits its requests between
+// variants. The API's model has room for a split, but the service rejects
+// one (INVALID_SERVE), so dtctl refuses it before sending anything.
+var ErrVariantSplit = errors.New("variant splits aren't supported by the service yet")
+
+// ParseServe reads --variant: the one variant a rule serves, at 100%. It
+// must be one of the feature's variants. `<variant>=100` is accepted too; a
+// split across several variants is refused with ErrVariantSplit.
 func ParseServe(s string, variants []Variant) ([]VariantDistribution, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return nil, fmt.Errorf("--variant must not be empty")
 	}
-	known := map[string]bool{}
-	keys := make([]string, 0, len(variants))
-	for _, v := range variants {
-		known[v.Key] = true
-		keys = append(keys, v.Key)
+	if strings.Contains(s, ",") {
+		return nil, fmt.Errorf("invalid --variant %q: %w; serve one variant, and use --rollout to release it gradually", s, ErrVariantSplit)
 	}
-	check := func(k string) error {
-		if len(variants) > 0 && !known[k] {
-			return fmt.Errorf("unknown variant %q: the feature's variants are %s", k, strings.Join(keys, ", "))
-		}
-		return nil
-	}
-	if !strings.Contains(s, "=") {
-		if err := check(s); err != nil {
-			return nil, err
-		}
-		return []VariantDistribution{{VariantKey: s, Percentage: 100}}, nil
-	}
-	var out []VariantDistribution
-	seen := map[string]bool{}
-	total := 0.0
-	for _, part := range strings.Split(s, ",") {
-		k, pct, ok := strings.Cut(strings.TrimSpace(part), "=")
-		k = strings.TrimSpace(k)
-		if !ok || k == "" {
-			return nil, fmt.Errorf("invalid --variant %q: want <variant> or <variant>=<percent>,...", s)
-		}
-		if seen[k] {
-			return nil, fmt.Errorf("invalid --variant %q: variant %q appears twice", s, k)
-		}
-		seen[k] = true
-		if err := check(k); err != nil {
-			return nil, err
-		}
+	k := s
+	if key, pct, ok := strings.Cut(s, "="); ok {
+		k = strings.TrimSpace(key)
 		p, err := parsePercent(pct)
 		if err != nil {
 			return nil, fmt.Errorf("invalid --variant %q: %w", s, err)
 		}
-		total += p
-		out = append(out, VariantDistribution{VariantKey: k, Percentage: p})
+		if k == "" || p != 100 {
+			return nil, fmt.Errorf("invalid --variant %q: %w; serve one variant, and use --rollout to release it gradually", s, ErrVariantSplit)
+		}
 	}
-	if math.Abs(total-100) > 1e-9 {
-		return nil, fmt.Errorf("invalid --variant %q: the split totals %s%%, not 100%%", s, formatPercent(total))
+	if len(variants) > 0 && variantIndexOf(variants, k) < 0 {
+		keys := make([]string, len(variants))
+		for i, v := range variants {
+			keys[i] = v.Key
+		}
+		return nil, fmt.Errorf("unknown variant %q: the feature's variants are %s", k, strings.Join(keys, ", "))
 	}
-	return out, nil
+	return []VariantDistribution{{VariantKey: k, Percentage: 100}}, nil
+}
+
+// CheckServe refuses a serve the service rejects: a split across several
+// variants, or one variant at less than 100%.
+func CheckServe(serve []VariantDistribution) error {
+	if len(serve) > 1 || (len(serve) == 1 && serve[0].Percentage != 100) {
+		return ErrVariantSplit
+	}
+	return nil
+}
+
+func variantIndexOf(variants []Variant, key string) int {
+	for i, v := range variants {
+		if v.Key == key {
+			return i
+		}
+	}
+	return -1
 }
 
 func parsePercent(s string) (float64, error) {

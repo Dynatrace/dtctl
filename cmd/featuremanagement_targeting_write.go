@@ -188,8 +188,8 @@ at --position on the first read, and fails if that rule is gone.
 
 ` + fmConditionHelp + `
 
---variant serves one variant to every request the rule matches, or splits
-them, like baseline=50,variation-a=50 (the split must total 100). --rollout
+--variant is the variant served to every request the rule matches; the
+service does not support splitting requests between variants yet. --rollout
 adds a percentage rollout, one --rollout per step, as <time>=<percent>, with
 ,linear to rise linearly from the previous step.
 
@@ -206,8 +206,8 @@ Examples:
     --condition 'account.id = acct-1,acct-2' --bucketing-key account.id \
     --rollout now=10 --rollout +7d=100,linear
 
-  # Typed conditions, all of which must match, and a 50/50 split
-  dtctl create fm targeting-rule new-checkout --stage production --variant baseline=50,variation-a=50 \
+  # Typed conditions, all of which must match
+  dtctl create fm targeting-rule new-checkout --stage production --variant variation-a \
     --condition 'plan.tier = enterprise,pro' --condition 'app.version >= 2.3.0'
 `,
 		Args: cobra.ExactArgs(1),
@@ -217,7 +217,7 @@ Examples:
 				return err
 			}
 			if !cmd.Flags().Changed("variant") {
-				return fmt.Errorf("--variant is required: the variant to serve, or a split like baseline=50,variation-a=50")
+				return fmt.Errorf("--variant is required: the variant to serve")
 			}
 			if cmd.Flags().Changed("position") && position < 1 {
 				return fmt.Errorf("--position %d is out of range: positions number from 1", position)
@@ -240,7 +240,7 @@ Examples:
 	c.Flags().SortFlags = false
 	c.Flags().StringVarP(&stage, fmStageFlag, "s", "", fmTargetingStageHelp)
 	c.Flags().StringArrayVar(&rule.conditions, "condition", nil, "condition as '<context-key> <operator> <values>' (repeatable)")
-	c.Flags().StringVar(&rule.variant, "variant", "", "variant to serve, or a split like baseline=50,variation-a=50 (required)")
+	c.Flags().StringVar(&rule.variant, "variant", "", "variant to serve (required)")
 	c.Flags().StringArrayVar(&rule.rollout, "rollout", nil, "rollout step as <time>=<percent>[,linear] (repeatable; default: no rollout)")
 	c.Flags().StringVar(&rule.bucketingKey, "bucketing-key", "", "context key that splits users into rollout buckets (default: targetingKey); doesn't change which requests match")
 	c.Flags().IntVar(&position, "position", 0, "where to insert, from 1; one past the last rule appends (default: last)")
@@ -322,6 +322,11 @@ Examples:
 `,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// Clearing leaves no row to remove or change values in, so those
+			// flags would fail on the rule's rows instead of saying why.
+			if clearConditions && fmFlagsChanged(cmd, []string{"remove-condition", "add-condition-values", "remove-condition-values"}) {
+				return fmt.Errorf("--clear-conditions combines only with --add-condition: it removes every condition, so there is nothing left to remove or change values in")
+			}
 			s, err := requireFMStage(cmd, stage)
 			if err != nil {
 				return err
@@ -368,7 +373,7 @@ Examples:
 	c.Flags().BoolVar(&clearConditions, "clear-conditions", false, "remove every condition, so the rule matches all requests")
 	c.Flags().StringArrayVar(&addValues, "add-condition-values", nil, "add values to the condition with this key and operator, as '<key> <operator> <values>' (repeatable)")
 	c.Flags().StringArrayVar(&removeValues, "remove-condition-values", nil, "remove values from the condition with this key and operator; the last value removes it (repeatable)")
-	c.Flags().StringVar(&rule.variant, "variant", "", "new variant to serve, or a split")
+	c.Flags().StringVar(&rule.variant, "variant", "", "new variant to serve")
 	c.Flags().StringArrayVar(&rule.rollout, "rollout", nil, "replace the rollout steps, each <time>=<percent>[,linear] (repeatable)")
 	c.Flags().BoolVar(&clearRollout, "clear-rollout", false, "remove the rollout, so the rule serves 100% of matches")
 	c.Flags().StringVar(&rule.bucketingKey, "bucketing-key", "", "new context key for rollout buckets; doesn't change which requests match")

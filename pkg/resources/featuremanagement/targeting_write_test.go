@@ -73,6 +73,8 @@ func TestParseConditionExpr(t *testing.T) {
 		{"plan.tier= pro, enterprise", "plan.tier", "=", "pro|enterprise"},
 		// Word operators with spaces, including the negated ones.
 		{"city contains new york", "city", "contains", "new york"},
+		{`country = "us and ca"`, "country", "=", "us and ca"},
+		{"brand = sandy andersen", "brand", "=", "sandy andersen"},
 		{"plan !exists", "plan", "!exists", ""},
 		{"d between 2026-01-01T00:00Z,2026-02-01T00:00Z", "d", "between", "2026-01-01T00:00Z|2026-02-01T00:00Z"},
 		// Quoted values hold commas, quotes, backslashes and edge spaces.
@@ -95,6 +97,8 @@ func TestParseConditionExpr(t *testing.T) {
 		{`k = a"b`, "quote the whole value"},
 		{`k = "a\nb"`, "escapes only"},
 		{"k = a,", "empty value"},
+		{"country != us and targetingKey starts-with qa-", "each one is its own --condition flag (--condition 'country != us' --condition 'targetingKey starts-with qa-')"},
+		{"country = us AND ca", "quote it"},
 	} {
 		if _, err := ParseConditionExpr(bad.in); err == nil || !strings.Contains(err.Error(), bad.wantErr) {
 			t.Errorf("ParseConditionExpr(%q) err = %v, want %q", bad.in, err, bad.wantErr)
@@ -119,6 +123,9 @@ func TestFormatConditionRoundTrips(t *testing.T) {
 				t.Errorf("%q: value %d = %q, want %q", text, i, e.Values[i], v)
 			}
 		}
+	}
+	if got := FormatCondition(TargetingCondition{ContextKey: "country", Operator: "IS", Values: []any{"us and ca"}}); got != `country = "us and ca"` {
+		t.Errorf("a value with spaces was not quoted: %s", got)
 	}
 	if got := FormatCondition(TargetingCondition{ContextKey: "targetingKey", Operator: "IS", Values: []any{"user-1", "user-2"}}); got != "targetingKey = user-1,user-2" {
 		t.Errorf("plain values were quoted: %s", got)
@@ -182,13 +189,13 @@ func TestParseServe(t *testing.T) {
 	if got, err := ParseServe("variation-a", variants); err != nil || len(got) != 1 || got[0].Percentage != 100 {
 		t.Errorf("single = %+v, %v", got, err)
 	}
-	if got, err := ParseServe("baseline=50,variation-a=50", variants); err != nil || len(got) != 2 {
-		t.Errorf("split = %+v, %v", got, err)
+	if got, err := ParseServe("baseline=100", variants); err != nil || len(got) != 1 || got[0].VariantKey != "baseline" {
+		t.Errorf("one variant at 100%% = %+v, %v", got, err)
 	}
 	for _, bad := range []struct{ in, wantErr string }{
 		{"other", `unknown variant "other": the feature's variants are baseline, variation-a`},
-		{"baseline=60,variation-a=50", "totals 110%"},
-		{"baseline=50,baseline=50", "appears twice"},
+		{"baseline=50,variation-a=50", "variant splits aren't supported by the service yet"},
+		{"baseline=50", "variant splits aren't supported by the service yet"},
 		{"baseline=x", "must be a number from 0 to 100"},
 	} {
 		if _, err := ParseServe(bad.in, variants); err == nil || !strings.Contains(err.Error(), bad.wantErr) {
@@ -346,7 +353,7 @@ func TestCreateTargetingRule_InsertsKeepingIDsAndUnknownFields(t *testing.T) {
 	fs, h := newFakeStage(t, twoRules)
 	res, err := h.CreateTargetingRule("checkout", "new-checkout", "production", RuleSpec{
 		Position:   1,
-		Variant:    str("baseline=50,variation-a=50"),
+		Variant:    str("variation-a"),
 		Conditions: []string{"account.id = acct-1,acct-2", "app.version >= 2.3.0"},
 		Rollout:    []string{"now=10", "+7d=100,linear"},
 	}, TargetingWriteOptions{Now: testNow})
@@ -554,6 +561,11 @@ func TestWriteTargeting_ExplicitVersionIsNotRetried(t *testing.T) {
 	_, err := h.SetTargetingEnabled("checkout", "new-checkout", "production", false, TargetingWriteOptions{ExpectedVersion: "3"})
 	if !errors.Is(err, httpclient.ErrConflict) || len(fs.puts) != 1 {
 		t.Errorf("err = %v, puts = %d; want one 409", err, len(fs.puts))
+	}
+	// A rerun fails the same way, so the error names both versions instead.
+	if err == nil || !strings.Contains(err.Error(), "changed since version 3 (--expected-version): it is at version 4 now") ||
+		strings.Contains(err.Error(), "re-run") {
+		t.Errorf("err = %v", err)
 	}
 }
 

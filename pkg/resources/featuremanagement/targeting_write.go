@@ -335,7 +335,7 @@ func (h *Handler) writeTargeting(projectKey, featureKeyOrName, stage string, opt
 					}
 					continue
 				}
-				return nil, fmt.Errorf("the targeting of feature %q in stage %q changed since it was read; re-run to retry: %w", featureKey, current.ReleaseStageKey, err)
+				return nil, conflictError(err, fmt.Sprintf("the targeting of feature %q in stage %q", featureKey, current.ReleaseStageKey), opts.ExpectedVersion, current.Version)
 			}
 			return nil, err
 		}
