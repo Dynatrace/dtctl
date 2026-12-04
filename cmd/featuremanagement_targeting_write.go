@@ -160,9 +160,9 @@ func fmProjectArg(cmd *cobra.Command) string {
 
 // adviseShadowedNewRule adds the fix to the warning that a created rule is
 // shadowed by a rule above it that matches all requests. Every new stage
-// starts with such a catch-all, and create appends, so this is the common
-// case: the rule is created, so the fix is to move it, or to place it with
-// --position the next time.
+// starts with such a catch-all; create places a rule above it unless
+// --position puts it below. The rule is created, so the fix is to move it,
+// or to place it with --position the next time.
 func adviseShadowedNewRule(cmd *cobra.Command, res *featuremanagement.TargetingWriteResult) {
 	rules := res.Targeting.Targeting.Rules
 	if res.Position < 0 || res.Position >= len(rules) {
@@ -170,7 +170,7 @@ func adviseShadowedNewRule(cmd *cobra.Command, res *featuremanagement.TargetingW
 	}
 	k := 0
 	for i := range res.Position {
-		if len(rules[i].Conditions) == 0 {
+		if featuremanagement.MatchesAll(rules[i]) {
 			k = i + 1
 			break
 		}
@@ -227,9 +227,12 @@ and sends every rule back with the version it read. Existing rules go back
 unchanged, ids included, so their users stay in the same rollout buckets. If
 the stage changes in between, the write is retried once on a fresh read.
 
-The rule goes last unless --position says where, as a position from 1: the
-new rule takes that place and the rules from there move down, and one past
-the last rule appends. Rules are evaluated top-down and the first match wins.
+Rules are evaluated top-down and the first match wins. Without --position
+the rule goes in front of the first rule that matches all requests (no
+conditions and no rollout, like the catch-all every stage starts with), so
+it is evaluated, or last when there is none. --position N places it at N,
+counting from 1: the rules from there move down, and one past the last rule
+appends.
 A retry after a concurrent write puts the rule in front of the rule that was
 at --position on the first read, and fails if that rule is gone.
 
@@ -293,7 +296,7 @@ Examples:
 	c.Flags().StringVar(&rule.variant, "variant", "", "variant to serve (required)")
 	c.Flags().StringArrayVar(&rule.rollout, "rollout", nil, "rollout step as <time>=<percent>[,linear] (repeatable; default: no rollout); rollouts need the stepped-rollouts capability on the environment")
 	c.Flags().StringVar(&rule.bucketingKey, "bucketing-key", "", "context key that splits users into rollout buckets (default: targetingKey); doesn't change which requests match; needs the stepped-rollouts capability on the environment")
-	c.Flags().IntVar(&position, "position", 0, "where to insert, from 1; one past the last rule appends (default: last)")
+	c.Flags().IntVar(&position, "position", 0, "where to insert, from 1; one past the last rule appends (default: above the first rule that matches all requests, else last)")
 	c.Flags().StringVar(&rule.name, "name", "", "optional display name; never used to address the rule")
 	c.Flags().StringVar(&version, "expected-version", "", fmExpectedVersionHelp)
 	return c

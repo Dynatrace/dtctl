@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -90,8 +91,9 @@ type TargetingWriteResult struct {
 // go back unchanged, ids included; the new one goes without an id, which the
 // service assigns.
 //
-// spec.Position places the rule (1-based; zero or one past the last rule
-// appends). A retry after a 409 inserts the rule in front of the rule that
+// spec.Position places the rule (1-based; one past the last rule appends).
+// Without it the rule goes in front of the first rule that matches all
+// requests, so it is evaluated, or last when there is none. A retry after a 409 inserts the rule in front of the rule that
 // was at that position on the first read, wherever it is now, and fails if
 // that rule is gone; a position one past the last rule still appends.
 func (h *Handler) CreateTargetingRule(projectKey, featureKeyOrName, stage string, spec RuleSpec, opts TargetingWriteOptions) (*TargetingWriteResult, error) {
@@ -99,7 +101,8 @@ func (h *Handler) CreateTargetingRule(projectKey, featureKeyOrName, stage string
 		return nil, fmt.Errorf("--variant is required")
 	}
 	anchor := &rulePin{flag: "--position", spec: strconv.Itoa(spec.Position)}
-	appendAtEnd := spec.Position == 0
+	byDefault := spec.Position == 0
+	appendAtEnd := byDefault
 	return h.writeTargeting(projectKey, featureKeyOrName, stage, opts, spec, func(env *ruleEnv, ft *FeatureTargeting) (int, string, error) {
 		rule := TargetingRule{}
 		if err := env.apply(&rule, spec); err != nil {
@@ -107,6 +110,11 @@ func (h *Handler) CreateTargetingRule(projectKey, featureKeyOrName, stage string
 		}
 		rules := ft.Targeting.Rules
 		at := len(rules)
+		if byDefault {
+			if i := slices.IndexFunc(rules, MatchesAll); i >= 0 {
+				at = i
+			}
+		}
 		switch {
 		case anchor.pinned:
 			// A retry: in front of the rule that was at the position.

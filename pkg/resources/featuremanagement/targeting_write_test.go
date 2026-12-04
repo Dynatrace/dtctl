@@ -738,3 +738,17 @@ func TestRolloutsDisabledError(t *testing.T) {
 		t.Error("an unrelated 412 must pass through")
 	}
 }
+
+func TestCreateTargetingRule_DefaultsAboveTheCatchAll(t *testing.T) {
+	fs, h := newFakeStage(t, twoRules)
+	res, err := h.CreateTargetingRule("checkout", "new-checkout", "production", RuleSpec{
+		Variant: str("variation-a"), Conditions: []string{"targetingKey = user-3"},
+	}, TargetingWriteOptions{Now: testNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := rulesOf(t, fs.puts[0])
+	if res.Position != 1 || len(rules) != 3 || rules[2]["id"] != "a93d07e1-0002" || len(res.Warnings) != 0 {
+		t.Errorf("position %d, warnings %v, rules %v: want the new rule above the catch-all", res.Position, res.Warnings, rules)
+	}
+}
