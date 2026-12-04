@@ -23,34 +23,23 @@ const fmTargetingStageHelp = "release stage key (required; never taken from the 
 const fmExpectedVersionHelp = "fail with 409 unless the current optimistic-locking version matches"
 
 // fmConditionHelp is the condition syntax, shared by the rule commands' help.
-const fmConditionHelp = `Conditions ('<context-key> <operator> <values>'):
-  Values are comma-separated. The value type comes from the project's context
-  attribute with that context key; targetingKey is always STRING. '<key> = a,b'
-  matches any of the values. All of a rule's conditions must match, and a rule
-  with none matches all requests.
+const fmConditionHelp = `Conditions: '<context-key> <operator> <values>', one per --condition; all must
+match. Values are comma-separated and any one matches; quote a value that has
+a comma or spaces: 'city = "Paris, TX",Austin'.
 
-  Spaces around the symbolic operators are optional ('country!=us',
-  'targetingKey=user-1,user-2'); the word operators need them. A value is
-  bare (no comma or quote; surrounding spaces are trimmed) or "quoted" (any
-  text, with \" and \\ as escapes): 'city = "Paris, TX",Austin'.
+  STRING     =  !=  contains  !contains  starts-with  ends-with  empty  !empty
+  NUMBER     =  !=  >  >=  <  <=
+  SEM_VER    =  !=  >  >=  <  <=  ^ (same major)  ~ (same minor)
+  BOOLEAN    =  !=
+  DATE_TIME  before  after  between
+  any type   exists  !exists
 
-  STRING      =  !=  contains  !contains  starts-with  ends-with  empty  !empty
-  NUMBER      =  !=  >  >=  <  <=
-  SEM_VER     =  !=  >  >=  <  <=  ^ (same major)  ~ (same minor)
-  BOOLEAN     =  !=
-  DATE_TIME   before  after  between (two values)
-  any type    exists  !exists
-
-  A DATE_TIME value, like a --rollout time, is a timestamp with a zone
-  (2026-12-01T09:00Z, 2026-12-01T10:00+01:00), Unix seconds, now, or an
-  offset from now (+30m, +2h, +1d).`
+Times (DATE_TIME values and --rollout): now, +30m / +2h / +1d, RFC 3339 with
+a zone, or Unix seconds.`
 
 // fmRuleArgHelp explains the <rule> argument of update and delete.
-const fmRuleArgHelp = `The rule is a position from 1, as 'dtctl get fm feature-targeting' numbers
-them, or a rule id (the full id or a unique prefix). A plain number is always
-a position. Scripts and agents should pass the id, since a reorder can shift
-positions between commands; a retry after a concurrent write also follows
-the rule the first read found, not the position.`
+const fmRuleArgHelp = `<rule> is a position from 1, as 'dtctl get fm feature-targeting' shows it, or
+a rule id or unique id prefix. Scripts should pass the id: positions shift.`
 
 // fmTargetingWrite is the result of a targeting write under -o json|yaml and
 // in the --agent envelope: what changed, and the stage's targeting after it.
@@ -220,47 +209,22 @@ func newCreateFMTargetingRuleCmd() *cobra.Command {
 		Use:     "feature-targeting-rule <feature-key-or-name> --stage <stage> --variant <variant>",
 		Aliases: fmTargetingRuleAliases,
 		Short:   "Add a targeting rule to one release stage of a feature",
-		Long: `Add a rule to one release stage's targeting of a feature.
+		Long: `Add a rule to a feature's targeting in one release stage.
 
-This is a read-modify-write: dtctl reads the stage's targeting, adds the rule,
-and sends every rule back with the version it read. Existing rules go back
-unchanged, ids included, so their users stay in the same rollout buckets. If
-the stage changes in between, the write is retried once on a fresh read.
-
-Rules are evaluated top-down and the first match wins. Without --position
-the rule goes in front of the first rule that matches all requests (no
-conditions and no rollout, like the catch-all every stage starts with), so
-it is evaluated, or last when there is none. --position N places it at N,
-counting from 1: the rules from there move down, and one past the last rule
-appends.
-A retry after a concurrent write puts the rule in front of the rule that was
-at --position on the first read, and fails if that rule is gone.
+Rules are evaluated top-down; the first match wins. Without --position the
+rule goes above the first catch-all rule (no conditions, no rollout), or last
+if there is none. --position N inserts it at N, counting from 1.
 
 ` + fmConditionHelp + `
 
---variant is the variant served to every request the rule matches; the
-service does not support splitting requests between variants yet. --rollout
-adds a percentage rollout, one --rollout per step, as <time>=<percent>, with
-,linear to rise linearly from the previous step. Rollouts and --bucketing-key
-need the stepped-rollouts capability on the environment; without it the
-service refuses the rule.
-
-The feature is a key; a name is accepted too. The project comes from
---project, or from the context's default project.
+--rollout <time>=<percent>[,linear] adds one rollout step; rollouts need
+stepped rollouts enabled on the environment.
 
 Examples:
-  # Target a list of users, as the first rule
-  dtctl create fm targeting-rule new-checkout --stage production --variant variation-a \
-    --condition 'targetingKey = user-1,user-2' --position 1
-
-  # Roll out to accounts, 10% now and 100% in a week, bucketed by account
-  dtctl create fm targeting-rule new-checkout --stage production --variant variation-a \
-    --condition 'account.id = acct-1,acct-2' --bucketing-key account.id \
-    --rollout now=10 --rollout +7d=100,linear
-
-  # Typed conditions, all of which must match
-  dtctl create fm targeting-rule new-checkout --stage production --variant variation-a \
-    --condition 'plan.tier = enterprise,pro' --condition 'app.version >= 2.3.0'
+  dtctl create fm targeting-rule new-checkout -s production --variant on \
+    --condition 'targetingKey = user-1,user-2'
+  dtctl create fm targeting-rule new-checkout -s production --variant on \
+    --bucketing-key account.id --rollout now=10 --rollout +7d=100,linear
 `,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -322,56 +286,30 @@ func newUpdateFMTargetingRuleCmd() *cobra.Command {
 		Use:     "feature-targeting-rule <feature-key-or-name> <rule> --stage <stage>",
 		Aliases: fmTargetingRuleAliases,
 		Short:   "Change one targeting rule in one release stage of a feature",
-		Long: `Change one rule in one release stage's targeting of a feature. The parts of
-the rule you pass no flag for are kept.
+		Long: `Change one rule in a feature's targeting in one release stage; what you pass
+no flag for is kept. A change that leaves the rule as it was sends nothing.
 
 ` + fmRuleArgHelp + `
 
-This is a read-modify-write that sends every rule back with the version it
-read, ids unchanged. If the stage changes in between, the write is retried
-once on a fresh read. A change that leaves the rule as it was sends nothing
-and exits 0, so a rollback ('--rollout now=0' on a rule already at 0%) is
-safe to repeat.
+A rule's conditions are rows, and a key can have several:
+
+  --add-condition            add a row
+  --remove-condition         remove rows: on a key ('country'), a key and
+                             operator ('targetingKey !='), or one exact row
+  --clear-conditions         remove every row (combine with --add-condition
+                             to replace them all)
+  --add-condition-values     add values to the row with that key and operator
+  --remove-condition-values  remove values from it
+
+Removes run before adds. --move-to N moves the rule to position N.
 
 ` + fmConditionHelp + `
 
-A rule's conditions are rows, as in the UI's Edit Conditions dialog, and a
-context key can appear in several (targetingKey = a,b and targetingKey != c):
-
-  --add-condition            add a row
-  --remove-condition         remove rows: every one on a key ('country'), with a
-                             key and operator ('targetingKey !='), or exactly
-                             one ('targetingKey != user-3')
-  --clear-conditions         remove every row, so the rule matches all requests
-  --add-condition-values     add values to the row with that key and operator
-  --remove-condition-values  remove values from it; the last value removes the row
-
-Removes run before adds, so one command replaces a condition; to replace
-every condition, combine --clear-conditions with --add-condition. The value
-flags work on operators that take a list (not between), skip values already
-there (or not there), and refuse when the rule has no row with that key and
-operator, or two.
-
---move-to moves the rule to a position from 1.
-
 Examples:
-  # Add a user to a list and remove another
-  dtctl update fm targeting-rule new-checkout 1 --stage production \
+  dtctl update fm targeting-rule new-checkout 1 -s production \
     --add-condition-values 'targetingKey = user-3' --remove-condition-values 'targetingKey = user-1'
-
-  # Add a condition, and drop the ones on country
-  dtctl update fm targeting-rule new-checkout 1 --stage production \
-    --add-condition 'app.version >= 2.3.0' --remove-condition country
-
-  # Change the rollout: 25% now, 100% tomorrow, rising linearly
-  dtctl update fm targeting-rule new-checkout a93d07e1 --stage production \
-    --rollout now=25 --rollout +1d=100,linear
-
-  # Roll back
-  dtctl update fm targeting-rule new-checkout a93d07e1 --stage production --rollout now=0
-
-  # Move a rule to the top
-  dtctl update fm targeting-rule new-checkout 2 --stage production --move-to 1
+  dtctl update fm targeting-rule new-checkout a93d07e1 -s production --rollout now=0
+  dtctl update fm targeting-rule new-checkout 2 -s production --move-to 1
 `,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
