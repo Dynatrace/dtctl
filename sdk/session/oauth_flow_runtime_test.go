@@ -324,6 +324,53 @@ func TestOAuthFlowRefreshTokenSendsResource(t *testing.T) {
 	})
 }
 
+// TestOAuthFlowEnvironmentLoginOmitsTokenResource covers #779: an environment
+// login keeps the environment URL on the authorize request but sends no
+// resource to the token endpoint, which can reject it with "Resource is invalid".
+func TestOAuthFlowEnvironmentLoginOmitsTokenResource(t *testing.T) {
+	const envURL = "https://abc12345.apps.dynatrace.com"
+
+	var seen []url.Values
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			t.Errorf("ParseForm: %v", err)
+		}
+		seen = append(seen, r.PostForm)
+		if r.PostForm.Has("resource") {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":"invalid_request","error_description":"TOKEN_SERVICE.UNSUCCESSFUL_OAUTH_ACCESS_TOKEN_VALIDATION_FAILED Resource is invalid"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"access_token":"tok","refresh_token":"rt","expires_in":300}`)
+	}))
+	defer srv.Close()
+
+	cfg := OAuthConfigFromEnvironmentURL(envURL, "", []string{"openid"})
+	cfg.TokenURL = srv.URL
+	flow, err := NewOAuthFlow(cfg)
+	if err != nil {
+		t.Fatalf("NewOAuthFlow: %v", err)
+	}
+
+	authURL, err := url.Parse(flow.buildAuthURL())
+	if err != nil {
+		t.Fatalf("parse authorize URL: %v", err)
+	}
+	if got := authURL.Query().Get("resource"); got != envURL {
+		t.Fatalf("authorize resource = %q, want %q", got, envURL)
+	}
+
+	if _, err := flow.exchangeCode("code"); err != nil {
+		t.Fatalf("exchangeCode: %v", err)
+	}
+	if _, err := flow.RefreshToken("rt"); err != nil {
+		t.Fatalf("RefreshToken: %v", err)
+	}
+	if len(seen) != 2 {
+		t.Fatalf("token endpoint saw %d requests, want 2", len(seen))
+	}
+}
+
 func TestOAuthFlowClientCredentials(t *testing.T) {
 	t.Run("posts the grant and returns the token", func(t *testing.T) {
 		flow, _ := NewOAuthFlow(DefaultOAuthConfig())
