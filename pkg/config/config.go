@@ -67,6 +67,16 @@ func StateDir() string          { return session.StateDir() }
 // sdk/session.ErrConfigNotFound.
 var ErrConfigNotFound = session.ErrConfigNotFound
 
+// ErrNoCurrentContext and ContextNotFoundError mark a missing context — see
+// sdk/session.
+var ErrNoCurrentContext = session.ErrNoCurrentContext
+
+type ContextNotFoundError = session.ContextNotFoundError
+
+// ConfigError marks a config that loaded but cannot be used as written — see
+// sdk/session.ConfigError.
+type ConfigError = session.ConfigError
+
 // Config loading and discovery.
 func FindLocalConfig() string                            { return session.FindLocalConfig() }
 func Load() (*Config, error)                             { return session.Load() }

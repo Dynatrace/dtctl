@@ -263,7 +263,7 @@ func (h *Handler) Get(ctx context.Context, extensionName string) (*ExtensionVers
 				case 404:
 					return nil, fmt.Errorf("extension %q not found", extensionName)
 				case 403:
-					return nil, fmt.Errorf("access denied to extension %q", extensionName)
+					return nil, fmt.Errorf("access denied to extension %q: %w", extensionName, err)
 				}
 			}
 			return nil, fmt.Errorf("failed to get extension: %w", err)
@@ -349,7 +349,7 @@ func (h *Handler) ActivateVersion(ctx context.Context, extensionName, version st
 			case http.StatusNotFound:
 				return nil, fmt.Errorf("extension %q or version %q not found", extensionName, version)
 			case http.StatusForbidden:
-				return nil, fmt.Errorf("access denied to extension %q", extensionName)
+				return nil, fmt.Errorf("access denied to extension %q: %w", extensionName, err)
 			}
 		}
 		return nil, fmt.Errorf("activate extension version: %w", err)
@@ -375,7 +375,7 @@ func (h *Handler) GetVersion(ctx context.Context, extensionName, version string)
 			case 404:
 				return nil, fmt.Errorf("extension %q version %q not found", extensionName, version)
 			case 403:
-				return nil, fmt.Errorf("access denied to extension %q", extensionName)
+				return nil, fmt.Errorf("access denied to extension %q: %w", extensionName, err)
 			}
 		}
 		return nil, fmt.Errorf("failed to get extension version: %w", err)
@@ -403,7 +403,7 @@ func (h *Handler) GetEnvironmentConfig(ctx context.Context, extensionName, versi
 			case 404:
 				return nil, fmt.Errorf("extension %q version %q has no environment configuration", extensionName, version)
 			case 403:
-				return nil, fmt.Errorf("access denied to extension %q", extensionName)
+				return nil, fmt.Errorf("access denied to extension %q: %w", extensionName, err)
 			}
 		}
 		return nil, fmt.Errorf("failed to get extension environment config: %w", err)
@@ -455,7 +455,7 @@ func (h *Handler) ListMonitoringConfigurations(ctx context.Context, extensionNam
 				case 404:
 					return nil, fmt.Errorf("extension %q not found", extensionName)
 				case 403:
-					return nil, fmt.Errorf("access denied to extension %q", extensionName)
+					return nil, fmt.Errorf("access denied to extension %q: %w", extensionName, err)
 				}
 			}
 			return nil, fmt.Errorf("failed to list monitoring configurations: %w", err)
@@ -516,7 +516,7 @@ func (h *Handler) GetMonitoringConfiguration(ctx context.Context, extensionName,
 			case 404:
 				return nil, fmt.Errorf("monitoring configuration %q not found for extension %q", configID, extensionName)
 			case 403:
-				return nil, fmt.Errorf("access denied to extension %q", extensionName)
+				return nil, fmt.Errorf("access denied to extension %q: %w", extensionName, err)
 			}
 		}
 		return nil, fmt.Errorf("failed to get monitoring configuration: %w", err)
@@ -552,7 +552,7 @@ func (h *Handler) CreateMonitoringConfiguration(ctx context.Context, extensionNa
 			case 404:
 				return nil, fmt.Errorf("extension %q not found", extensionName)
 			case 403:
-				return nil, fmt.Errorf("access denied to extension %q", extensionName)
+				return nil, fmt.Errorf("access denied to extension %q: %w", extensionName, err)
 			}
 		}
 		return nil, fmt.Errorf("failed to create monitoring configuration: %w", err)
@@ -580,7 +580,7 @@ func (h *Handler) UpdateMonitoringConfiguration(ctx context.Context, extensionNa
 			case 404:
 				return nil, fmt.Errorf("monitoring configuration %q not found for extension %q", configID, extensionName)
 			case 403:
-				return nil, fmt.Errorf("access denied to extension %q", extensionName)
+				return nil, fmt.Errorf("access denied to extension %q: %w", extensionName, err)
 			}
 		}
 		return nil, fmt.Errorf("failed to update monitoring configuration: %w", err)
@@ -613,7 +613,7 @@ func (h *Handler) Upload(ctx context.Context, fileName string, zipData []byte) (
 			case http.StatusBadRequest:
 				return nil, fmt.Errorf("invalid extension package: %w", err)
 			case http.StatusForbidden:
-				return nil, fmt.Errorf("access denied: insufficient permissions to upload extensions")
+				return nil, fmt.Errorf("access denied: insufficient permissions to upload extensions: %w", err)
 			case http.StatusConflict:
 				return nil, fmt.Errorf("extension version already exists: %w", err)
 			}
@@ -650,7 +650,7 @@ func (h *Handler) InstallFromHub(ctx context.Context, extensionName, version str
 			case http.StatusNotFound:
 				return nil, fmt.Errorf("hub extension %q not found", extensionName)
 			case http.StatusForbidden:
-				return nil, fmt.Errorf("access denied: insufficient permissions to install extensions")
+				return nil, fmt.Errorf("access denied: insufficient permissions to install extensions: %w", err)
 			case http.StatusConflict:
 				if version == "" {
 					return nil, fmt.Errorf("hub extension %q (latest version) is already installed", extensionName)
@@ -684,7 +684,7 @@ func (h *Handler) Download(ctx context.Context, extensionName, version string) (
 			case http.StatusNotFound:
 				return nil, fmt.Errorf("extension %q version %q not found", extensionName, version)
 			case http.StatusForbidden:
-				return nil, fmt.Errorf("access denied to extension %q", extensionName)
+				return nil, fmt.Errorf("access denied to extension %q: %w", extensionName, err)
 			}
 		}
 		return nil, fmt.Errorf("failed to download extension: %w", err)
@@ -710,7 +710,7 @@ func (h *Handler) DeleteMonitoringConfiguration(ctx context.Context, extensionNa
 			case 404:
 				return fmt.Errorf("monitoring configuration %q not found for extension %q", configID, extensionName)
 			case 403:
-				return fmt.Errorf("access denied to extension %q", extensionName)
+				return fmt.Errorf("access denied to extension %q: %w", extensionName, err)
 			}
 		}
 		return fmt.Errorf("failed to delete monitoring configuration: %w", err)
@@ -733,7 +733,7 @@ func (h *Handler) GetMonitoringConfigurationSchema(ctx context.Context, extensio
 			case http.StatusNotFound:
 				return nil, fmt.Errorf("extension %q version %q not found", extensionName, version)
 			case http.StatusForbidden:
-				return nil, fmt.Errorf("access denied to extension %q", extensionName)
+				return nil, fmt.Errorf("access denied to extension %q: %w", extensionName, err)
 			}
 		}
 		return nil, fmt.Errorf("failed to get monitoring configuration schema: %w", err)
@@ -755,7 +755,7 @@ func (h *Handler) GetActiveGateGroups(ctx context.Context, extensionName, versio
 			case http.StatusNotFound:
 				return nil, fmt.Errorf("extension %q version %q not found", extensionName, version)
 			case http.StatusForbidden:
-				return nil, fmt.Errorf("access denied to extension %q", extensionName)
+				return nil, fmt.Errorf("access denied to extension %q: %w", extensionName, err)
 			}
 		}
 		return nil, fmt.Errorf("failed to get active gate groups: %w", err)

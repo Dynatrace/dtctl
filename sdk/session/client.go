@@ -81,18 +81,18 @@ func NewClientFromConfig(cfg *Config, opts ...ClientOption) (*Client, error) {
 		// URL. Report the reference instead — an unset variable is the first
 		// thing a developer hits with a freshly cloned .dtctl.yaml.
 		if cfg.EnvironmentUnresolved(cfg.CurrentContext) {
-			return nil, fmt.Errorf(
+			return nil, &ConfigError{Err: fmt.Errorf(
 				"local config %q: context %q has environment %q, which did not resolve to a Dynatrace "+
 					"environment URL — the environment must be a literal URL, or a single variable "+
 					"reference holding the whole URL "+
 					"(e.g. environment: ${DT_ENVIRONMENT_URL} with "+
 					"DT_ENVIRONMENT_URL=https://abc12345.apps.dynatrace.com)",
-				cfg.LocalConfigPath(), cfg.CurrentContext, envURL)
+				cfg.LocalConfigPath(), cfg.CurrentContext, envURL)}
 		}
 		if err := urls.IsDynatraceEnvironmentOrigin(envURL); err != nil {
-			return nil, fmt.Errorf(
+			return nil, &ConfigError{Err: fmt.Errorf(
 				"local config %q: %w — use --config or DTCTL_CONFIG",
-				cfg.LocalConfigPath(), err)
+				cfg.LocalConfigPath(), err)}
 		}
 	}
 

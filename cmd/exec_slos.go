@@ -11,6 +11,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/resources/slo"
 	"github.com/Dynatrace/dtctl/pkg/safety"
 	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // execSLOCmd evaluates an SLO
@@ -101,13 +102,13 @@ Examples:
 			for {
 				select {
 				case <-ctx.Done():
-					return fmt.Errorf("timeout waiting for SLO evaluation to complete")
+					return httpclient.Timeoutf("timeout waiting for SLO evaluation to complete")
 				default:
 					result, err := handler.PollEvaluation(evaluationToken, timeoutMs)
 					if err != nil {
 						// Check if it's a timeout or other error
 						if ctx.Err() != nil {
-							return fmt.Errorf("timeout waiting for SLO evaluation to complete")
+							return httpclient.Timeoutf("timeout waiting for SLO evaluation to complete")
 						}
 						return err
 					}
@@ -132,7 +133,7 @@ Examples:
 					// responsive to cancellation instead of blocking through it.
 					select {
 					case <-ctx.Done():
-						return fmt.Errorf("timeout waiting for SLO evaluation to complete")
+						return httpclient.Timeoutf("timeout waiting for SLO evaluation to complete")
 					case <-time.After(pollInterval):
 					}
 					if pollInterval < maxPollInterval {

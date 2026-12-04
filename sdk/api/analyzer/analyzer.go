@@ -266,9 +266,9 @@ func (h *Handler) ExecuteAndWait(ctx context.Context, name string, input map[str
 	for {
 		if time.Since(startTime) > maxDuration {
 			if status != "" && status != StatusRunning {
-				return nil, fmt.Errorf("analyzer execution timed out after %d seconds, last status %q", maxWaitSeconds, status)
+				return nil, httpclient.Timeoutf("analyzer execution timed out after %d seconds, last status %q", maxWaitSeconds, status)
 			}
-			return nil, fmt.Errorf("analyzer execution timed out after %d seconds", maxWaitSeconds)
+			return nil, httpclient.Timeoutf("analyzer execution timed out after %d seconds", maxWaitSeconds)
 		}
 
 		select {

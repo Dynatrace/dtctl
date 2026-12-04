@@ -19,18 +19,18 @@ import (
 // runtime overrides like --context. This is used for configuration management commands.
 func loadConfigRaw(ctx context.Context) (*config.Config, error) {
 	if cfgFile(ctx) != "" {
-		return config.LoadFrom(cfgFile(ctx))
+		return configFile(config.LoadFrom(cfgFile(ctx)))
 	}
-	return config.Load()
+	return configFile(config.Load())
 }
 
 // loadRawConfig loads the configuration without expanding environment variables,
 // mirroring the path selection logic of LoadConfig/saveConfig.
 func loadRawConfig(ctx context.Context) (*config.Config, error) {
 	if cfgFile(ctx) != "" {
-		return config.LoadFromWithoutExpansion(cfgFile(ctx))
+		return configFile(config.LoadFromWithoutExpansion(cfgFile(ctx)))
 	}
-	return config.LoadWithoutExpansion()
+	return configFile(config.LoadWithoutExpansion())
 }
 
 // saveConfig saves configuration respecting the --config flag, DTCTL_CONFIG, and
@@ -55,7 +55,7 @@ func keyringCleanupAsWarning(ctx context.Context, err error) error {
 }
 
 func saveConfigTo(ctx context.Context, cfg *config.Config) error {
-	return cfg.SaveTo(configWritePath(ctx))
+	return configFileErr(cfg.SaveTo(configWritePath(ctx)))
 }
 
 // configWritePath is the file saveConfig writes: --config, else DTCTL_CONFIG,
@@ -110,7 +110,7 @@ func newConfigIfMissing(cfg *config.Config, err error) (*config.Config, error) {
 // load (applyLoginToConfig takes local from there). A mutate that needs the
 // local rules (token resolution, the safety ceiling) must use that first load.
 func updateConfigFile(ctx context.Context, path string, existed bool, mutate func(*config.Config) error) error {
-	loaded, err := config.LoadFromWithoutExpansion(path)
+	loaded, err := configFile(config.LoadFromWithoutExpansion(path))
 	if existed && errors.Is(err, config.ErrConfigNotFound) {
 		return fmt.Errorf("%s was removed while the command ran; not creating it again: %w", path, err)
 	}
@@ -121,7 +121,7 @@ func updateConfigFile(ctx context.Context, path string, existed bool, mutate fun
 	if err := mutate(cfg); err != nil {
 		return err
 	}
-	return keyringCleanupAsWarning(ctx, cfg.SaveTo(path))
+	return keyringCleanupAsWarning(ctx, configFileErr(cfg.SaveTo(path)))
 }
 
 // loadConfigForWrite loads the file a config-management command should modify.
@@ -132,7 +132,7 @@ func updateConfigFile(ctx context.Context, path string, existed bool, mutate fun
 // survives the round-trip too.
 func loadConfigForWrite(ctx context.Context, global bool) (*config.Config, error) {
 	if global {
-		return config.LoadFromWithoutExpansion(config.DefaultConfigPath())
+		return configFile(config.LoadFromWithoutExpansion(config.DefaultConfigPath()))
 	}
 	return loadConfigRaw(ctx)
 }
@@ -141,7 +141,7 @@ func loadConfigForWrite(ctx context.Context, global bool) (*config.Config, error
 // round-trips a single file.
 func saveConfigForWrite(ctx context.Context, cfg *config.Config, global bool) error {
 	if global {
-		return keyringCleanupAsWarning(ctx, cfg.Save())
+		return keyringCleanupAsWarning(ctx, configFileErr(cfg.Save()))
 	}
 	return saveConfig(ctx, cfg)
 }

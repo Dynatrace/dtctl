@@ -67,7 +67,7 @@ Error codes are stable identifiers that agents can match on programmatically:
 | `bad_request` | The API rejected the request shape (HTTP 400) | Fix the payload; don't retry unchanged |
 | `rate_limited` | Too many requests (HTTP 429) | Back off, then retry |
 | `server_error` | Dynatrace-side failure (HTTP 5xx) | Retry with backoff; escalate if persistent |
-| `timeout` | The operation timed out client-side | Narrow the request (timeframe, limit) and retry |
+| `timeout` | The operation timed out client-side: a deadline, a network timeout, or a wait (`--timeout`, a lock) that gave up | Narrow the request (timeframe, limit) and retry |
 | `query_failed` | The query ended in state `FAILED` | Don't retry unchanged; fix the query |
 | `query_cancelled` | The query was cancelled on the server | Retry if the cancellation was not intended |
 | `result_expired` | The query result expired, was consumed, or was cancelled before it was fetched (HTTP 410) | Run the same query again |
@@ -95,6 +95,10 @@ Error codes are stable identifiers that agents can match on programmatically:
 | `api_index_unavailable` | The environment publishes no machine-readable API index | Stop probing for specifications; use the native commands |
 | `api_spec_unavailable` | A listed API's specification could not be read | Don't retry; `dtctl get apis` still names the API |
 | `error` | Unclassified failure | Read `message`; treat as non-retryable |
+
+The code says what failed, never which words the message contains: a missing
+dashboard named `timeout-overview` is not a `timeout`, and a workflow named
+`team-config-sync` is not a `config_error`.
 
 `dtctl query` additionally passes the DQL API's own error type through as the code
 (lowercased), e.g. `unknown_data_object`. **Treat an unrecognised code as

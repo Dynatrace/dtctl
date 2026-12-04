@@ -438,7 +438,9 @@ var sessionScrubbedEnvVars = []string{
 func applyRunEnvironment(ctx context.Context, opts RunOptions) (cleanup func(), err error) {
 	if opts.Session != nil {
 		if err := opts.Session.validate(); err != nil {
-			return nil, err
+			// A Session the caller filled in wrongly: validation_error, by
+			// type rather than by the words of the message.
+			return nil, &invalidInputError{err: err}
 		}
 		if p := opts.Session.Profile; p != nil {
 			if v := opts.Env[config.ProfileEnvVar]; v != "" && v != p.Name {

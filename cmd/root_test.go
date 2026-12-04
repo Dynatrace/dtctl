@@ -7,10 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -18,6 +19,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/Dynatrace/dtctl/pkg/apply"
+	"github.com/Dynatrace/dtctl/pkg/auth"
 	"github.com/Dynatrace/dtctl/pkg/client"
 	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/diagnostic"
@@ -1239,52 +1241,7 @@ func TestErrorToDetail_HookRejectedErrorWrapped(t *testing.T) {
 	}
 }
 
-// --- classifyGenericError tests ---
-
-func TestClassifyGenericError(t *testing.T) {
-	tests := []struct {
-		name     string
-		err      error
-		wantCode string
-	}{
-		{"context error", errors.New("no active context configured"), "context_error"},
-		{"no context", errors.New("no context set"), "context_error"},
-		{"config error", errors.New("failed to load config"), "config_error"},
-		{"configuration error", errors.New("invalid configuration"), "config_error"},
-		{"timeout error", errors.New("operation timed out"), "timeout"},
-		{"timeout variant", errors.New("request timeout after 30s"), "timeout"},
-		{"validation error", errors.New("validation failed for field name"), "validation_error"},
-		{"invalid input", errors.New("invalid resource definition"), "validation_error"},
-		{"generic error", errors.New("something went wrong"), "error"},
-		{"empty error", errors.New(""), "error"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := classifyGenericError(context.Background(), tt.err)
-			if got != tt.wantCode {
-				t.Errorf("classifyGenericError(%q) = %q, want %q", tt.err, got, tt.wantCode)
-			}
-		})
-	}
-}
-
-// TestClassifyGenericError_DeadlineByType: a deadline whose wording names no
-// timeout is classified "timeout" on a concurrent invocation, where it races
-// the HTTP client timeout, and keeps its historical "error" everywhere else.
-func TestClassifyGenericError_DeadlineByType(t *testing.T) {
-	err := fmt.Errorf("failed to list documents: %w",
-		&url.Error{Op: "Get", URL: "https://env.example.test", Err: context.DeadlineExceeded})
-
-	if got := classifyGenericError(context.Background(), err); got != "error" {
-		t.Errorf("CLI/serialized: classifyGenericError = %q, want %q (unchanged)", got, "error")
-	}
-
-	ctx := withInvocation(context.Background(), &invocation{concurrent: true})
-	if got := classifyGenericError(ctx, err); got != "timeout" {
-		t.Errorf("concurrent: classifyGenericError = %q, want %q", got, "timeout")
-	}
-}
+// classifyGenericError: see TestClassifyGenericError_ByTypeNotMessage.
 
 // --- exitCodeForError tests ---
 
@@ -1376,28 +1333,28 @@ func TestIsURLRelatedError(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "fmt.Errorf access denied",
+			name: "message mentioning access denied",
 			err:  fmt.Errorf("access denied to workflow %q", "my-wf"),
-			want: true,
+			want: false,
 		},
 		{
-			name: "fmt.Errorf forbidden",
+			name: "message mentioning forbidden",
 			err:  fmt.Errorf("forbidden: insufficient permissions"),
-			want: true,
+			want: false,
 		},
 		{
-			name: "fmt.Errorf 403 status code",
+			name: "message mentioning 403",
 			err:  fmt.Errorf("request failed: status 403"),
+			want: false,
+		},
+		{
+			name: "connection refused",
+			err:  &net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)},
 			want: true,
 		},
 		{
-			name: "fmt.Errorf connection refused",
-			err:  fmt.Errorf("connection refused"),
-			want: true,
-		},
-		{
-			name: "fmt.Errorf no such host",
-			err:  fmt.Errorf("no such host"),
+			name: "no such host",
+			err:  &net.DNSError{Err: "no such host", Name: "env.example.invalid", IsNotFound: true},
 			want: true,
 		},
 		{
@@ -1406,8 +1363,8 @@ func TestIsURLRelatedError(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "wrapped access denied",
-			err:  fmt.Errorf("failed to get workflows: %w", fmt.Errorf("access denied to workflow %q", "my-wf")),
+			name: "wrapped 403",
+			err:  fmt.Errorf("failed to get workflows: %w", httpclient.NewAPIError(403, "forbidden", "")),
 			want: true,
 		},
 	}
@@ -1440,18 +1397,18 @@ func TestIsTokenRefreshError(t *testing.T) {
 		},
 		{
 			name: "compact storage refresh failure",
-			err:  fmt.Errorf("failed to refresh token from compact storage: %w", fmt.Errorf("failed to refresh token: token refresh failed: 400 Bad Request - {\"error\":\"invalid_grant\"}")),
+			err:  &auth.TokenRefreshError{Op: "failed to refresh token from compact storage", Err: &auth.TokenRefreshError{Op: "failed to refresh token", Err: errors.New("400 Bad Request")}},
 			want: true,
 		},
 		{
 			name: "token expired and refresh failed",
-			err:  fmt.Errorf("token expired and refresh failed: %w", fmt.Errorf("failed to refresh token: some error")),
+			err:  &auth.TokenRefreshError{Op: "token expired and refresh failed", Err: errors.New("some error")},
 			want: true,
 		},
 		{
-			name: "simple refresh failure",
+			name: "message mentioning a refresh failure",
 			err:  fmt.Errorf("failed to refresh token: some error"),
-			want: true,
+			want: false,
 		},
 		{
 			name: "unrelated auth error",
@@ -1488,12 +1445,12 @@ func TestGetAuthHintsForError(t *testing.T) {
 		},
 		{
 			name:      "token refresh error returns login hint",
-			err:       fmt.Errorf("failed to refresh token from compact storage: failed to refresh token: token refresh failed: 400 Bad Request"),
+			err:       &auth.TokenRefreshError{Op: "failed to refresh token from compact storage", Err: errors.New("400 Bad Request")},
 			wantHints: true,
 		},
 		{
 			name:      "expired token returns login hint",
-			err:       fmt.Errorf("token expired and refresh failed: some error"),
+			err:       fmt.Errorf("get token: %w", &auth.TokenRefreshError{Op: "token expired and refresh failed", Err: errors.New("some error")}),
 			wantHints: true,
 		},
 	}

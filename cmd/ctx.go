@@ -311,7 +311,7 @@ func useContext(ctx context.Context, name string) error {
 	}
 
 	if !found {
-		return fmt.Errorf("context %q not found", name)
+		return &config.ContextNotFoundError{Name: name}
 	}
 
 	cfg.CurrentContext = name
@@ -340,7 +340,7 @@ func describeContext(ctx context.Context, name string) error {
 	}
 
 	if found == nil {
-		return fmt.Errorf("context %q not found", name)
+		return &config.ContextNotFoundError{Name: name}
 	}
 
 	isCurrent := found.Name == cfg.CurrentContext
@@ -594,7 +594,7 @@ func deleteContext(cmd *cobra.Command, name string, deleteCredential bool) error
 	}
 
 	if !found {
-		return fmt.Errorf("context %q not found", name)
+		return &config.ContextNotFoundError{Name: name}
 	}
 
 	// Validated ahead of the dry-run return so a preview reports the same
