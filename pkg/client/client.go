@@ -9,6 +9,7 @@ package client
 
 import (
 	"context"
+	"time"
 
 	"github.com/go-resty/resty/v2"
 	"go.opentelemetry.io/otel"
@@ -36,12 +37,35 @@ func dtctlIdentity() session.ClientOption {
 // NewFromConfig creates a client for the config's current context with
 // OAuth-aware token resolution and re-resolution on 401.
 func NewFromConfig(cfg *config.Config) (*Client, error) {
-	return session.NewClientFromConfig(cfg, dtctlIdentity())
+	return withTestBackoff(session.NewClientFromConfig(cfg, dtctlIdentity()))
 }
 
 // New creates a new client with base URL and token.
 func New(baseURL, token string) (*Client, error) {
-	return session.NewClient(baseURL, token, dtctlIdentity())
+	return withTestBackoff(session.NewClient(baseURL, token, dtctlIdentity()))
+}
+
+// testBackoff, when non-zero, replaces the retry wait times of every client
+// this package builds. Only ShortenRetryBackoffForTesting sets it.
+var testBackoff struct{ wait, maxWait time.Duration }
+
+// ShortenRetryBackoffForTesting cuts the retry wait of every client built
+// afterwards to a few milliseconds, keeping the retry count and conditions.
+// Tests that drive whole commands against an unroutable host or an untrusted
+// TLS stand-in otherwise spend 5-17s per request in the 1s→10s backoff. Call
+// it from TestMain, before any test runs: it is not safe to change while
+// clients are being built.
+func ShortenRetryBackoffForTesting() {
+	testBackoff.wait = time.Millisecond
+	testBackoff.maxWait = 5 * time.Millisecond
+}
+
+func withTestBackoff(c *Client, err error) (*Client, error) {
+	if err != nil || testBackoff.wait == 0 {
+		return c, err
+	}
+	c.HTTP().SetRetryWaitTime(testBackoff.wait).SetRetryMaxWaitTime(testBackoff.maxWait)
+	return c, nil
 }
 
 // NewForTesting creates a client with retries disabled, suitable for unit tests
