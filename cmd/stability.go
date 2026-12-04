@@ -583,8 +583,11 @@ func blockBelowFloorFlags(cmd, root *cobra.Command, path string, p stability.Pol
 		return // flags are the command's own business; nothing to check
 	}
 	blocked := make(map[string]stability.Level)
+	// The command's level is the same for every flag, and Effective walks the
+	// ancestors: resolve it once, not once per flag.
+	cmdLevel := stability.Effective(cmd)
 	consider := func(f *pflag.Flag, own stability.Level) {
-		lvl := session.Weakest(stability.Effective(cmd), own)
+		lvl := session.Weakest(cmdLevel, own)
 		if p.AllowsFlag(path, f.Name, lvl, own) {
 			return
 		}
@@ -638,13 +641,17 @@ func blockBelowFloorFlags(cmd, root *cobra.Command, path string, p stability.Pol
 // permanently into this command's own flag set. These stages run on every
 // invocation, so that merge would be a global side effect of rendering help.
 func visitInheritedFlags(cmd *cobra.Command, fn func(*pflag.Flag)) {
-	seen := map[string]bool{}
-	cmd.Flags().VisitAll(func(f *pflag.Flag) { seen[f.Name] = true })
-
+	// Names a nearer ancestor already declared persistently. The command's own
+	// flags are checked with Lookup rather than copied in here: this runs for
+	// every command on every invocation, and the copy was most of its cost.
+	var seen map[string]bool
 	for parent := cmd.Parent(); parent != nil; parent = parent.Parent() {
 		parent.PersistentFlags().VisitAll(func(f *pflag.Flag) {
-			if seen[f.Name] {
+			if seen[f.Name] || cmd.Flags().Lookup(f.Name) != nil {
 				return // shadowed by this command, or by a nearer ancestor
+			}
+			if seen == nil {
+				seen = map[string]bool{}
 			}
 			seen[f.Name] = true
 			fn(f)
