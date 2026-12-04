@@ -50,10 +50,20 @@ jobs:
         shell: bash
         run: go vet ./...
 
+      # The race detector and coverage instrumentation run on ubuntu only: they
+      # roughly triple the test time, and the race reports and the coverage
+      # threshold do not depend on the OS. macOS and Windows still run every
+      # test, for the platform-specific code paths.
       - name: Run tests
         shell: bash
-        run: go test -race -coverprofile=coverage.txt -covermode=atomic `go list ./... | grep -v ./pkg/proto/livedebugger`
-        
+        run: |
+          pkgs=$(go list ./... | grep -v ./pkg/proto/livedebugger)
+          if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
+            go test -race -coverprofile=coverage.txt -covermode=atomic $pkgs
+          else
+            go test $pkgs
+          fi
+
       - name: Enforce coverage threshold
         if: matrix.os == 'ubuntu-latest'
         shell: bash

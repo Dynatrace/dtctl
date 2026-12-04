@@ -13,6 +13,7 @@ import (
 
 	"github.com/Dynatrace/dtctl/pkg/aidetect"
 	"github.com/Dynatrace/dtctl/pkg/auth"
+	"github.com/Dynatrace/dtctl/pkg/client"
 	"github.com/Dynatrace/dtctl/pkg/config"
 )
 
@@ -83,6 +84,9 @@ func envWithout(environ []string, name string) []string {
 }
 
 func TestMain(m *testing.M) {
+	// Commands driven at unroutable or untrusted hosts would otherwise sit in
+	// the HTTP client's 1s→10s retry backoff.
+	client.ShortenRetryBackoffForTesting()
 	for _, name := range aidetect.EnvVars() {
 		if err := os.Unsetenv(name); err != nil {
 			panic(err)
