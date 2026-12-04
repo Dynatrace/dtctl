@@ -34,8 +34,8 @@ a comma or spaces: 'city = "Paris, TX",Austin'.
   DATE_TIME  before  after  between
   any type   exists  !exists
 
-Times (DATE_TIME values and --rollout): now, +30m / +2h / +1d, RFC 3339 with
-a zone, or Unix seconds.`
+Times (DATE_TIME values and --rollout): now, an offset (+30m, +2h, +1d, +2w,
++1mo, +1y), RFC 3339 with a zone, or Unix seconds.`
 
 // fmRuleArgHelp explains the <rule> argument of update and delete.
 const fmRuleArgHelp = `<rule> is a position from 1, as 'dtctl get fm feature-targeting' shows it, or
@@ -226,7 +226,7 @@ Examples:
   dtctl create fm targeting-rule new-checkout -s production --variant on \
     --bucketing-key account.id --rollout now=10 --rollout +7d=100,linear
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := requireFMStage(cmd, stage)
 			if err != nil {
@@ -313,7 +313,7 @@ Examples:
   dtctl update fm targeting-rule new-checkout a93d07e1 -s production --rollout now=0
   dtctl update fm targeting-rule new-checkout 2 -s production --move-to 1
 `,
-		Args: cobra.ExactArgs(2),
+		Args: fmArgs(cobra.ExactArgs(2)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Clearing leaves no row to remove or change values in, so those
 			// flags would fail on the rule's rows instead of saying why.
@@ -415,7 +415,7 @@ Examples:
   # Remove every rule in a stage
   dtctl delete fm targeting-rule new-checkout --stage staging --all
 `,
-		Args: cobra.RangeArgs(1, 2),
+		Args: fmArgs(cobra.RangeArgs(1, 2)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			s, err := requireFMStage(cmd, stage)
@@ -503,7 +503,7 @@ unchanged, ids included, with the version it read.
 Examples:
   dtctl %[2]s fm feature-targeting new-checkout --stage production
 `, state, verb),
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := requireFMStage(cmd, stage)
 			if err != nil {

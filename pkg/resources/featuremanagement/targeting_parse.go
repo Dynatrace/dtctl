@@ -412,7 +412,7 @@ func conditionValueKey(vt sdkfm.ConditionValueType, v any) string {
 	return formatConditionValue(vt, v)
 }
 
-var offsetPattern = regexp.MustCompile(`^\+([0-9]+)([smhd])$`)
+var offsetPattern = regexp.MustCompile(`^\+([0-9]+)(s|m|h|d|w|mo|y)$`)
 
 // timestampLayouts are the zoned forms a rollout or DATE_TIME value accepts:
 // minutes, seconds, or fractional seconds.
@@ -422,8 +422,9 @@ var timestampLayouts = []string{"2006-01-02T15:04Z07:00", time.RFC3339, time.RFC
 var zonelessLayouts = []string{"2006-01-02T15:04", "2006-01-02T15:04:05", "2006-01-02"}
 
 // ParseTimeSpec reads a point in time: a timestamp with an explicit zone,
-// Unix seconds, `now`, or an offset from now (+30m, +2h, +1d; a day is 24
-// hours). A timestamp without a zone is an error rather than being read in
+// Unix seconds, `now`, or an offset from now (+30m, +2h, +1d, +2w, +1mo,
+// +1y; a day is 24 hours, m is minutes, and mo and y are calendar months
+// and years). A timestamp without a zone is an error rather than being read in
 // the machine's local time, and 13 or more digits are taken to be
 // milliseconds by mistake.
 func ParseTimeSpec(s string, now time.Time) (time.Time, error) {
@@ -436,7 +437,13 @@ func ParseTimeSpec(s string, now time.Time) (time.Time, error) {
 		if err != nil {
 			return time.Time{}, fmt.Errorf("invalid offset %q", s)
 		}
-		unit := map[string]time.Duration{"s": time.Second, "m": time.Minute, "h": time.Hour, "d": 24 * time.Hour}[m[2]]
+		switch m[2] {
+		case "mo":
+			return now.UTC().AddDate(0, n, 0), nil
+		case "y":
+			return now.UTC().AddDate(n, 0, 0), nil
+		}
+		unit := map[string]time.Duration{"s": time.Second, "m": time.Minute, "h": time.Hour, "d": 24 * time.Hour, "w": 7 * 24 * time.Hour}[m[2]]
 		return now.UTC().Add(time.Duration(n) * unit), nil
 	}
 	if isDigits(s) {
@@ -459,7 +466,7 @@ func ParseTimeSpec(s string, now time.Time) (time.Time, error) {
 			return time.Time{}, fmt.Errorf("time %q has no zone: add Z for UTC (%sZ) or an offset like +01:00", s, s)
 		}
 	}
-	return time.Time{}, fmt.Errorf("invalid time %q: want a timestamp with a zone (2026-12-01T09:00Z), Unix seconds, now, or an offset like +30m, +2h, +1d", s)
+	return time.Time{}, fmt.Errorf("invalid time %q: want a timestamp with a zone (2026-12-01T09:00Z), Unix seconds, now, or an offset like +30m, +2h, +1d, +2w, +1mo, +1y", s)
 }
 
 func isDigits(s string) bool {
