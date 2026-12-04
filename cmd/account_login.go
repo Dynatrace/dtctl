@@ -38,10 +38,14 @@ Dynatrace Account Management console (myaccount.dynatrace.com).`,
 			uuidFlag, _ := cmd.Flags().GetString("account-uuid")
 			timeout, _ := cmd.Flags().GetDuration("timeout")
 
+			// The account-uuid is written back after the browser wait; configPath
+			// pins the file it goes to (see updateConfigFile).
+			configPath := configWritePath(cmdContext(cmd))
 			cfg, err := loadConfig(cmdContext(cmd))
 			if err != nil {
 				return err
 			}
+			contextName := cfg.CurrentContext
 			ctx, err := cfg.CurrentContextObj()
 			if err != nil {
 				return err
@@ -55,7 +59,10 @@ Dynatrace Account Management console (myaccount.dynatrace.com).`,
 				return fmt.Errorf("account UUID required for environment %q: pass --account-uuid, set DTCTL_ACCOUNT_UUID, or add account-uuid to the current context", extractEnvironmentID(ctx.Environment))
 			}
 
-			oauthConfig := auth.AccountOAuthConfig(env, ctx.SafetyLevel, accountUUID)
+			// Request the scopes of the level dtctl enforces for the context,
+			// which for a project .dtctl.yaml is clamped to what the global
+			// config grants its token, not the level the context declares.
+			oauthConfig := auth.AccountOAuthConfig(env, cfg.EffectiveSafetyLevelFor(ctx), accountUUID)
 
 			// Ensure token storage is available (mirrors auth login).
 			if keyringErr := authCheckKeyringFunc(); keyringErr != nil {
@@ -80,7 +87,7 @@ Dynatrace Account Management console (myaccount.dynatrace.com).`,
 			output.FprintInfo(currentStderr(cmdContext(cmd)), "Account UUID: %s", accountUUID)
 			output.FprintInfo(currentStderr(cmdContext(cmd)), "Starting account OAuth flow (browser will open)...")
 
-			flow, err := auth.NewOAuthFlow(oauthConfig)
+			flow, err := authNewOAuthFlowFunc(oauthConfig)
 			if err != nil {
 				return fmt.Errorf("failed to initialize OAuth: %w", err)
 			}
@@ -88,7 +95,7 @@ Dynatrace Account Management console (myaccount.dynatrace.com).`,
 			flowCtx, cancel := context.WithTimeout(cmdContext(cmd), timeout)
 			defer cancel()
 
-			tokens, err := flow.Start(flowCtx)
+			tokens, err := authBrowserFlowFunc(flowCtx, flow)
 			if err != nil {
 				return fmt.Errorf("authentication failed: %w", err)
 			}
@@ -106,12 +113,19 @@ Dynatrace Account Management console (myaccount.dynatrace.com).`,
 
 			// Persist the UUID so follow-up commands find the keyring entry without
 			// requiring --account-uuid or DTCTL_ACCOUNT_UUID each time.
+			// The file is read again, so changes made during the browser wait
+			// survive, and written back to the file it was loaded from.
 			if ctx.AccountUUID == "" {
-				if nc, err := cfg.GetContext(cfg.CurrentContext); err == nil {
-					nc.Context.AccountUUID = accountUUID
-					if saveErr := keyringCleanupAsWarning(cmdContext(cmd), cfg.Save()); saveErr != nil {
-						output.FprintWarning(currentStderr(cmdContext(cmd)), "Could not persist account-uuid to context: %v", saveErr)
+				saveErr := updateConfigFile(cmdContext(cmd), configPath, true, func(fresh *config.Config) error {
+					nc, err := fresh.GetContext(contextName)
+					if err != nil {
+						return err
 					}
+					nc.Context.AccountUUID = accountUUID
+					return nil
+				})
+				if saveErr != nil {
+					output.FprintWarning(currentStderr(cmdContext(cmd)), "Could not persist account-uuid to context: %v", saveErr)
 				}
 			}
 

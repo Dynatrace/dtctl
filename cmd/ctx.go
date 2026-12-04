@@ -473,9 +473,9 @@ func setContext(ctx context.Context, name string, s contextSettings) error {
 	if safetyLevel != "" && !config.SafetyLevel(safetyLevel).IsValid() {
 		return &invalidInputError{err: fmt.Errorf("invalid safety level %q (valid values: %s)", safetyLevel, validSafetyLevelList())}
 	}
-	cfg, err := loadConfigForWrite(ctx, global)
+	cfg, err := newConfigIfMissing(loadConfigForWrite(ctx, global))
 	if err != nil {
-		cfg = config.NewConfig()
+		return err
 	}
 
 	// Check if this is an update

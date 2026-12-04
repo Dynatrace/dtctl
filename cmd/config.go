@@ -55,20 +55,73 @@ func keyringCleanupAsWarning(ctx context.Context, err error) error {
 }
 
 func saveConfigTo(ctx context.Context, cfg *config.Config) error {
+	return cfg.SaveTo(configWritePath(ctx))
+}
+
+// configWritePath is the file saveConfig writes: --config, else DTCTL_CONFIG,
+// else a discovered .dtctl.yaml, else the global config.
+func configWritePath(ctx context.Context) string {
 	if cfgFile(ctx) != "" {
-		return cfg.SaveTo(cfgFile(ctx))
+		return cfgFile(ctx)
 	}
 	// An explicit config named in the environment is trusted like --config and
 	// short-circuits local discovery, so writes must target it too.
 	if envPath := getenv(ctx, config.EnvConfig); envPath != "" {
-		return cfg.SaveTo(envPath)
+		return envPath
 	}
 	// If a local config exists, save to it
 	if local := config.FindLocalConfig(); local != "" {
-		return cfg.SaveTo(local)
+		return local
 	}
 	// Fall back to default global location
-	return cfg.Save()
+	return config.DefaultConfigPath()
+}
+
+// newConfigIfMissing is the error handling for a load whose result a command
+// is about to modify and save. Only a missing file starts a new config; any
+// other load error (unreadable file, YAML syntax error, a schema version from
+// a newer dtctl) is returned, because saving would replace every context and
+// setting in a file that is there but could not be read.
+func newConfigIfMissing(cfg *config.Config, err error) (*config.Config, error) {
+	if err == nil {
+		return cfg, nil
+	}
+	if errors.Is(err, config.ErrConfigNotFound) {
+		return config.NewConfig(), nil
+	}
+	return nil, fmt.Errorf("failed to load config: %w", err)
+}
+
+// updateConfigFile reads the file at path again, without expanding ${VAR}
+// references, applies mutate to it and saves it back to the same path. A
+// command that waits between its load and its save (a browser login) uses it
+// so that changes made to the file in the meantime survive and the write lands
+// in the file the command started from, even if discovery would now pick
+// another one.
+//
+// existed says the file was there when the command read it. Such a file that
+// is gone by now was removed on purpose (a project .dtctl.yaml taken out of the
+// working tree), so it is not created again with only this command's changes.
+//
+// The file is read as a trusted one even when it is an auto-discovered
+// .dtctl.yaml: it is not marked local. That is safe because nothing on this
+// path reads a local-only rule: SaveTo writes the values as they were read, and
+// mutate gets the raw values plus whatever the caller learned at its first
+// load (applyLoginToConfig takes local from there). A mutate that needs the
+// local rules (token resolution, the safety ceiling) must use that first load.
+func updateConfigFile(ctx context.Context, path string, existed bool, mutate func(*config.Config) error) error {
+	loaded, err := config.LoadFromWithoutExpansion(path)
+	if existed && errors.Is(err, config.ErrConfigNotFound) {
+		return fmt.Errorf("%s was removed while the command ran; not creating it again: %w", path, err)
+	}
+	cfg, err := newConfigIfMissing(loaded, err)
+	if err != nil {
+		return err
+	}
+	if err := mutate(cfg); err != nil {
+		return err
+	}
+	return keyringCleanupAsWarning(ctx, cfg.SaveTo(path))
 }
 
 // loadConfigForWrite loads the file a config-management command should modify.
@@ -396,9 +449,9 @@ func newConfigSetCredentialsCmd() *cobra.Command {
 			token, _ := cmd.Flags().GetString("token")
 			global, _ := cmd.Flags().GetBool("global")
 
-			cfg, err := loadConfigForWrite(cmdContext(cmd), global)
+			cfg, err := newConfigIfMissing(loadConfigForWrite(cmdContext(cmd), global))
 			if err != nil {
-				cfg = config.NewConfig()
+				return err
 			}
 
 			if err := cfg.SetToken(name, token); err != nil {
@@ -557,10 +610,9 @@ Supported keys:
 			key := args[0]
 			value := args[1]
 
-			cfg, err := loadConfigRaw(cmdContext(cmd))
+			cfg, err := newConfigIfMissing(loadConfigRaw(cmdContext(cmd)))
 			if err != nil {
-				// Create new config if it doesn't exist
-				cfg = config.NewConfig()
+				return err
 			}
 
 			switch {

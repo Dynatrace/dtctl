@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -3639,5 +3640,26 @@ contexts:
 				t.Errorf("IgnoredUsageTracking() = %v, want %v", got, tc.wantIgnored)
 			}
 		})
+	}
+}
+
+// TestLoadFrom_MissingFileIsErrConfigNotFound: writers start a new config only
+// after this error, so it must mark a missing file and nothing else.
+func TestLoadFrom_MissingFileIsErrConfigNotFound(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := LoadFrom(filepath.Join(dir, "absent.yaml")); !errors.Is(err, ErrConfigNotFound) {
+		t.Errorf("missing file: err = %v, want ErrConfigNotFound", err)
+	}
+	for name, content := range map[string]string{
+		"newer schema": "apiVersion: v2\nkind: Config\n",
+		"YAML error":   "apiVersion: v1\ncontexts: [\n",
+	} {
+		path := filepath.Join(dir, strings.ReplaceAll(name, " ", "-")+".yaml")
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadFrom(path); err == nil || errors.Is(err, ErrConfigNotFound) {
+			t.Errorf("%s: err = %v, want a load error that is not ErrConfigNotFound", name, err)
+		}
 	}
 }
