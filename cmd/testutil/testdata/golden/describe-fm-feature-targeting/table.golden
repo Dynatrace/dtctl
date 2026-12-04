@@ -16,7 +16,7 @@ Last Modified: 2026-11-03 14:30:00 by 00000000-0000-4000-8000-0000000000a2
    Rollout:     10% at 2026-11-24 21:00Z
                 50% at 2026-11-25 21:00Z (linear)
                 100% at 2026-11-27 21:00Z
-   Now:         100% (complete)
+   Now:         ████████████████████ 100% (complete)
    Bucketing:   account.id
 
 3  0c4e8a72

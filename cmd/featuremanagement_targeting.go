@@ -263,7 +263,9 @@ func printFMTargetingDescribe(w io.Writer, ft *featuremanagement.FeatureTargetin
 					cont(featuremanagement.FormatRolloutStep(s))
 				}
 			}
-			line("Now:", featuremanagement.FormatRolloutNow(r.Rollout, time.Now()))
+			now := time.Now()
+			pct, _ := featuremanagement.RolloutPercentAt(r.Rollout, now)
+			line("Now:", output.RenderGradientBar(pct, 100, 20)+" "+featuremanagement.FormatRolloutNow(r.Rollout, now))
 		}
 		if r.BucketingKey != "" {
 			line("Bucketing:", r.BucketingKey)
