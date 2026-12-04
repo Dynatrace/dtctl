@@ -44,7 +44,7 @@ func resolveKeyOrName[T any](kind, keyOrName string, get func(key string) (T, er
 	}
 	switch len(matches) {
 	case 0:
-		return zero, fmt.Errorf("%s %q not found (no %s has that key or name)", kind, keyOrName, kind)
+		return zero, notFound("%s %q not found (no %s has that key or name)", kind, keyOrName, kind)
 	case 1:
 		return matches[0], nil
 	default:

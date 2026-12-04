@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/output"
 	"github.com/Dynatrace/dtctl/pkg/resources/featuremanagement"
 	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/pkg/suggest"
 )
 
 // Feature Management is one development feature: a single opt-in must grant
@@ -184,7 +186,7 @@ func TestDescribeFMReleaseStageTableGolden(t *testing.T) {
 	var buf bytes.Buffer
 	printFMReleaseStageDescribe(&buf, "checkout", &featuremanagement.ReleaseStage{
 		Key: "production", Name: "Production", Description: "Customer-facing traffic",
-		Type: "PRODUCTION", Guarded: &on, GuardedDisplay: "on", DisplayOrder: 2, Version: 3,
+		Type: "PRODUCTION", Guarded: &on, GuardedDisplay: "on", DisplayOrder: 2, OrderDisplay: 2, Version: 3,
 		ModificationInfo: featuremanagement.ModificationInfo{
 			CreatedBy: "00000000-0000-4000-8000-0000000000a1", CreatedTime: created,
 			LastModifiedBy: "00000000-0000-4000-8000-0000000000a2", LastModifiedTime: modified,
@@ -436,5 +438,58 @@ func TestGetFMFeatureTargetingDocuments(t *testing.T) {
 	}
 	if out := buf.String(); !strings.HasPrefix(out, "[") || strings.Count(out, `"kind": "feature-management/feature-targeting"`) != 2 {
 		t.Errorf("json =\n%s", out)
+	}
+}
+
+// A resource another verb's fm group has, or an old name, is answered with
+// the command that does the job, in both the message and the agent's
+// runnable suggestion; a flag the wrong resource would have taken does not
+// hide it.
+func TestFMResourceHints(t *testing.T) {
+	applyDevelopmentRegistration(map[string]bool{config.DevelopmentAll: true})
+	t.Cleanup(func() { applyDevelopmentRegistration(nil) })
+
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"describe", "fm", "sdk-key"}, "dtctl get fm sdk-keys"},
+		{[]string{"get", "fm", "targeting-rules", "new-checkout"}, "dtctl get fm feature-targeting new-checkout"},
+		{[]string{"get", "fm", "targeting-rule"}, "dtctl get fm feature-targeting <feature>"},
+	}
+	for _, tc := range cases {
+		group, rest, err := rootCmd.Find(tc.args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = requireSubcommand(group, rest)
+		var cmdErr *suggest.CommandError
+		if !errors.As(err, &cmdErr) || !slices.Equal(cmdErr.Runnable, []string{tc.want}) || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%v: err = %v (%+v)", tc.args, err, cmdErr)
+		}
+	}
+
+	group, _, _ := rootCmd.Find([]string{"get", "fm"})
+	flagErr := group.ParseFlags([]string{"targeting-rules", "new-checkout", "-s", "dev"})
+	err := enhanceFlagError(group, flagErr)
+	if !strings.Contains(err.Error(), "dtctl get fm feature-targeting new-checkout") {
+		t.Errorf("a wrong resource with a -s flag: %v", err)
+	}
+}
+
+// Without the opt-in, `get fm` is a disabled development command: explained
+// to a caller who already knows the mechanism, an unknown resource to
+// everyone else.
+func TestFMDisabledGroupExplainsItself(t *testing.T) {
+	applyDevelopmentRegistration(nil)
+	err := requireSubcommand(getCmd, []string{"fm", "projects"})
+	var devErr *DevelopmentError
+	if got := classifyCommandLineError(rootCmd, getCmd, err, true); !errors.As(got, &devErr) ||
+		devErr.Command != "get feature-management" || devErr.Feature != featureManagementDevelopmentFeature {
+		t.Errorf("signposted: %v", got)
+	}
+	var cmdErr *suggest.CommandError
+	if got := classifyCommandLineError(rootCmd, getCmd, err, false); errors.As(got, &devErr) || !errors.As(got, &cmdErr) {
+		t.Errorf("not signposted: %T %v", got, got)
 	}
 }

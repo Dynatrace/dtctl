@@ -320,6 +320,14 @@ func (h *Handler) ListFeatureTargeting(projectKey, featureKeyOrName string) ([]F
 		return nil, err
 	}
 	items := list.Items
+	if len(items) == 0 {
+		// The list answers 200 for a feature nobody has, and every feature
+		// has targeting in every stage; an empty list is a missing feature
+		// (or a project without stages), which only a lookup tells apart.
+		if _, err := h.GetFeature(projectKey, featureKeyOrName); err != nil {
+			return nil, err
+		}
+	}
 	order := map[string]int{}
 	if stages, err := h.ListReleaseStages(projectKey); err == nil {
 		for i, s := range stages {

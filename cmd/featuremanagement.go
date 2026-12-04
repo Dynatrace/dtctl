@@ -1,13 +1,18 @@
 package cmd
 
 import (
+	"errors"
+	"fmt"
 	"io"
+	"net/http"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/output"
 	"github.com/Dynatrace/dtctl/pkg/resources/featuremanagement"
+	"github.com/Dynatrace/dtctl/pkg/suggest"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // featureManagementDevelopmentFeature is the opt-in key for the Feature
@@ -40,6 +45,47 @@ func newFMGroupCmd(short string) *cobra.Command {
 	return c
 }
 
+// explainFMNotFound makes every resource under an fm group explain the API's
+// 404 for a project or release stage that does not exist: the API names the
+// entity the path addresses ("Entity 'ReleaseStageTargeting' with identifier
+// ..."), not the --project or --stage that is wrong. Call it last in a group's
+// constructor, once every resource is added.
+func explainFMNotFound(group *cobra.Command) *cobra.Command {
+	for _, leaf := range group.Commands() {
+		if leaf.HasSubCommands() {
+			explainFMNotFound(leaf)
+			continue
+		}
+		run := leaf.RunE
+		if run == nil {
+			continue
+		}
+		leaf.RunE = func(cmd *cobra.Command, args []string) error {
+			err := run(cmd, args)
+			var apiErr *httpclient.APIError
+			if err == nil || !errors.As(err, &apiErr) ||
+				(apiErr.StatusCode != http.StatusNotFound && apiErr.StatusCode != http.StatusBadRequest) {
+				return err
+			}
+			ctx := cmdContext(cmd)
+			cfg, c, cerr := setupClient(ctx)
+			if cerr != nil {
+				return err
+			}
+			project, perr := resolveFMProject(cmd, cfg)
+			if perr != nil {
+				return err
+			}
+			var stage string
+			if f := cmd.Flags().Lookup(fmStageFlag); f != nil && f.Changed && f.Value.Type() == "string" {
+				stage = f.Value.String()
+			}
+			return featuremanagement.NewHandler(c).ExplainNotFound(err, project, stage)
+		}
+	}
+	return group
+}
+
 var getFMCmd = newGetFMCmd()
 
 func newGetFMCmd() *cobra.Command {
@@ -51,7 +97,7 @@ func newGetFMCmd() *cobra.Command {
 	c.AddCommand(newGetFMContextAttributesCmd())
 	c.AddCommand(newGetFMSDKKeysCmd())
 	c.AddCommand(newGetFMOverridesCmd())
-	return c
+	return explainFMNotFound(c)
 }
 
 var describeFMCmd = newDescribeFMCmd()
@@ -64,7 +110,7 @@ func newDescribeFMCmd() *cobra.Command {
 	c.AddCommand(newDescribeFMFeatureTargetingCmd())
 	c.AddCommand(newDescribeFMContextAttributeCmd())
 	c.AddCommand(newDescribeFMOverridesCmd())
-	return c
+	return explainFMNotFound(c)
 }
 
 func init() {
@@ -188,4 +234,74 @@ func printFMProjectDescribe(w io.Writer, p *featuremanagement.Project) {
 	if p.ResourceContext != nil && len(p.ResourceContext.Operations) > 0 {
 		output.FprintDescribeKV(w, "Operations:", kw, "%s", strings.Join(p.ResourceContext.Operations, ", "))
 	}
+}
+
+// fmResourceTip is a resource name callers try under one verb's fm group
+// that the group does not have, and the command that does the job.
+type fmResourceTip struct {
+	// line is the command to run; %[1]s is the caller's first argument after
+	// the resource, or a placeholder naming it.
+	line string
+	// why says where the job lives.
+	why string
+	// arg names the argument line takes, shown when the caller gave none.
+	arg string
+}
+
+// fmResourceHints maps "<verb> <resource>" to its hint. Each verb's group
+// carries only its own resources, so a resource from another verb's group
+// (or an old name) would otherwise get an edit-distance guess.
+var fmResourceHints = map[string]fmResourceTip{
+	"describe sdk-key":    {line: "dtctl get fm sdk-keys", why: "SDK keys are listed, not described"},
+	"describe sdk-keys":   {line: "dtctl get fm sdk-keys", why: "SDK keys are listed, not described"},
+	"get targeting-rule":  {line: "dtctl get fm feature-targeting %[1]s", why: "a feature's targeting rules are listed with its targeting", arg: "<feature>"},
+	"get targeting-rules": {line: "dtctl get fm feature-targeting %[1]s", why: "a feature's targeting rules are listed with its targeting", arg: "<feature>"},
+}
+
+// fmResourceHint answers an unknown resource under an fm group with the
+// command that does the job, or returns nil.
+func fmResourceHint(group *cobra.Command, args []string) error {
+	if group.Name() != fmGroupName || !group.HasParent() || len(args) == 0 {
+		return nil
+	}
+	h, ok := fmResourceHints[group.Parent().Name()+" "+args[0]]
+	if !ok {
+		return nil
+	}
+	arg := h.arg
+	if len(args) > 1 {
+		arg = quoteCommandArg(args[1])
+	}
+	line := h.line
+	if strings.Contains(line, "%[1]s") {
+		line = fmt.Sprintf(line, arg)
+	}
+	return &suggest.CommandError{
+		Command:   args[0],
+		Message:   fmt.Sprintf("unknown resource type %q: %s", args[0], h.why),
+		UsageHint: "  " + line,
+		Runnable:  []string{line},
+	}
+}
+
+// fmFlagHints maps a flag callers guess on a Feature Management command to
+// the one it has, where the closest spelling would mislead.
+var fmFlagHints = map[string]string{
+	"version":       "expected-version", // --version means an extension's version elsewhere
+	"move-position": "move-to",
+	"order":         "display-order",
+}
+
+// fmAdviseFlag is adviseFlag for the commands under an fm group: it names
+// the flag a guessed one stands for, when the command has it.
+func fmAdviseFlag(cmd *cobra.Command, flag string) *suggest.FlagError {
+	inFM := false
+	for p := cmd.Parent(); p != nil; p = p.Parent() {
+		inFM = inFM || p.Name() == fmGroupName
+	}
+	want, ok := fmFlagHints[flag]
+	if !inFM || !ok || cmd.Flags().Lookup(want) == nil {
+		return nil
+	}
+	return &suggest.FlagError{Flag: flag, Message: "unknown flag --" + flag, Suggestion: &suggest.Suggestion{Value: want}}
 }

@@ -52,6 +52,7 @@ Examples:
 				if err != nil {
 					return err
 				}
+				h.PlaceReleaseStage(project, rs)
 				return printer.Print(rs)
 			}
 
@@ -95,12 +96,14 @@ Examples:
 				return err
 			}
 
-			rs, err := featuremanagement.NewHandler(c).GetReleaseStage(project, args[0])
+			h := featuremanagement.NewHandler(c)
+			rs, err := h.GetReleaseStage(project, args[0])
 			if err != nil {
 				return err
 			}
 
 			if useActionDescribeTextView(cmdContext(cmd)) {
+				h.PlaceReleaseStage(project, rs)
 				printFMReleaseStageDescribe(currentStdout(cmdContext(cmd)), project, rs)
 				return nil
 			}
@@ -123,7 +126,10 @@ func printFMReleaseStageDescribe(w io.Writer, project string, rs *featuremanagem
 	}
 	output.FprintDescribeKV(w, "Type:", kw, "%s", rs.Type)
 	output.FprintDescribeKV(w, "Guarded:", kw, "%s", rs.GuardedDisplay)
-	output.FprintDescribeKV(w, "Display Order:", kw, "%d", rs.DisplayOrder)
+	if rs.OrderDisplay > 0 {
+		// The position --display-order takes, not the API's raw value.
+		output.FprintDescribeKV(w, "Display Order:", kw, "%d (among %s stages)", rs.OrderDisplay, strings.ToLower(string(rs.Type)))
+	}
 	output.FprintDescribeKV(w, "Version:", kw, "%d", rs.Version)
 	printFMModificationInfo(w, kw, rs.ModificationInfo)
 	if rs.ResourceContext != nil && len(rs.ResourceContext.Operations) > 0 {

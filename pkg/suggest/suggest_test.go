@@ -1,6 +1,7 @@
 package suggest
 
 import (
+	"errors"
 	"testing"
 )
 
@@ -531,5 +532,15 @@ func TestFlagError_Error(t *testing.T) {
 				t.Errorf("Error() = %q, should contain %q", errMsg, tt.contains)
 			}
 		})
+	}
+}
+
+// A one-letter shorthand is within edit distance of every short flag name, so
+// it gets no guess (-s was answered with --jq).
+func TestParseFlagError_ShorthandNoGuess(t *testing.T) {
+	err := ParseFlagError("unknown shorthand flag: 's' in -s", []string{"jq", "output"})
+	var fe *FlagError
+	if !errors.As(err, &fe) || fe.Suggestion != nil {
+		t.Errorf("err = %v, want no suggestion", err)
 	}
 }

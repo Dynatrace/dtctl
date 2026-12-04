@@ -2,6 +2,7 @@ package featuremanagement
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -63,6 +64,37 @@ func TestListReleaseStages_DisplayOrder(t *testing.T) {
 	}
 	if stages[2].GuardedDisplay != "on" || stages[0].GuardedDisplay != "off" {
 		t.Errorf("guarded display = %q, %q", stages[2].GuardedDisplay, stages[0].GuardedDisplay)
+	}
+}
+
+// The API orders stages within their environment type, with ties broken by
+// name, so the list groups by type and numbers each type's stages from 1.
+func TestListReleaseStages_PositionWithinType(t *testing.T) {
+	h := fakeStages(t,
+		sdkfm.ReleaseStageDetails{Key: "prod-us", Name: "Prod US", Type: "PRODUCTION", DisplayOrder: 7},
+		sdkfm.ReleaseStageDetails{Key: "dev", Name: "Dev", Type: "DEVELOPMENT", DisplayOrder: 9},
+		sdkfm.ReleaseStageDetails{Key: "prod-eu", Name: "Prod EU", Type: "PRODUCTION", DisplayOrder: 7},
+		sdkfm.ReleaseStageDetails{Key: "canary", Name: "Canary", Type: "PRODUCTION", DisplayOrder: 3},
+	)
+	stages, err := h.ListReleaseStages("checkout")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range stages {
+		got = append(got, fmt.Sprintf("%s:%d", s.Key, s.OrderDisplay))
+	}
+	if strings.Join(got, ",") != "dev:1,canary:1,prod-eu:2,prod-us:3" {
+		t.Errorf("order = %v", got)
+	}
+
+	rs, err := h.GetReleaseStage("checkout", "prod-us")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.PlaceReleaseStage("checkout", rs)
+	if rs.OrderDisplay != 3 || rs.DisplayOrder != 7 {
+		t.Errorf("placed prod-us at %d (displayOrder %d), want 3 (7)", rs.OrderDisplay, rs.DisplayOrder)
 	}
 }
 

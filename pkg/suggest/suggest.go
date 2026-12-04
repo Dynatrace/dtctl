@@ -205,7 +205,12 @@ func ParseFlagError(errMsg string, availableFlags []string) error {
 		return fmt.Errorf("%s", errMsg)
 	}
 
-	suggestion := FindClosest(unknownFlag, availableFlags)
+	// A shorthand is one letter, within edit distance of every short flag
+	// name, so the closest long flag is noise (-s was answered with --jq).
+	var suggestion *Suggestion
+	if !strings.Contains(errMsg, "unknown shorthand flag") {
+		suggestion = FindClosest(unknownFlag, availableFlags)
+	}
 
 	return &FlagError{
 		Flag:       unknownFlag,

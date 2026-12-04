@@ -3840,14 +3840,14 @@ func TestGolden_FMReleaseStages(t *testing.T) {
 		{
 			Kind: featuremanagement.KindReleaseStage,
 			Key:  "production", Name: "Production", Description: "Customer-facing traffic",
-			Type: "PRODUCTION", Guarded: &on, GuardedDisplay: "on", DisplayOrder: 2,
+			Type: "PRODUCTION", Guarded: &on, GuardedDisplay: "on", DisplayOrder: 2, OrderDisplay: 1,
 			ModificationInfo: mi, LastModifiedDisplay: "2026-11-03 14:30:00",
 			ResourceContext: &featuremanagement.ResourceContext{Operations: []string{"write"}},
 			Version:         3,
 		},
 		{
 			Kind: featuremanagement.KindReleaseStage,
-			Key:  "development", Name: "Development", Type: "DEVELOPMENT", GuardedDisplay: "off",
+			Key:  "development", Name: "Development", Type: "DEVELOPMENT", GuardedDisplay: "off", OrderDisplay: 1,
 			ModificationInfo: mi, LastModifiedDisplay: "2026-11-03 14:30:00", Version: 1,
 		},
 	})

@@ -2,6 +2,7 @@ package featuremanagement
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/Dynatrace/dtctl/pkg/client"
 	sdkfm "github.com/Dynatrace/dtctl/sdk/api/featuremanagement"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 func TestFormatCondition(t *testing.T) {
@@ -128,6 +130,22 @@ func fakeTargeting(t *testing.T, stagesForbidden bool) *Handler {
 		}
 		_ = json.NewEncoder(w).Encode(sdkfm.ReleaseStageList{Items: stages})
 	})
+	mux.HandleFunc(base, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(sdkfm.ProjectDetails{Key: "checkout"})
+	})
+	mux.HandleFunc(base+"/release-stages/", func(w http.ResponseWriter, r *http.Request) {
+		key := strings.TrimPrefix(r.URL.Path, base+"/release-stages/")
+		for _, s := range stages {
+			if s.Key == key {
+				_ = json.NewEncoder(w).Encode(s)
+				return
+			}
+		}
+		notFound(w)
+	})
+	mux.HandleFunc(sdkfm.BasePath+"/projects/", func(w http.ResponseWriter, r *http.Request) {
+		notFound(w)
+	})
 	mux.HandleFunc(base+"/features", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(sdkfm.FeatureList{Items: []sdkfm.FeatureDetails{feature}})
 	})
@@ -140,6 +158,12 @@ func fakeTargeting(t *testing.T, stagesForbidden bool) *Handler {
 			return
 		}
 		if key != feature.Key {
+			if sub == "release-stage-targeting" {
+				// The API lists no targeting for a feature nobody has,
+				// rather than answering 404.
+				_ = json.NewEncoder(w).Encode(sdkfm.FeatureTargetingList{})
+				return
+			}
 			notFound(w)
 			return
 		}
@@ -212,5 +236,46 @@ func TestGetFeatureTargeting(t *testing.T) {
 	}
 	if _, err := h.GetFeatureTargeting("checkout", "nope", "production"); err == nil || !strings.Contains(err.Error(), `feature "nope" not found`) {
 		t.Errorf("unknown feature error = %v", err)
+	}
+}
+
+// A feature nobody has lists no targeting; that is a not-found, not an empty
+// result.
+func TestListFeatureTargeting_UnknownFeature(t *testing.T) {
+	h := fakeTargeting(t, false)
+	_, err := h.ListFeatureTargeting("checkout", "nope")
+	var nf *NotFoundError
+	if !errors.As(err, &nf) || !strings.Contains(err.Error(), `feature "nope" not found`) {
+		t.Errorf("err = %v", err)
+	}
+	if !errors.Is(err, httpclient.ErrNotFound) {
+		t.Errorf("err does not unwrap to a 404: %v", err)
+	}
+}
+
+// The API's 404 for a missing stage or project names neither; ExplainNotFound
+// names the one that is missing.
+func TestExplainNotFound(t *testing.T) {
+	h := fakeTargeting(t, false)
+	_, raw := h.GetFeatureTargeting("checkout", "new-checkout", "nope")
+	if raw == nil {
+		t.Fatal("want a 404 for a missing stage")
+	}
+	err := h.ExplainNotFound(raw, "checkout", "nope")
+	if err == nil || err.Error() != `release stage "nope" not found in project checkout (stages: development, staging, production)` {
+		t.Errorf("missing stage: %v", err)
+	}
+	if !errors.Is(err, httpclient.ErrNotFound) {
+		t.Errorf("missing stage error does not unwrap to a 404: %v", err)
+	}
+	if err := h.ExplainNotFound(raw, "other", "production"); err == nil || err.Error() != `project "other" not found` {
+		t.Errorf("missing project: %v", err)
+	}
+	// Both exist: the miss is something else, and the API's error stands.
+	if err := h.ExplainNotFound(raw, "checkout", "production"); err != raw {
+		t.Errorf("existing stage: %v", err)
+	}
+	if err := h.ExplainNotFound(errors.New("boom"), "other", "nope"); err.Error() != "boom" {
+		t.Errorf("non-404: %v", err)
 	}
 }
