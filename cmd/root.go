@@ -109,9 +109,18 @@ SLOs, queries, and other Dynatrace platform capabilities.`,
 }
 
 // validateGlobalFlags enforces cross-command constraints for root persistent flags.
+//
+// A --jq filter is compiled here, before the command body runs: the printer
+// would otherwise find a syntax error only after a mutating command had sent
+// its request, and a caller reading the non-zero exit would retry a change
+// that already happened (#815).
 func validateGlobalFlags(ctx context.Context) error {
-	if jqFilter(ctx) == "" {
+	filter := jqFilter(ctx)
+	if filter == "" {
 		return nil
+	}
+	if _, err := output.CompileJQ(filter); err != nil {
+		return err
 	}
 
 	setOutputFormat(ctx, output.NormalizeJQOutputFormat(outputFormat(ctx)))
