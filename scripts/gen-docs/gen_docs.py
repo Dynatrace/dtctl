@@ -46,7 +46,13 @@ DEFAULT_RESOURCE = "workflows"
 
 def load_catalog(path: Path) -> dict:
     with path.open("r", encoding="utf-8") as f:
-        return json.load(f)
+        catalog = json.load(f)
+    # An agent-mode dump wraps the catalog in {"ok": ..., "result": ...}; reading
+    # it as a catalog finds no resources and writes every table as _(none)_.
+    if isinstance(catalog, dict) and "verbs" not in catalog and "result" in catalog:
+        sys.exit(f"{path}: looks like an agent-mode envelope, not a catalog; "
+                 "dump it with `dtctl commands --full -o json --no-agent`")
+    return catalog
 
 
 # A `resource_scopes` entry maps each access level to its scope list, plus an

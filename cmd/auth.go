@@ -117,6 +117,13 @@ var authBrowserFlowFunc = func(ctx context.Context, flow *auth.OAuthFlow) (*auth
 	return flow.Start(ctx)
 }
 
+// authUserInfoFunc fetches the logged-in user after a browser login. It
+// defaults to the real SSO userinfo call; tests override it so a browser login
+// can run to the saved config without the network.
+var authUserInfoFunc = func(flow *auth.OAuthFlow, accessToken string) (*auth.UserInfo, error) {
+	return flow.GetUserInfo(accessToken)
+}
+
 // authNewOAuthFlowFunc builds the OAuth flow from the configuration auth login
 // composed. It defaults to the real constructor; tests override it to read the
 // scopes a login is about to request, which the flow itself does not expose.
@@ -1315,7 +1322,7 @@ Non-interactive login (CI/CD):
 
 				// Get user info. The client credentials grant authenticates the
 				// application itself, so it has no user identity to report.
-				userInfo, userErr := flow.GetUserInfo(tokens.AccessToken)
+				userInfo, userErr := authUserInfoFunc(flow, tokens.AccessToken)
 				if userErr != nil {
 					output.FprintWarning(currentStderr(cmdContext(cmd)), "Failed to retrieve user info: %v", userErr)
 				} else {
