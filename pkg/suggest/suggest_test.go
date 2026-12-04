@@ -544,3 +544,13 @@ func TestParseFlagError_ShorthandNoGuess(t *testing.T) {
 		t.Errorf("err = %v, want no suggestion", err)
 	}
 }
+
+// A flag and its value in one shell argument parse to a flag the command
+// has; suggesting it back ("did you mean --project?") says nothing.
+func TestParseFlagError_FlagAndValueInOneArgument(t *testing.T) {
+	err := ParseFlagError("unknown flag: --project bluebox", []string{"project", "output"})
+	want := `unknown flag "--project bluebox": flag and value look like one argument; separate them with a space or use --project=bluebox`
+	if err.Error() != want {
+		t.Errorf("err = %q, want %q", err.Error(), want)
+	}
+}

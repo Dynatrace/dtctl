@@ -279,3 +279,20 @@ func TestExplainNotFound(t *testing.T) {
 		t.Errorf("non-404: %v", err)
 	}
 }
+
+// A plain number is a position, so a shown id is never all digits.
+func TestShortRuleID(t *testing.T) {
+	tests := map[string]string{
+		"":                                     "-",
+		"abc":                                  "abc",
+		"3fa85f64-5717-4562-b3fc-2c963f66afa6": "3fa85f64",
+		"49060335-ab12-4562-b3fc-2c963f66afa6": "49060335-a",
+		"49060335-1234-4562-b3fc-2c963f66afa6": "49060335-1234-4562-b",
+		"12345678":                             "12345678",
+	}
+	for id, want := range tests {
+		if got := ShortRuleID(id); got != want {
+			t.Errorf("ShortRuleID(%q) = %q, want %q", id, got, want)
+		}
+	}
+}

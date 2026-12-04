@@ -177,15 +177,27 @@ func transitionSuffix(t sdkfm.RolloutTransition) string {
 func formatPercent(p float64) string { return strconv.FormatFloat(p, 'f', -1, 64) }
 
 // ShortRuleID is the prefix of a rule id the table shows, like a short git
-// SHA.
+// SHA: 8 characters, extended until it holds a character other than a digit
+// or a hyphen. A plain number names a rule's position, so an all-digit
+// prefix (49060335) passed back would select a position, not this rule.
 func ShortRuleID(id string) string {
-	if len(id) > 8 {
-		return id[:8]
-	}
 	if id == "" {
 		return "-"
 	}
-	return id
+	n := min(8, len(id))
+	for n < len(id) && !readsAsID(id[:n]) {
+		n++
+	}
+	return id[:n]
+}
+
+// readsAsID reports whether a prefix cannot be taken for a position: it holds
+// a character other than a digit or a hyphen, and does not end in a hyphen.
+func readsAsID(s string) bool {
+	if strings.HasSuffix(s, "-") {
+		return false
+	}
+	return strings.IndexFunc(s, func(r rune) bool { return (r < '0' || r > '9') && r != '-' }) >= 0
 }
 
 // ShadowedRules returns a warning for every rule placed below a rule with no
