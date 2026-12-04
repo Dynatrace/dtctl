@@ -134,7 +134,21 @@ Each release also has a `dtctl-plugin.zip` asset: a [Claude Code plugin](https:/
 }
 ```
 
-and run `claude plugin install dtctl@<marketplace>`. A `dtctl` earlier on your `PATH` (for example from Homebrew) shadows the plugin's one.
+and run `claude plugin install dtctl@<marketplace>`.
+
+- **Size:** the plugin carries the binaries of all five platforms, so each update downloads about five times the size of a single release archive.
+- **Windows on Arm** runs the amd64 `dtctl.exe` under x64 emulation; there is no native arm64 binary in the plugin.
+- **Shadowing:** a `dtctl` earlier on your `PATH` (for example from Homebrew) wins over the plugin's one. The skill runs `dtctl version` first, so a stale binary shows up there.
+- **Verify** the asset like the other release files, with its Sigstore bundle:
+
+  ```bash
+  cosign verify-blob dtctl-plugin.zip \
+    --bundle dtctl-plugin.zip.sigstore.json \
+    --certificate-identity-regexp '^https://github.com/Dynatrace/dtctl/' \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+  ```
+
+  or compare it with `dtctl-plugin.zip.sha256`.
 
 ### Dynatrace domain skills
 

@@ -394,3 +394,25 @@ jobs:
           # By now tag-sdk has created sdk/vX.Y.Z on the same commit; see build.
           GORELEASER_CURRENT_TAG: ${{ inputs.republish_tag || needs.release-please.outputs.tag_name }}
           SIGNED_WINDOWS_DIR: ${{ runner.temp }}/signed
+
+      # The Claude Code plugin (the binaries of every platform + the skill) is one
+      # more release asset. It must be built here, after the GoReleaser run above,
+      # so dist/ already holds the signed dtctl.exe. It is assembled after
+      # checksums.txt, so it carries its own cosign bundle and .sha256. A republish
+      # of a tag from before the plugin existed has no build script and skips it.
+      - name: Build, sign and upload the Claude Code plugin
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.republish_tag || needs.release-please.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          if [ ! -f .github/scripts/build-plugin.sh ]; then
+            echo "::notice::$TAG predates the Claude Code plugin; not building it"
+            exit 0
+          fi
+          .github/scripts/build-plugin.sh "$TAG"
+          cd dist
+          cosign sign-blob --yes --bundle=dtctl-plugin.zip.sigstore.json dtctl-plugin.zip
+          sha256sum dtctl-plugin.zip > dtctl-plugin.zip.sha256
+          gh release upload "$TAG" --clobber \
+            dtctl-plugin.zip dtctl-plugin.zip.sigstore.json dtctl-plugin.zip.sha256
