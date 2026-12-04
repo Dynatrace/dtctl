@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -83,4 +84,14 @@ func TestFMApplyFeature_RunsApplyHooks(t *testing.T) {
 	var capErr *CapabilityError
 	require.True(t, errors.As(err, &capErr), "err = %v", err)
 	require.Len(t, srv.puts, 2)
+}
+
+// A split in an applied file is a validation error, as it is on create.
+func TestFMApplyFeatureTargeting_SplitIsAValidationError(t *testing.T) {
+	path := writeFMApplyFile(t, "enabled: true\ntargeting: {rules: [{serve: [{variantKey: on, percentage: 50}, {variantKey: off, percentage: 50}]}]}\n")
+	srv := newFMWriteServer(t)
+	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newApplyFMCmd(), "feature-targeting", "new-checkout", "-s", "production", "-f", path, "--force")
+	require.ErrorContains(t, err, "variant splits aren't supported")
+	require.Equal(t, "validation_error", errorToDetail(context.Background(), err).Code)
+	require.Empty(t, srv.puts)
 }

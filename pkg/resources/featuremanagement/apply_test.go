@@ -119,6 +119,13 @@ func TestApplyFeature_StaleFile(t *testing.T) {
 			t.Errorf("dry run %v: err = %v", dry, err)
 		}
 	}
+	// A version above the live one doesn't match it; nothing changed since.
+	_, err := h.ApplyFeature("checkout", []byte(strings.Replace(file, "version: 2", "version: 99", 1)), ApplyOptions{})
+	var stale *StaleFileError
+	if !errors.As(err, &stale) || !strings.Contains(err.Error(), "the file's version 99 doesn't match the current version 3") ||
+		!strings.Contains(stale.Suggestions()[0], "dtctl get fm feature new-checkout -o yaml") {
+		t.Errorf("higher version: err = %v", err)
+	}
 	if len(fa.writes) != 0 {
 		t.Errorf("a stale file was written: %v", fa.writes)
 	}

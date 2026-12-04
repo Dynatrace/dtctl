@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -225,7 +226,12 @@ Examples:
 			}
 			return runFMApply(cmd, file, dryRun, showDiff, noHooks, "apply", featuremanagement.KindFeatureTargeting,
 				func(project string, h *featuremanagement.Handler, data []byte) (*featuremanagement.ApplyResult, error) {
-					return h.ApplyFeatureTargeting(project, args[0], s, data, featuremanagement.ApplyOptions{DryRun: dryRun, Force: force})
+					res, err := h.ApplyFeatureTargeting(project, args[0], s, data, featuremanagement.ApplyOptions{DryRun: dryRun, Force: force})
+					if errors.Is(err, featuremanagement.ErrVariantSplit) {
+						// The same code create gives a split.
+						return nil, &invalidInputError{err: err}
+					}
+					return res, err
 				})
 		},
 	}

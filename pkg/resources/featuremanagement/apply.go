@@ -144,11 +144,18 @@ func fileVersion(doc map[string]any, fallback int) (string, error) {
 // since. It unwraps to a 409, so the agent envelope reports a conflict, as
 // the API would on the write.
 type StaleFileError struct {
-	msg string
-	err error
+	msg    string
+	err    error
+	export string
 }
 
 func (e *StaleFileError) Error() string { return e.msg }
+
+// Suggestions is the advice the agent envelope carries: the message's, in
+// place of the generic advice for a 409.
+func (e *StaleFileError) Suggestions() []string {
+	return []string{fmt.Sprintf("re-export with '%s', make your edits again, and apply that", e.export)}
+}
 
 func (e *StaleFileError) Unwrap() error { return e.err }
 
@@ -166,10 +173,15 @@ func staleFile(err error, what, fileVer string, live int, export string) error {
 	}
 	msg := fmt.Sprintf("the file is stale: %s changed since the file's version %s%s, so applying it would undo those changes. Re-export it with '%s', make your edits again, and apply that",
 		what, fileVer, now, export)
+	// A file version above the live one has not been "changed since".
+	if n, perr := strconv.Atoi(fileVer); live > 0 && (perr != nil || n > live) {
+		msg = fmt.Sprintf("the file's version %s doesn't match the current version %d of %s. Re-export it with '%s', make your edits again, and apply that",
+			fileVer, live, what, export)
+	}
 	if err == nil {
 		err = httpclient.NewAPIError(http.StatusConflict, msg, "")
 	}
-	return &StaleFileError{msg: msg, err: err}
+	return &StaleFileError{msg: msg, err: err, export: export}
 }
 
 // unifiedDiff renders the change from live to file, both request bodies.
@@ -404,7 +416,7 @@ func (h *Handler) ApplyFeatureTargeting(projectKey, featureKeyOrName, stage stri
 	}
 	updated, err := h.sdk.UpdateFeatureTargeting(context.Background(), projectKey, current.FeatureKey, current.ReleaseStageKey, body, version)
 	if err != nil {
-		return nil, staleFile(err, "the targeting of "+what, version, 0, export)
+		return nil, rolloutsDisabledError(staleFile(err, "the targeting of "+what, version, 0, export))
 	}
 	if updated == nil || updated.ReleaseStageKey == "" {
 		if updated, err = h.GetFeatureTargeting(projectKey, current.FeatureKey, current.ReleaseStageKey); err != nil {
