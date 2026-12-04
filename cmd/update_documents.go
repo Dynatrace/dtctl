@@ -37,7 +37,9 @@ document.
 
 Markdown documents (--type markdown, or a .md file) take plain markdown instead
 of YAML or JSON. The file is uploaded unchanged as text/markdown and replaces
-the document body; --id is required because the file carries no id.
+the document body; --id is required because the file carries no id. A YAML
+file exported with 'dtctl get document -o yaml' carries its id and type, and
+its "content" string becomes the body.
 
 The document type is resolved from --type, falling back to the "type" field in
 the payload. The target ID is resolved from --id, falling back to the "id" field
@@ -144,7 +146,8 @@ func updateDocumentRunE(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	applier := newApplier(cmdContext(cmd), c)
+	// The file name tells a .md body from a JSON/YAML document that wraps one.
+	applier := newApplier(cmdContext(cmd), c).WithSourceFile(sourceName(file))
 	if !dryRunFlag {
 		checker, err := NewSafetyChecker(cfg)
 		if err != nil {

@@ -87,7 +87,13 @@ dtctl update document -f strategy.md --id <document-id> --create-snapshot
 dtctl apply -f strategy.md --id <document-id>
 ```
 
-`apply` and `update document` keep the document's name unless the file is created new. `get document <id> -o yaml` shows the markdown body under `content:` as a block string.
+`apply` and `update document` keep the document's name unless the file is created new. `get document <id> -o yaml` shows the markdown body under `content:` as a block string, and that export applies back as it is: a JSON or YAML file with `type: markdown` uploads its `content` string as the body, and its `id`, `name`, `description` and `labels` apply where no flag sets them. `content` must be a string.
+
+```bash
+dtctl get document <id> -o yaml > strategy.yaml
+# edit strategy.yaml...
+dtctl apply -f strategy.yaml
+```
 
 Round-trip: export, edit, and re-import (type and id are read from the file):
 

@@ -79,15 +79,22 @@ func buildApplySuggestions(results []apply.ApplyResult) []string {
 		return nil
 	}
 
+	// A custom document type (markdown, launchpad, acme:config) is no resource
+	// of its own: its commands are the generic document ones, filtered by type.
+	resource, listCmd := base.ResourceType, base.ResourceType
+	if _, ok := results[0].(*apply.DocumentApplyResult); ok {
+		resource, listCmd = "document", fmt.Sprintf("documents --type %s", base.ResourceType)
+	}
+
 	switch base.Action {
 	case apply.ActionCreated:
 		return []string{
-			fmt.Sprintf("Created successfully. Verify with 'dtctl describe %s %s'", base.ResourceType, base.ID),
-			fmt.Sprintf("Monitor with 'dtctl get %s --watch'", base.ResourceType),
+			fmt.Sprintf("Created successfully. Verify with 'dtctl describe %s %s'", resource, base.ID),
+			fmt.Sprintf("Monitor with 'dtctl get %s --watch'", listCmd),
 		}
 	case apply.ActionUpdated:
 		return []string{
-			fmt.Sprintf("Updated successfully. Review history with 'dtctl history %s %s'", base.ResourceType, base.ID),
+			fmt.Sprintf("Updated successfully. Review history with 'dtctl history %s %s'", resource, base.ID),
 			"Compare with 'dtctl diff' to verify changes",
 		}
 	case apply.ActionUnchanged:

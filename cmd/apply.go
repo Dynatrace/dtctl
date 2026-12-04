@@ -89,7 +89,9 @@ Markdown documents (--type markdown, or a .md file):
   The file is plain markdown, not YAML or JSON. It is uploaded unchanged as
   text/markdown. A new document is named by its first "# heading", else the file
   name. Pass --id to overwrite an existing markdown document; the name is kept.
-  Use --type markdown when reading from stdin:
+  Use --type markdown when reading from stdin. A YAML or JSON file with
+  "type: markdown" (as 'dtctl get document -o yaml' exports it) uploads its
+  "content" string, and its id and name apply:
 
     dtctl apply -f strategy.md                               # create
     dtctl apply -f strategy.md --id <document-id>            # overwrite

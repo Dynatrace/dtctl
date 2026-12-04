@@ -50,3 +50,47 @@ func TestIsRawType(t *testing.T) {
 		t.Error("unexpected RawContentType")
 	}
 }
+
+func TestParseRawEnvelope(t *testing.T) {
+	// Bare markdown is the body itself, even when YAML would parse it.
+	for _, body := range []string{"# Title\n\nSome **text**.\n", "no heading here\n", "key: value\n", "- a\n- b\n"} {
+		if env, err := ParseRawEnvelope([]byte(body)); env != nil || err != nil {
+			t.Errorf("%q: got %+v, %v; want the body itself", body, env, err)
+		}
+	}
+
+	// The hand-written JSON wrapper.
+	env, err := ParseRawEnvelope([]byte(`{"type":"markdown","name":"Strategy","content":"# hi\nthere"}`))
+	if err != nil || env == nil || string(env.Content) != "# hi\nthere" || env.Name != "Strategy" || env.Type != "markdown" {
+		t.Errorf("JSON wrapper: got %+v, %v", env, err)
+	}
+
+	// The 'get document -o yaml' export.
+	export := "id: my-doc\nname: Strategy\ntype: markdown\ndescription: d\nlabels:\n  - team-a\nversion: 3\ncontent: |\n  # Strategy\n\n  Body.\n"
+	env, err = ParseRawEnvelope([]byte(export))
+	if err != nil || env == nil {
+		t.Fatalf("YAML export: got %+v, %v", env, err)
+	}
+	if string(env.Content) != "# Strategy\n\nBody.\n" || env.ID != "my-doc" || env.Description != "d" || len(env.Labels) != 1 || env.Labels[0] != "team-a" {
+		t.Errorf("YAML export: got %+v", env)
+	}
+
+	// content that is not text is refused rather than uploaded as JSON.
+	if _, err := ParseRawEnvelope([]byte(`{"type":"markdown","content":{"a":1}}`)); err == nil {
+		t.Error("object content: expected an error")
+	}
+}
+
+func TestRawTypeOf(t *testing.T) {
+	cases := map[string]string{
+		`{"type":"markdown","content":"x"}`: "markdown",
+		"type: markdown\ncontent: x\n":      "markdown",
+		`{"type":"dashboard","content":{}}`: "",
+		"# Title\n":                         "",
+	}
+	for in, want := range cases {
+		if got := RawTypeOf([]byte(in)); got != want {
+			t.Errorf("RawTypeOf(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

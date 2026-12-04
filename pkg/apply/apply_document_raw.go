@@ -11,18 +11,26 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/util/template"
 )
 
+// rawDocument is a raw document's body plus the metadata an envelope file
+// (see document.ParseRawEnvelope) carries for it; a bare body carries none.
+type rawDocument struct {
+	content     []byte
+	name        string
+	description string
+}
+
 // applyRawDocument creates or updates a document whose content is plain text
-// (markdown). The file is uploaded unchanged with the type's own Content-Type
-// instead of being parsed as JSON/YAML. The target is --id (OverrideID); without
-// one a new document is created. Hooks run as for any other document, with the
-// raw text on the pre-apply hook's stdin.
+// (markdown). The body is uploaded unchanged with the type's own Content-Type
+// instead of being parsed as JSON/YAML. The input is either the body itself or
+// a JSON/YAML envelope whose "content" string is the body (an export from 'get
+// document -o yaml'); the envelope's id, name, description and labels apply
+// where no flag sets them. The target is --id (OverrideID), else the
+// envelope's id; without either a new document is created. Hooks run as for
+// any other document, with the body on the pre-apply hook's stdin.
 func (a *Applier) applyRawDocument(data []byte, opts ApplyOptions) ([]ApplyResult, error) {
 	docType := opts.Type
-	if len(bytes.TrimSpace(data)) == 0 {
-		return nil, fmt.Errorf("%s document content is empty", docType)
-	}
 	if opts.WriteID {
-		return nil, fmt.Errorf("--write-id cannot be used with %s documents: the file has no id field to write to; pass --id instead", docType)
+		return nil, fmt.Errorf("--write-id cannot be used with %s documents; pass --id instead", docType)
 	}
 	if err := checkAdminAccess(ResourceDocument, opts); err != nil {
 		return nil, err
@@ -36,65 +44,57 @@ func (a *Applier) applyRawDocument(data []byte, opts ApplyOptions) ([]ApplyResul
 		data = []byte(rendered)
 	}
 
-	if err := a.runPreApplyHook(ResourceDocument, data, opts); err != nil {
+	doc := rawDocument{content: data}
+	if !document.HasMarkdownExtension(a.sourceFile) {
+		env, err := document.ParseRawEnvelope(data)
+		if err != nil {
+			return nil, fmt.Errorf("invalid %s document: %w", docType, err)
+		}
+		if env != nil {
+			if env.Type != "" && env.Type != docType {
+				return nil, fmt.Errorf("the file is a %s document, not a %s document", env.Type, docType)
+			}
+			doc = rawDocument{content: env.Content, name: env.Name, description: env.Description}
+			if opts.OverrideID == "" {
+				opts.OverrideID = env.ID
+			}
+			if len(opts.Labels) == 0 {
+				opts.Labels = env.Labels
+			}
+		}
+	}
+	if len(bytes.TrimSpace(doc.content)) == 0 {
+		return nil, fmt.Errorf("%s document content is empty", docType)
+	}
+
+	if err := a.runPreApplyHook(ResourceDocument, doc.content, opts); err != nil {
 		return nil, err
 	}
 
-	result, err := a.writeRawDocument(data, docType, opts)
+	result, err := a.writeRawDocument(doc, docType, opts)
 	if err != nil {
 		return nil, err
 	}
 	results := []ApplyResult{result}
-	a.runPostApplyHook(ResourceDocument, results, opts)
+	if !opts.DryRun {
+		a.runPostApplyHook(ResourceDocument, results, opts)
+	}
 	return results, nil
 }
 
-// writeRawDocument sends a raw document: an update when --id names an existing
-// document of the same type, a create otherwise.
-func (a *Applier) writeRawDocument(data []byte, docType string, opts ApplyOptions) (ApplyResult, error) {
-	name := a.rawDocumentName(data, docType)
+// writeRawDocument sends a raw document: an update when the target id names an
+// existing document of the same type, a create otherwise. A dry run makes the
+// same lookup, so it reports the action (and refusal) the real run would.
+func (a *Applier) writeRawDocument(doc rawDocument, docType string, opts ApplyOptions) (ApplyResult, error) {
 	contentType := document.RawContentType(docType)
 	id := opts.OverrideID
-
-	if opts.DryRun {
-		action := ActionCreated
-		if id != "" {
-			action = ActionUpdated
-		}
-		return a.buildDocumentResult(action, docType, id, name, 0, nil, opts.Labels), nil
-	}
-
 	handler := document.NewHandler(a.client)
 	var warnings []string
 
 	if id != "" {
 		metadata, err := handler.GetMetadata(id)
 		if err == nil {
-			// The file carries no type of its own, so nothing else stops a
-			// markdown file from replacing a dashboard's body.
-			if metadata.Type != docType {
-				return nil, fmt.Errorf("document %q is a %s, not a %s document: refusing to overwrite it with %s content", id, metadata.Type, docType, docType)
-			}
-			ownership := a.determineOwnership(metadata.Owner)
-			if err := a.checkSafety(safety.OperationUpdate, ownership); err != nil {
-				return nil, err
-			}
-			if opts.ShowDiff {
-				if existing, err := handler.Get(id); err == nil {
-					a.showLineDiff(string(existing.Content), string(data), docType)
-				}
-			}
-			result, err := handler.UpdateDocument(id, metadata.Version, document.UpdateRequest{
-				Content:             data,
-				ContentType:         contentType,
-				Labels:              opts.Labels,
-				CreateSnapshot:      opts.CreateSnapshot,
-				SnapshotDescription: opts.SnapshotDescription,
-			})
-			if err != nil {
-				return nil, fmt.Errorf("failed to apply %s: %w", docType, err)
-			}
-			return a.buildDocumentResult(ActionUpdated, docType, firstNonEmpty(result.ID, id), firstNonEmpty(result.Name, metadata.Name), 0, nil, opts.Labels), nil
+			return a.updateRawDocument(handler, metadata, doc, docType, contentType, opts)
 		}
 		lookupErr := lookupError(docType, id, err)
 		if opts.RequireExisting {
@@ -115,6 +115,10 @@ func (a *Applier) writeRawDocument(data []byte, docType string, opts ApplyOption
 		return nil, fmt.Errorf("cannot update %s without an id: provide --id", docType)
 	}
 
+	name := firstNonEmpty(doc.name, a.rawDocumentName(doc.content, docType))
+	if opts.DryRun {
+		return rawDryRunResult(ActionCreated, docType, id, name, "", warnings), nil
+	}
 	if err := a.checkSafety(safety.OperationCreate, safety.OwnershipUnknown); err != nil {
 		return nil, err
 	}
@@ -122,7 +126,8 @@ func (a *Applier) writeRawDocument(data []byte, docType string, opts ApplyOption
 		ID:          id,
 		Name:        name,
 		Type:        docType,
-		Content:     data,
+		Description: doc.description,
+		Content:     doc.content,
 		ContentType: contentType,
 		Labels:      opts.Labels,
 	})
@@ -131,6 +136,60 @@ func (a *Applier) writeRawDocument(data []byte, docType string, opts ApplyOption
 	}
 	resultID := firstNonEmpty(result.ID, id, "(ID not returned)")
 	return a.buildDocumentResult(ActionCreated, docType, resultID, firstNonEmpty(result.Name, name), 0, warnings, opts.Labels), nil
+}
+
+// updateRawDocument overwrites the existing document metadata describes. The
+// name changes only when an envelope names it; a bare body keeps the old one.
+func (a *Applier) updateRawDocument(handler *document.Handler, metadata *document.DocumentMetadata, doc rawDocument, docType, contentType string, opts ApplyOptions) (ApplyResult, error) {
+	id := metadata.ID
+	if id == "" {
+		id = opts.OverrideID
+	}
+	// A bare body carries no type of its own, so nothing else stops a markdown
+	// file from replacing a dashboard's body.
+	if metadata.Type != docType {
+		return nil, fmt.Errorf("document %q is a %s, not a %s document: refusing to overwrite it with %s content", id, metadata.Type, docType, docType)
+	}
+	if opts.DryRun {
+		return rawDryRunResult(ActionUpdated, docType, id, firstNonEmpty(doc.name, metadata.Name), metadata.Name, nil), nil
+	}
+	ownership := a.determineOwnership(metadata.Owner)
+	if err := a.checkSafety(safety.OperationUpdate, ownership); err != nil {
+		return nil, err
+	}
+	if opts.ShowDiff {
+		if existing, err := handler.Get(id); err == nil {
+			a.showLineDiff(string(existing.Content), string(doc.content), docType)
+		}
+	}
+	result, err := handler.UpdateDocument(id, metadata.Version, document.UpdateRequest{
+		Content:             doc.content,
+		ContentType:         contentType,
+		Name:                doc.name,
+		Description:         doc.description,
+		Labels:              opts.Labels,
+		CreateSnapshot:      opts.CreateSnapshot,
+		SnapshotDescription: opts.SnapshotDescription,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to apply %s: %w", docType, err)
+	}
+	return a.buildDocumentResult(ActionUpdated, docType, firstNonEmpty(result.ID, id), firstNonEmpty(result.Name, doc.name, metadata.Name), 0, nil, opts.Labels), nil
+}
+
+// rawDryRunResult is the dry-run result for a raw document, the same type the
+// JSON document path returns.
+func rawDryRunResult(action, docType, id, name, existingName string, warnings []string) ApplyResult {
+	return &DryRunResult{
+		ApplyResultBase: ApplyResultBase{
+			Action:       action,
+			ResourceType: docType,
+			ID:           id,
+			Name:         name,
+			Warnings:     warnings,
+		},
+		ExistingName: existingName,
+	}
 }
 
 // rawDocumentName names a new raw document: the first "# heading", else the

@@ -35,7 +35,9 @@ Markdown documents (--type markdown, or a .md file) are different: the file is
 plain markdown, not YAML or JSON. It is uploaded byte for byte as text/markdown,
 so the Documents app renders it as written. The name comes from --name, else the
 first "# heading", else the file name. To overwrite an existing markdown
-document use 'dtctl update document' or 'dtctl apply' with --id.
+document use 'dtctl update document' or 'dtctl apply' with --id. A YAML or
+JSON file with "type: markdown" and the text in a "content" string works too;
+its name, description and labels apply where no flag sets them.
 
 Labels can be attached with repeatable --label flags, or carried in the payload
 under a "labels" array (as produced by 'dtctl get document -o yaml'). Because
@@ -379,9 +381,6 @@ func createDocumentFromData(cmd *cobra.Command, docType string, fileData []byte)
 // createRawDocument creates a plain-text document (markdown) from fileData,
 // uploading the bytes unchanged instead of parsing them as JSON/YAML.
 func createRawDocument(cmd *cobra.Command, docType string, fileData []byte, file, name, description, id string, setFlags, labels []string) error {
-	if len(bytes.TrimSpace(fileData)) == 0 {
-		return fmt.Errorf("%s document content is empty", docType)
-	}
 	if len(setFlags) > 0 {
 		templateVars, err := template.ParseSetFlags(setFlags)
 		if err != nil {
@@ -392,6 +391,38 @@ func createRawDocument(cmd *cobra.Command, docType string, fileData []byte, file
 			return fmt.Errorf("template rendering failed: %w", err)
 		}
 		fileData = []byte(rendered)
+	}
+	// A JSON/YAML file wrapping the body (an export, or a hand-written
+	// {"type":"markdown","content":"..."}) uploads its "content" string; its
+	// other fields fill in what no flag set. A .md file is the body as is.
+	if !document.HasMarkdownExtension(file) {
+		env, err := document.ParseRawEnvelope(fileData)
+		if err != nil {
+			return fmt.Errorf("invalid %s document: %w", docType, err)
+		}
+		if env != nil {
+			if env.Type != "" && env.Type != docType {
+				return fmt.Errorf("the file is a %s document, not a %s document", env.Type, docType)
+			}
+			fileData = env.Content
+			if name == "" {
+				name = env.Name
+			}
+			if description == "" {
+				description = env.Description
+			}
+			if len(labels) == 0 {
+				labels = env.Labels
+			}
+			// An exported id is a UUID the create API rejects; only a
+			// user-chosen id carries over.
+			if id == "" && !apply.IsUUID(env.ID) {
+				id = env.ID
+			}
+		}
+	}
+	if len(bytes.TrimSpace(fileData)) == 0 {
+		return fmt.Errorf("%s document content is empty", docType)
 	}
 	if name == "" {
 		name = document.MarkdownTitle(fileData)

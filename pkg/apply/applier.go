@@ -41,6 +41,12 @@ func isUUID(s string) bool {
 	return uuidRegex.MatchString(s)
 }
 
+// IsUUID reports whether s is a UUID, the form of a system-generated document
+// id, which the Documents API refuses as a user-chosen id on create.
+func IsUUID(s string) bool {
+	return isUUID(s)
+}
+
 // Applier handles resource apply operations
 type Applier struct {
 	client        *client.Client
@@ -251,7 +257,12 @@ const (
 // connection resources may return multiple results when applying a list).
 func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, error) {
 	// Plain-text document types (markdown) are uploaded as written, so skip the
-	// JSON/YAML conversion below.
+	// JSON/YAML conversion below. A file can also name the type itself (an
+	// export from 'get document -o yaml', or a {"type":"markdown","content":...}
+	// wrapper): the generic document path would upload that object as the body.
+	if opts.Type == "" && !document.HasMarkdownExtension(a.sourceFile) {
+		opts.Type = document.RawTypeOf(fileData)
+	}
 	if document.IsRawType(opts.Type) {
 		return a.applyRawDocument(fileData, opts)
 	}

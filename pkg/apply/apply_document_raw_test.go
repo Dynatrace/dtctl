@@ -128,8 +128,128 @@ func TestApply_MarkdownDryRun_SendsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
-	if res := results[0].(*DocumentApplyResult); res.Name != "Team strategy" {
-		t.Errorf("name = %q", res.Name)
+	// The same result type the JSON document path returns for a dry run.
+	if res := results[0].(*DryRunResult); res.Name != "Team strategy" || res.Action != ActionCreated {
+		t.Errorf("result = %+v", res)
+	}
+}
+
+// A dry run looks the target up like the real run, so it reports an update
+// for an existing document and refuses what the real run refuses.
+func TestApply_MarkdownDryRun_ChecksTarget(t *testing.T) {
+	written := false
+	srv, c := newApplyTestServer(t, map[string]http.HandlerFunc{
+		"/platform/document/v1/documents/md-1/metadata":   metadataHandler("md-1", "markdown"),
+		"/platform/document/v1/documents/dash-1/metadata": metadataHandler("dash-1", "dashboard"),
+		"/platform/document/v1/documents/md-1":            func(w http.ResponseWriter, r *http.Request) { written = true },
+		"/platform/document/v1/documents/dash-1":          func(w http.ResponseWriter, r *http.Request) { written = true },
+	})
+	defer srv.Close()
+
+	results, err := NewApplier(c).Apply([]byte(rawMD), ApplyOptions{Type: "markdown", OverrideID: "md-1", DryRun: true})
+	if err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
+	if res := results[0].(*DryRunResult); res.Action != ActionUpdated || res.ExistingName != "Old" {
+		t.Errorf("result = %+v, want an update of the existing document", res)
+	}
+	if _, err := NewApplier(c).Apply([]byte(rawMD), ApplyOptions{Type: "markdown", OverrideID: "dash-1", DryRun: true}); err == nil || !strings.Contains(err.Error(), "is a dashboard") {
+		t.Errorf("dry run onto a dashboard: err = %v, want the type refusal", err)
+	}
+	if written {
+		t.Error("a dry run must not write")
+	}
+}
+
+// The wrapper people write by hand, with no --type: the "content" string is
+// the body, not the whole JSON object.
+func TestApply_MarkdownWrapper_UploadsContentString(t *testing.T) {
+	var got map[string]rawPart
+	srv, c := newApplyTestServer(t, map[string]http.HandlerFunc{
+		"/platform/document/v1/documents": func(w http.ResponseWriter, r *http.Request) {
+			got = readParts(t, r)
+			customDocMultipartCreateResponse(w, "md-1", "Strategy", "markdown")
+		},
+		"/platform/metadata/v1/user": unauthorizedUser,
+	})
+	defer srv.Close()
+
+	wrapper := `{"type":"markdown","name":"Strategy","description":"Q3","content":"# Team strategy\n\nSome **markdown**.\n"}`
+	results, err := NewApplier(c).WithSourceFile("wrapper.json").Apply([]byte(wrapper), ApplyOptions{})
+	if err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
+	if res := results[0].(*DocumentApplyResult); res.ResourceType != "markdown" || res.Action != ActionCreated {
+		t.Errorf("result = %+v", res)
+	}
+	if got["content"].body != rawMD || got["content"].contentType != "text/markdown" {
+		t.Errorf("content part = %+v, want the content string as text/markdown", got["content"])
+	}
+	if got["name"].body != "Strategy" || got["description"].body != "Q3" {
+		t.Errorf("name/description = %q/%q, want the wrapper's", got["name"].body, got["description"].body)
+	}
+}
+
+// 'get document -o yaml' output applies back: its id names the target and its
+// content string is the new body.
+func TestApply_MarkdownExport_RoundTrip(t *testing.T) {
+	const id = "md-existing"
+	var got map[string]rawPart
+	srv, c := newApplyTestServer(t, map[string]http.HandlerFunc{
+		"/platform/document/v1/documents/" + id + "/metadata": metadataHandler(id, "markdown"),
+		"/platform/document/v1/documents/" + id: func(w http.ResponseWriter, r *http.Request) {
+			got = readParts(t, r)
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]interface{}{"id": id, "name": "Renamed", "type": "markdown", "version": 2})
+		},
+		"/platform/metadata/v1/user": unauthorizedUser,
+	})
+	defer srv.Close()
+
+	export := "id: " + id + "\nname: Renamed\ntype: markdown\nversion: 1\ncontent: |\n  # Team strategy\n\n  Some **markdown**.\n"
+	results, err := NewApplier(c).WithSourceFile("doc.yaml").Apply([]byte(export), ApplyOptions{})
+	if err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
+	if res := results[0].(*DocumentApplyResult); res.Action != ActionUpdated || res.ID != id {
+		t.Errorf("result = %+v", res)
+	}
+	if got["content"].body != rawMD || got["content"].contentType != "text/markdown" {
+		t.Errorf("content part = %+v", got["content"])
+	}
+	if got["name"].body != "Renamed" {
+		t.Errorf("name = %q, want the export's name", got["name"].body)
+	}
+}
+
+// A .md file is the body even when its text happens to parse as an object
+// with a "content" key.
+func TestApply_MarkdownFile_IsNeverUnwrapped(t *testing.T) {
+	var got map[string]rawPart
+	srv, c := newApplyTestServer(t, map[string]http.HandlerFunc{
+		"/platform/document/v1/documents": func(w http.ResponseWriter, r *http.Request) {
+			got = readParts(t, r)
+			customDocMultipartCreateResponse(w, "md-1", "notes", "markdown")
+		},
+		"/platform/metadata/v1/user": unauthorizedUser,
+	})
+	defer srv.Close()
+
+	const body = "content: what this page covers\n"
+	if _, err := NewApplier(c).WithSourceFile("notes.md").Apply([]byte(body), ApplyOptions{Type: "markdown"}); err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
+	if got["content"].body != body {
+		t.Errorf("content = %q, want the file unchanged", got["content"].body)
+	}
+}
+
+func TestApply_MarkdownWrapper_RefusesNonStringContent(t *testing.T) {
+	srv, c := newApplyTestServer(t, map[string]http.HandlerFunc{})
+	defer srv.Close()
+	_, err := NewApplier(c).Apply([]byte(`{"type":"markdown","content":{"text":"x"}}`), ApplyOptions{})
+	if err == nil || !strings.Contains(err.Error(), "must be a string") {
+		t.Errorf("err = %v, want the string-content error", err)
 	}
 }
 

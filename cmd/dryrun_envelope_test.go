@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -257,6 +258,23 @@ func TestCreateDocumentDryRun_BothRenderings(t *testing.T) {
 		"tiles":       "2",
 	}, plan.Result.Details)
 	require.Equal(t, strings.TrimRight(human, "\n"), plan.Result.Message)
+}
+
+// The hand-written wrapper takes the markdown path from its own "type" and
+// uploads its "content" string, named by its "name" -- not the whole object.
+func TestCreateDocumentDryRun_MarkdownWrapperUploadsContent(t *testing.T) {
+	newMockEnvironmentAt(t, "readonly")
+
+	const body = "# Team strategy\n\nSome **markdown**.\n"
+	wrapper := `{"type":"markdown","name":"Strategy","content":"# Team strategy\n\nSome **markdown**.\n"}`
+	code, out, errOut := runDryRun(t, strings.NewReader(wrapper),
+		"create", "document", "-f", "-", "--dry-run", "--agent")
+	require.Zero(t, code, errOut)
+	plan := decodeDryRun(t, out)
+	require.Equal(t, "markdown", plan.Result.Details["type"])
+	require.Equal(t, "Strategy", plan.Result.Details["name"])
+	require.Equal(t, "text/markdown", plan.Result.Details["contentType"])
+	require.Equal(t, strconv.Itoa(len(body)), plan.Result.Details["size"])
 }
 
 const syntheticDetectorYAML = `title: Synthetic detector
