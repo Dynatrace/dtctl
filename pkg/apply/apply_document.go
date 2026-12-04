@@ -430,8 +430,13 @@ func (a *Applier) showJSONDiff(oldData, newData []byte, resourceType string) {
 		return
 	}
 
-	oldLines := strings.Split(oldPretty.String(), "\n")
-	newLines := strings.Split(newPretty.String(), "\n")
+	a.showLineDiff(oldPretty.String(), newPretty.String(), resourceType)
+}
+
+// showLineDiff displays a simple line-by-line diff between two texts.
+func (a *Applier) showLineDiff(oldText, newText, resourceType string) {
+	oldLines := strings.Split(oldText, "\n")
+	newLines := strings.Split(newText, "\n")
 
 	fmt.Fprintf(a.stderrW(), "\n--- existing %s\n+++ new %s\n", resourceType, resourceType)
 

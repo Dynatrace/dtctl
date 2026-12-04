@@ -510,3 +510,42 @@ func TestDirectShareSendNotification(t *testing.T) {
 		})
 	}
 }
+
+func TestCreate_ContentType(t *testing.T) {
+	tests := []struct {
+		name         string
+		contentType  string
+		wantType     string
+		wantFileName string
+	}{
+		{"default is json", "", "application/json", "content.json"},
+		{"markdown", "text/markdown", "text/markdown", "content"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotType, gotFile, gotBody string
+			c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if err := r.ParseMultipartForm(1 << 20); err != nil {
+					t.Errorf("parse form: %v", err)
+				}
+				fh := r.MultipartForm.File["content"][0]
+				gotType, gotFile = fh.Header.Get("Content-Type"), fh.Filename
+				f, _ := fh.Open()
+				b := make([]byte, fh.Size)
+				f.Read(b)
+				gotBody = string(b)
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, `{"id":"d1","name":"n","type":"markdown","version":1}`)
+			}))
+			_, err := NewHandler(c).Create(context.Background(), CreateRequest{
+				Name: "n", Type: "markdown", Content: []byte("# hi\n"), ContentType: tt.contentType,
+			})
+			if err != nil {
+				t.Fatalf("Create() error = %v", err)
+			}
+			if gotType != tt.wantType || gotFile != tt.wantFileName || gotBody != "# hi\n" {
+				t.Errorf("got type=%q file=%q body=%q", gotType, gotFile, gotBody)
+			}
+		})
+	}
+}

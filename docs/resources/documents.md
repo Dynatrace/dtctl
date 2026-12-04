@@ -76,6 +76,19 @@ dtctl create document -f my-app-config.yaml
 dtctl create document -f config.yaml --type acme:config --id acme-config --set env=prod
 ```
 
+Markdown documents take plain markdown, not YAML or JSON. With `--type markdown` (or a `.md`/`.markdown` file and no `--type`) the file is uploaded unchanged as `text/markdown`, so the Documents app renders it as written. The name comes from `--name`, else the first `# heading`, else the file name:
+
+```bash
+# Create a markdown document
+dtctl create document -f strategy.md --name "Team strategy"
+
+# Overwrite an existing markdown document (the body is replaced, history via --create-snapshot)
+dtctl update document -f strategy.md --id <document-id> --create-snapshot
+dtctl apply -f strategy.md --id <document-id>
+```
+
+`apply` and `update document` keep the document's name unless the file is created new. `get document <id> -o yaml` shows the markdown body under `content:` as a block string.
+
 Round-trip: export, edit, and re-import (type and id are read from the file):
 
 ```bash

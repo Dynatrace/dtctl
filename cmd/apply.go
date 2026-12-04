@@ -85,6 +85,15 @@ Custom document types (--type):
 
     dtctl apply -f doc.yaml --label team-a --label env:prod
 
+Markdown documents (--type markdown, or a .md file):
+  The file is plain markdown, not YAML or JSON. It is uploaded unchanged as
+  text/markdown. A new document is named by its first "# heading", else the file
+  name. Pass --id to overwrite an existing markdown document; the name is kept.
+  Use --type markdown when reading from stdin:
+
+    dtctl apply -f strategy.md                               # create
+    dtctl apply -f strategy.md --id <document-id>            # overwrite
+
 Version history (--create-snapshot):
   Document updates overwrite content in place. Pass --create-snapshot to have the
   API keep the pre-update state as a snapshot first, so it stays recoverable with
@@ -162,6 +171,7 @@ resources in sync with their file definitions.
 			overrideID, _ := cmd.Flags().GetString("id")
 			writeID, _ := cmd.Flags().GetBool("write-id")
 			docType, _ := cmd.Flags().GetString("type")
+			docType = inferDocumentType(docType, file)
 			labels, _ := cmd.Flags().GetStringArray("label")
 			createSnapshot, _ := cmd.Flags().GetBool("create-snapshot")
 			snapshotDescription, _ := cmd.Flags().GetString("snapshot-description")

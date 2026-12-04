@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -29,6 +31,12 @@ The document type must be provided via --type or included as a "type" field in
 the payload. This command works for any document type: dashboard, notebook,
 launchpad, custom app documents, etc.
 
+Markdown documents (--type markdown, or a .md file) are different: the file is
+plain markdown, not YAML or JSON. It is uploaded byte for byte as text/markdown,
+so the Documents app renders it as written. The name comes from --name, else the
+first "# heading", else the file name. To overwrite an existing markdown
+document use 'dtctl update document' or 'dtctl apply' with --id.
+
 Labels can be attached with repeatable --label flags, or carried in the payload
 under a "labels" array (as produced by 'dtctl get document -o yaml'). Because
 the create API cannot set labels directly, they are applied with a follow-up
@@ -40,6 +48,9 @@ Examples:
 
   # Create from a payload that already contains a "type" field
   dtctl create document -f my-app-config.yaml
+
+  # Create a markdown document from a .md file (uploaded unchanged)
+  dtctl create document -f strategy.md --type markdown --name "Team strategy"
 
   # Create with classification labels
   dtctl create document -f config.yaml --type my-app:config --label team-a --label env:prod
@@ -67,6 +78,8 @@ Examples:
 					return fmt.Errorf("failed to read file: %w", err)
 				}
 			}
+
+			docType = inferDocumentType(docType, file)
 
 			// If no --type flag, try to read from file payload
 			if docType == "" && fileData != nil {
@@ -207,6 +220,16 @@ func createDocumentRunE(docType string) func(cmd *cobra.Command, args []string) 
 	}
 }
 
+// inferDocumentType returns docType, or "markdown" when none was given and the
+// file has a markdown extension. Markdown files are not JSON/YAML, so the type
+// cannot be read from the payload.
+func inferDocumentType(docType, file string) string {
+	if docType == "" && document.HasMarkdownExtension(file) {
+		return document.TypeMarkdown
+	}
+	return docType
+}
+
 // createDocumentFromData creates a document of docType from the already-read
 // --file input.
 func createDocumentFromData(cmd *cobra.Command, docType string, fileData []byte) error {
@@ -215,6 +238,11 @@ func createDocumentFromData(cmd *cobra.Command, docType string, fileData []byte)
 	id, _ := cmd.Flags().GetString("id")
 	setFlags, _ := cmd.Flags().GetStringArray("set")
 	labels, _ := cmd.Flags().GetStringArray("label")
+
+	if document.IsRawType(docType) {
+		file, _ := cmd.Flags().GetString("file")
+		return createRawDocument(cmd, docType, fileData, file, name, description, id, setFlags, labels)
+	}
 
 	// Convert to JSON if needed
 	jsonData, err := format.ValidateAndConvert(fileData)
@@ -342,6 +370,88 @@ func createDocumentFromData(cmd *cobra.Command, docType string, fileData []byte)
 	}
 	// Only document types with a known viewer app get a URL; for custom types
 	// the app ID is unknown, so print none rather than a broken guess.
+	if url := document.UIURL(c.BaseURL(), docType, result.ID); url != "" {
+		output.FprintInfo(currentStderr(cmdContext(cmd)), "  URL:  %s", url)
+	}
+	return nil
+}
+
+// createRawDocument creates a plain-text document (markdown) from fileData,
+// uploading the bytes unchanged instead of parsing them as JSON/YAML.
+func createRawDocument(cmd *cobra.Command, docType string, fileData []byte, file, name, description, id string, setFlags, labels []string) error {
+	if len(bytes.TrimSpace(fileData)) == 0 {
+		return fmt.Errorf("%s document content is empty", docType)
+	}
+	if len(setFlags) > 0 {
+		templateVars, err := template.ParseSetFlags(setFlags)
+		if err != nil {
+			return fmt.Errorf("invalid --set flag: %w", err)
+		}
+		rendered, err := template.RenderTemplate(string(fileData), templateVars)
+		if err != nil {
+			return fmt.Errorf("template rendering failed: %w", err)
+		}
+		fileData = []byte(rendered)
+	}
+	if name == "" {
+		name = document.MarkdownTitle(fileData)
+	}
+	if name == "" && file != "" && file != "-" {
+		base := filepath.Base(file)
+		name = strings.TrimSuffix(base, filepath.Ext(base))
+	}
+	if name == "" {
+		name = fmt.Sprintf("Untitled %s", docType)
+	}
+
+	if dryRun(cmdContext(cmd)) {
+		report := newDryRunReport(cmd).OnStderr().
+			Linef("Dry run: would create %s", docType).
+			Detail("type", "%s", docType).
+			Linef("  Name: %s", name).
+			Detail("name", "%s", name).
+			Linef("  Content-Type: %s", document.RawContentType(docType)).
+			Detail("contentType", "%s", document.RawContentType(docType)).
+			Linef("  Size: %d bytes", len(fileData)).
+			Detail("size", "%d", len(fileData))
+		if id != "" {
+			report.Linef("  ID: %s", id).Detail("id", "%s", id)
+		}
+		return report.Print()
+	}
+
+	_, c, err := setupWithSafety(cmdContext(cmd), safety.OperationCreate)
+	if err != nil {
+		return err
+	}
+
+	result, err := document.NewHandler(c).Create(document.CreateRequest{
+		ID:          id,
+		Name:        name,
+		Type:        docType,
+		Description: description,
+		Content:     fileData,
+		ContentType: document.RawContentType(docType),
+		Labels:      labels,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to create %s: %w", docType, err)
+	}
+
+	resultName := result.Name
+	if resultName == "" {
+		resultName = name
+	}
+	resultID := result.ID
+	if resultID == "" {
+		resultID = id
+		if resultID == "" {
+			resultID = "(ID not returned)"
+		}
+	}
+	output.FprintSuccess(currentStderr(cmdContext(cmd)), "%s created", capitalize(docType))
+	output.FprintInfo(currentStderr(cmdContext(cmd)), "  Name: %s", resultName)
+	output.FprintInfo(currentStderr(cmdContext(cmd)), "  ID:   %s", resultID)
 	if url := document.UIURL(c.BaseURL(), docType, result.ID); url != "" {
 		output.FprintInfo(currentStderr(cmdContext(cmd)), "  URL:  %s", url)
 	}
