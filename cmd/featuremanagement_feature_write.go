@@ -160,6 +160,7 @@ func newUpdateFMFeatureCmd() *cobra.Command {
 		displayOrder                                             int
 		values, flagValues                                       []string
 		addFlag, flagType, flagName, flagDescription, removeFlag string
+		editFlag                                                 string
 	)
 	c := &cobra.Command{
 		Use:     "feature <feature-key-or-name>",
@@ -174,7 +175,7 @@ uses its own endpoint and scope:
   status       --status ACTIVE|ARCHIVED (an archived feature leaves the
                flag configuration SDKs fetch)
   structure    --add-variant, --remove-variant, --add-flag, --remove-flag,
-               combinable in one write: the full feature update
+               --flag, combinable in one write: the full feature update
                (features:write)
 
 Every change is a read-modify-write that sends back everything it read,
@@ -189,6 +190,10 @@ variant serves it to nobody until a targeting rule does.
 service fills in default values only when a feature is created. A flag with
 a schema needs 'dtctl create fm feature -f' or apply.
 
+--flag <flag-key> changes an existing flag's --flag-name or
+--flag-description. A flag's type can't change, and its values per variant
+are changed with 'dtctl apply fm feature -f <file>'.
+
 --remove-variant is refused while an enabled stage serves the variant.
 Stages whose rules still name it are listed as a warning afterwards.
 
@@ -199,6 +204,8 @@ Examples:
     --flag-value new-checkout=true --flag-value checkout-layout=express
   dtctl update fm feature new-checkout --add-flag checkout-theme --flag-type STRING \
     --variant-value baseline=light --variant-value variation-a=dark
+  dtctl update fm feature new-checkout --flag checkout-theme \
+    --flag-name "Checkout theme" --flag-description "Color scheme of the checkout page"
   dtctl update fm feature new-checkout --remove-flag checkout-theme
 `,
 		Args: cobra.ExactArgs(1),
@@ -206,7 +213,7 @@ Examples:
 			ctx := cmdContext(cmd)
 			descriptive := changedAny(cmd, "name", "description", "type", "owner", "maintainers")
 			statusChange := cmd.Flags().Changed("status")
-			structure := changedAny(cmd, "add-variant", "remove-variant", "add-flag", "remove-flag",
+			structure := changedAny(cmd, "add-variant", "remove-variant", "add-flag", "remove-flag", "flag",
 				"variant-name", "variant-display-order", "variant-value", "flag-type", "flag-name", "flag-description", "flag-value")
 			kinds := 0
 			for _, k := range []bool{descriptive, statusChange, structure} {
@@ -216,9 +223,12 @@ Examples:
 			}
 			switch {
 			case kinds == 0:
-				return fmt.Errorf("nothing to update: pass descriptive flags, --status, or --add-variant/--remove-variant/--add-flag/--remove-flag")
+				return fmt.Errorf("nothing to update: pass descriptive flags, --status, or --add-variant/--remove-variant/--add-flag/--remove-flag/--flag")
 			case kinds > 1:
 				return fmt.Errorf("descriptive flags, --status and the variant and flag options each use their own endpoint; run them as separate commands")
+			}
+			if err := checkFMFlagEdit(cmd, editFlag, flagName); err != nil {
+				return err
 			}
 			_, project, h, printer, err := setupFMWrite(cmd, safety.OperationUpdate)
 			if err != nil {
@@ -267,6 +277,15 @@ Examples:
 					AddVariant: addVariant, VariantName: variantName, Values: values, RemoveVariant: removeVariant,
 					AddFlag: addFlag, FlagName: flagName, FlagDescription: flagDescription, FlagValues: flagValues, RemoveFlag: removeFlag,
 				}
+				if editFlag != "" {
+					change.EditFlag = editFlag
+					if cmd.Flags().Changed("flag-name") {
+						change.EditFlagName = &flagName
+					}
+					if cmd.Flags().Changed("flag-description") {
+						change.EditFlagDescription = &flagDescription
+					}
+				}
 				if cmd.Flags().Changed("variant-display-order") {
 					change.DisplayOrder = &displayOrder
 				}
@@ -303,8 +322,9 @@ Examples:
 	c.Flags().StringVar(&removeVariant, "remove-variant", "", "remove a variant and its value on every flag")
 	c.Flags().StringVar(&addFlag, "add-flag", "", "add a flag with this key")
 	c.Flags().StringVar(&flagType, "flag-type", "", "type for --add-flag: BOOLEAN|STRING|NUMBER|JSON (default BOOLEAN)")
-	c.Flags().StringVar(&flagName, "flag-name", "", "display name for --add-flag (default: the key)")
-	c.Flags().StringVar(&flagDescription, "flag-description", "", "description for --add-flag")
+	c.Flags().StringVar(&editFlag, "flag", "", "change this existing flag's --flag-name or --flag-description")
+	c.Flags().StringVar(&flagName, "flag-name", "", "display name for --add-flag (default: the key), or the new name for --flag")
+	c.Flags().StringVar(&flagDescription, "flag-description", "", "description for --add-flag, or the new description for --flag")
 	c.Flags().StringArrayVar(&flagValues, "variant-value", nil, "the new flag's value for one variant, as <variant>=<value> (repeatable; one per variant)")
 	c.Flags().StringVar(&removeFlag, "remove-flag", "", "remove a flag; SDKs that evaluate it get the default in their code")
 	c.Flags().StringVar(&version, "expected-version", "", fmExpectedVersionHelp)
@@ -312,6 +332,28 @@ Examples:
 	_ = c.RegisterFlagCompletionFunc("type", cobra.FixedCompletions(fmFeatureTypes, cobra.ShellCompDirectiveNoFileComp))
 	_ = c.RegisterFlagCompletionFunc("flag-type", cobra.FixedCompletions(fmFlagTypes, cobra.ShellCompDirectiveNoFileComp))
 	return c
+}
+
+// checkFMFlagEdit checks how --flag, --add-flag, --flag-name and
+// --flag-description combine: the name and description go with exactly one
+// of --flag (an existing flag) and --add-flag (a new one).
+func checkFMFlagEdit(cmd *cobra.Command, editFlag, flagName string) error {
+	nameOrDescription := changedAny(cmd, "flag-name", "flag-description")
+	switch {
+	case cmd.Flags().Changed("flag") && cmd.Flags().Changed("add-flag"):
+		return &invalidInputError{err: fmt.Errorf("--flag changes an existing flag and --add-flag adds one; run them as separate commands")}
+	case cmd.Flags().Changed("flag") && editFlag == "":
+		return &invalidInputError{err: fmt.Errorf("--flag needs a flag key")}
+	case editFlag != "" && !nameOrDescription:
+		return &invalidInputError{err: fmt.Errorf("--flag %s needs --flag-name or --flag-description", editFlag)}
+	case editFlag != "" && cmd.Flags().Changed("flag-type"):
+		return &invalidInputError{err: fmt.Errorf("--flag-type goes with --add-flag: a flag's type can't change")}
+	case editFlag != "" && cmd.Flags().Changed("flag-name") && strings.TrimSpace(flagName) == "":
+		return &invalidInputError{err: fmt.Errorf("--flag-name can't be empty")}
+	case nameOrDescription && editFlag == "" && !cmd.Flags().Changed("add-flag"):
+		return &invalidInputError{err: fmt.Errorf("--flag-name and --flag-description go with --flag <flag-key> (an existing flag) or --add-flag <flag-key> (a new one)")}
+	}
+	return nil
 }
 
 func newDeleteFMFeatureCmd() *cobra.Command {

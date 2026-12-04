@@ -188,14 +188,17 @@ func printFMFeatureDescribe(w io.Writer, f *featuremanagement.Feature) {
 		if i > 0 {
 			fmt.Fprintln(w)
 		}
-		fmt.Fprintf(w, "  %s (%s)", fl.Key, fl.Type)
+		// One header line: key, the name when it adds something, type, and
+		// the description, so nothing under it reads like a variant value.
+		header := fl.Key
 		if fl.Name != "" && fl.Name != fl.Key {
-			fmt.Fprintf(w, "  %s", fl.Name)
+			header += fmt.Sprintf(" %q", fl.Name)
 		}
-		fmt.Fprintln(w)
+		header += fmt.Sprintf(" (%s)", fl.Type)
 		if fl.Description != "" {
-			fmt.Fprintf(w, "    %s\n", fl.Description)
+			header += ": " + fl.Description
 		}
+		fmt.Fprintf(w, "  %s\n", header)
 		if t, ok := fl.Schema["type"].(string); ok {
 			fmt.Fprintf(w, "    Schema: %s\n", t)
 		}

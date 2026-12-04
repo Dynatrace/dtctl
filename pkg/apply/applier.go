@@ -264,6 +264,13 @@ const (
 // Returns a slice of results (most resource types return a single-element slice;
 // connection resources may return multiple results when applying a list).
 func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, error) {
+	// A Feature Management file says what it is in its kind, and none of
+	// its kinds is applied here: refuse it before --type or any field
+	// sniffing can route it elsewhere.
+	if err := DetectFeatureManagementFile(fileData, a.sourceFile); err != nil {
+		return nil, err
+	}
+
 	// Plain-text document types (markdown) are uploaded as written, so skip the
 	// JSON/YAML conversion below. A file can also name the type itself (an
 	// export from 'get document -o yaml', or a {"type":"markdown","content":...}

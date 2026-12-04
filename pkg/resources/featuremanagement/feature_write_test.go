@@ -244,3 +244,42 @@ func TestFeatureStatusAndMetadata(t *testing.T) {
 		t.Errorf("stale version err = %v", err)
 	}
 }
+
+func TestChangeFeatureVariantsAndFlags_EditFlag(t *testing.T) {
+	ff, h := newFakeFeature(t)
+	name, desc := "Page layout", "Layout of the checkout page"
+	res, err := h.ChangeFeatureVariantsAndFlags("checkout", "new-checkout",
+		VariantFlagChange{EditFlag: "layout", EditFlagName: &name, EditFlagDescription: &desc}, WriteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Changed || len(ff.writes) != 1 || !strings.HasPrefix(ff.writes[0], "PUT  ") {
+		t.Fatalf("writes = %v", ff.writes)
+	}
+	var sent map[string]any
+	_ = json.Unmarshal([]byte(strings.SplitN(ff.writes[0], " ", 3)[2]), &sent)
+	flag := sent["flags"].([]any)[0].(map[string]any)
+	if flag["name"] != name || flag["description"] != desc || flag["schema"] == nil || flag["variants"].(map[string]any)["on"] != "one-page" {
+		t.Errorf("flag = %v", flag)
+	}
+	if sent["links"] == nil {
+		t.Errorf("links dropped: %v", sent)
+	}
+
+	// The same values again change nothing and send nothing.
+	ff.raw["version"] = 3.0
+	res, err = h.ChangeFeatureVariantsAndFlags("checkout", "new-checkout",
+		VariantFlagChange{EditFlag: "layout", EditFlagName: &name}, WriteOptions{})
+	if err != nil || res.Changed || len(ff.writes) != 1 {
+		t.Fatalf("no-op: changed=%v err=%v writes=%v", res != nil && res.Changed, err, ff.writes)
+	}
+
+	_, err = h.ChangeFeatureVariantsAndFlags("checkout", "new-checkout", VariantFlagChange{EditFlag: "nope", EditFlagName: &name}, WriteOptions{})
+	if err == nil || !strings.Contains(err.Error(), `has no flag "nope" (flags: layout)`) {
+		t.Errorf("unknown flag: %v", err)
+	}
+	_, err = h.ChangeFeatureVariantsAndFlags("checkout", "new-checkout", VariantFlagChange{AddFlag: "layout"}, WriteOptions{})
+	if err == nil || !strings.Contains(err.Error(), "use --flag layout --flag-name/--flag-description") {
+		t.Errorf("existing flag: %v", err)
+	}
+}

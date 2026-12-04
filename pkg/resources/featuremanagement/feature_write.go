@@ -186,6 +186,17 @@ func variantKeys(vs []Variant) string {
 	return strings.Join(keys, ", ")
 }
 
+func flagKeys(fs []FeatureFlag) string {
+	if len(fs) == 0 {
+		return "none"
+	}
+	keys := make([]string, len(fs))
+	for i, f := range fs {
+		keys[i] = f.Key
+	}
+	return strings.Join(keys, ", ")
+}
+
 // FeatureWriteResult is the outcome of a feature write.
 type FeatureWriteResult struct {
 	// Feature is the feature after the write, or as read when nothing
@@ -315,6 +326,12 @@ type VariantFlagChange struct {
 	// fills the type's defaults.
 	FlagValues []string
 	RemoveFlag string
+
+	// EditFlag is an existing flag whose name or description changes; nil
+	// fields are kept.
+	EditFlag            string
+	EditFlagName        *string
+	EditFlagDescription *string
 }
 
 // ChangeFeatureVariantsAndFlags applies a VariantFlagChange as one full
@@ -326,7 +343,26 @@ func (h *Handler) ChangeFeatureVariantsAndFlags(projectKey, keyOrName string, c 
 		return nil, err
 	}
 	body := sdkfm.NewFeatureUpdate(d)
+	before, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
 
+	if c.EditFlag != "" {
+		i := flagIndex(body.Flags, c.EditFlag)
+		if i < 0 {
+			return nil, fmt.Errorf("feature %q has no flag %q (flags: %s)", d.Key, c.EditFlag, flagKeys(body.Flags))
+		}
+		if c.EditFlag == c.RemoveFlag {
+			return nil, fmt.Errorf("flag %q can't be both changed and removed", c.EditFlag)
+		}
+		if c.EditFlagName != nil {
+			body.Flags[i].Name = *c.EditFlagName
+		}
+		if c.EditFlagDescription != nil {
+			body.Flags[i].Description = *c.EditFlagDescription
+		}
+	}
 	if c.RemoveFlag != "" {
 		i := flagIndex(body.Flags, c.RemoveFlag)
 		if i < 0 {
@@ -379,7 +415,8 @@ func (h *Handler) ChangeFeatureVariantsAndFlags(projectKey, keyOrName string, c 
 	}
 	if c.AddFlag != "" {
 		if flagIndex(body.Flags, c.AddFlag) >= 0 {
-			return nil, fmt.Errorf("feature %q already has a flag %q", d.Key, c.AddFlag)
+			return nil, fmt.Errorf("feature %q already has a flag %q; to change its name or description, use --flag %s --flag-name/--flag-description; "+
+				"its values per variant are set with 'dtctl apply fm feature -f <file>'", d.Key, c.AddFlag, c.AddFlag)
 		}
 		t := c.FlagType
 		if t == "" {
@@ -403,6 +440,10 @@ func (h *Handler) ChangeFeatureVariantsAndFlags(projectKey, keyOrName string, c 
 		return nil, fmt.Errorf("--variant-value needs --add-flag")
 	}
 
+	if sameJSON(json.RawMessage(before), body) {
+		f := fromSDKFeature(d)
+		return &FeatureWriteResult{Feature: &f}, nil
+	}
 	updated, err := h.sdk.UpdateFeature(context.Background(), projectKey, d.Key, body, opts.version(d.Version))
 	if err != nil {
 		return nil, opts.conflict(err, fmt.Sprintf("feature %q", d.Key), d.Version)

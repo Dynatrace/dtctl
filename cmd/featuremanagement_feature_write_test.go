@@ -118,3 +118,26 @@ func TestFMUpdateFeature_ValueFlagsNamedAfterTheirKey(t *testing.T) {
 	require.ErrorContains(t, err, `invalid --flag-value "nope=1"`)
 	require.Len(t, srv.puts, 1)
 }
+
+// --flag edits an existing flag's name or description; --flag-name and
+// --flag-description go with exactly one of --flag and --add-flag.
+func TestFMUpdateFeature_EditFlag(t *testing.T) {
+	srv := newFMFeatureServer(t)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--flag", "beta", "--add-flag", "beta", "--flag-name", "Beta"}, "run them as separate commands"},
+		{[]string{"--flag", "beta"}, "needs --flag-name or --flag-description"},
+		{[]string{"--flag", "beta", "--flag-type", "STRING", "--flag-name", "Beta"}, "type can't change"},
+		{[]string{"--flag", "beta", "--flag-name", ""}, "--flag-name can't be empty"},
+		{[]string{"--flag-description", "x"}, "go with --flag <flag-key>"},
+		{[]string{"--flag", "beta", "--flag-name", "Beta", "--owner", "x"}, "separate commands"},
+		{[]string{"--flag", "beta", "--flag-name", "Beta", "--status", "ARCHIVED"}, "separate commands"},
+		{[]string{"--flag", "beta", "--flag-name", "Beta"}, `has no flag "beta" (flags: none)`},
+	} {
+		_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), append([]string{"feature", "new-checkout"}, tc.args...)...)
+		require.ErrorContains(t, err, tc.want, "%v", tc.args)
+	}
+	require.Empty(t, srv.puts)
+}

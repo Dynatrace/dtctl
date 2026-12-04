@@ -165,7 +165,15 @@ Examples:
 Note: The 'create' command always creates new resources. Use 'apply' to keep
 resources in sync with their file definitions.
 `,
-		Args: noArgs,
+		// A word after apply is refused, with a pointer to 'apply fm' when
+		// it names a Feature Management resource.
+		Args: func(cmd *cobra.Command, args []string) error {
+			file, _ := cmd.Flags().GetString("file")
+			if err := applyArgsError(cmd, args, file); err != nil {
+				return err
+			}
+			return noArgs(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			file, _ := cmd.Flags().GetString("file")
 
@@ -195,6 +203,12 @@ resources in sync with their file definitions.
 			fileData, err := readFileFlag(cmdContext(cmd), "file", file)
 			if err != nil {
 				return fmt.Errorf("failed to read file: %w", err)
+			}
+
+			// A Feature Management export belongs to 'apply fm': refuse it
+			// before loading the config, so the error names the command.
+			if err := apply.DetectFeatureManagementFile(fileData, file); err != nil {
+				return &invalidInputError{err: err}
 			}
 
 			// Parse template variables
@@ -331,6 +345,55 @@ resources in sync with their file definitions.
 
 func init() {
 	rootCmd.AddCommand(applyCmd)
+}
+
+// applyFMResources are the Feature Management resources a caller may name
+// after untyped apply when they meant 'apply fm', with the command that
+// applies each. %[1]s is the file, %[2]s the feature.
+var applyFMResources = map[string]string{
+	"feature":            "dtctl apply fm feature -f %[1]s",
+	"features":           "dtctl apply fm feature -f %[1]s",
+	"feature-targeting":  "dtctl apply fm feature-targeting %[2]s --stage <releaseStageKey> -f %[1]s",
+	"feature-targetings": "dtctl apply fm feature-targeting %[2]s --stage <releaseStageKey> -f %[1]s",
+	"targeting":          "dtctl apply fm feature-targeting %[2]s --stage <releaseStageKey> -f %[1]s",
+}
+
+// applyArgsError refuses a positional argument to untyped apply, which
+// detects the resource from the file and takes none. Cobra hands an apply
+// with subcommands any word it does not recognize as an argument, so
+// 'apply feature -f f.yaml' (missing 'fm') used to drop the word and apply
+// the file as whatever its fields looked like.
+func applyArgsError(cmd *cobra.Command, args []string, file string) error {
+	if len(args) == 0 {
+		return nil
+	}
+	if line, ok := applyFMResources[args[0]]; ok {
+		if file == "" {
+			file = "<file>"
+		}
+		feature := "<featureKey>"
+		if len(args) > 1 {
+			feature = quoteCommandArg(args[1])
+		}
+		line = fmt.Sprintf(line, file, feature)
+		return &suggest.CommandError{
+			Command:   args[0],
+			Message:   fmt.Sprintf("unknown resource type %q: Feature Management files are applied with 'dtctl apply fm'", args[0]),
+			UsageHint: "  " + line,
+			Runnable:  []string{line},
+		}
+	}
+	if dev := disabledDevelopmentChild(cmd, args[0]); dev != nil {
+		return requireSubcommand(cmd, args)
+	}
+	if suggestion := suggest.FindClosest(args[0], collectSubcommands(cmd)); suggestion != nil {
+		return requireSubcommand(cmd, args)
+	}
+	return &suggest.CommandError{
+		Command:   args[0],
+		Message:   fmt.Sprintf("unknown resource type %q: dtctl apply takes no arguments and detects the resource from the file", args[0]),
+		UsageHint: "  dtctl apply -f <file>",
+	}
 }
 
 // Declared stable: the invocation and output contract of this command is

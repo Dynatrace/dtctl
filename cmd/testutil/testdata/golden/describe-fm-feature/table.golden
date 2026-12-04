@@ -19,8 +19,7 @@ Flags:
     baseline:     false
     variation-a:  true
 
-  button-color (STRING)  Button color
-    Color of the pay button
+  button-color "Button color" (STRING): Color of the pay button
     Schema: ENUM
     baseline:     "blue"
     variation-a:  "green"
