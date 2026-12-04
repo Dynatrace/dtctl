@@ -106,8 +106,8 @@ dtctl config set-credentials "my-token" --token "$TOKEN"
 # Check auth context (token type, not identity)
 dtctl auth status --plain
 
-# Check permissions
-dtctl auth can-i <verb> <resource>
+# Check the token's scopes for a command without running it
+dtctl <verb> <resource> [args] --check-scopes
 ```
 
 > **Note:** `dtctl auth whoami` is not a connectivity check. It hits the platform
