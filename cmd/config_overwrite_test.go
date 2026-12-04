@@ -254,6 +254,37 @@ func TestAuthLogin_PrunesTheConfigInitPlaceholder(t *testing.T) {
 	}
 }
 
+// TestAuthLogin_KeepsAProjectLiteralThatExpandsToNothing: in a project file the
+// loader expands only a single ${VAR} reference, so a context built from
+// several unset references is a literal there and the login does not prune it;
+// one made of a single unset reference is a placeholder and is pruned.
+func TestAuthLogin_KeepsAProjectLiteralThatExpandsToNothing(t *testing.T) {
+	const envURL = "https://abc12345.apps.dynatrace.com"
+	t.Setenv("DTCTL_TEST_UNSET_A", "")
+	t.Setenv("DTCTL_TEST_UNSET_B", "")
+	global := loginConfigYAML("prod", loginTestContext{"prod", envURL, "prod-oauth", config.SafetyLevelReadOnly})
+	localPath := setupLoginProject(t, global, loginConfigYAML("prod",
+		loginTestContext{"prod", envURL, "prod-oauth", config.SafetyLevelReadOnly},
+		loginTestContext{"composite", "${DTCTL_TEST_UNSET_A}${DTCTL_TEST_UNSET_B}", "prod-oauth", ""},
+		loginTestContext{"single", "${DTCTL_TEST_UNSET_A}", "prod-oauth", ""}))
+	stubBrowserLogin(t, nil)
+
+	code, stderr := runCommandLine(t, "auth", "login", "--context", "prod", "--environment", envURL)
+	if code != 0 {
+		t.Fatalf("auth login: exit %d\n%s", code, stderr)
+	}
+	cfg, err := config.LoadFromWithoutExpansion(localPath)
+	if err != nil {
+		t.Fatalf("load project config: %v", err)
+	}
+	if _, err := cfg.GetContext("composite"); err != nil {
+		t.Errorf("the composite literal was pruned:\n%s", readConfigFile(t, localPath))
+	}
+	if _, err := cfg.GetContext("single"); err == nil {
+		t.Errorf("the single-reference placeholder was not pruned:\n%s", readConfigFile(t, localPath))
+	}
+}
+
 // TestAuthLogin_ProjectReferenceTheLoaderRejects: a project context whose
 // ${VAR} environment the loader does not adopt (not a bare origin) gets the
 // URL the login used, not the reference back.

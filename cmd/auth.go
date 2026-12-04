@@ -526,16 +526,17 @@ func finalizeLoginConfig(cfg *config.Config, contextName, environment, tokenName
 //
 // Whether a reference is kept is judged by the loader's own rules for the file
 // (local is true for an auto-discovered .dtctl.yaml), so a reference the loader
-// would not adopt is not written back. A placeholder is any environment that
-// expands to nothing, in a project file too: the ${DT_ENVIRONMENT_URL} context
-// `config init` writes is pruned once the variable is unset and a real context
-// is logged in to.
+// would not adopt is not written back. A placeholder is an environment that
+// expands to nothing: the ${DT_ENVIRONMENT_URL} context `config init` writes is
+// pruned once the variable is unset and a real context is logged in to. In a
+// project file only an empty value or a single reference counts, because the
+// loader expands nothing else there (see isPlaceholderEnvironment).
 func applyLoginToConfig(raw *config.Config, local bool, contextName, environment, tokenName string, safetyLevel config.SafetyLevel) {
 	placeholderNames := make(map[string]bool)
 	envRef := ""
 	for _, nc := range raw.Contexts {
 		expanded := config.ResolveEnvironment(nc.Context.Environment, local)
-		if os.ExpandEnv(nc.Context.Environment) == "" {
+		if isPlaceholderEnvironment(nc.Context.Environment, local) {
 			placeholderNames[nc.Name] = true
 		}
 		if nc.Name == contextName && expanded != nc.Context.Environment &&
@@ -551,6 +552,22 @@ func applyLoginToConfig(raw *config.Config, local bool, contextName, environment
 			nc.Context.Environment = envRef
 		}
 	}
+}
+
+// isPlaceholderEnvironment reports whether raw, a context's unexpanded
+// environment, expands to nothing. In a project file (local) the loader only
+// expands a value that is a single ${VAR} reference, so a value built from
+// several references, such as ${HOST}${PATH}, is a literal there and is kept.
+func isPlaceholderEnvironment(raw string, local bool) bool {
+	if os.ExpandEnv(raw) != "" {
+		return false
+	}
+	if !local || raw == "" {
+		return true
+	}
+	// A single reference is the only value whose every variable maps to one
+	// character.
+	return os.Expand(raw, func(string) string { return "x" }) == "x"
 }
 
 // loginLevelSource says where the level a login asks for came from.

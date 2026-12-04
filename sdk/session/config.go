@@ -1331,6 +1331,10 @@ func (c *Config) resolveLocalEnvironments() {
 // selects the rules of an auto-discovered .dtctl.yaml (see
 // resolveLocalEnvironments), where a value the loader does not adopt stays the
 // literal it was written as; otherwise the expansion of a trusted file applies.
+//
+// For a trusted file the loader expands the whole file before parsing it, and
+// this expands the one value. The two agree unless a variable's value carries
+// YAML syntax (a quote, a newline, ": "), which no environment URL does.
 func ResolveEnvironment(raw string, local bool) string {
 	if !local {
 		return expandEnvPreservingShellParams(raw)

@@ -102,6 +102,13 @@ func newConfigIfMissing(cfg *config.Config, err error) (*config.Config, error) {
 // existed says the file was there when the command read it. Such a file that
 // is gone by now was removed on purpose (a project .dtctl.yaml taken out of the
 // working tree), so it is not created again with only this command's changes.
+//
+// The file is read as a trusted one even when it is an auto-discovered
+// .dtctl.yaml: it is not marked local. That is safe because nothing on this
+// path reads a local-only rule: SaveTo writes the values as they were read, and
+// mutate gets the raw values plus whatever the caller learned at its first
+// load (applyLoginToConfig takes local from there). A mutate that needs the
+// local rules (token resolution, the safety ceiling) must use that first load.
 func updateConfigFile(ctx context.Context, path string, existed bool, mutate func(*config.Config) error) error {
 	loaded, err := config.LoadFromWithoutExpansion(path)
 	if existed && errors.Is(err, config.ErrConfigNotFound) {
