@@ -109,7 +109,16 @@ var developmentCommandScopes = map[string][]string{
 	// the keys of its type, a delete to find the full key a masked one names.
 	"create feature-management/sdk-key": {"feature-management:release-stages:read", "feature-management:sdk-keys:read", "feature-management:sdk-keys:write"},
 	"delete feature-management/sdk-key": {"feature-management:release-stages:read", "feature-management:sdk-keys:read", "feature-management:sdk-keys:delete"},
+
+	// The audit log is a Grail query over dt.system.events, not a Feature
+	// Management API call, so it needs the storage scopes and none of FM's.
+	// Every safety level's login already requests both.
+	"history feature-management/project": fmAuditScopes,
+	"history feature-management/feature": fmAuditScopes,
 }
+
+// fmAuditScopes read the Feature Management audit events in dt.system.events.
+var fmAuditScopes = []string{"storage:system:read", "storage:buckets:read"}
 
 var (
 	fmTargetingWriteScopes = []string{

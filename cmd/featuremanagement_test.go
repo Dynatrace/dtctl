@@ -21,7 +21,7 @@ import (
 // Feature Management is one development feature: a single opt-in must grant
 // the fm group on every verb, or the stability floor keeps blocking the rest.
 func TestFeatureManagementIsOneDevelopmentFeature(t *testing.T) {
-	want := []string{"get feature-management", "describe feature-management", "create feature-management", "update feature-management", "delete feature-management", "enable feature-management", "disable feature-management"}
+	want := []string{"get feature-management", "describe feature-management", "create feature-management", "update feature-management", "delete feature-management", "enable feature-management", "disable feature-management", "history feature-management"}
 	reg := stability.DefaultRegistry()
 	paths := reg.Paths(featureManagementDevelopmentFeature)
 	granted := reg.EnabledPaths(map[string]bool{featureManagementDevelopmentFeature: true})
@@ -38,7 +38,7 @@ func TestFeatureManagementIsOneDevelopmentFeature(t *testing.T) {
 // Without the opt-in the fm group is not in the tree at all.
 func TestFeatureManagementNotRegisteredByDefault(t *testing.T) {
 	applyDevelopmentRegistration(nil)
-	for _, verb := range []string{"get", "describe", "create", "update", "delete", "enable", "disable"} {
+	for _, verb := range []string{"get", "describe", "create", "update", "delete", "enable", "disable", "history"} {
 		if c, _, err := rootCmd.Find([]string{verb, "fm"}); err == nil && c.Name() == fmGroupName {
 			t.Errorf("%s fm is registered without the opt-in", verb)
 		}

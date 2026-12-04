@@ -367,6 +367,7 @@ A development-tier command is not registered until you opt in to its feature (se
 | `feature-management` | `dtctl delete fm sdk-key ...` | `feature-management:sdk-keys:delete`, at the `dangerously-unrestricted` safety level only |
 | `feature-management` | `dtctl apply fm feature ...`, `dtctl apply fm feature-targeting ...` | the scopes of `update fm feature` and of a targeting rule write; `--dry-run` needs only the read scopes |
 | `feature-management` | `dtctl update\|delete fm override ...` | the read scopes above: the API gates your own overrides and targeting keys by who is signed in, so they need no write scope and run at `readwrite-mine` |
+| `feature-management` | `dtctl history fm project\|feature ...` | `storage:system:read`, `storage:buckets:read`: the audit log is a Grail query over `dt.system.events`, and every safety level's login already requests both |
 
 Enable the feature first, then log in again to pick the scopes up: `DTCTL_DEVELOPMENT=feature-management dtctl auth login`. With the feature enabled, `dtctl --check-scopes` reports each `fm` command's requirement, keyed by the group's canonical name (`feature-management/project`, `feature-management/feature-targeting`, ...) whichever alias was typed; `get fm overrides` and `describe fm override` need the projects, features and release-stages read scopes together, and `get fm sdk-keys` needs the release-stages read scope with the sdk-keys one, since without `--stage` it lists every stage's keys.
 
