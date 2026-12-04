@@ -315,6 +315,7 @@ type CreateRequest struct {
 	Type        string   // Required - e.g., "dashboard", "notebook"
 	Description string   // Optional
 	Content     []byte   // Required - the document content
+	ContentType string   // Optional - Content-Type of Content; defaults to application/json (use text/markdown for raw markdown)
 	Labels      []string // Optional - classification labels stored in document metadata
 }
 
@@ -344,6 +345,11 @@ func (h *Handler) Create(ctx context.Context, req CreateRequest) (*Document, err
 		return nil, fmt.Errorf("document content is required")
 	}
 
+	contentType, fileName := "application/json", "content.json"
+	if req.ContentType != "" && req.ContentType != contentType {
+		contentType, fileName = req.ContentType, "content"
+	}
+
 	// Build multipart form request
 	// The API expects multipart/form-data with content as a file part
 	r := h.client.HTTP().R().SetContext(ctx).
@@ -351,7 +357,7 @@ func (h *Handler) Create(ctx context.Context, req CreateRequest) (*Document, err
 			"name": req.Name,
 			"type": req.Type,
 		}).
-		SetMultipartField("content", "content.json", "application/json", bytes.NewReader(req.Content))
+		SetMultipartField("content", fileName, contentType, bytes.NewReader(req.Content))
 
 	if req.ID != "" {
 		r.SetMultipartFormData(map[string]string{"id": req.ID})

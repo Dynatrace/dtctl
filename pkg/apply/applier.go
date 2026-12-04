@@ -16,6 +16,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/resources/anomalydetector"
 	"github.com/Dynatrace/dtctl/pkg/resources/awsconnection"
 	"github.com/Dynatrace/dtctl/pkg/resources/azureconnection"
+	"github.com/Dynatrace/dtctl/pkg/resources/document"
 	"github.com/Dynatrace/dtctl/pkg/resources/gcpconnection"
 	"github.com/Dynatrace/dtctl/pkg/safety"
 	"github.com/Dynatrace/dtctl/pkg/util/format"
@@ -38,6 +39,12 @@ func (a *Applier) stderrWarn(warnings *[]string, format string, args ...interfac
 // isUUID checks if a string is a UUID format
 func isUUID(s string) bool {
 	return uuidRegex.MatchString(s)
+}
+
+// IsUUID reports whether s is a UUID, the form of a system-generated document
+// id, which the Documents API refuses as a user-chosen id on create.
+func IsUUID(s string) bool {
+	return isUUID(s)
 }
 
 // Applier handles resource apply operations
@@ -249,6 +256,17 @@ const (
 // Returns a slice of results (most resource types return a single-element slice;
 // connection resources may return multiple results when applying a list).
 func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, error) {
+	// Plain-text document types (markdown) are uploaded as written, so skip the
+	// JSON/YAML conversion below. A file can also name the type itself (an
+	// export from 'get document -o yaml', or a {"type":"markdown","content":...}
+	// wrapper): the generic document path would upload that object as the body.
+	if opts.Type == "" && !document.HasMarkdownExtension(a.sourceFile) {
+		opts.Type = document.RawTypeOf(fileData)
+	}
+	if document.IsRawType(opts.Type) {
+		return a.applyRawDocument(fileData, opts)
+	}
+
 	// Convert to JSON if needed
 	jsonData, err := format.ValidateAndConvert(fileData)
 	if err != nil {
@@ -310,31 +328,8 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 	}
 
 	// Run pre-apply hook (if configured and not skipped)
-	if !opts.NoHooks && a.preApplyHook != "" {
-		result, err := hook.RunPreApply(
-			context.Background(),
-			a.preApplyHook,
-			string(resourceType),
-			a.sourceFile,
-			jsonData,
-		)
-		if err != nil {
-			return nil, err
-		}
-		if result.Stdout != "" {
-			fmt.Fprint(a.hookStdoutWriter(), result.Stdout)
-		}
-		if result.Stderr != "" {
-			fmt.Fprint(a.hookStderrWriter(), result.Stderr)
-		}
-		if result.ExitCode != 0 {
-			return nil, &HookRejectedError{
-				Command:  a.preApplyHook,
-				ExitCode: result.ExitCode,
-				Stdout:   result.Stdout,
-				Stderr:   result.Stderr,
-			}
-		}
+	if err := a.runPreApplyHook(resourceType, jsonData, opts); err != nil {
+		return nil, err
 	}
 
 	if opts.DryRun {
@@ -362,6 +357,39 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 	a.runPostApplyHook(resourceType, results, opts)
 
 	return results, nil
+}
+
+// runPreApplyHook runs the pre-apply hook (if configured and not skipped) on
+// data, the resource as it will be sent. A non-zero exit rejects the apply.
+func (a *Applier) runPreApplyHook(resourceType ResourceType, data []byte, opts ApplyOptions) error {
+	if opts.NoHooks || a.preApplyHook == "" {
+		return nil
+	}
+	result, err := hook.RunPreApply(
+		context.Background(),
+		a.preApplyHook,
+		string(resourceType),
+		a.sourceFile,
+		data,
+	)
+	if err != nil {
+		return err
+	}
+	if result.Stdout != "" {
+		fmt.Fprint(a.hookStdoutWriter(), result.Stdout)
+	}
+	if result.Stderr != "" {
+		fmt.Fprint(a.hookStderrWriter(), result.Stderr)
+	}
+	if result.ExitCode != 0 {
+		return &HookRejectedError{
+			Command:  a.preApplyHook,
+			ExitCode: result.ExitCode,
+			Stdout:   result.Stdout,
+			Stderr:   result.Stderr,
+		}
+	}
+	return nil
 }
 
 // runPostApplyHook runs the post-apply hook for a successful (or partially

@@ -35,6 +35,12 @@ Use -o yaml (not -o json) for the export: JSON output is wrapped in a result
 envelope that this command cannot read back; YAML is emitted as the plain
 document.
 
+Markdown documents (--type markdown, or a .md file) take plain markdown instead
+of YAML or JSON. The file is uploaded unchanged as text/markdown and replaces
+the document body; --id is required because the file carries no id. A YAML
+file exported with 'dtctl get document -o yaml' carries its id and type, and
+its "content" string becomes the body.
+
 The document type is resolved from --type, falling back to the "type" field in
 the payload. The target ID is resolved from --id, falling back to the "id" field
 in the payload. Unlike 'apply', this command fails if the document does not
@@ -56,6 +62,9 @@ Examples:
 
   # Update a custom document by explicit type and id
   dtctl update document -f content.json --type acme:config --id acme-config
+
+  # Overwrite a markdown document with a .md file
+  dtctl update document -f strategy.md --id <document-id>
 
   # Replace the document's labels
   dtctl update document -f doc.yaml --label team-a --label env:prod
@@ -102,6 +111,7 @@ See also:
 func updateDocumentRunE(cmd *cobra.Command, _ []string) error {
 	file, _ := cmd.Flags().GetString("file")
 	docType, _ := cmd.Flags().GetString("type")
+	docType = inferDocumentType(docType, file)
 	id, _ := cmd.Flags().GetString("id")
 	setFlags, _ := cmd.Flags().GetStringArray("set")
 	labels, _ := cmd.Flags().GetStringArray("label")
@@ -136,7 +146,8 @@ func updateDocumentRunE(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 
-	applier := newApplier(cmdContext(cmd), c)
+	// The file name tells a .md body from a JSON/YAML document that wraps one.
+	applier := newApplier(cmdContext(cmd), c).WithSourceFile(sourceName(file))
 	if !dryRunFlag {
 		checker, err := NewSafetyChecker(cfg)
 		if err != nil {

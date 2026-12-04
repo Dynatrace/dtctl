@@ -217,3 +217,27 @@ func TestEnrichAgent_NonAgentPrinter(t *testing.T) {
 		t.Error("expected nil for non-AgentPrinter")
 	}
 }
+
+// A custom document type has no commands of its own, so the hints name the
+// generic document commands (dtctl history markdown ... does not exist).
+func TestBuildApplySuggestions_CustomDocumentType(t *testing.T) {
+	for action, want := range map[string][]string{
+		apply.ActionCreated: {
+			"Created successfully. Verify with 'dtctl describe document md-1'",
+			"Monitor with 'dtctl get documents --type markdown --watch'",
+		},
+		apply.ActionUpdated: {
+			"Updated successfully. Review history with 'dtctl history document md-1'",
+		},
+	} {
+		results := []apply.ApplyResult{&apply.DocumentApplyResult{
+			ApplyResultBase: apply.ApplyResultBase{Action: action, ResourceType: "markdown", ID: "md-1"},
+		}}
+		got := buildApplySuggestions(results)
+		for i, w := range want {
+			if i >= len(got) || got[i] != w {
+				t.Errorf("%s: suggestion[%d] = %v, want %q", action, i, got, w)
+			}
+		}
+	}
+}
