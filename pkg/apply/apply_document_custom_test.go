@@ -317,7 +317,7 @@ func TestApply_TypeFlag_RejectsArray(t *testing.T) {
 	if !errors.As(err, &inputErr) {
 		t.Fatalf("error %v is %T, want *format.InputError", err, err)
 	}
-	if want := "input is not a JSON/YAML object (it parsed as a YAML sequence)"; err.Error() != want {
+	if want := "--type acme:config takes one document: input is not a JSON/YAML object (it is a list)"; err.Error() != want {
 		t.Errorf("message = %q, want %q", err.Error(), want)
 	}
 }

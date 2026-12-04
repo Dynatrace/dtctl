@@ -405,6 +405,12 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		}
 
 		output.FprintHumanError(currentStderr(cmdContext(root)), "%s", errorText(err))
+		// The agent envelope carries an input error's hint as a suggestion
+		// (errorToDetail); a person gets it as a hint line.
+		var formatInput *format.InputError
+		if errors.As(err, &formatInput) && formatInput.Hint != "" {
+			allHints = append(allHints, formatInput.Hint)
+		}
 		if len(allHints) > 0 {
 			fmt.Fprintln(currentStderr(cmdContext(root)))
 			for _, hint := range allHints {

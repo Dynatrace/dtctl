@@ -317,29 +317,30 @@ func RequireObject(jsonData []byte) error {
 		return nil
 	}
 	return &InputError{Message: fmt.Sprintf(
-		"input is not a JSON/YAML object (it parsed as a YAML %s)", kind),
+		"input is not a JSON/YAML object (it is %s)", kind),
 		Hint: objectHint}
 }
 
-// jsonKind names the kind of a JSON value in YAML's words.
+// jsonKind names the kind of a JSON value in words that fit JSON and YAML
+// input alike.
 func jsonKind(jsonData []byte) string {
 	trimmed := bytes.TrimSpace(jsonData)
 	if len(trimmed) == 0 {
-		return "null"
+		return "empty"
 	}
 	switch trimmed[0] {
 	case '{':
 		return "object"
 	case '[':
-		return "sequence"
+		return "a list"
 	case '"':
-		return "string"
+		return "a string"
 	case 't', 'f':
-		return "boolean"
+		return "a boolean"
 	case 'n':
 		return "null"
 	default:
-		return "number"
+		return "a number"
 	}
 }
 

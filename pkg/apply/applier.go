@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -279,6 +280,11 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 	if opts.documentInput() {
 		jsonData, err = format.ConvertObject(fileData)
 		if err != nil {
+			// --type names one document, so say which flag asked for an object.
+			var inputErr *format.InputError
+			if opts.Type != "" && errors.As(err, &inputErr) {
+				return nil, &format.InputError{Message: "--type " + opts.Type + " takes one document: " + inputErr.Message, Hint: inputErr.Hint}
+			}
 			return nil, err
 		}
 	} else {

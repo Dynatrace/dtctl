@@ -502,9 +502,9 @@ func TestValidateAndConvert_OneDocument(t *testing.T) {
 func TestConvertObject(t *testing.T) {
 	for in, want := range map[string]string{
 		"a: 1\n":          "",
-		"Just prose.\n":   "input is not a JSON/YAML object (it parsed as a YAML string)",
-		"- a\n":           "input is not a JSON/YAML object (it parsed as a YAML sequence)",
-		"42\n":            "input is not a JSON/YAML object (it parsed as a YAML number)",
+		"Just prose.\n":   "input is not a JSON/YAML object (it is a string)",
+		"- a\n":           "input is not a JSON/YAML object (it is a list)",
+		"42\n":            "input is not a JSON/YAML object (it is a number)",
 		"k: v\n  b: [x\n": "input is not a JSON/YAML object (it parses as neither JSON nor YAML",
 	} {
 		_, err := ConvertObject([]byte(in))

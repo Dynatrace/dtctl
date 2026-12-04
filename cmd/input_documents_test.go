@@ -62,14 +62,15 @@ func TestDocumentInputThatIsNotAnObject(t *testing.T) {
 		content string
 		want    string
 	}{
-		{[]string{"create", "document", "--type", "acme:notes"}, "Just prose.\n", "(it parsed as a YAML string)"},
+		{[]string{"create", "document", "--type", "acme:notes"}, "Just prose.\n", "(it is a string)"},
 		{[]string{"update", "document", "--id", "doc-1"}, "k: v\n  b: [x\n", "(it parses as neither JSON nor YAML"},
-		{[]string{"apply", "--type", "acme:notes"}, "- one\n- two\n", "(it parsed as a YAML sequence)"},
-		{[]string{"apply"}, "Just prose.\n", "(it parsed as a YAML string)"},
+		{[]string{"apply", "--type", "acme:notes"}, "- one\n- two\n", "(it is a list)"},
+		{[]string{"apply"}, "Just prose.\n", "(it is a string)"},
 	} {
 		t.Run(strings.Join(tc.argv, " "), func(t *testing.T) {
 			newMockEnvironmentAt(t, "readwrite")
-			path := writeInputFile(t, "notes.md", tc.content)
+			// Not .md: a markdown extension makes the input a raw markdown document.
+			path := writeInputFile(t, "notes.txt", tc.content)
 
 			code, out := runCLI(t, append(tc.argv, "-f", path, "--dry-run", "--agent")...)
 			require.Equal(t, 1, code, out)
