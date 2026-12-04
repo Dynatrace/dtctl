@@ -14,7 +14,7 @@
 | `resources/filter-segments.md` | Filter Segments | segment | generated |
 | `resources/lookup-tables.md` | Lookup Tables | lookup | generated |
 | `resources/extensions.md` | Extensions | extension, extension-config, hub-extension, hub-extension-release | generated |
-| `resources/app-engine.md` | App Engine | app, function, intent | generated |
+| `resources/app-engine.md` | App Engine | app, function, intent, sdk-version, runtime-type-definition | generated |
 | `resources/analyzers.md` | Analyzers | analyzer | generated |
 | `resources/copilot.md` | Davis CoPilot | copilot, copilot-skill, nl2dql, dql2nl, document-search | generated |
 | `resources/anomaly-detectors.md` | Anomaly Detectors | anomaly-detector | generated |
@@ -63,7 +63,6 @@
 | query |
 | refresh |
 | reset |
-| sdk-version |
 | set |
 | set-context |
 | set-credentials |

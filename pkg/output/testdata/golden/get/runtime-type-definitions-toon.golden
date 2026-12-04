@@ -1,0 +1,4 @@
+fileName: client-sample.d.ts
+packageName: @example/client-sample
+typeDefinitions: "declare module '@example/client-sample' {\n  export const sample: number;\n}\n"
+version: 2.1.0
