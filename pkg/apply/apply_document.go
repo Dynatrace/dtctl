@@ -2,12 +2,15 @@ package apply
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/Dynatrace/dtctl/pkg/resources/document"
 	"github.com/Dynatrace/dtctl/pkg/safety"
+	"github.com/Dynatrace/dtctl/pkg/util/format"
+	sdkdocument "github.com/Dynatrace/dtctl/sdk/api/document"
 )
 
 // applyDocument applies a document resource of any type (dashboard, notebook,
@@ -32,7 +35,11 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 	}
 
 	// Extract and validate content - handle round-trippable format from 'get' command
-	contentData, content, name, description, validationWarnings := extractDocumentContent(data, doc, docType, true)
+	payload, content, err := extractDocumentPayload(data, doc, docType, isDocumentExport(doc), true)
+	if err != nil {
+		return nil, err
+	}
+	contentData, name, description, validationWarnings := payload.Content, payload.Name, payload.Description, payload.Warnings
 
 	// Labels come from --label flags (opts.Labels) when supplied; otherwise they
 	// ride along in the exported document ('get document -o yaml') so a round-trip
@@ -76,6 +83,7 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 			Type:        docType,
 			Description: description,
 			Content:     contentData,
+			ContentType: payload.ContentType,
 			Labels:      labels,
 		})
 		if err != nil {
@@ -143,6 +151,7 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 			Type:        docType,
 			Description: description,
 			Content:     contentData,
+			ContentType: payload.ContentType,
 			Labels:      labels,
 		})
 		if err != nil {
@@ -185,7 +194,7 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 	// Update the existing document (including metadata/labels if provided).
 	result, err := handler.UpdateDocument(id, metadata.Version, document.UpdateRequest{
 		Content:             contentData,
-		ContentType:         "application/json",
+		ContentType:         uploadContentType(payload.ContentType),
 		Name:                name,
 		Description:         description,
 		Labels:              labels,
@@ -275,24 +284,36 @@ func extractDocumentLabels(doc map[string]interface{}) []string {
 	return labels
 }
 
-// ExtractDocumentContent extracts the content from a document, handling various input formats.
-// doc is the parsed form of data and is only used for inspection; the returned
-// content is taken from data as written, so object key order is preserved
-// (apps such as Notebooks derive e.g. table column order from it).
-// Returns: contentData, name, description, warnings
-func ExtractDocumentContent(data []byte, doc map[string]interface{}, docType string) ([]byte, string, string, []string) {
-	contentData, _, name, description, warnings := extractDocumentContent(data, doc, docType, true)
-	return contentData, name, description, warnings
+// DocumentPayload is what a document file says to upload.
+type DocumentPayload struct {
+	Content     []byte
+	ContentType string // empty means application/json
+	Name        string
+	Description string
+	Warnings    []string
 }
 
-// extractDocumentContent is ExtractDocumentContent that also returns the
+// ExtractDocumentPayload extracts the content of a document file. JSON content
+// is taken from data as written, keeping key order. In order: an object under
+// "content"; in a 'get document' export, a string "content" with a
+// "contentType" (base64-decoded per contentEncoding), or any other "content"
+// as JSON (null included); a dashboard/notebook body; otherwise the whole
+// file, which is raw content -- unless it is an export, then an error.
+func ExtractDocumentPayload(data []byte, doc map[string]interface{}, docType string) (DocumentPayload, error) {
+	p, _, err := extractDocumentPayload(data, doc, docType, isDocumentExport(doc), true)
+	return p, err
+}
+
+// extractDocumentPayload is ExtractDocumentPayload that also returns the
 // decoded form of the content, taken from doc, so that the content need not be
-// decoded again to be counted. Without withBytes it returns no bytes, and
-// spends nothing on extracting and compacting them.
-func extractDocumentContent(data []byte, doc map[string]interface{}, docType string, withBytes bool) ([]byte, map[string]interface{}, string, string, []string) {
-	var warnings []string
-	name, _ := doc["name"].(string)
-	description, _ := doc["description"].(string)
+// decoded again to be counted (nil when the content is not an object). export
+// says whether the file is a 'get document' export. Without
+// withBytes it leaves Content empty, and spends nothing on extracting and
+// compacting it.
+func extractDocumentPayload(data []byte, doc map[string]interface{}, docType string, export, withBytes bool) (DocumentPayload, map[string]interface{}, error) {
+	p := DocumentPayload{}
+	p.Name, _ = doc["name"].(string)
+	p.Description, _ = doc["description"].(string)
 
 	// Check if this is a "get" output format with nested content
 	if content, hasContent := doc["content"]; hasContent {
@@ -305,7 +326,7 @@ func extractDocumentContent(data []byte, doc map[string]interface{}, docType str
 			// Check for double-nested content (common mistake)
 			if innerContent, hasInner := contentMap["content"]; hasInner {
 				if inner, ok := innerContent.(map[string]interface{}); ok {
-					warnings = append(warnings, "detected double-nested content (.content.content) - using inner content")
+					p.Warnings = append(p.Warnings, "detected double-nested content (.content.content) - using inner content")
 					contentMap = inner
 					if withBytes {
 						rawContent = rawJSONField(rawContent, "content")
@@ -316,18 +337,46 @@ func extractDocumentContent(data []byte, doc map[string]interface{}, docType str
 			// Validate structure based on document type
 			if docType == "dashboard" {
 				if _, hasTiles := contentMap["tiles"]; !hasTiles {
-					warnings = append(warnings, "dashboard content has no 'tiles' field - dashboard may be empty")
+					p.Warnings = append(p.Warnings, "dashboard content has no 'tiles' field - dashboard may be empty")
 				}
 				if _, hasVersion := contentMap["version"]; !hasVersion {
-					warnings = append(warnings, "dashboard content has no 'version' field")
+					p.Warnings = append(p.Warnings, "dashboard content has no 'version' field")
 				}
 			} else if docType == "notebook" {
 				if _, hasSections := contentMap["sections"]; !hasSections {
-					warnings = append(warnings, "notebook content has no 'sections' field - notebook may be empty")
+					p.Warnings = append(p.Warnings, "notebook content has no 'sections' field - notebook may be empty")
 				}
 			}
 
-			return compactIf(withBytes, rawContent), contentMap, name, description, warnings
+			p.Content = compactIf(withBytes, rawContent)
+			return p, contentMap, nil
+		}
+
+		// Raw content may have "content" and "contentType" keys of its own,
+		// so only an export is read this way.
+		if export {
+			if text, isString := content.(string); isString {
+				if contentType, ok := doc["contentType"].(string); ok && contentType != "" {
+					raw, err := decodeExportedContent(text, doc["contentEncoding"])
+					if err != nil {
+						return DocumentPayload{}, nil, err
+					}
+					// An update sends no content part for empty content, so
+					// the stored content would stay as it is.
+					if len(raw) == 0 {
+						return DocumentPayload{}, nil, &format.InputError{
+							Message: "input's content is empty; a document's content cannot be empty",
+							Hint:    "put the document's content under the content key",
+						}
+					}
+					p.Content, p.ContentType = raw, contentType
+					return p, nil, nil
+				}
+			}
+			if withBytes {
+				p.Content = compactJSON(rawJSONField(data, "content"))
+			}
+			return p, nil, nil
 		}
 	}
 
@@ -336,19 +385,34 @@ func extractDocumentContent(data []byte, doc map[string]interface{}, docType str
 	if docType == "dashboard" {
 		if _, hasTiles := doc["tiles"]; hasTiles {
 			// This is direct content format
-			return compactIf(withBytes, data), doc, name, description, warnings
+			p.Content = compactIf(withBytes, data)
+			return p, doc, nil
 		}
-		warnings = append(warnings, "document has no 'content' or 'tiles' field - structure may be incorrect")
 	} else if docType == "notebook" {
 		if _, hasSections := doc["sections"]; hasSections {
 			// This is direct content format
-			return compactIf(withBytes, data), doc, name, description, warnings
+			p.Content = compactIf(withBytes, data)
+			return p, doc, nil
 		}
-		warnings = append(warnings, "document has no 'content' or 'sections' field - structure may be incorrect")
+	}
+
+	// Falling through would store the export itself as the content.
+	if export {
+		return DocumentPayload{}, nil, &format.InputError{
+			Message: "input is a 'dtctl get document' export with no content; dtctl would store the export itself as the document's content",
+			Hint:    "put the document's content under a content key, or apply a file that holds only the content with --type",
+		}
+	}
+
+	if docType == "dashboard" {
+		p.Warnings = append(p.Warnings, "document has no 'content' or 'tiles' field - structure may be incorrect")
+	} else if docType == "notebook" {
+		p.Warnings = append(p.Warnings, "document has no 'content' or 'sections' field - structure may be incorrect")
 	}
 
 	// Fall back to using the whole document as content
-	return compactIf(withBytes, data), doc, name, description, warnings
+	p.Content = compactIf(withBytes, data)
+	return p, doc, nil
 }
 
 // compactIf is compactJSON(data) when the bytes are wanted, and nil otherwise.
@@ -357,6 +421,44 @@ func compactIf(want bool, data []byte) []byte {
 		return nil
 	}
 	return compactJSON(data)
+}
+
+// isDocumentExport reports whether a file is 'get document' output, which
+// always has type, owner, isPrivate and version. The id is not required: it is
+// often removed to reuse an export, with --id naming the target. A raw file
+// with all four fields and a string content with a contentType is read as an
+// export too; the two cannot be told apart.
+func isDocumentExport(doc map[string]interface{}) bool {
+	for _, key := range []string{"type", "owner"} {
+		if _, ok := doc[key].(string); !ok {
+			return false
+		}
+	}
+	if _, ok := doc["isPrivate"].(bool); !ok {
+		return false
+	}
+	_, hasVersion := doc["version"]
+	return hasVersion
+}
+
+// decodeExportedContent returns exported string content as bytes.
+func decodeExportedContent(text string, encoding interface{}) ([]byte, error) {
+	if encoding != sdkdocument.ContentEncodingBase64 {
+		return []byte(text), nil
+	}
+	raw, err := base64.StdEncoding.DecodeString(text)
+	if err != nil {
+		return nil, &format.InputError{Message: fmt.Sprintf(
+			"input has contentEncoding base64 but its content is not valid base64: %v", err)}
+	}
+	return raw, nil
+}
+
+func uploadContentType(contentType string) string {
+	if contentType == "" {
+		return "application/json"
+	}
+	return contentType
 }
 
 // rawJSONField returns the raw bytes of a field of a JSON object, or nil if
@@ -421,16 +523,14 @@ func itemName(docType string) string {
 
 // showJSONDiff displays a simple diff between two JSON documents
 func (a *Applier) showJSONDiff(oldData, newData []byte, resourceType string) {
-	// Pretty-print both for comparison
-	var oldPretty, newPretty bytes.Buffer
-	if err := json.Indent(&oldPretty, oldData, "", "  "); err != nil {
-		return
-	}
-	if err := json.Indent(&newPretty, newData, "", "  "); err != nil {
+	oldText, oldOK := diffText(oldData)
+	newText, newOK := diffText(newData)
+	if !oldOK || !newOK {
+		fmt.Fprintf(a.stderrW(), "\n(%s content is binary; diff not shown)\n\n", resourceType)
 		return
 	}
 
-	a.showLineDiff(oldPretty.String(), newPretty.String(), resourceType)
+	a.showLineDiff(oldText, newText, resourceType)
 }
 
 // showLineDiff displays a simple line-by-line diff between two texts.
@@ -467,10 +567,22 @@ func (a *Applier) showLineDiff(oldText, newText, resourceType string) {
 		}
 	}
 
-	if changes == 0 {
+	if changes == 0 && oldText != newText {
+		fmt.Fprintln(a.stderrW(), "(content differs only in blank lines or a trailing newline)")
+	} else if changes == 0 {
 		fmt.Fprintln(a.stderrW(), "(no changes)")
 	}
 	fmt.Fprintln(a.stderrW())
+}
+
+// diffText returns content as text for --show-diff: JSON pretty-printed,
+// other UTF-8 as it is. ok is false for bytes that are not text.
+func diffText(data []byte) (string, bool) {
+	var pretty bytes.Buffer
+	if err := json.Indent(&pretty, data, "", "  "); err == nil {
+		return pretty.String(), true
+	}
+	return string(data), sdkdocument.IsText(data)
 }
 
 // documentURL returns the UI URL for a document
@@ -482,12 +594,16 @@ func (a *Applier) documentURL(docType, id string) string {
 
 // dryRunDocument performs dry-run validation for a document of any type
 // (dashboard, notebook, or a custom type).
-func (a *Applier) dryRunDocument(docType string, data []byte, doc map[string]interface{}) (ApplyResult, error) {
+func (a *Applier) dryRunDocument(docType string, data []byte, doc map[string]interface{}, export bool) (ApplyResult, error) {
 	id, _ := doc["id"].(string)
 
 	// Use the same extraction/validation logic as apply
 	// A dry run sends nothing, so it needs the content's form, not its bytes.
-	_, content, name, _, warnings := extractDocumentContent(data, doc, docType, false)
+	payload, content, err := extractDocumentPayload(data, doc, docType, export, false)
+	if err != nil {
+		return nil, err
+	}
+	name, warnings := payload.Name, payload.Warnings
 	if name == "" {
 		name = fmt.Sprintf("Untitled %s", docType)
 	}

@@ -3,7 +3,9 @@ package format
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"unicode"
 
@@ -165,6 +167,8 @@ func exactNumbers(v any) any {
 // the same message, but parses it once where the two steps cannot disagree:
 // DetectFormat judges the input without the whitespace around it, and the
 // conversion parses all of it again.
+//
+// YAML input must hold one document: yaml.Unmarshal silently drops the rest.
 func ValidateAndConvert(data []byte) ([]byte, error) {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 {
@@ -198,6 +202,9 @@ func ValidateAndConvert(data []byte) ([]byte, error) {
 	utf16 := bytes.HasPrefix(data, []byte{0xfe, 0xff}) || bytes.HasPrefix(data, []byte{0xff, 0xfe})
 	if utf16 || len(before) > 0 || !onlyOf(after, plainSpace) {
 		return detectThenConvert(data)
+	}
+	if err := oneYAMLDocument(data); err != nil {
+		return nil, err
 	}
 	var node yaml.Node
 	if err := yaml.Unmarshal(data, &node); err != nil {
@@ -235,6 +242,9 @@ func detectThenConvert(data []byte) ([]byte, error) {
 		return data, nil
 
 	case FormatYAML:
+		if err := oneYAMLDocument(data); err != nil {
+			return nil, err
+		}
 		// Convert YAML to JSON
 		jsonData, err := YAMLToJSON(data)
 		if err != nil {
@@ -258,6 +268,111 @@ func onlyOf(b []byte, set string) bool {
 		}
 	}
 	return true
+}
+
+// oneYAMLDocument refuses a YAML stream of more than one document.
+func oneYAMLDocument(data []byte) error {
+	if n := CountYAMLDocuments(data); n > 1 {
+		return &InputError{Message: fmt.Sprintf(
+			"input contains %d YAML documents; only one is allowed", n),
+			Hint: "dtctl reads one JSON/YAML document per file; put each resource in a file of its own"}
+	}
+	return nil
+}
+
+// InputError is input that parses but that dtctl cannot use. Agent mode
+// reports it as validation_error.
+type InputError struct {
+	Message string
+	Hint    string // what would be accepted instead
+}
+
+func (e *InputError) Error() string { return e.Message }
+
+// ConvertObject is ValidateAndConvert for input that must be one
+// JSON/YAML object, as a document's is.
+func ConvertObject(data []byte) ([]byte, error) {
+	jsonData, err := ValidateAndConvert(data)
+	if err != nil {
+		var inputErr *InputError
+		if errors.As(err, &inputErr) {
+			return nil, err
+		}
+		return nil, &InputError{Message: fmt.Sprintf(
+			"input is not a JSON/YAML object (it parses as neither JSON nor YAML: %v)", err),
+			Hint: objectHint}
+	}
+	if err := RequireObject(jsonData); err != nil {
+		return nil, err
+	}
+	return jsonData, nil
+}
+
+const objectHint = "dtctl uploads a document as one JSON/YAML object; pass a file that holds a single object"
+
+// RequireObject returns an InputError unless jsonData is one object.
+func RequireObject(jsonData []byte) error {
+	kind := jsonKind(jsonData)
+	if kind == "object" {
+		return nil
+	}
+	return &InputError{Message: fmt.Sprintf(
+		"input is not a JSON/YAML object (it is %s)", kind),
+		Hint: objectHint}
+}
+
+// jsonKind names the kind of a JSON value in words that fit JSON and YAML
+// input alike.
+func jsonKind(jsonData []byte) string {
+	trimmed := bytes.TrimSpace(jsonData)
+	if len(trimmed) == 0 {
+		return "empty"
+	}
+	switch trimmed[0] {
+	case '{':
+		return "object"
+	case '[':
+		return "a list"
+	case '"':
+		return "a string"
+	case 't', 'f':
+		return "a boolean"
+	case 'n':
+		return "null"
+	default:
+		return "a number"
+	}
+}
+
+// CountYAMLDocuments returns the number of documents in a YAML stream,
+// ignoring empty documents at its end. A document that fails to parse counts.
+func CountYAMLDocuments(data []byte) int {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	seen, lastNonEmpty := 0, 0
+	for {
+		var doc yaml.Node
+		err := dec.Decode(&doc)
+		if errors.Is(err, io.EOF) {
+			return lastNonEmpty
+		}
+		seen++
+		if err != nil || !emptyYAMLDocument(&doc) {
+			lastNonEmpty = seen
+		}
+		if err != nil {
+			return lastNonEmpty
+		}
+	}
+}
+
+// emptyYAMLDocument reports whether a document is only the implicit null of
+// a bare "---".
+func emptyYAMLDocument(doc *yaml.Node) bool {
+	if len(doc.Content) == 0 {
+		return true
+	}
+	c := doc.Content[0]
+	return c.Kind == yaml.ScalarNode && c.Tag == "!!null" && c.Value == ""
 }
 
 // PrettyJSON formats JSON with indentation

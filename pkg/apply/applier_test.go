@@ -429,7 +429,11 @@ func TestExtractDocumentContent(t *testing.T) {
 			if err != nil {
 				t.Fatalf("json.Marshal() error = %v", err)
 			}
-			contentData, name, description, warnings := ExtractDocumentContent(data, tt.doc, tt.docType)
+			payload, err := ExtractDocumentPayload(data, tt.doc, tt.docType)
+			if err != nil {
+				t.Fatalf("ExtractDocumentPayload() error = %v", err)
+			}
+			contentData, name, description, warnings := payload.Content, payload.Name, payload.Description, payload.Warnings
 
 			if name != tt.wantName {
 				t.Errorf("name = %q, want %q", name, tt.wantName)
@@ -488,7 +492,11 @@ func TestExtractDocumentContent_NonMapNestedContent(t *testing.T) {
 			if err != nil {
 				t.Fatalf("json.Marshal() error = %v", err)
 			}
-			contentData, name, _, warnings := ExtractDocumentContent(data, doc, "launchpad")
+			payload, err := ExtractDocumentPayload(data, doc, "launchpad")
+			if err != nil {
+				t.Fatalf("ExtractDocumentPayload() error = %v", err)
+			}
+			contentData, name, warnings := payload.Content, payload.Name, payload.Warnings
 
 			if name != "Launchpad" {
 				t.Errorf("name = %q, want %q", name, "Launchpad")

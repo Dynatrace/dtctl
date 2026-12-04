@@ -153,7 +153,11 @@ func TestDocumentDryRunReportsWhatTheContentsBytesGive(t *testing.T) {
 				t.Fatal(err)
 			}
 			docType, _ := doc["type"].(string)
-			contentData, _, _, wantWarnings := ExtractDocumentContent([]byte(payload), doc, docType)
+			want, err := ExtractDocumentPayload([]byte(payload), doc, docType)
+			if err != nil {
+				t.Fatal(err)
+			}
+			contentData, wantWarnings := want.Content, want.Warnings
 			wantCount := countDocumentItems(contentData, docType)
 
 			var lookups atomic.Int32

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -229,6 +230,12 @@ type ApplyOptions struct {
 	AdminAccess bool
 }
 
+// documentInput reports whether the input must be one document: --type, or
+// update document (RequireExisting). apply without --type still takes lists.
+func (o ApplyOptions) documentInput() bool {
+	return o.Type != "" || o.RequireExisting
+}
+
 // ResourceType represents the type of resource
 type ResourceType string
 
@@ -267,10 +274,30 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 		return a.applyRawDocument(fileData, opts)
 	}
 
-	// Convert to JSON if needed
-	jsonData, err := format.ValidateAndConvert(fileData)
-	if err != nil {
-		return nil, fmt.Errorf("invalid file format: %w", err)
+	// Convert to JSON. Document input must be one object.
+	var jsonData []byte
+	var err error
+	if opts.documentInput() {
+		jsonData, err = format.ConvertObject(fileData)
+		if err != nil {
+			// --type names one document, so say which flag asked for an object.
+			var inputErr *format.InputError
+			if opts.Type != "" && errors.As(err, &inputErr) {
+				return nil, &format.InputError{Message: "--type " + opts.Type + " takes one document: " + inputErr.Message, Hint: inputErr.Hint}
+			}
+			return nil, err
+		}
+	} else {
+		jsonData, err = format.ValidateAndConvert(fileData)
+		if err != nil {
+			return nil, fmt.Errorf("invalid file format: %w", err)
+		}
+		// One resource or a list of them; a scalar is neither.
+		if !bytes.HasPrefix(bytes.TrimSpace(jsonData), []byte("[")) {
+			if err := format.RequireObject(jsonData); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	// Apply template rendering if variables provided
@@ -286,13 +313,16 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 	// document handling and bypasses content-based detection: the user has
 	// declared the type, so we must not let a heuristic override it (e.g. a
 	// custom document whose content happens to carry a "tasks" field).
+	// Template rendering may have changed the shape, so check again.
+	if opts.documentInput() {
+		if err := format.RequireObject(jsonData); err != nil {
+			return nil, err
+		}
+	}
 	var resourceType ResourceType
 	var isArray bool
 	var det detected
 	if opts.Type != "" {
-		if bytes.HasPrefix(bytes.TrimSpace(jsonData), []byte("[")) {
-			return nil, fmt.Errorf("--type cannot be used with array input")
-		}
 		resourceType = ResourceDocument
 	} else {
 		var doc map[string]interface{}
@@ -897,7 +927,7 @@ func (a *Applier) dryRun(resourceType ResourceType, data []byte, det detected, o
 				docType, _ = doc["type"].(string)
 			}
 		}
-		return a.dryRunDocument(docType, data, doc)
+		return a.dryRunDocument(docType, data, doc, isDocumentExport(doc))
 	}
 
 	// Extension monitoring configs have specific fields

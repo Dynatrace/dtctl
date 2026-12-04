@@ -85,13 +85,14 @@ Examples:
 
 			// If no --type flag, try to read from file payload
 			if docType == "" && fileData != nil {
-				jsonData, err := format.ValidateAndConvert(fileData)
-				if err == nil {
-					var doc map[string]interface{}
-					if err := json.Unmarshal(jsonData, &doc); err == nil {
-						if t, ok := doc["type"].(string); ok && t != "" {
-							docType = t
-						}
+				jsonData, err := format.ConvertObject(fileData)
+				if err != nil {
+					return err
+				}
+				var doc map[string]interface{}
+				if err := json.Unmarshal(jsonData, &doc); err == nil {
+					if t, ok := doc["type"].(string); ok && t != "" {
+						docType = t
 					}
 				}
 			}
@@ -247,9 +248,10 @@ func createDocumentFromData(cmd *cobra.Command, docType string, fileData []byte)
 	}
 
 	// Convert to JSON if needed
-	jsonData, err := format.ValidateAndConvert(fileData)
+	// A document is one object.
+	jsonData, err := format.ConvertObject(fileData)
 	if err != nil {
-		return fmt.Errorf("invalid file format: %w", err)
+		return err
 	}
 
 	// Apply template rendering if variables provided
@@ -272,7 +274,11 @@ func createDocumentFromData(cmd *cobra.Command, docType string, fileData []byte)
 	}
 
 	// Extract content, name, description using the same logic as apply
-	contentData, extractedName, extractedDesc, warnings := apply.ExtractDocumentContent(jsonData, doc, docType)
+	payload, err := apply.ExtractDocumentPayload(jsonData, doc, docType)
+	if err != nil {
+		return err
+	}
+	contentData, extractedName, extractedDesc, warnings := payload.Content, payload.Name, payload.Description, payload.Warnings
 
 	// Fall back to labels embedded in the payload (e.g. from 'get -o yaml')
 	// when none were supplied via --label.
@@ -344,6 +350,7 @@ func createDocumentFromData(cmd *cobra.Command, docType string, fileData []byte)
 		Type:        docType,
 		Description: description,
 		Content:     contentData,
+		ContentType: payload.ContentType,
 		Labels:      labels,
 	})
 	if err != nil {

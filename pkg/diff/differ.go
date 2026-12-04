@@ -8,6 +8,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/Dynatrace/dtctl/pkg/util/format"
 	"github.com/Dynatrace/dtctl/pkg/vfs"
 )
 
@@ -185,6 +186,11 @@ func (d *Differ) parseFile(path string) (interface{}, error) {
 }
 
 func parseData(data []byte) (interface{}, error) {
+	// yaml.Unmarshal would compare the first document and drop the rest.
+	if n := format.CountYAMLDocuments(data); n > 1 {
+		return nil, &format.InputError{Message: fmt.Sprintf(
+			"input contains %d YAML documents; only one is allowed", n)}
+	}
 	var result interface{}
 	if err := yaml.Unmarshal(data, &result); err == nil {
 		return result, nil

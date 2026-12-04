@@ -28,6 +28,7 @@ type Document struct {
 	Version     int       `json:"version" table:"VERSION,wide"`
 	Modified    time.Time `json:"-" table:"MODIFIED,wide"`
 	Content     []byte    `json:"-" table:"-"`
+	ContentType string    `json:"-" yaml:"-" table:"-"`
 
 	OriginAppID       string                   `json:"originAppId,omitempty" yaml:"originAppId,omitempty" table:"-"`
 	OriginExtensionID string                   `json:"originExtensionId,omitempty" yaml:"originExtensionId,omitempty" table:"-"`
@@ -85,6 +86,7 @@ func fromSDKDocument(d *sdkdocument.Document) *Document {
 		Version:           d.Version,
 		Modified:          d.Modified,
 		Content:           d.Content,
+		ContentType:       d.ContentType,
 		OriginAppID:       d.OriginAppID,
 		OriginExtensionID: d.OriginExtensionID,
 		Labels:            d.Labels,
@@ -107,6 +109,7 @@ func toSDKDocument(d *Document) *sdkdocument.Document {
 		Version:           d.Version,
 		Modified:          d.Modified,
 		Content:           d.Content,
+		ContentType:       d.ContentType,
 		OriginAppID:       d.OriginAppID,
 		OriginExtensionID: d.OriginExtensionID,
 		Labels:            d.Labels,

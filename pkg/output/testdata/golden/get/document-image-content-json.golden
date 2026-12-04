@@ -1,0 +1,17 @@
+{
+  "id": "5b0c1f9e-2d4a-4e7b-9c3d-0a1b2c3d4e5f",
+  "name": "Architecture diagram",
+  "type": "acme:image",
+  "owner": "user-a@example.invalid",
+  "isPrivate": true,
+  "version": 2,
+  "modificationInfo": {
+    "createdBy": "",
+    "createdTime": "2025-03-15T10:30:00Z",
+    "lastModifiedBy": "",
+    "lastModifiedTime": "2025-03-15T11:30:00Z"
+  },
+  "content": "iVBORw0KGgoAAAANSUhEUgAAAAE=",
+  "contentType": "image/png",
+  "contentEncoding": "base64"
+}

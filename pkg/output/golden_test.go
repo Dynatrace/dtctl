@@ -719,6 +719,52 @@ func TestGolden_ClaimEnvironmentShare(t *testing.T) {
 	}
 }
 
+// nonJSONDocumentFixtures are documents whose content is not JSON: an image
+// (not UTF-8) and a Markdown note.
+func nonJSONDocumentFixtures() map[string]document.Document {
+	return map[string]document.Document{
+		"image": {
+			ID:          "5b0c1f9e-2d4a-4e7b-9c3d-0a1b2c3d4e5f",
+			Name:        "Architecture diagram",
+			Type:        "acme:image",
+			Owner:       "user-a@example.invalid",
+			IsPrivate:   true,
+			Created:     fixedTime,
+			Version:     2,
+			Modified:    fixedTime.Add(time.Hour),
+			Content:     []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"),
+			ContentType: "image/png",
+		},
+		"markdown": {
+			ID:          "8e1d2c3b-4a59-4f6e-8d7c-1b2a3c4d5e6f",
+			Name:        "Runbook",
+			Type:        "markdown",
+			Owner:       "user-a@example.invalid",
+			IsPrivate:   false,
+			Created:     fixedTime,
+			Version:     5,
+			Modified:    fixedTime.Add(2 * time.Hour),
+			Content:     []byte("# Runbook\n\nRestart the service:\n\n    systemctl restart example\n"),
+			ContentType: "text/markdown",
+		},
+	}
+}
+
+func TestGolden_GetNonJSONDocumentContent(t *testing.T) {
+	for kind, doc := range nonJSONDocumentFixtures() {
+		for _, format := range []string{"json", "yaml"} {
+			t.Run(kind+"-"+format, func(t *testing.T) {
+				var buf bytes.Buffer
+				printer := NewPrinterWithWriter(format, &buf)
+				if err := printer.Print(doc); err != nil {
+					t.Fatalf("Print failed: %v", err)
+				}
+				assertGolden(t, "get/document-"+kind+"-content-"+format, buf.String())
+			})
+		}
+	}
+}
+
 // dashboardWithContentFixture models a single dashboard as returned by
 // `get dashboard <id>` — with a populated Content body. This is the path the
 // content-as-raw-bytes regression broke; the list fixtures above never set

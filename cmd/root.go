@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Dynatrace/dtctl/pkg/util/format"
 	"github.com/Dynatrace/dtctl/pkg/util/template"
 
 	"github.com/spf13/cobra"
@@ -404,6 +405,12 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		}
 
 		output.FprintHumanError(currentStderr(cmdContext(root)), "%s", errorText(err))
+		// The agent envelope carries an input error's hint as a suggestion
+		// (errorToDetail); a person gets it as a hint line.
+		var formatInput *format.InputError
+		if errors.As(err, &formatInput) && formatInput.Hint != "" {
+			allHints = append(allHints, formatInput.Hint)
+		}
 		if len(allHints) > 0 {
 			fmt.Fprintln(currentStderr(cmdContext(root)))
 			for _, hint := range allHints {
@@ -1240,6 +1247,19 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 			Code:    "validation_error",
 			Message: err.Error(),
 		}
+	}
+
+	// Typed, so a file named config.yaml does not read as a config_error.
+	var formatInput *format.InputError
+	if errors.As(err, &formatInput) {
+		detail := &output.ErrorDetail{
+			Code:    "validation_error",
+			Message: err.Error(),
+		}
+		if formatInput.Hint != "" {
+			detail.Suggestions = []string{formatInput.Hint}
+		}
+		return detail
 	}
 
 	// suggest.FlagError — unknown flag with "did you mean?" suggestion

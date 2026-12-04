@@ -2,11 +2,14 @@ package apply
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/Dynatrace/dtctl/pkg/util/format"
 )
 
 // TestDetectResourceType_CustomDocument covers the generic-document detection
@@ -295,7 +298,9 @@ func TestApply_OptsLabels_OverridePayload(t *testing.T) {
 	}
 }
 
-// TestApply_TypeFlag_RejectsArray ensures --type cannot be combined with array input.
+// TestApply_TypeFlag_RejectsArray ensures --type cannot be combined with array
+// input, and refuses it the way every document command refuses input that is
+// not one object.
 func TestApply_TypeFlag_RejectsArray(t *testing.T) {
 	srv, c := newApplyTestServer(t, map[string]http.HandlerFunc{
 		"/platform/metadata/v1/user": func(w http.ResponseWriter, r *http.Request) {
@@ -308,7 +313,11 @@ func TestApply_TypeFlag_RejectsArray(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for --type with array input, got nil")
 	}
-	if !strings.Contains(err.Error(), "array") {
-		t.Errorf("expected array-related error, got %v", err)
+	var inputErr *format.InputError
+	if !errors.As(err, &inputErr) {
+		t.Fatalf("error %v is %T, want *format.InputError", err, err)
+	}
+	if want := "--type acme:config takes one document: input is not a JSON/YAML object (it is a list)"; err.Error() != want {
+		t.Errorf("message = %q, want %q", err.Error(), want)
 	}
 }

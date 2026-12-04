@@ -1,0 +1,18 @@
+id: 8e1d2c3b-4a59-4f6e-8d7c-1b2a3c4d5e6f
+name: Runbook
+type: markdown
+owner: user-a@example.invalid
+isPrivate: false
+version: 5
+modificationInfo:
+  createdBy: ""
+  createdTime: "2025-03-15T10:30:00Z"
+  lastModifiedBy: ""
+  lastModifiedTime: "2025-03-15T12:30:00Z"
+content: |
+  # Runbook
+
+  Restart the service:
+
+      systemctl restart example
+contentType: text/markdown
