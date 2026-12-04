@@ -252,9 +252,9 @@ func (f *OAuthFlow) RefreshToken(refreshToken string) (*TokenSet, error) {
 		"refresh_token": {refreshToken},
 		"client_id":     {f.config.ClientID},
 	}
-	// Repeat the resource so the refreshed token keeps its "res" claim.
-	if f.config.EnvironmentURL != "" {
-		data.Set("resource", f.config.EnvironmentURL)
+	// Repeat an account resource so the refreshed token keeps its "res" claim.
+	if r := f.tokenRequestResource(); r != "" {
+		data.Set("resource", r)
 	}
 
 	req, err := http.NewRequest("POST", f.config.TokenURL, strings.NewReader(data.Encode()))
@@ -533,6 +533,19 @@ func (f *OAuthFlow) handleCallback(w http.ResponseWriter, r *http.Request) {
 	f.publishResult(&authResult{tokens: tokens})
 }
 
+// tokenRequestResource returns the resource indicator to repeat on token
+// endpoint requests (code exchange and refresh). Only an account URN
+// (urn:dtaccount:<uuid>) is repeated there, because account APIs need the
+// token's "res" claim. An environment URL goes on the authorize request only,
+// as before #652: the token endpoint can reject it with "Resource is invalid"
+// (#779), and environment APIs worked without the claim.
+func (f *OAuthFlow) tokenRequestResource() string {
+	if strings.HasPrefix(f.config.EnvironmentURL, "urn:") {
+		return f.config.EnvironmentURL
+	}
+	return ""
+}
+
 func (f *OAuthFlow) exchangeCode(code string) (*TokenSet, error) {
 	data := url.Values{
 		"grant_type":    {"authorization_code"},
@@ -541,10 +554,10 @@ func (f *OAuthFlow) exchangeCode(code string) (*TokenSet, error) {
 		"redirect_uri":  {f.getRedirectURI()},
 		"code_verifier": {f.codeVerifier},
 	}
-	// The resource must repeat here: the token's "res" claim comes from this request,
-	// and account APIs such as service-users answer 401 without it.
-	if f.config.EnvironmentURL != "" {
-		data.Set("resource", f.config.EnvironmentURL)
+	// An account resource must repeat here: the token's "res" claim comes from
+	// this request, and account APIs such as service-users answer 401 without it.
+	if r := f.tokenRequestResource(); r != "" {
+		data.Set("resource", r)
 	}
 
 	req, err := http.NewRequest("POST", f.config.TokenURL, strings.NewReader(data.Encode()))
