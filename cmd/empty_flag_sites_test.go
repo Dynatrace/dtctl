@@ -60,6 +60,7 @@ var requiredNonEmptyFlags = []flagSite{
 	{configSetCredentialsCmd, "token"},
 	{accountCreateTokenCmd, "name"},
 	{accountCreateTokenCmd, "scope"},
+	{getRuntimeTypeDefinitionsCmd, "package-name"},
 }
 
 // optionalNonEmptyFlags are required only in some modes, or are one of several

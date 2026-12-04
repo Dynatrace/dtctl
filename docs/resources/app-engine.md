@@ -23,6 +23,8 @@ Dynatrace App Engine lets you extend the platform with custom and built-in appli
 | find | intents | `dtctl find intents` | Find resources based on criteria | no | read |
 | get | intents | `dtctl get intents` | Display one or many resources | no | read |
 | open | intent | `dtctl open intent` | Open resources in browser | no | read |
+| get | runtime-type-definitions | `dtctl get runtime-type-definitions` | Display one or many resources | no | read |
+| get | sdk-versions | `dtctl get sdk-versions` | Display one or many resources | no | read |
 
 
 ## Flags
@@ -35,7 +37,7 @@ These commands take dtctl's **global flags** (`-o/--output`, `--context`, `--jq`
 | Safety level | Scopes |
 | --- | --- |
 | delete | `app-engine:apps:delete` |
-| read | `app-engine:apps:run` |
+| read | `app-engine:apps:run`, `app-engine:functions:run` |
 | run | `app-engine:functions:run` |
 | write | `app-engine:apps:install` |
 <!-- GENERATED:app-engine:end -->
@@ -67,7 +69,7 @@ dtctl get functions --app dynatrace.automations -o wide
 dtctl describe function dynatrace.automations/execute-dql-query
 ```
 
-Get the TypeScript type definitions of an SDK package available in the function runtime (for example to generate correct TypeScript code). Both flags are required; `dtctl get sdk-versions` shows which packages and versions exist. By default the command prints the `.d.ts` text; `-o json` or `-o yaml` returns the full response with the resolved version and file name:
+Get the TypeScript type definitions of an SDK package available in the function runtime (for example to generate correct TypeScript code). Both flags are required; `dtctl get sdk-versions` shows which packages and versions exist. The default output, `-o wide` and `--plain` print the `.d.ts` text itself (not JSON, unlike other `get` commands under `--plain`); `-o json|yaml|csv|toon`, `--fields`, `--jq` and agent mode return the response object with the resolved version and file name. The command needs `app-engine:functions:run`, which a `readonly` login does not request: use a `readwrite-mine` (or higher) context, or a token with that scope.
 
 ```bash
 # Print the .d.ts content

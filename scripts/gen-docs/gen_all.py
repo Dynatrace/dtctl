@@ -46,7 +46,7 @@ PLAN = {
     "lookup-tables":        ("Lookup Tables", ["lookup"], False, ""),
     "extensions":           ("Extensions", ["extension", "extension-config", "hub-extension", "hub-extension-release"], False,
                              "hub-extensions folded in here per the plan."),
-    "app-engine":           ("App Engine", ["app", "function", "intent"], False, ""),
+    "app-engine":           ("App Engine", ["app", "function", "intent", "sdk-version", "runtime-type-definition"], False, ""),
     "analyzers":            ("Analyzers", ["analyzer"], False, ""),
     "copilot":              ("Davis CoPilot", ["copilot", "copilot-skill", "nl2dql", "dql2nl", "document-search"], False,
                              "kept split from analyzers; grouped as 'Davis AI' on the docs.dynatrace.com page only."),

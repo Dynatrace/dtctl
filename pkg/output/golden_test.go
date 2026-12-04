@@ -3664,3 +3664,36 @@ func TestGolden_GetAction(t *testing.T) {
 		})
 	}
 }
+
+// runtimeTypeDefinitionsFixture models `get runtime-type-definitions`. The
+// default and wide views print the declaration text in cmd, so the printer
+// formats are the structured ones and csv, which the command sends through
+// PrintList so the fields become columns.
+func runtimeTypeDefinitionsFixture() appengine.RuntimeTypeDefinitions {
+	return appengine.RuntimeTypeDefinitions{
+		PackageName:     "@example/client-sample",
+		Version:         "2.1.0",
+		FileName:        "client-sample.d.ts",
+		TypeDefinitions: "declare module '@example/client-sample' {\n  export const sample: number;\n}\n",
+	}
+}
+
+func TestGolden_GetRuntimeTypeDefinitions(t *testing.T) {
+	defs := runtimeTypeDefinitionsFixture()
+	for _, format := range []string{"json", "yaml", "toon", "csv"} {
+		t.Run(format, func(t *testing.T) {
+			var buf bytes.Buffer
+			printer := NewPrinterWithWriter(format, &buf)
+			var err error
+			if format == "csv" {
+				err = printer.PrintList([]appengine.RuntimeTypeDefinitions{defs})
+			} else {
+				err = printer.Print(&defs)
+			}
+			if err != nil {
+				t.Fatalf("print failed: %v", err)
+			}
+			assertGolden(t, "get/runtime-type-definitions-"+format, buf.String())
+		})
+	}
+}

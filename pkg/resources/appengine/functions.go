@@ -99,5 +99,8 @@ func (h *FunctionHandler) GetRuntimeTypeDefinitions(packageName string, majorVer
 	if err != nil {
 		return nil, err
 	}
-	return &RuntimeTypeDefinitions{PackageName: r.PackageName, Version: r.Version, FileName: r.FileName, TypeDefinitions: r.TypeDefinitions}, nil
+	// A conversion, not a field copy: it stops compiling when the SDK type
+	// gains a field, so -o json cannot silently drop it.
+	v := RuntimeTypeDefinitions(*r)
+	return &v, nil
 }

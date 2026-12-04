@@ -211,7 +211,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 ## Summary
 
-- commands: 271 stable, 20 experimental, 16 development
+- commands: 270 stable, 21 experimental, 16 development
 - global flags (accepted on every command): 11
 - entries below (commands + flags): 977
 
@@ -842,9 +842,9 @@ get notebooks                        stable
   --watch-only                       stable
 get notifications                    stable
   --type                             stable
-get runtime-type-definitions         stable
-  --major-version                    stable
-  --package-name                     stable
+get runtime-type-definitions         experimental  since 0.49.0
+  --major-version                    experimental
+  --package-name                     experimental
 get scheduling-rules                 stable
   --interval                         stable
   --limit                            stable
