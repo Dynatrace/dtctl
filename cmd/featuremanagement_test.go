@@ -456,6 +456,8 @@ func TestFMResourceHints(t *testing.T) {
 		{[]string{"describe", "fm", "sdk-key"}, "dtctl get fm sdk-keys"},
 		{[]string{"get", "fm", "targeting-rules", "new-checkout"}, "dtctl get fm feature-targeting new-checkout"},
 		{[]string{"get", "fm", "targeting-rule"}, "dtctl get fm feature-targeting <feature>"},
+		{[]string{"get", "fm", "feature-targeting-rules", "new-checkout"}, "dtctl get fm feature-targeting new-checkout"},
+		{[]string{"describe", "fm", "feature-targeting-rule", "new-checkout"}, "dtctl describe fm feature-targeting new-checkout --stage <stage>"},
 	}
 	for _, tc := range cases {
 		group, rest, err := rootCmd.Find(tc.args)

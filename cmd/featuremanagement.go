@@ -252,10 +252,17 @@ type fmResourceTip struct {
 // carries only its own resources, so a resource from another verb's group
 // (or an old name) would otherwise get an edit-distance guess.
 var fmResourceHints = map[string]fmResourceTip{
-	"describe sdk-key":    {line: "dtctl get fm sdk-keys", why: "SDK keys are listed, not described"},
-	"describe sdk-keys":   {line: "dtctl get fm sdk-keys", why: "SDK keys are listed, not described"},
-	"get targeting-rule":  {line: "dtctl get fm feature-targeting %[1]s", why: "a feature's targeting rules are listed with its targeting", arg: "<feature>"},
-	"get targeting-rules": {line: "dtctl get fm feature-targeting %[1]s", why: "a feature's targeting rules are listed with its targeting", arg: "<feature>"},
+	"describe sdk-key":  {line: "dtctl get fm sdk-keys", why: "SDK keys are listed, not described"},
+	"describe sdk-keys": {line: "dtctl get fm sdk-keys", why: "SDK keys are listed, not described"},
+}
+
+// A rule is read with its feature's targeting, so every spelling of the rule
+// noun points get and describe at feature-targeting.
+func init() {
+	for _, noun := range []string{"targeting-rule", "targeting-rules", "feature-targeting-rule", "feature-targeting-rules"} {
+		fmResourceHints["get "+noun] = fmResourceTip{line: "dtctl get fm feature-targeting %[1]s", why: "a feature's targeting rules are listed with its targeting", arg: "<feature>"}
+		fmResourceHints["describe "+noun] = fmResourceTip{line: "dtctl describe fm feature-targeting %[1]s --stage <stage>", why: "a feature's targeting rules are described with its targeting", arg: "<feature>"}
+	}
 }
 
 // fmResourceHint answers an unknown resource under an fm group with the

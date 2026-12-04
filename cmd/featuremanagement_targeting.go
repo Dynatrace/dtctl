@@ -33,7 +33,7 @@ func newGetFMFeatureTargetingCmd() *cobra.Command {
 	var stage string
 	c := &cobra.Command{
 		Use:     "feature-targeting <feature-key>",
-		Aliases: []string{"feature-targetings", "feature-targeting-rule", "feature-targeting-rules"},
+		Aliases: []string{"feature-targetings"},
 		Short:   "Get a feature's targeting rules per release stage",
 		Long: `Get a feature's targeting in every release stage, or in one with --stage:
 whether targeting is on, and the ordered rules that pick a variant.
@@ -158,7 +158,7 @@ func newDescribeFMFeatureTargetingCmd() *cobra.Command {
 	var stage string
 	c := &cobra.Command{
 		Use:     "feature-targeting <feature-key> --stage <stage>",
-		Aliases: []string{"feature-targetings", "feature-targeting-rule", "feature-targeting-rules"},
+		Aliases: []string{"feature-targetings"},
 		Short:   "Show a feature's targeting in one release stage",
 		Long: `Show a feature's targeting in one release stage the way the UI does:
 numbered rules (from 1, as the write commands take them), "all requests" for
