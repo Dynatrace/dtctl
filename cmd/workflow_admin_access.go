@@ -14,9 +14,10 @@ import (
 // commands' --admin-access (#700).
 const workflowAdminAccessSince = "0.48.0"
 
-// adminScopeAnnotation, on an --admin-access flag, names the scope the flag
-// needs. A 403 on a run with the flag set is then rewritten by
-// adminAccessError into one that names both gates.
+// adminScopeAnnotation, on an --admin-access flag, names the scopes the flag
+// may need: one per API it reaches (apply's names two). A 403 on a run with the
+// flag set is then rewritten by adminAccessError into one that names both gates
+// of the scope the refusal is about.
 const adminScopeAnnotation = "dtctl/admin-scope"
 
 // addWorkflowAdminAccessFlag declares --admin-access on a workflow or

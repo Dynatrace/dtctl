@@ -188,3 +188,78 @@ func TestDelete(t *testing.T) {
 		t.Fatalf("Delete() error: %v", err)
 	}
 }
+
+// TestListObjects_AdminAccessFirstPageOnly: the Settings API embeds every query
+// parameter, adminAccess included, in nextPageKey and answers 400 when one is
+// sent next to it. So WithAdminAccess sends adminAccess=true on the first page
+// only; the page token keeps admin access for the rest (#873).
+func TestListObjects_AdminAccessFirstPageOnly(t *testing.T) {
+	var firstAdmin string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/platform/classic/environment-api/v2/settings/objects", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		if q.Get("nextPageKey") != "" {
+			if q.Get("adminAccess") != "" {
+				w.WriteHeader(http.StatusBadRequest)
+				fmt.Fprint(w, `{"error":{"code":400,"message":"must not be used in combination with nextPageKey query parameter"}}`)
+				return
+			}
+			json.NewEncoder(w).Encode(SettingsObjectsList{Items: []SettingsObject{{ObjectID: "theirs"}}, TotalCount: 2})
+			return
+		}
+		firstAdmin = q.Get("adminAccess")
+		json.NewEncoder(w).Encode(SettingsObjectsList{Items: []SettingsObject{{ObjectID: "mine"}}, TotalCount: 2, NextPageKey: "page2"})
+	})
+
+	h := NewHandler(newTestClient(t, mux)).WithAdminAccess(true)
+	result, err := h.ListObjects(context.Background(), "builtin:synthetic.schema", "", 1)
+	if err != nil {
+		t.Fatalf("ListObjects() error: %v", err)
+	}
+	if firstAdmin != "true" {
+		t.Errorf("first page adminAccess = %q, want \"true\"", firstAdmin)
+	}
+	if len(result.Items) != 2 {
+		t.Errorf("got %d items, want 2", len(result.Items))
+	}
+}
+
+// TestWithAdminAccess_ObjectCalls: every objects call of a handler built with
+// WithAdminAccess sends adminAccess=true, and the original handler does not.
+func TestWithAdminAccess_ObjectCalls(t *testing.T) {
+	seen := map[string]string{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/platform/classic/environment-api/v2/settings/objects/", func(w http.ResponseWriter, r *http.Request) {
+		seen[r.Method] = r.URL.Query().Get("adminAccess")
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			fmt.Fprint(w, `{"objectId":"obj-1","schemaVersion":"1"}`)
+		}
+	})
+	plain := NewHandler(newTestClient(t, mux))
+	admin := plain.WithAdminAccess(true)
+	ctx := context.Background()
+
+	if _, err := plain.Get(ctx, "obj-1"); err != nil {
+		t.Fatalf("plain Get: %v", err)
+	}
+	if seen[http.MethodGet] != "" {
+		t.Errorf("plain handler sent adminAccess=%q", seen[http.MethodGet])
+	}
+
+	if _, err := admin.Get(ctx, "obj-1"); err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if err := admin.Update(ctx, "obj-1", "1", map[string]any{"a": 1}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if err := admin.Delete(ctx, "obj-1", "1"); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	for _, m := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
+		if seen[m] != "true" {
+			t.Errorf("%s adminAccess = %q, want \"true\"", m, seen[m])
+		}
+	}
+}

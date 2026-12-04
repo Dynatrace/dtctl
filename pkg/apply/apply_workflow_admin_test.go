@@ -45,13 +45,14 @@ func TestApplyWorkflow_AdminAccess(t *testing.T) {
 	}
 }
 
-// TestApply_AdminAccessRefusedForNonWorkflow: only the Automation and Settings
-// APIs have the parameter wired. Applying a dashboard without it while the
-// caller asked for admin access would look like success as an administrator,
-// so apply refuses, before any request and before the pre-apply hook, in both
-// the real and the dry run, for a single object and an array alike. The hook rejects: had it run, the
-// error would be its rejection rather than the refusal.
-func TestApply_AdminAccessRefusedForNonWorkflow(t *testing.T) {
+// TestApply_AdminAccessRefusedForOtherResources: only the Automation and
+// Settings APIs have the parameter wired. Applying a dashboard without it while
+// the caller asked for admin access would look like success as an
+// administrator, so apply refuses, before any request and before the pre-apply
+// hook, in both the real and the dry run, for a single object and an array
+// alike. The hook rejects: had it run, the error would be its rejection rather
+// than the refusal.
+func TestApply_AdminAccessRefusedForOtherResources(t *testing.T) {
 	srv, c := newApplyTestServer(t, map[string]http.HandlerFunc{})
 	defer srv.Close()
 
