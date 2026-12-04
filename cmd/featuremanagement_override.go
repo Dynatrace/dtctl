@@ -39,7 +39,7 @@ Examples:
   # As the API returns them
   dtctl get fm overrides -o yaml
 `,
-		Args: cobra.MaximumNArgs(1),
+		Args: fmArgs(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			cfg, c, printer, err := setup(ctx)

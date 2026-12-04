@@ -147,7 +147,7 @@ Examples:
   dtctl get fm projects -o json
   dtctl get fm projects -o yaml
 `,
-		Args: cobra.MaximumNArgs(1),
+		Args: fmArgs(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_, c, printer, err := setup(cmdContext(cmd))
 			if err != nil {
@@ -190,7 +190,7 @@ Examples:
   dtctl describe fm project checkout -o json
   dtctl describe fm project checkout -o yaml
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_, c, printer, err := setup(cmdContext(cmd))
 			if err != nil {

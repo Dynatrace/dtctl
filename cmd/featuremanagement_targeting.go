@@ -66,7 +66,7 @@ Examples:
   # Every stage, one YAML document each
   dtctl get fm feature-targeting new-checkout -o yaml
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			cfg, c, printer, err := setup(ctx)
@@ -179,7 +179,7 @@ Examples:
   # Output as JSON or YAML (the API's targeting, plus its kind)
   dtctl describe fm feature-targeting new-checkout -s production -o yaml
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			if stage == "" {
@@ -296,12 +296,28 @@ func printFMFeatureStages(w io.Writer, items []featuremanagement.FeatureTargetin
 	for _, ft := range items {
 		width = max(width, len(ft.ReleaseStageKey))
 	}
+	// A long stage key would push every row past the terminal width, so the
+	// column stops at fmStageColumnMax and longer keys end in an ellipsis.
+	width = min(width, fmStageColumnMax)
 	for _, ft := range items {
 		n := len(ft.Targeting.Rules)
 		rules := fmt.Sprintf("%d rules", n)
 		if n == 1 {
 			rules = "1 rule"
 		}
-		fmt.Fprintf(w, "  %-*s  %-3s  %s\n", width, ft.ReleaseStageKey, onOffString(ft.Enabled), rules)
+		fmt.Fprintf(w, "  %-*s  %-3s  %s\n", width, fmClip(ft.ReleaseStageKey, width), onOffString(ft.Enabled), rules)
 	}
+}
+
+// fmStageColumnMax is the widest a stage key column grows in a summary.
+const fmStageColumnMax = 30
+
+// fmClip shortens s to at most n characters, ending it in an ellipsis
+// when it was cut.
+func fmClip(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
 }

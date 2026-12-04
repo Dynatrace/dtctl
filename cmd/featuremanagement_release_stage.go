@@ -35,7 +35,7 @@ Examples:
   # Wide output (adds description, display order, last modified, version)
   dtctl get fm release-stages -o wide
 `,
-		Args: cobra.MaximumNArgs(1),
+		Args: fmArgs(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, c, printer, err := setup(cmdContext(cmd))
 			if err != nil {
@@ -85,7 +85,7 @@ Examples:
   dtctl describe fm release-stage production -o json
   dtctl describe fm release-stage production -o yaml
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, c, printer, err := setup(cmdContext(cmd))
 			if err != nil {

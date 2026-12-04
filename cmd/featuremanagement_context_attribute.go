@@ -37,7 +37,7 @@ Examples:
   # Wide output (adds description, last modified, version)
   dtctl get fm context-attributes -o wide
 `,
-		Args: cobra.MaximumNArgs(1),
+		Args: fmArgs(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, c, printer, err := setup(cmdContext(cmd))
 			if err != nil {
@@ -89,7 +89,7 @@ Examples:
   # Output as JSON or YAML
   dtctl describe fm context-attribute plan-tier -o yaml
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			cfg, c, printer, err := setup(ctx)

@@ -28,7 +28,7 @@ type Project struct {
 	Key                   string           `json:"key" yaml:"key" table:"KEY"`
 	Name                  string           `json:"name" yaml:"name" table:"NAME"`
 	Description           string           `json:"description" yaml:"description" table:"DESCRIPTION,wide"`
-	Owner                 string           `json:"owner" yaml:"owner" table:"OWNER"`
+	Owner                 string           `json:"owner" yaml:"owner" table:"-"`
 	Maintainers           []string         `json:"maintainers" yaml:"maintainers" table:"MAINTAINERS,wide"`
 	Settings              ProjectSettings  `json:"settings" yaml:"settings" table:"-"`
 	ChangeRequestsDisplay string           `json:"-" yaml:"-" table:"CHANGE_REQUESTS"`

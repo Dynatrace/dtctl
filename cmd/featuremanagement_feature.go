@@ -41,7 +41,7 @@ Examples:
   # Variants and flags in full
   dtctl get fm feature new-checkout -o yaml
 `,
-		Args: cobra.MaximumNArgs(1),
+		Args: fmArgs(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, c, printer, err := setup(cmdContext(cmd))
 			if err != nil {
@@ -92,7 +92,7 @@ Examples:
   dtctl describe fm feature new-checkout -o json
   dtctl describe fm feature new-checkout -o yaml
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, c, printer, err := setup(cmdContext(cmd))
 			if err != nil {
