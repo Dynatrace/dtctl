@@ -26,7 +26,7 @@ jobs:
       - name: Check goimports formatting
         run: |
           go install golang.org/x/tools/cmd/goimports@v0.50.0
-          goimports_output=$(goimports -local github.com/dynatrace-oss -l .)
+          goimports_output=$(goimports -local github.com/Dynatrace/dtctl -l .)
           if [ -n "$goimports_output" ]; then
             echo "The following files are not properly formatted:"
             echo "$goimports_output"
