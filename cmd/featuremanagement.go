@@ -297,18 +297,12 @@ type fmResourceTip struct {
 // carries only its own resources, so a resource from another verb's group
 // (or an old name) would otherwise get an edit-distance guess.
 var fmResourceHints = map[string]fmResourceTip{
-	"describe sdk-key":          {line: "dtctl get fm sdk-keys", why: "SDK keys are listed, not described"},
-	"describe sdk-keys":         {line: "dtctl get fm sdk-keys", why: "SDK keys are listed, not described"},
-	"enable feature":            {line: "dtctl enable fm feature-targeting %[1]s --stage <stage>", why: "targeting is turned on per feature and release stage", arg: "<feature>"},
-	"enable features":           {line: "dtctl enable fm feature-targeting %[1]s --stage <stage>", why: "targeting is turned on per feature and release stage", arg: "<feature>"},
-	"disable feature":           {line: "dtctl disable fm feature-targeting %[1]s --stage <stage>", why: "targeting is turned off per feature and release stage", arg: "<feature>"},
-	"disable features":          {line: "dtctl disable fm feature-targeting %[1]s --stage <stage>", why: "targeting is turned off per feature and release stage", arg: "<feature>"},
-	"create feature-targeting":  {line: "dtctl create fm feature-targeting-rule %[1]s --stage <stage> --variant <variant>", why: "targeting is written one rule at a time", arg: "<feature>"},
-	"create feature-targetings": {line: "dtctl create fm feature-targeting-rule %[1]s --stage <stage> --variant <variant>", why: "targeting is written one rule at a time", arg: "<feature>"},
-	"update feature-targeting":  {line: "dtctl update fm feature-targeting-rule %[1]s <rule> --stage <stage>", why: "targeting is written one rule at a time", arg: "<feature>"},
-	"update feature-targetings": {line: "dtctl update fm feature-targeting-rule %[1]s <rule> --stage <stage>", why: "targeting is written one rule at a time", arg: "<feature>"},
-	"delete feature-targeting":  {line: "dtctl delete fm feature-targeting-rule %[1]s <rule> --stage <stage>", why: "targeting is written one rule at a time", arg: "<feature>"},
-	"delete feature-targetings": {line: "dtctl delete fm feature-targeting-rule %[1]s <rule> --stage <stage>", why: "targeting is written one rule at a time", arg: "<feature>"},
+	"describe sdk-key":  {line: "dtctl get fm sdk-keys", why: "SDK keys are listed, not described"},
+	"describe sdk-keys": {line: "dtctl get fm sdk-keys", why: "SDK keys are listed, not described"},
+	"enable feature":    {line: "dtctl enable fm feature-targeting %[1]s --stage <stage>", why: "targeting is turned on per feature and release stage", arg: "<feature>"},
+	"enable features":   {line: "dtctl enable fm feature-targeting %[1]s --stage <stage>", why: "targeting is turned on per feature and release stage", arg: "<feature>"},
+	"disable feature":   {line: "dtctl disable fm feature-targeting %[1]s --stage <stage>", why: "targeting is turned off per feature and release stage", arg: "<feature>"},
+	"disable features":  {line: "dtctl disable fm feature-targeting %[1]s --stage <stage>", why: "targeting is turned off per feature and release stage", arg: "<feature>"},
 }
 
 // A rule is read with its feature's targeting, so every spelling of the rule

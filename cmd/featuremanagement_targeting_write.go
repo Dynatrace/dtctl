@@ -267,7 +267,9 @@ Examples:
 }
 
 // fmTargetingRuleAliases are the rule noun's other spellings.
-var fmTargetingRuleAliases = []string{"feature-targeting-rules", "targeting-rule", "targeting-rules"}
+// feature-targeting is accepted too: create, update and delete only ever
+// write one rule, so on these verbs it can mean nothing else.
+var fmTargetingRuleAliases = []string{"feature-targeting-rules", "targeting-rule", "targeting-rules", "feature-targeting", "feature-targetings"}
 
 // fmUpdateRuleFlags are the update flags that change something.
 var fmUpdateRuleFlags = []string{"add-condition", "remove-condition", "clear-conditions", "add-condition-values", "remove-condition-values",

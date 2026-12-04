@@ -489,7 +489,13 @@ func TestFMResourceHints(t *testing.T) {
 		{[]string{"get", "fm", "feature-targeting-rules", "new-checkout"}, "dtctl get fm feature-targeting new-checkout"},
 		{[]string{"describe", "fm", "feature-targeting-rule", "new-checkout"}, "dtctl describe fm feature-targeting new-checkout --stage <stage>"},
 		{[]string{"enable", "fm", "feature", "new-checkout"}, "dtctl enable fm feature-targeting new-checkout --stage <stage>"},
-		{[]string{"delete", "fm", "feature-targeting", "new-checkout"}, "dtctl delete fm feature-targeting-rule new-checkout <rule> --stage <stage>"},
+	}
+	// On create, update and delete, feature-targeting names the rule command.
+	for _, verb := range []string{"create", "update", "delete"} {
+		c, _, err := rootCmd.Find([]string{verb, "fm", "feature-targeting"})
+		if err != nil || c.Name() != "feature-targeting-rule" {
+			t.Errorf("%s fm feature-targeting = %v, %v; want feature-targeting-rule", verb, c, err)
+		}
 	}
 	for _, tc := range cases {
 		group, rest, err := rootCmd.Find(tc.args)
