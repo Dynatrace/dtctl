@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -173,11 +175,34 @@ func TestConcurrentEqualsSerialized(t *testing.T) {
 
 	type key struct{ command, floor string }
 	want := make(map[key]*engine.Result, len(isolationCorpus)*len(floors))
+	// The reference processes share nothing, so they start side by side:
+	// one after another, their startup alone took most of a minute under -race.
+	var (
+		mu   sync.Mutex
+		wg   sync.WaitGroup
+		errs []error
+		sem  = make(chan struct{}, runtime.GOMAXPROCS(0))
+	)
 	for _, f := range floors {
 		for _, c := range isolationCorpus {
-			want[key{c, f}] = pristineReference(t, env.URL, token, c, f)
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				res, err := pristineReference(env.URL, token, c, f)
+				mu.Lock()
+				defer mu.Unlock()
+				if err != nil {
+					errs = append(errs, err)
+					return
+				}
+				want[key{c, f}] = res
+			}()
 		}
 	}
+	wg.Wait()
+	require.NoError(t, errors.Join(errs...))
 
 	const rounds = 4
 	total := rounds * len(want)
@@ -221,24 +246,27 @@ const (
 
 // pristineReference runs one command through the serialized engine in a fresh
 // copy of this test binary, so that no earlier request has touched the
-// singleton tree it runs on.
-func pristineReference(t *testing.T, url, token, command, floor string) *engine.Result {
-	t.Helper()
+// singleton tree it runs on. It returns an error rather than failing the test,
+// because it runs on a goroutine of its own.
+func pristineReference(url, token, command, floor string) (*engine.Result, error) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperSerializedReference$", "-test.count=1")
 	cmd.Env = append(os.Environ(),
 		referenceCommandEnv+"="+command, referenceURLEnv+"="+url,
 		referenceTokenEnv+"="+token, referenceFloorEnv+"="+floor)
 	out, err := cmd.Output()
-	require.NoError(t, err, "reference process for %q", command)
+	if err != nil {
+		return nil, fmt.Errorf("reference process for %q [floor %q]: %w", command, floor, err)
+	}
 	for _, line := range strings.Split(string(out), "\n") {
 		if payload, ok := strings.CutPrefix(line, referenceMarker); ok {
 			var res engine.Result
-			require.NoError(t, json.Unmarshal([]byte(payload), &res))
-			return &res
+			if err := json.Unmarshal([]byte(payload), &res); err != nil {
+				return nil, fmt.Errorf("reference process for %q [floor %q]: %w", command, floor, err)
+			}
+			return &res, nil
 		}
 	}
-	t.Fatalf("reference process for %q printed no result:\n%s", command, out)
-	return nil
+	return nil, fmt.Errorf("reference process for %q [floor %q] printed no result:\n%s", command, floor, out)
 }
 
 // TestHelperSerializedReference is not a test of its own: pristineReference
