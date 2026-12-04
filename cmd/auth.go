@@ -517,6 +517,35 @@ func finalizeLoginConfig(cfg *config.Config, contextName, environment, tokenName
 	cfg.PruneEmptyEnvironments(contextName, placeholderNames)
 }
 
+// applyLoginToConfig records a login in raw, a config read without expanding
+// ${VAR} references. Placeholder contexts are those whose environment expands
+// to the empty string (literally empty, or an unset reference such as
+// ${DT_ENVIRONMENT_URL}). A context whose environment is a reference that
+// still resolves to the environment logged in to keeps the reference, so the
+// login does not write one machine's expansion into the file.
+func applyLoginToConfig(raw *config.Config, contextName, environment, tokenName string, safetyLevel config.SafetyLevel) {
+	placeholderNames := make(map[string]bool)
+	envRef := ""
+	for _, nc := range raw.Contexts {
+		expanded := os.ExpandEnv(nc.Context.Environment)
+		if expanded == "" {
+			placeholderNames[nc.Name] = true
+		}
+		if nc.Name == contextName && expanded != nc.Context.Environment &&
+			urls.Normalize(expanded) == urls.Normalize(environment) {
+			envRef = nc.Context.Environment
+		}
+	}
+
+	finalizeLoginConfig(raw, contextName, environment, tokenName, safetyLevel, placeholderNames)
+
+	if envRef != "" {
+		if nc, err := raw.GetContext(contextName); err == nil {
+			nc.Context.Environment = envRef
+		}
+	}
+}
+
 // loginLevelSource says where the level a login asks for came from.
 type loginLevelSource int
 
@@ -1121,11 +1150,12 @@ Non-interactive login (CI/CD):
 				tokenName = contextName + "-oauth"
 			}
 
-			// Load config
-			cfg, err := loadConfig(cmdContext(cmd))
+			// Load config. The file is read again after the token has been
+			// obtained (see below); configPath pins which file that is.
+			configPath := configWritePath(cmdContext(cmd))
+			cfg, err := newConfigIfMissing(loadConfig(cmdContext(cmd)))
 			if err != nil {
-				// If config doesn't exist, create a new one
-				cfg = config.NewConfig()
+				return err
 			}
 
 			// levels.saved is what the context stores from here on;
@@ -1281,22 +1311,14 @@ Non-interactive login (CI/CD):
 
 			output.FprintSuccess(currentStderr(cmdContext(cmd)), "Tokens stored in %s as '%s'", storage.Label(), tokenName)
 
-			// Identify placeholder contexts from the raw (unexpanded) config.
-			// A context is a placeholder if its environment expands to the empty string
-			// (either literally empty or an unset env-var reference like ${DT_ENVIRONMENT_URL}).
-			placeholderNames := make(map[string]bool)
-			if rawCfg, err := loadRawConfig(cmdContext(cmd)); err == nil {
-				for _, nc := range rawCfg.Contexts {
-					if os.ExpandEnv(nc.Context.Environment) == "" {
-						placeholderNames[nc.Name] = true
-					}
-				}
-			}
-
-			finalizeLoginConfig(cfg, contextName, environment, tokenName, levels.saved, placeholderNames)
-
-			// Save config (respects local .dtctl.yaml if present)
-			if err := saveConfig(cmdContext(cmd), cfg); err != nil {
+			// The browser flow can take minutes, and the file may have changed
+			// meanwhile (a context added in another terminal). Apply the login's
+			// changes to the file as it is now, not to the copy read before the
+			// wait, and write it back to the file that copy came from.
+			if err := updateConfigFile(cmdContext(cmd), configPath, func(fresh *config.Config) error {
+				applyLoginToConfig(fresh, contextName, environment, tokenName, levels.saved)
+				return nil
+			}); err != nil {
 				return fmt.Errorf("failed to save config: %w", err)
 			}
 

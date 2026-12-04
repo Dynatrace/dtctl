@@ -626,6 +626,13 @@ func (c *Config) hasEnvRefs() bool {
 // When true the caller should warn the user to use --config or DTCTL_CONFIG.
 func (c *Config) IgnoredEnvRefs() bool { return c.ignoredEnvRefs }
 
+// ErrConfigNotFound is wrapped by the load functions when the config file does
+// not exist. It is the only load error after which a writer may start a new
+// config: any other one (unreadable file, YAML syntax error, a schema version
+// this build does not understand) means a file is there and must be left as it
+// is. Detect it with errors.Is.
+var ErrConfigNotFound = errors.New("config file not found")
+
 // LoadFrom loads the configuration from a specific path
 func LoadFrom(path string) (*Config, error) {
 	return loadFrom(path, true)
@@ -664,7 +671,7 @@ func loadFrom(path string, expandEnv bool) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, fmt.Errorf("config file not found at %s. Run 'dtctl config set-context' to create one", path)
+			return nil, fmt.Errorf("%w at %s. Run 'dtctl config set-context' to create one", ErrConfigNotFound, path)
 		}
 		return nil, fmt.Errorf("failed to read config file: %w", err)
 	}

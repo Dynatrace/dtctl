@@ -63,6 +63,10 @@ func CacheDir() string          { return session.CacheDir() }
 func DataDir() string           { return session.DataDir() }
 func StateDir() string          { return session.StateDir() }
 
+// ErrConfigNotFound marks a load error caused by a missing config file — see
+// sdk/session.ErrConfigNotFound.
+var ErrConfigNotFound = session.ErrConfigNotFound
+
 // Config loading and discovery.
 func FindLocalConfig() string                            { return session.FindLocalConfig() }
 func Load() (*Config, error)                             { return session.Load() }
