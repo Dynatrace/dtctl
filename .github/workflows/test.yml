@@ -39,6 +39,13 @@ jobs:
         shell: bash
         run: go build ./...
 
+      # Other packages still use Unix-only locks and third-party code that
+      # does not build for js/wasm. pkg/output is the library a browser
+      # build imports, so keep that target compiling (issue #831).
+      - name: Verify pkg/output builds for js/wasm
+        shell: bash
+        run: GOOS=js GOARCH=wasm go build ./pkg/output/...
+
       - name: Run go vet
         shell: bash
         run: go vet ./...
