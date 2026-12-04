@@ -32,6 +32,12 @@ import (
 // alias and auth, which write the config file (the global one, or a
 // .dtctl.yaml in the working directory) and the data and cache dirs. NOT
 // parallel: the environment and the working directory are process-global.
+//
+// The pinned DTCTL_CONFIG is set in the process environment and must also be
+// re-injected through RunOptions.Env in runProbe: Concurrent session runs
+// scrub DTCTL_CONFIG from their invocation overlay, and saveConfig then falls
+// through to FindLocalConfig — which can still reach an ancestor .dtctl.yaml
+// when TMPDIR sits under a repository.
 func isolateProbeHost(t *testing.T) {
 	t.Helper()
 	// Registered before t.Setenv so it runs after the variables are restored
@@ -40,7 +46,11 @@ func isolateProbeHost(t *testing.T) {
 	for _, v := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
 		t.Setenv(v, t.TempDir())
 	}
-	t.Setenv("DTCTL_CONFIG", "")
+	// Pin the config to a file of its own. Clearing DTCTL_CONFIG would let
+	// discovery walk up from the working directory, and t.TempDir() can sit
+	// under a .dtctl.yaml when TMPDIR points into a repository, which the
+	// config-mutating probes would then rewrite.
+	t.Setenv(config.EnvConfig, filepath.Join(t.TempDir(), "config"))
 	xdg.Reload()
 	t.Chdir(t.TempDir())
 }
@@ -199,17 +209,25 @@ func runFileFlagProbe(serverURL string, p fileFlagProbe) []recordedRead {
 	return rec.reads
 }
 
-func runProbe(serverURL string, argv []string, fsys *recordingFS, stdin io.Reader) {
+func runProbe(serverURL string, argv []string, fsys *recordingFS, stdin io.Reader) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
-	Run(argv, RunOptions{
+	// Re-grant the pinned config after session scrubbing. Concurrent overlays
+	// unset DTCTL_CONFIG; without this, saveConfig discovers an ancestor
+	// .dtctl.yaml instead of the isolateProbeHost pin (see that helper).
+	env := map[string]string{}
+	if cfg := os.Getenv(config.EnvConfig); cfg != "" {
+		env[config.EnvConfig] = cfg
+	}
+	return Run(argv, RunOptions{
 		Concurrent: true,
 		Session: &Session{
 			EnvironmentURL: serverURL,
 			Token:          "dt0c01.T.T",
 			MinStability:   config.StabilityExperimental,
 		},
+		Env:     env,
 		FS:      fsys,
 		Stdin:   stdin,
 		Stdout:  &stdout,
@@ -388,4 +406,62 @@ func dedupe(s []string) []string {
 		}
 	}
 	return out
+}
+
+// TestIsolateProbeHostPinsConfig guards against config discovery reaching a
+// .dtctl.yaml above the temporary working directory.
+func TestIsolateProbeHostPinsConfig(t *testing.T) {
+	isolateProbeHost(t)
+	cfg := os.Getenv(config.EnvConfig)
+	require.NotEmpty(t, cfg)
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+	require.NotEqual(t, wd, filepath.Dir(cfg), "config is pinned to its own temporary directory")
+}
+
+// TestIsolateProbeHostPreservesAncestorConfig proves a config-writing concurrent
+// probe cannot destroy an ancestor .dtctl.yaml when the working directory sits
+// beneath it. Session scrubbing removes process DTCTL_CONFIG from the
+// invocation overlay; runProbe must re-inject the pin through RunOptions.Env so
+// saveConfig does not fall through to FindLocalConfig and overwrite that
+// ancestor with an empty config loaded from the (still nonexistent) pinned path
+// via os.Getenv.
+func TestIsolateProbeHostPreservesAncestorConfig(t *testing.T) {
+	ancestor := t.TempDir()
+	ancestorCfg := filepath.Join(ancestor, config.LocalConfigName)
+	const marker = "do-not-destroy-me"
+	before := []byte("apiVersion: v1\n" +
+		"kind: Config\n" +
+		"current-context: " + marker + "\n" +
+		"contexts:\n" +
+		"  - name: " + marker + "\n" +
+		"    context:\n" +
+		"      environment: https://example.apps.dynatrace.com\n")
+	require.NoError(t, os.WriteFile(ancestorCfg, before, 0o600))
+	work := filepath.Join(ancestor, "work")
+	require.NoError(t, os.Mkdir(work, 0o700))
+
+	isolateProbeHost(t)
+	pinned := os.Getenv(config.EnvConfig)
+	require.NotEmpty(t, pinned)
+	// Put the probe under the ancestor so FindLocalConfig would reach it if the
+	// session overlay dropped the pin (the TMPDIR-under-repo layout in the wild).
+	t.Chdir(work)
+	require.Equal(t, ancestorCfg, config.FindLocalConfig(),
+		"precondition: discovery from the workdir must see the ancestor config")
+
+	code := runProbe("https://example.apps.dynatrace.com",
+		[]string{"config", "set", "preferences.editor", "vim"},
+		&recordingFS{},
+		&recordingReader{r: strings.NewReader("")},
+	)
+	require.Zero(t, code, "config set must succeed; a failed probe would leave the ancestor unchanged for the wrong reason")
+
+	written, err := config.LoadFrom(pinned)
+	require.NoError(t, err)
+	require.Equal(t, "vim", written.Preferences.Editor, "editor must be saved to the pinned config, not an ancestor")
+
+	after, err := os.ReadFile(ancestorCfg)
+	require.NoError(t, err)
+	require.Equal(t, string(before), string(after), "ancestor .dtctl.yaml must survive a config-writing probe")
 }
