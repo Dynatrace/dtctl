@@ -51,7 +51,7 @@ Examples:
   dtctl update fm override --add-targeting-key my-user-id
   dtctl update fm override --targeting-keys my-user-id,my-device-id
 `,
-		Args: cobra.MaximumNArgs(1),
+		Args: fmArgs(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			keyFlags := changedAny(cmd, "targeting-keys", "add-targeting-key", "remove-targeting-key")
@@ -146,7 +146,7 @@ Examples:
   dtctl delete fm override --targeting-keys
   dtctl delete fm override --all --targeting-keys -y
 `,
-		Args: cobra.MaximumNArgs(1),
+		Args: fmArgs(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			if len(args) > 0 && (all || keys) {

@@ -62,7 +62,7 @@ Examples:
   # From a file
   dtctl create fm feature -f feature.yaml
 `,
-		Args: cobra.MaximumNArgs(1),
+		Args: fmArgs(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			fieldFlags := []string{"name", "description", "owner", "maintainers", "type", "variants", "flag-key", "flag-type", "variant-value"}
@@ -208,7 +208,7 @@ Examples:
     --flag-name "Checkout theme" --flag-description "Color scheme of the checkout page"
   dtctl update fm feature new-checkout --remove-flag checkout-theme
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			descriptive := changedAny(cmd, "name", "description", "type", "owner", "maintainers")
@@ -370,7 +370,7 @@ Examples:
   dtctl delete fm feature new-checkout
   dtctl delete fm feature new-checkout -y
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("feature %s with its flags and targeting", args[0]))

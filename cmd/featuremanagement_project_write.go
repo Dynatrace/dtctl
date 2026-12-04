@@ -45,7 +45,7 @@ Examples:
   dtctl create fm project checkout --name "Checkout" --owner checkout-team --change-requests
   dtctl create fm project -f project.yaml
 `,
-		Args: cobra.MaximumNArgs(1),
+		Args: fmArgs(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			if file != "" && changedAny(cmd, "name", "description", "owner", "maintainers", "change-requests") {
@@ -121,7 +121,7 @@ Examples:
   dtctl update fm project checkout --owner checkout-team --maintainers alice,bob
   dtctl update fm project checkout --change-requests=false
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			if !changedAny(cmd, "name", "description", "owner", "maintainers", "change-requests") {
@@ -184,7 +184,7 @@ given; without a terminal to ask on, it needs -y.
 Examples:
   dtctl delete fm project checkout
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("project %s with every feature, release stage, context attribute and SDK key in it", args[0]))

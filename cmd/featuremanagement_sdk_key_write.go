@@ -91,7 +91,7 @@ Examples:
   dtctl delete fm sdk-key dt01.server_us_AbCd123456.******** --stage production
   dtctl delete fm sdk-key dt01.server_us_AbCd123456 --stage production -y
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			s, err := requireFMStage(cmd, stage)

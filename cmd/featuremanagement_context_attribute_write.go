@@ -34,7 +34,7 @@ Examples:
   dtctl create fm context-attribute app-version --name "App version" --type SEM_VER --context-key appVersion
   dtctl create fm context-attribute -f attribute.yaml
 `,
-		Args: cobra.MaximumNArgs(1),
+		Args: fmArgs(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			if file != "" && changedAny(cmd, "name", "description", "type", "context-key", "schema") {
@@ -121,7 +121,7 @@ context key cannot change: create a new attribute instead.
 Examples:
   dtctl update fm context-attribute country --description "ISO 3166 country code"
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			if !changedAny(cmd, "name", "description", "schema") {
@@ -173,7 +173,7 @@ given; without a terminal to ask on, it needs -y.
 Examples:
   dtctl delete fm context-attribute country
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("context attribute %s", args[0]))

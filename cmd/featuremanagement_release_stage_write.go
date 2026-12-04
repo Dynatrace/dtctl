@@ -62,7 +62,7 @@ Examples:
   dtctl create fm release-stage canary --name Canary --type PRODUCTION --display-order 2
   dtctl create fm release-stage -f stage.yaml
 `,
-		Args: cobra.MaximumNArgs(1),
+		Args: fmArgs(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			if file != "" && changedAny(cmd, "name", "description", "type", "guarded", "display-order") {
@@ -164,7 +164,7 @@ Examples:
   dtctl update fm release-stage qa --name "Quality assurance"
   dtctl update fm release-stage canary --display-order 2
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			if !changedAny(cmd, "name", "description", "type", "guarded", "display-order") {
@@ -237,7 +237,7 @@ unless -y is given; without a terminal to ask on, it needs -y.
 Examples:
   dtctl delete fm release-stage qa
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
 			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("release stage %s with its SDK keys and every feature's targeting in it", args[0]))

@@ -218,7 +218,7 @@ Examples:
   # edit staging.yaml, then
   dtctl apply fm feature-targeting new-checkout -s staging -f staging.yaml --show-diff
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := requireFMStage(cmd, stage)
 			if err != nil {

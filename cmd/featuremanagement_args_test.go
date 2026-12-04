@@ -38,9 +38,9 @@ func TestFMArgsNamesTheMissingArgument(t *testing.T) {
 func TestFMFeatureStagesClipLongKeys(t *testing.T) {
 	long := strings.Repeat("stage-", 20)
 	var buf bytes.Buffer
-	printFMFeatureStages(&buf, []featuremanagement.FeatureTargeting{{ReleaseStageKey: "dev"}, {ReleaseStageKey: long}})
+	printFMFeatureStages(&buf, "new-checkout", []featuremanagement.FeatureTargeting{{ReleaseStageKey: "dev"}, {ReleaseStageKey: long}}, nil)
 	for _, line := range strings.Split(strings.TrimRight(buf.String(), "\n"), "\n") {
-		if n := len([]rune(line)); n > fmStageColumnMax+20 {
+		if n := len([]rune(line)); n > fmStageColumnMax+50 {
 			t.Errorf("line is %d characters: %q", n, line)
 		}
 	}

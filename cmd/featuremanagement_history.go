@@ -101,7 +101,7 @@ Examples:
   # Wide output (adds the version each write left)
   dtctl history fm feature new-checkout -o wide
 `,
-		Args: cobra.ExactArgs(1),
+		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if strings.TrimSpace(args[0]) == "" {
 				return fmt.Errorf("feature key must not be empty")
