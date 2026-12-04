@@ -181,9 +181,6 @@ func (r *inventoryRunner) RunQuery(ctx context.Context, dql string) (*inventory.
 	if err != nil {
 		return nil, err
 	}
-	if resp == nil {
-		return nil, context.Canceled
-	}
 	cause := inventory.FirstTruncationCause(resp.GetNotifications())
 	// Sampled comes from the response, never from what the probe asked for:
 	// Grail declines to sample several data objects and rounds every ratio

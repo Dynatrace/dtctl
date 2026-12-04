@@ -74,7 +74,7 @@ func TestConcurrentDeadlineEndsAStalledRequest(t *testing.T) {
 }
 
 // TestConcurrentDeadlineKeepsTheResult: a command the deadline cut off returns
-// what it wrote alongside the context's error, even when it exits 0.
+// what it wrote alongside the context's error.
 func TestConcurrentDeadlineKeepsTheResult(t *testing.T) {
 	stalled := make(chan struct{})
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -104,8 +104,9 @@ func TestConcurrentDeadlineKeepsTheResult(t *testing.T) {
 
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	require.NotNil(t, res, "the command ran: its Result must come back with the error")
-	require.Zero(t, res.ExitCode, "a cancelled query exits 0")
-	require.Contains(t, string(res.Stderr), "Query cancelled.")
+	require.Equal(t, 1, res.ExitCode, "a query its deadline cut off fails, it does not read as an empty result")
+	require.Contains(t, string(res.Stdout)+string(res.Stderr), "query cancelled", "stdout %q, stderr %q", res.Stdout, res.Stderr)
+	require.Contains(t, string(res.Stdout), `"code":"timeout"`, "the deadline is a timeout in the error envelope")
 }
 
 // TestConcurrentWaitForSerializedEndsAtTheDeadline: a concurrent request queued

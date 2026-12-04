@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -573,10 +574,11 @@ Examples:
 				fetcher := func(fetchCtx context.Context) (interface{}, error) {
 					result, err := executor.ExecuteQueryWithContext(fetchCtx, query, opts)
 					if err != nil {
+						var interrupted *exec.QueryInterruptedError
+						if errors.As(err, &interrupted) {
+							return nil, nil // live mode is stopping; nothing to display
+						}
 						return nil, err
-					}
-					if result == nil {
-						return nil, nil // context cancelled; message already printed
 					}
 					// Extract records
 					records := result.Records

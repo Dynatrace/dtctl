@@ -357,7 +357,7 @@ _read-only | access: read_
 | settings-schemas | `settings:schemas:read` |
 | slo-templates | `slo:objective-templates:read` |
 | slos | `slo:slos:read`, `slo:objective-templates:read` |
-| snapshots | `dev-obs:breakpoints:set` |
+| snapshots | `dev-obs:breakpoints:set`, `storage:application.snapshots:read` |
 | trash | `document:trash.documents:read` |
 | users | `iam:users:read` |
 | workflow-execution-task-result | `automation:workflows:read` |

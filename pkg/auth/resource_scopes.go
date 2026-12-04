@@ -197,9 +197,12 @@ var ResourceScopes = map[string]AccessScopes{
 	"user":  {Read: []string{"iam:users:read"}},
 	"group": {Read: []string{"iam:groups:read"}},
 
-	// Live Debugger (single scope covers all operations including snapshot queries)
+	// Live Debugger. One scope covers the breakpoint operations. Reading
+	// snapshots needs it too (get snapshots resolves the breakpoint through the
+	// Live Debugger workspace) plus the Grail scope of the application.snapshots
+	// table it queries.
 	"breakpoint": {Read: []string{"dev-obs:breakpoints:set"}, Write: []string{"dev-obs:breakpoints:set"}, Delete: []string{"dev-obs:breakpoints:set"}},
-	"snapshot":   {Read: []string{"dev-obs:breakpoints:set"}},
+	"snapshot":   {Read: []string{"dev-obs:breakpoints:set", "storage:application.snapshots:read"}},
 
 	// Hub catalog (/platform/hub/v1/catalog/...). dtctl's login requests
 	// hub:catalog:read for this surface (docs/TOKEN_SCOPES.md also lists

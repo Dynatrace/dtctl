@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/exec"
+	"github.com/Dynatrace/dtctl/pkg/output"
 	"github.com/Dynatrace/dtctl/pkg/stability"
 	"github.com/Dynatrace/dtctl/pkg/util/template"
 	"github.com/Dynatrace/dtctl/pkg/wait"
@@ -58,9 +59,14 @@ Supported Conditions:
   any           - Any records returned (count > 0)
   none          - No records returned (count == 0)
 
+A result that a limit cut short (scan limit, result limit, fetch timeout,
+consumption limit) counts only part of the matching records. It can meet
+any, count-gte and count-gt, but not none, count, count-lte or count-lt:
+such an attempt is retried, and a failed wait says the last result was partial.
+
 Exit Codes:
   0 - Success (condition met)
-  1 - Timeout reached
+  1 - Timeout reached (also during --initial-delay)
   2 - Max attempts exceeded
   3 - Query execution error
   4 - Invalid condition syntax
@@ -209,14 +215,7 @@ Examples:
 			// Exit code encodes the failure mode (documented contract: 1 timeout,
 			// 2 max attempts, 3 other); the result output was already printed.
 			if !result.Success {
-				switch result.FailureReason {
-				case "timeout":
-					return &silentExitError{code: 1, reason: "wait: timeout"}
-				case "max attempts exceeded":
-					return &silentExitError{code: 2, reason: "wait: max attempts exceeded"}
-				default:
-					return &silentExitError{code: 3, reason: "wait: condition not met"}
-				}
+				return waitFailureExit(result)
 			}
 
 			return nil
@@ -264,3 +263,49 @@ func init() {
 
 // Declared stable: the invocation and output contract of these commands is
 // additive-only. Stable is never implied -- see AGENTS.md "Stability Tiers".
+
+// waitFailureExit maps a failed wait to its documented exit code (1 timeout,
+// 2 max attempts, 3 other). When the last attempt's result was cut short by a
+// limit, the cause names it, so agent mode's error envelope says why the
+// condition could not be settled.
+func waitFailureExit(result *wait.Result) *silentExitError {
+	var exit *silentExitError
+	switch result.FailureReason {
+	case wait.FailureTimeout:
+		exit = &silentExitError{code: 1, reason: "wait: timeout"}
+	case wait.FailureMaxAttempts:
+		exit = &silentExitError{code: 2, reason: "wait: max attempts exceeded"}
+	default:
+		exit = &silentExitError{code: 3, reason: "wait: condition not met"}
+	}
+	if result.PartialCause != "" {
+		exit.cause = &waitPartialError{reason: result.FailureReason, cause: result.PartialCause}
+	}
+	return exit
+}
+
+// waitPartialError is the cause of a failed wait whose last result a limit cut
+// short. It is typed so the agent envelope's code follows the failure reason,
+// not words in the message.
+type waitPartialError struct {
+	reason wait.FailureReason
+	cause  string // one of the exec.Partial* causes
+}
+
+func (e *waitPartialError) Error() string {
+	return fmt.Sprintf("wait: %s; the last result was partial (%s), so its count could not settle the condition",
+		e.reason, wait.DescribePartialCause(e.cause))
+}
+
+// detail is the agent error envelope for the failure.
+func (e *waitPartialError) detail() *output.ErrorDetail {
+	code := "error"
+	if e.reason == wait.FailureTimeout {
+		code = "timeout"
+	}
+	d := &output.ErrorDetail{Code: code, Message: e.Error()}
+	if remedy := wait.PartialRemedy(e.cause); remedy != "" {
+		d.Suggestions = []string{remedy}
+	}
+	return d
+}

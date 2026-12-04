@@ -127,6 +127,21 @@ func (c Condition) Evaluate(recordCount int64) bool {
 	}
 }
 
+// HoldsForLowerBound reports whether the condition, met by a count, is also
+// met by every larger count. A truncated result (scan limit, result limit,
+// fetch timeout, consumption limit) gives only a lower bound on the real
+// count, so only these conditions (any, count-gte, count-gt) can be settled by
+// it; none, count=N, count-lte and count-lt could be contradicted by the rows
+// the truncated scan did not read.
+func (c Condition) HoldsForLowerBound() bool {
+	switch c.Operator {
+	case OpGreaterEqual, OpGreater:
+		return true
+	default:
+		return false
+	}
+}
+
 // String returns a human-readable representation of the condition
 func (c Condition) String() string {
 	switch c.Type {

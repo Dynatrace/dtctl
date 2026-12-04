@@ -443,6 +443,7 @@ Generated reference of the API token scopes each resource requires, grouped by s
 | slo | `slo:slos:read` |
 | slo-template | `slo:objective-templates:read` |
 | snapshot | `dev-obs:breakpoints:set` |
+| snapshot | `storage:application.snapshots:read` |
 | trash | `document:trash.documents:read` |
 | user | `iam:users:read` |
 | workflow | `automation:workflows:read` |

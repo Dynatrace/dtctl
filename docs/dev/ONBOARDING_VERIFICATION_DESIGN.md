@@ -809,9 +809,8 @@ is evidence the walk has and does not use, a case it reads conservatively, or a 
 6. **Shape of `recoverBySampling`.** The loop now carries a hit, the newest sighting, a
    bound, a flag and a stopping reason. Splitting it into a classifier of one rung and one
    resolution switch is worth its own commit with no change in behaviour.
-7. **Smaller items outside the walk.** The executor prints "Query cancelled." when a budget
-   deadline rather than the user ended a query (by reading only, not verified).
-   `NormalizeSince` accepts a window below one second and emits `now()-0s`. The arrivals
+7. **Smaller items outside the walk.** `NormalizeSince` accepts a window below one
+   second and emits `now()-0s`. The arrivals
    command registers process signals on a path an embedded request also takes, and SDK
    evidence strings name CLI flags; both are for an issue of their own. This document names
    where some of its measurements were taken and should say "a large tenant" instead, and
