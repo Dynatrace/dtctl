@@ -88,6 +88,9 @@ Examples:
 
   # Output as JSON
   dtctl get settings --schema builtin:openpipeline.logs.pipelines -o json
+
+  # List every object of the schema, including other users' (admin access)
+  dtctl get settings --schema builtin:openpipeline.logs.pipelines --admin-access
 `,
 		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -102,7 +105,7 @@ Examples:
 				return err
 			}
 
-			handler := settings.NewHandler(c)
+			handler := settings.NewHandler(c).WithAdminAccess(adminAccessRequested(cmd))
 
 			// Get specific object if ID provided
 			if len(args) > 0 {
@@ -128,6 +131,7 @@ Examples:
 	}
 	c.Flags().String("schema", "", "Schema ID (required when listing settings objects)")
 	c.Flags().String("scope", "", "Scope to filter settings (e.g., 'environment')")
+	addSettingsAdminAccessFlag(c)
 	stability.MarkStable(c)
 	// Required only when listing, so only an explicitly empty value is rejected.
 	rejectEmptyFlag(c, "schema")
@@ -150,6 +154,9 @@ Examples:
 
   # Delete without confirmation
   dtctl delete settings <object-id> -y
+
+  # Delete an object owned by another user (admin access)
+  dtctl delete settings <object-id> --admin-access
 `,
 		Aliases: []string{"setting"},
 		Args:    exactArgs(1),
@@ -161,7 +168,7 @@ Examples:
 				return err
 			}
 
-			handler := settings.NewHandler(c)
+			handler := settings.NewHandler(c).WithAdminAccess(adminAccessRequested(cmd))
 
 			// Get current settings object for confirmation
 			obj, err := handler.Get(objectID)
@@ -195,6 +202,7 @@ Examples:
 	}
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
+	addSettingsAdminAccessFlag(c)
 	stability.MarkStable(c)
 	return c
 }

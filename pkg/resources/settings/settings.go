@@ -108,6 +108,12 @@ func NewHandler(c *client.Client) *Handler {
 	}
 }
 
+// WithAdminAccess returns a copy of h that acts as the owner of every settings
+// object in the environment, not only the caller's own (adminAccess=true).
+func (h *Handler) WithAdminAccess(on bool) *Handler {
+	return &Handler{sdk: h.sdk.WithAdminAccess(on)}
+}
+
 // ListSchemas lists all available settings schemas.
 func (h *Handler) ListSchemas() (*SchemaList, error) {
 	sdkResult, err := h.sdk.ListSchemas(context.Background())

@@ -42,6 +42,8 @@ func TestGetScopesForSafetyLevel(t *testing.T) {
 				"document:documents:admin",
 				// ...nor, for the workflow --admin-access, other users' workflows.
 				"automation:workflows:admin",
+				// ...nor, for the settings --admin-access, other users' settings.
+				"settings:objects:admin",
 			},
 			minScopeCount: 36, // readonly has many read scopes
 		},
@@ -71,10 +73,11 @@ func TestGetScopesForSafetyLevel(t *testing.T) {
 				"storage:bucket-definitions:truncate",
 				"storage:records:delete",
 				// readwrite-mine exists to keep other users' resources out of
-				// reach, so it does not request the document or workflow admin
-				// scope.
+				// reach, so it does not request the document, workflow or
+				// settings admin scope.
 				"document:documents:admin",
 				"automation:workflows:admin",
+				"settings:objects:admin",
 			},
 			minScopeCount: 46,
 		},
@@ -105,6 +108,8 @@ func TestGetScopesForSafetyLevel(t *testing.T) {
 				"document:documents:admin",
 				// the workflow commands' --admin-access (#700)
 				"automation:workflows:admin",
+				// the settings commands' --admin-access (#873)
+				"settings:objects:admin",
 			},
 			mustNotInclude: []string{
 				"storage:bucket-definitions:delete",
@@ -138,6 +143,7 @@ func TestGetScopesForSafetyLevel(t *testing.T) {
 				"iam:service-users:use",
 				"document:documents:admin",
 				"automation:workflows:admin",
+				"settings:objects:admin",
 			},
 			mustNotInclude: []string{},
 			minScopeCount:  73,

@@ -32,24 +32,27 @@ func addWorkflowAdminAccessFlag(c *cobra.Command) {
 	stability.MarkFlag(c, "admin-access", stability.Experimental, workflowAdminAccessSince)
 }
 
-// workflowAdminAccess reports whether the command was run with --admin-access.
+// adminAccessRequested reports whether the command was run with --admin-access.
 // It is false on a command that does not declare the flag.
-func workflowAdminAccess(cmd *cobra.Command) bool {
+func adminAccessRequested(cmd *cobra.Command) bool {
 	on, err := cmd.Flags().GetBool("admin-access")
 	return err == nil && on
 }
 
-// adminAccessError rewrites the API's refusal of admin access ("Only admins
-// can request admin access."), on a run with an annotated --admin-access set,
-// into the error adminAccessDenied builds. Every other error passes through
-// untouched, a 403 included: with the flag set, a token that lacks the
-// operation's own scope (automation:workflows:write for edit or apply) still
-// gets a 403, and admin-scope advice would point at the wrong fix.
+// adminAccessError rewrites the API's refusal of admin access, on a run with an
+// annotated --admin-access set, into the error adminAccessDenied builds. Every
+// other error passes through untouched, a 403 included: with the flag set, a
+// token that lacks the operation's own scope (automation:workflows:write for
+// edit or apply) still gets a 403, and admin-scope advice would point at the
+// wrong fix.
+//
+// The annotation may name several scopes (apply's flag reaches the Automation
+// and the Settings API); the error names the one the refusal is about.
 //
 // It is applied once, around every RunE (installScopePreflight), rather than by
 // each command, so that a command's RunE stays its own function.
 func adminAccessError(c *cobra.Command, err error) error {
-	if err == nil || !isPermissionDenied(err) || !isAdminAccessRefusal(err) {
+	if err == nil || !isPermissionDenied(err) {
 		return err
 	}
 	f := c.Flags().Lookup("admin-access")
@@ -59,19 +62,33 @@ func adminAccessError(c *cobra.Command, err error) error {
 	if on, getErr := c.Flags().GetBool("admin-access"); getErr != nil || !on {
 		return err
 	}
+	scope, refused := adminAccessRefusal(err, f.Annotations[adminScopeAnnotation])
+	if !refused {
+		return err
+	}
 	var cfg *config.Config
 	if loaded, loadErr := loadConfig(cmdContext(c)); loadErr == nil {
 		cfg = loaded
 	}
-	return adminAccessDenied(err, cfg, f.Annotations[adminScopeAnnotation][0], c.CommandPath()+" --admin-access")
+	return adminAccessDenied(err, cfg, scope, c.CommandPath()+" --admin-access")
 }
 
-// isAdminAccessRefusal reports whether a 403 is the API refusing the
-// adminAccess parameter itself, as opposed to some other denial on a run that
-// happened to send it. The Automation API says "Only admins can request admin
-// access."; the Document API "Insufficient permissions to request
-// admin-access", so the match ignores case and the hyphen.
-func isAdminAccessRefusal(err error) bool {
-	msg := strings.ToLower(strings.ReplaceAll(err.Error(), "-", " "))
-	return strings.Contains(msg, "request admin access")
+// adminAccessRefusal reports whether a 403 is the API refusing the adminAccess
+// parameter itself, as opposed to some other denial on a run that happened to
+// send it, and which of scopes the refusal is about. The Automation API says
+// "Only admins can request admin access."; the Document API "Insufficient
+// permissions to request admin-access", so that match ignores case and the
+// hyphen, and names the first scope. The Settings API says "Missing permission
+// settings:objects:admin", naming the scope itself.
+func adminAccessRefusal(err error, scopes []string) (string, bool) {
+	msg := strings.ToLower(err.Error())
+	for _, scope := range scopes {
+		if strings.Contains(msg, "missing permission "+strings.ToLower(scope)) {
+			return scope, true
+		}
+	}
+	if strings.Contains(strings.ReplaceAll(msg, "-", " "), "request admin access") {
+		return scopes[0], true
+	}
+	return "", false
 }

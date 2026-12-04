@@ -138,7 +138,8 @@ Examples:
   # Edit rum-settings.yaml (modify values for specific applications)...
   dtctl apply -f rum-settings.yaml  # Updates all settings in the file
 
-  # Update a workflow you do not own (Workflow admin mode; workflows only)
+  # Update a workflow or settings object you do not own (admin access;
+  # workflows and settings objects only)
   dtctl apply -f workflow.yaml --admin-access
 
   # Apply with template variables
@@ -260,7 +261,7 @@ resources in sync with their file definitions.
 				Labels:              labels,
 				CreateSnapshot:      createSnapshot,
 				SnapshotDescription: snapshotDescription,
-				AdminAccess:         workflowAdminAccess(cmd),
+				AdminAccess:         adminAccessRequested(cmd),
 			}
 
 			results, applyErr := applier.Apply(fileData, opts)
@@ -326,7 +327,7 @@ resources in sync with their file definitions.
 	c.Flags().StringArray("label", []string{}, "document classification label (repeatable); replaces the document's labels, overriding any in the payload (labels cannot be cleared, only replaced)")
 	c.Flags().Bool("create-snapshot", false, "snapshot the document's current state before updating it, so the previous version stays available via 'dtctl history'/'dtctl restore' (documents only)")
 	c.Flags().String("snapshot-description", "", "description for the snapshot created by --create-snapshot (max 128 characters)")
-	addWorkflowAdminAccessFlag(c)
+	addApplyAdminAccessFlag(c)
 	stability.MarkStable(c)
 	markScopesInputDependent(c)
 	markFlagRequiredNonEmpty(c, "file")

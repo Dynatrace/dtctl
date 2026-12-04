@@ -360,6 +360,14 @@ var flagScopeRequirements = map[string]map[string][]string{
 	"logs workflow-execution":            {"admin-access": {auth.WorkflowAdminScope}},
 	"get workflow-execution-task-result": {"admin-access": {auth.WorkflowAdminScope}},
 
+	// The settings commands' --admin-access sends adminAccess=true on every
+	// Settings API objects call, which the API refuses without
+	// settings:objects:admin (#873).
+	"get settings":      {"admin-access": {auth.SettingsAdminScope}},
+	"describe settings": {"admin-access": {auth.SettingsAdminScope}},
+	"edit settings":     {"admin-access": {auth.SettingsAdminScope}},
+	"delete settings":   {"admin-access": {auth.SettingsAdminScope}},
+
 	// Activating a version touches extension *definitions*;
 	// --with-configurations additionally reads every monitoring configuration of
 	// the extension and writes each one back against the new version's schema.

@@ -5,17 +5,48 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/go-resty/resty/v2"
+
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
+// AdminAccessScope is the scope the Settings API requires, on top of an
+// operation's own scope, before it honors adminAccess=true. The tenant's IAM
+// policy must grant the permission of the same name as well.
+const AdminAccessScope = "settings:objects:admin"
+
 // Handler handles settings resources.
 type Handler struct {
-	client *httpclient.Client
+	client      *httpclient.Client
+	adminAccess bool
 }
 
 // NewHandler creates a new settings handler.
 func NewHandler(c *httpclient.Client) *Handler {
 	return &Handler{client: c}
+}
+
+// WithAdminAccess returns a copy of h whose settings-object requests send
+// adminAccess=true, which makes the Settings API act as if the caller owned
+// every object, rather than only those they own or were shared. Schemas with
+// owner-based access control (OpenPipeline pipelines, for one) otherwise hide
+// other users' objects from a listing and refuse to change them. It requires
+// AdminAccessScope.
+func (h *Handler) WithAdminAccess(on bool) *Handler {
+	c := *h
+	c.adminAccess = on
+	return &c
+}
+
+// objectRequest starts a request to a /settings/objects endpoint, carrying
+// adminAccess=true when h was built with WithAdminAccess. Every objects
+// endpoint accepts the parameter; the schema endpoints do not.
+func (h *Handler) objectRequest(ctx context.Context) *resty.Request {
+	req := h.client.HTTP().R().SetContext(ctx)
+	if h.adminAccess {
+		req.SetQueryParam("adminAccess", "true")
+	}
+	return req
 }
 
 // Schema represents a settings schema.
@@ -145,10 +176,14 @@ func (h *Handler) ListObjects(ctx context.Context, schemaID, scope string, chunk
 
 		req.SetQueryParamsFromValues(params)
 
-		// Settings API embeds ALL query params (including fields) in the nextPageKey
-		// token. Sending fields on page 2+ causes HTTP 400. Only set on first request.
+		// Settings API embeds ALL query params (including fields and
+		// adminAccess) in the nextPageKey token. Sending them on page 2+ causes
+		// HTTP 400. Only set on first request.
 		if nextPageKey == "" {
 			req.SetQueryParam("fields", "objectId,scope,schemaId,schemaVersion,externalId,summary,value,modificationInfo")
+			if h.adminAccess {
+				req.SetQueryParam("adminAccess", "true")
+			}
 		}
 
 		resp, err := req.Get("/platform/classic/environment-api/v2/settings/objects")
@@ -196,7 +231,7 @@ func (h *Handler) ListObjects(ctx context.Context, schemaID, scope string, chunk
 
 // Get gets a specific settings object by objectId.
 func (h *Handler) Get(ctx context.Context, objectID string) (*SettingsObject, error) {
-	resp, err := h.client.HTTP().R().SetContext(ctx).
+	resp, err := h.objectRequest(ctx).
 		SetQueryParam("fields", "objectId,scope,schemaId,schemaVersion,externalId,summary,value,modificationInfo").
 		Get(fmt.Sprintf("/platform/classic/environment-api/v2/settings/objects/%s", httpclient.PathSegment(objectID)))
 	if err != nil {
@@ -218,7 +253,7 @@ func (h *Handler) Get(ctx context.Context, objectID string) (*SettingsObject, er
 func (h *Handler) ValidateCreate(ctx context.Context, req SettingsObjectCreate) error {
 	body := []SettingsObjectCreate{req}
 
-	resp, err := h.client.HTTP().R().SetContext(ctx).
+	resp, err := h.objectRequest(ctx).
 		SetBody(body).
 		SetQueryParam("validateOnly", "true").
 		Post("/platform/classic/environment-api/v2/settings/objects")
@@ -236,7 +271,7 @@ func (h *Handler) ValidateCreate(ctx context.Context, req SettingsObjectCreate) 
 func (h *Handler) Create(ctx context.Context, req SettingsObjectCreate) (*SettingsObjectResponse, error) {
 	body := []SettingsObjectCreate{req}
 
-	resp, err := h.client.HTTP().R().SetContext(ctx).
+	resp, err := h.objectRequest(ctx).
 		SetBody(body).
 		Post("/platform/classic/environment-api/v2/settings/objects")
 	if err != nil {
@@ -268,7 +303,7 @@ func (h *Handler) Create(ctx context.Context, req SettingsObjectCreate) (*Settin
 func (h *Handler) ValidateUpdate(ctx context.Context, objectID, schemaVersion string, value map[string]any) error {
 	body := map[string]any{"value": value}
 
-	resp, err := h.client.HTTP().R().SetContext(ctx).
+	resp, err := h.objectRequest(ctx).
 		SetBody(body).
 		SetHeader("If-Match", schemaVersion).
 		SetQueryParam("validateOnly", "true").
@@ -288,7 +323,7 @@ func (h *Handler) ValidateUpdate(ctx context.Context, objectID, schemaVersion st
 func (h *Handler) Update(ctx context.Context, objectID, schemaVersion string, value map[string]any) error {
 	body := map[string]any{"value": value}
 
-	resp, err := h.client.HTTP().R().SetContext(ctx).
+	resp, err := h.objectRequest(ctx).
 		SetBody(body).
 		SetHeader("If-Match", schemaVersion).
 		Put(fmt.Sprintf("/platform/classic/environment-api/v2/settings/objects/%s", httpclient.PathSegment(objectID)))
@@ -305,7 +340,7 @@ func (h *Handler) Update(ctx context.Context, objectID, schemaVersion string, va
 // Delete deletes a settings object.
 // The schemaVersion is used for the If-Match header (obtain it from Get).
 func (h *Handler) Delete(ctx context.Context, objectID, schemaVersion string) error {
-	resp, err := h.client.HTTP().R().SetContext(ctx).
+	resp, err := h.objectRequest(ctx).
 		SetHeader("If-Match", schemaVersion).
 		Delete(fmt.Sprintf("/platform/classic/environment-api/v2/settings/objects/%s", httpclient.PathSegment(objectID)))
 	if err != nil {

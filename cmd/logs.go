@@ -82,7 +82,7 @@ Examples:
 				return err
 			}
 
-			handler := workflow.NewExecutionHandler(c).WithAdminAccess(workflowAdminAccess(cmd))
+			handler := workflow.NewExecutionHandler(c).WithAdminAccess(adminAccessRequested(cmd))
 
 			if followLogs {
 				if !currentCaps(cmdContext(cmd)).LongRunningStreams {

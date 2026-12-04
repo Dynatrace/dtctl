@@ -452,6 +452,16 @@ const DocumentAdminScope = "document:documents:admin"
 // as DocumentAdminScope, for the same reasons.
 const WorkflowAdminScope = "automation:workflows:admin"
 
+// SettingsAdminScope is the Settings API's counterpart of DocumentAdminScope:
+// the settings commands' --admin-access sends adminAccess=true, which makes the
+// API act as if the caller owned every settings object, so a schema with
+// owner-based access control (OpenPipeline pipelines, for one) lists and
+// changes other users' objects too. The API refuses it with 403 "Missing
+// permission settings:objects:admin" unless the token carries this scope *and*
+// the tenant's IAM policy grants the permission of the same name. Login
+// requests it at the same levels as DocumentAdminScope, for the same reasons.
+const SettingsAdminScope = "settings:objects:admin"
+
 // DashboardMigrationScope lets a request convert a classic dashboard into 3rd
 // gen dashboard content. No built-in command uses it yet; requesting it at login
 // is what lets `exec api` reach the conversion. Every level requests it: the
@@ -577,7 +587,7 @@ func (s *scopeSet) addMineWrites() {
 // readwrite-mine: document admin access, Grail record writes, CoPilot
 // generation, and app/EdgeConnect lifecycle.
 func (s *scopeSet) addAllExtras() {
-	s.add(DocumentAdminScope, WorkflowAdminScope)
+	s.add(DocumentAdminScope, WorkflowAdminScope, SettingsAdminScope)
 	s.add("storage:logs:write", "storage:events:write", "storage:metrics:write", "storage:buckets:write")
 	s.add("davis-copilot:nl2dql:execute", "davis-copilot:dql2nl:execute", "davis-copilot:document-search:execute")
 	s.addResource("app", AccessWrite, AccessDelete)
@@ -624,7 +634,7 @@ func (s *scopeSet) addUnrestricted() {
 	s.add(shareScopes...)
 	s.add("document:direct-shares:delete")
 	s.addResource("environment-share", AccessClaim)
-	s.add(DocumentAdminScope, WorkflowAdminScope)
+	s.add(DocumentAdminScope, WorkflowAdminScope, SettingsAdminScope)
 	s.add("document:trash.documents:restore", "document:trash.documents:delete")
 	s.addResource("workflow", AccessWrite, AccessRun)
 	s.addResource("scheduling-rule", AccessWrite)

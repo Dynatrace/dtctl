@@ -116,6 +116,17 @@ dtctl create settings -f pipeline-template.yaml \
 
 Settings objects use optimistic locking to prevent conflicting updates. When you retrieve an object, it includes a version identifier that you must provide when updating it.
 
+### Objects owned by other users
+
+Some schemas, OpenPipeline pipelines among them, control access per object: a settings object belongs to the user who created it, and others see and change it only if it was shared with them. So `dtctl get settings --schema ...` lists only the objects you own or were shared, whatever dtctl's safety level. An administrator can pass `--admin-access` to act as the owner of every object. It works with `get`, `describe`, `edit` and `delete settings`, and with `apply` for a settings object:
+
+```bash
+dtctl get settings --schema builtin:openpipeline.logs.pipelines --admin-access
+dtctl apply -f pipeline.yaml --admin-access
+```
+
+The token needs the `settings:objects:admin` scope, and the tenant's IAM policy needs the `settings:objects:admin` permission. `dtctl auth login` requests the scope at the `readwrite-all` and `dangerously-unrestricted` safety levels; log in again if your session predates it.
+
 ### Schemas and scopes
 
 Common OpenPipeline schemas:
