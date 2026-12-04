@@ -221,9 +221,9 @@ if there is none. --position N inserts it at N, counting from 1.
 stepped rollouts enabled on the environment.
 
 Examples:
-  dtctl create fm targeting-rule new-checkout -s production --variant on \
+  dtctl create fm feature-targeting-rule new-checkout -s production --variant on \
     --condition 'targetingKey = user-1,user-2'
-  dtctl create fm targeting-rule new-checkout -s production --variant on \
+  dtctl create fm feature-targeting-rule new-checkout -s production --variant on \
     --bucketing-key account.id --rollout now=10 --rollout +7d=100,linear
 `,
 		Args: fmArgs(cobra.ExactArgs(1)),
@@ -308,10 +308,10 @@ Removes run before adds. --move-to N moves the rule to position N.
 ` + fmConditionHelp + `
 
 Examples:
-  dtctl update fm targeting-rule new-checkout 1 -s production \
+  dtctl update fm feature-targeting-rule new-checkout 1 -s production \
     --add-condition-values 'targetingKey = user-3' --remove-condition-values 'targetingKey = user-1'
-  dtctl update fm targeting-rule new-checkout a93d07e1 -s production --rollout now=0
-  dtctl update fm targeting-rule new-checkout 2 -s production --move-to 1
+  dtctl update fm feature-targeting-rule new-checkout a93d07e1 -s production --rollout now=0
+  dtctl update fm feature-targeting-rule new-checkout 2 -s production --move-to 1
 `,
 		Args: fmArgs(cobra.ExactArgs(2)),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -410,10 +410,10 @@ version it read, ids unchanged.
 
 Examples:
   # Remove one rule
-  dtctl delete fm targeting-rule new-checkout 2 --stage production
+  dtctl delete fm feature-targeting-rule new-checkout 2 --stage production
 
   # Remove every rule in a stage
-  dtctl delete fm targeting-rule new-checkout --stage staging --all
+  dtctl delete fm feature-targeting-rule new-checkout --stage staging --all
 `,
 		Args: fmArgs(cobra.RangeArgs(1, 2)),
 		RunE: func(cmd *cobra.Command, args []string) error {
