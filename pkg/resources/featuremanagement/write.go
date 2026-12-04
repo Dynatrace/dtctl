@@ -2,11 +2,8 @@ package featuremanagement
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
-
-	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // WriteOptions are the write controls the update commands share.
@@ -26,14 +23,10 @@ func (o WriteOptions) version(read int) string {
 	return strconv.Itoa(read)
 }
 
-// conflictError explains a 409 on a read-modify-write: the resource changed
-// between the read and the write. The API error stays wrapped, so the agent
-// envelope still reports the conflict code.
-func conflictError(err error, what string) error {
-	if errors.Is(err, httpclient.ErrConflict) {
-		return fmt.Errorf("%s changed since it was read; re-run to retry: %w", what, err)
-	}
-	return err
+// conflict explains a 409 on a write to what, read at version read (see
+// conflictError).
+func (o WriteOptions) conflict(err error, what string, read int) error {
+	return conflictError(err, what, o.ExpectedVersion, read)
 }
 
 // ResourceFile is a create body read from a YAML or JSON file.

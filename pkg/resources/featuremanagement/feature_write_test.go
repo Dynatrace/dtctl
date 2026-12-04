@@ -240,7 +240,7 @@ func TestFeatureStatusAndMetadata(t *testing.T) {
 	}
 
 	_, h = newFakeFeature(t)
-	if _, err := h.SetFeatureStatus("checkout", "new-checkout", "ARCHIVED", WriteOptions{ExpectedVersion: "2"}); err == nil || !strings.Contains(err.Error(), "changed since it was read") {
+	if _, err := h.SetFeatureStatus("checkout", "new-checkout", "ARCHIVED", WriteOptions{ExpectedVersion: "2"}); err == nil || !strings.Contains(err.Error(), "changed since version 2 (--expected-version): it is at version 3 now") {
 		t.Errorf("stale version err = %v", err)
 	}
 }

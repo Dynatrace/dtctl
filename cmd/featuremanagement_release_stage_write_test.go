@@ -47,26 +47,14 @@ func TestFMUpdateReleaseStage_KeepsUnknownFields(t *testing.T) {
 	require.Equal(t, "3", srv.puts[0]["_version"])
 }
 
-// --display-order counts from 1 and is sent as the API's 0-based
-// displayOrder; there is no 0th position.
-func TestFMReleaseStage_DisplayOrderCountsFromOne(t *testing.T) {
+// --display-order is a position among the stages of the type, from 1 to
+// their number; how it maps to the API's displayOrder is the handler's
+// (pkg/resources/featuremanagement TestPlaceStage).
+func TestFMReleaseStage_DisplayOrderIsAPosition(t *testing.T) {
 	srv := newFMReleaseStageServer(t)
-	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "release-stage", "qa", "--display-order", "1")
-	require.NoError(t, err)
-	require.Len(t, srv.puts, 1)
-	require.Equal(t, 0.0, srv.puts[0]["displayOrder"])
-
-	srv = newFMReleaseStageServer(t)
-	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "release-stage", "qa", "--display-order", "2")
-	require.NoError(t, err)
-	require.Empty(t, srv.puts, "qa already is 2nd among its type")
-
-	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newCreateFMCmd(), "release-stage", "canary", "--name", "Canary", "--type", "production", "--display-order", "3")
-	require.NoError(t, err)
-	require.Len(t, srv.puts, 1)
-	require.Equal(t, 2.0, srv.puts[0]["displayOrder"])
-
-	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "release-stage", "qa", "--display-order", "0")
+	_, err := runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "release-stage", "qa", "--display-order", "0")
 	require.ErrorContains(t, err, "count from 1")
-	require.Len(t, srv.puts, 1)
+	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteAll, newUpdateFMCmd(), "release-stage", "qa", "--display-order", "2")
+	require.ErrorContains(t, err, "positions run from 1 to 1")
+	require.Empty(t, srv.puts)
 }

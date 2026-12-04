@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -138,6 +139,39 @@ func fileVersion(doc map[string]any, fallback int) (string, error) {
 	return "", fmt.Errorf("the file's version %v is not a version", v)
 }
 
+// StaleFileError is a typed apply whose file was exported at an older
+// version than the live object's: applying it would undo the changes made
+// since. It unwraps to a 409, so the agent envelope reports a conflict, as
+// the API would on the write.
+type StaleFileError struct {
+	msg string
+	err error
+}
+
+func (e *StaleFileError) Error() string { return e.msg }
+
+func (e *StaleFileError) Unwrap() error { return e.err }
+
+// staleFile explains why a file cannot be applied over what: it carries
+// version fileVer, and what is at live (0 when unknown, after a 409 on the
+// write). err is the API's 409, or nil when the versions were compared
+// before writing; any other error is returned as it is.
+func staleFile(err error, what, fileVer string, live int, export string) error {
+	if err != nil && !errors.Is(err, httpclient.ErrConflict) {
+		return err
+	}
+	now := ""
+	if live > 0 {
+		now = fmt.Sprintf(" (it is at version %d now)", live)
+	}
+	msg := fmt.Sprintf("the file is stale: %s changed since the file's version %s%s, so applying it would undo those changes. Re-export it with '%s', make your edits again, and apply that",
+		what, fileVer, now, export)
+	if err == nil {
+		err = httpclient.NewAPIError(http.StatusConflict, msg, "")
+	}
+	return &StaleFileError{msg: msg, err: err}
+}
+
 // unifiedDiff renders the change from live to file, both request bodies.
 func unifiedDiff(live, file any, what string) (string, error) {
 	var l, f any
@@ -258,13 +292,20 @@ func (h *Handler) ApplyFeature(projectKey string, data []byte, opts ApplyOptions
 		f := fromSDKFeature(current)
 		return &ApplyResult{Action: ApplyUnchanged, Key: key, Feature: &f}, nil
 	}
+	export := fmt.Sprintf("dtctl get fm feature %s -o yaml", key)
+	// A file from an older version would revert what changed since: the
+	// write would fail with a 409, and a dry run must not show that revert
+	// as the change.
+	if version != strconv.Itoa(current.Version) {
+		return nil, staleFile(nil, fmt.Sprintf("feature %q", key), version, current.Version, export)
+	}
 	if opts.DryRun {
 		f := fromSDKFeature(&desired)
 		return &ApplyResult{Action: ApplyUpdated, Key: key, Diff: d, Feature: &f}, nil
 	}
 	updated, err := h.sdk.UpdateFeature(context.Background(), projectKey, key, body, version)
 	if err != nil {
-		return nil, conflictError(err, fmt.Sprintf("feature %q", key))
+		return nil, staleFile(err, fmt.Sprintf("feature %q", key), version, 0, export)
 	}
 	f := fromSDKFeature(updated)
 	return &ApplyResult{Action: ApplyUpdated, Key: key, Diff: d, Feature: &f}, nil
@@ -352,6 +393,10 @@ func (h *Handler) ApplyFeatureTargeting(projectKey, featureKeyOrName, stage stri
 	if sameJSON(live, body) {
 		return &ApplyResult{Action: ApplyUnchanged, Key: key, Targeting: current, Warnings: ShadowedRules(current.Targeting.Rules)}, nil
 	}
+	export := fmt.Sprintf("dtctl get fm feature-targeting %s -s %s -o yaml", current.FeatureKey, current.ReleaseStageKey)
+	if version != strconv.Itoa(current.Version) {
+		return nil, staleFile(nil, "the targeting of "+what, version, current.Version, export)
+	}
 	if opts.DryRun {
 		next := *current
 		next.Enabled, next.Targeting = body.Enabled, body.Targeting
@@ -359,7 +404,7 @@ func (h *Handler) ApplyFeatureTargeting(projectKey, featureKeyOrName, stage stri
 	}
 	updated, err := h.sdk.UpdateFeatureTargeting(context.Background(), projectKey, current.FeatureKey, current.ReleaseStageKey, body, version)
 	if err != nil {
-		return nil, conflictError(err, "the targeting of "+what)
+		return nil, staleFile(err, "the targeting of "+what, version, 0, export)
 	}
 	if updated == nil || updated.ReleaseStageKey == "" {
 		if updated, err = h.GetFeatureTargeting(projectKey, current.FeatureKey, current.ReleaseStageKey); err != nil {
@@ -370,7 +415,8 @@ func (h *Handler) ApplyFeatureTargeting(projectKey, featureKeyOrName, stage stri
 }
 
 // checkTargeting runs the targeting write commands' checks on a whole
-// targeting: served variants exist and total 100%, conditions name context
+// targeting: each rule serves one existing variant (the service takes no
+// splits), conditions name context
 // attributes with their value type and an operator it supports, bucketing
 // keys are context attributes, and rollout steps are percentages in time
 // order.
@@ -392,15 +438,11 @@ func (h *Handler) checkTargeting(projectKey, featureKey string, t Targeting) err
 		if len(r.Serve) == 0 {
 			return fmt.Errorf("%s serves no variant", rule)
 		}
-		total := 0.0
-		for _, s := range r.Serve {
-			if variantIndex(f.Variants, s.VariantKey) < 0 {
-				return fmt.Errorf("%s serves %q, which is not a variant of feature %s (variants: %s)", rule, s.VariantKey, f.Key, variantKeys(f.Variants))
-			}
-			total += s.Percentage
+		if err := CheckServe(r.Serve); err != nil {
+			return fmt.Errorf("%s serves %s: %w; serve one variant at 100%%", rule, FormatServe(r.Serve), err)
 		}
-		if math.Abs(total-100) > 1e-9 {
-			return fmt.Errorf("%s serves %s%% in total; a rule's variants must total 100%%", rule, formatPercent(total))
+		if s := r.Serve[0]; variantIndex(f.Variants, s.VariantKey) < 0 {
+			return fmt.Errorf("%s serves %q, which is not a variant of feature %s (variants: %s)", rule, s.VariantKey, f.Key, variantKeys(f.Variants))
 		}
 		for _, c := range r.Conditions {
 			vt, err := types.typeOf(projectKey, c.ContextKey)

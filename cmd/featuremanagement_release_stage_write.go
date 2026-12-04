@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -13,15 +14,23 @@ var fmReleaseStageTypes = []string{"DEVELOPMENT", "STAGING", "PRODUCTION"}
 
 const fmDisplayOrderHelp = "position among the stages of its type, counting from 1"
 
-// fmStageDisplayOrder converts --display-order, a position among the stages of
-// one type counting from 1 as rule positions do, to the API's 0-based
-// displayOrder.
-func fmStageDisplayOrder(n int) (*int, error) {
+// fmStagePosition checks --display-order, a position among the stages of one
+// type counting from 1 as rule positions do. It is not the API's
+// displayOrder: the handler reads the project's stages and picks the
+// displayOrder that puts the stage there.
+func fmStagePosition(n int) (int, error) {
 	if n < 1 {
-		return nil, fmt.Errorf("invalid --display-order %d: positions count from 1", n)
+		return 0, fmt.Errorf("invalid --display-order %d: positions count from 1", n)
 	}
-	order := n - 1
-	return &order, nil
+	return n, nil
+}
+
+// fmMovedNote names the other stages a placement moved, for the result line.
+func fmMovedNote(moved []string) string {
+	if len(moved) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" (moved %s to make room)", strings.Join(moved, ", "))
 }
 
 func newCreateFMReleaseStageCmd() *cobra.Command {
@@ -77,7 +86,10 @@ Examples:
 			if err != nil {
 				return err
 			}
-			var body featuremanagement.ReleaseStageCreate
+			var (
+				body     featuremanagement.ReleaseStageCreate
+				position int
+			)
 			if file != "" {
 				if err := featuremanagement.ReleaseStageFile(project).Decode(data, &body); err != nil {
 					return fmt.Errorf("%s: %w", sourceName(file), err)
@@ -101,17 +113,17 @@ Examples:
 					body.Guarded = &guarded
 				}
 				if cmd.Flags().Changed("display-order") {
-					if body.DisplayOrder, err = fmStageDisplayOrder(displayOrder); err != nil {
+					if position, err = fmStagePosition(displayOrder); err != nil {
 						return err
 					}
 				}
 			}
-			res, err := h.CreateReleaseStage(project, body)
+			res, err := h.CreateReleaseStage(project, body, position)
 			if err != nil {
 				return err
 			}
 			return printFMWrite(ctx, printer, "create", featuremanagement.KindReleaseStage,
-				fmt.Sprintf("Created release stage %s in project %s", res.Stage.Key, project), true, nil, res.Stage)
+				fmt.Sprintf("Created release stage %s in project %s%s", res.Stage.Key, project, fmMovedNote(res.Moved)), true, nil, res.Stage)
 		},
 	}
 	c.Flags().SortFlags = false
@@ -141,8 +153,11 @@ everything it read, with the version it read; a change that leaves the stage
 as it was sends nothing.
 
 --display-order moves the stage to that position among the stages of its
-type, counting from 1. To reorder several stages, run one update per stage;
-rerunning the commands finishes a reorder that stopped partway.
+type, counting from 1 to the number of them, as get and describe number
+them. Usually only this stage is written; when its new neighbours tie,
+the other stages of the type are renumbered too, and the result names
+them. To reorder several stages, run one update per stage; rerunning the
+commands finishes a reorder that stopped partway.
 
 Examples:
   dtctl update fm release-stage production --guarded
@@ -174,11 +189,11 @@ Examples:
 				change.Guarded = &guarded
 			}
 			if cmd.Flags().Changed("display-order") {
-				order, err := fmStageDisplayOrder(displayOrder)
+				n, err := fmStagePosition(displayOrder)
 				if err != nil {
 					return err
 				}
-				change.DisplayOrder = order
+				change.Position = &n
 			}
 			_, project, h, printer, err := setupFMWrite(cmd, safety.OperationUpdate)
 			if err != nil {
@@ -188,7 +203,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			msg := fmt.Sprintf("Updated release stage %s", res.Stage.Key)
+			msg := fmt.Sprintf("Updated release stage %s%s", res.Stage.Key, fmMovedNote(res.Moved))
 			if !res.Changed {
 				msg = fmt.Sprintf("Nothing to change: release stage %s already is as requested", res.Stage.Key)
 			}

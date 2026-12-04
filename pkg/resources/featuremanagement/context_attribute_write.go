@@ -76,7 +76,7 @@ func (h *Handler) UpdateContextAttribute(projectKey, keyOrName string, c Context
 	}
 	updated, err := h.sdk.UpdateContextAttribute(context.Background(), projectKey, d.Key, body, opts.version(d.Version))
 	if err != nil {
-		return nil, conflictError(err, fmt.Sprintf("context attribute %q", d.Key))
+		return nil, opts.conflict(err, fmt.Sprintf("context attribute %q", d.Key), d.Version)
 	}
 	out := fromSDKContextAttribute(updated)
 	return &ContextAttributeWriteResult{Attribute: &out, Changed: true}, nil

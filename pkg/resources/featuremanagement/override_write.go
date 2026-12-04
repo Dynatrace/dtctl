@@ -39,7 +39,7 @@ func (h *Handler) SetOverride(projectKey, featureKeyOrName, stage string, varian
 		found = found || o.ReleaseStageKey == stage
 	}
 	if !found {
-		return nil, fmt.Errorf("project %s has no release stage %q (stages: %s)", projectKey, stage, strings.Join(stages, ", "))
+		return nil, notFound("release stage %q not found in project %s (stages: %s)", stage, projectKey, strings.Join(stages, ", "))
 	}
 	return h.writeOverrides(projectKey, current, func(o MyOverride) *string {
 		if o.ReleaseStageKey == stage {

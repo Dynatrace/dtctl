@@ -89,7 +89,7 @@ func (h *Handler) UpdateProject(keyOrName string, c ProjectChange, opts WriteOpt
 	}
 	updated, err := h.sdk.UpdateProject(context.Background(), d.Key, body, opts.version(d.Version))
 	if err != nil {
-		return nil, conflictError(err, fmt.Sprintf("project %q", d.Key))
+		return nil, opts.conflict(err, fmt.Sprintf("project %q", d.Key), d.Version)
 	}
 	p := fromSDKProject(updated)
 	return &ProjectWriteResult{Project: &p, Changed: true}, nil

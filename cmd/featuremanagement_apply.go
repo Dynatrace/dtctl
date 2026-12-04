@@ -33,7 +33,7 @@ func newApplyFMCmd() *cobra.Command {
 	c := newFMGroupCmd("Apply Feature Management files")
 	c.AddCommand(newApplyFMFeatureCmd())
 	c.AddCommand(newApplyFMFeatureTargetingCmd())
-	return c
+	return explainFMNotFound(c)
 }
 
 func init() {

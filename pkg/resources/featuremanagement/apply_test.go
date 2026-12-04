@@ -3,6 +3,7 @@ package featuremanagement
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/client"
 	"github.com/Dynatrace/dtctl/pkg/output"
 	sdkfm "github.com/Dynatrace/dtctl/sdk/api/featuremanagement"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // fakeApply serves feature new-checkout, its staging targeting with one
@@ -67,7 +69,7 @@ func TestApplyFeature(t *testing.T) {
 	file := "kind: feature-management/feature\nprojectKey: checkout\nkey: new-checkout\nname: Checkout v2\ndescription: ''\ntype: RELEASE\nstatus: ACTIVE\n" +
 		"variants: [{key: off, name: Off, displayOrder: 0}, {key: on, name: On, displayOrder: 1}]\n" +
 		"flags: [{key: new-checkout, name: new-checkout, description: '', type: BOOLEAN, variants: {off: false, on: true}}]\n" +
-		"owner: ''\nmaintainers: []\nlinks: [{url: 'https://example.invalid/t'}]\nversion: 2\n"
+		"owner: ''\nmaintainers: []\nlinks: [{url: 'https://example.invalid/t'}]\nversion: 3\n"
 
 	res, err := h.ApplyFeature("checkout", []byte(file), ApplyOptions{DryRun: true})
 	if err != nil || res.Action != ApplyUpdated || !strings.Contains(res.Diff, "Checkout v2") || len(fa.writes) != 0 {
@@ -76,8 +78,8 @@ func TestApplyFeature(t *testing.T) {
 	if res, err = h.ApplyFeature("checkout", []byte(file), ApplyOptions{}); err != nil || res.Action != ApplyUpdated {
 		t.Fatalf("apply: %+v, %v", res, err)
 	}
-	if len(fa.writes) != 1 || !strings.HasPrefix(fa.writes[0], "PUT /features/new-checkout 2 ") || !strings.Contains(fa.writes[0], `"links"`) {
-		t.Errorf("write = %v (want the file's version 2, links kept)", fa.writes)
+	if len(fa.writes) != 1 || !strings.HasPrefix(fa.writes[0], "PUT /features/new-checkout 3 ") || !strings.Contains(fa.writes[0], `"links"`) {
+		t.Errorf("write = %v (want the file's version 3, links kept)", fa.writes)
 	}
 
 	// The live feature is what the file says: nothing is sent.
@@ -96,8 +98,40 @@ func TestApplyFeature(t *testing.T) {
 		t.Errorf("other project err = %v", err)
 	}
 	fa.status = http.StatusConflict
-	if _, err = h.ApplyFeature("checkout", []byte(file), ApplyOptions{}); err == nil || !strings.Contains(err.Error(), "changed since it was read") {
+	var stale *StaleFileError
+	if _, err = h.ApplyFeature("checkout", []byte(file), ApplyOptions{}); !errors.As(err, &stale) || !errors.Is(err, httpclient.ErrConflict) ||
+		!strings.Contains(err.Error(), "changed since the file's version 3") || !strings.Contains(err.Error(), "dtctl get fm feature new-checkout -o yaml") {
 		t.Errorf("conflict err = %v", err)
+	}
+}
+
+// A file exported before the live feature changed would revert that change:
+// both the apply and its dry run refuse it, naming both versions, and send
+// nothing.
+func TestApplyFeature_StaleFile(t *testing.T) {
+	fa, h := newFakeApply(t)
+	file := "key: new-checkout\nname: Checkout v2\nversion: 2\n"
+	for _, dry := range []bool{true, false} {
+		_, err := h.ApplyFeature("checkout", []byte(file), ApplyOptions{DryRun: dry})
+		var stale *StaleFileError
+		if !errors.As(err, &stale) || !errors.Is(err, httpclient.ErrConflict) ||
+			!strings.Contains(err.Error(), "changed since the file's version 2 (it is at version 3 now)") {
+			t.Errorf("dry run %v: err = %v", dry, err)
+		}
+	}
+	if len(fa.writes) != 0 {
+		t.Errorf("a stale file was written: %v", fa.writes)
+	}
+}
+
+// The service refuses a rule that splits its requests between variants, so
+// apply refuses it before sending.
+func TestApplyFeatureTargeting_RefusesASplit(t *testing.T) {
+	fa, h := newFakeApply(t)
+	split := strings.Replace(targetingFile, "[{variantKey: off, percentage: 100}]", "[{variantKey: off, percentage: 50}, {variantKey: on, percentage: 50}]", 1)
+	_, err := h.ApplyFeatureTargeting("checkout", "new-checkout", "staging", []byte(split), ApplyOptions{DryRun: true})
+	if !errors.Is(err, ErrVariantSplit) || len(fa.writes) != 0 {
+		t.Errorf("err = %v, writes = %v", err, fa.writes)
 	}
 }
 
@@ -167,7 +201,7 @@ func TestApplyFeatureTargeting(t *testing.T) {
 func TestApplyFeatureTargeting_Checks(t *testing.T) {
 	for name, tc := range map[string]struct{ from, to, want string }{
 		"unknown variant":     {"variantKey: off", "variantKey: maybe", `serves "maybe"`},
-		"split not 100":       {"{variantKey: off, percentage: 100}", "{variantKey: off, percentage: 60}", "total"},
+		"split not 100":       {"{variantKey: off, percentage: 100}", "{variantKey: off, percentage: 60}", "variant splits aren't supported"},
 		"unknown context key": {"contextKey: country, operator: IS, values: [DE]", "contextKey: plan, operator: IS, values: [DE]", "not a context attribute"},
 		"wrong value type":    {"valueType: STRING, contextKey: country, operator: IS, values: [DE]", "valueType: NUMBER, contextKey: country, operator: IS, values: [DE]", "valueType is NUMBER"},
 		"unsupported op":      {"operator: IS, values: [DE]", "operator: GREATER_THAN, values: [DE]", "does not apply"},

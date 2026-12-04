@@ -239,7 +239,7 @@ func (h *Handler) SetFeatureStatus(projectKey, keyOrName string, status FeatureS
 		return &FeatureWriteResult{Feature: &f}, nil
 	}
 	if _, err := h.sdk.PatchFeature(context.Background(), projectKey, d.Key, sdkfm.FeaturePatch{Status: status}, opts.version(d.Version)); err != nil {
-		return nil, conflictError(err, fmt.Sprintf("feature %q", d.Key))
+		return nil, opts.conflict(err, fmt.Sprintf("feature %q", d.Key), d.Version)
 	}
 	f, err := h.featureAfterWrite(projectKey, d.Key)
 	if err != nil {
@@ -287,7 +287,7 @@ func (h *Handler) UpdateFeatureMetadata(projectKey, keyOrName string, c FeatureM
 		return &FeatureWriteResult{Feature: &f}, nil
 	}
 	if _, err := h.sdk.UpdateFeatureMetadata(context.Background(), projectKey, d.Key, body, opts.version(d.Version)); err != nil {
-		return nil, conflictError(err, fmt.Sprintf("feature %q", d.Key))
+		return nil, opts.conflict(err, fmt.Sprintf("feature %q", d.Key), d.Version)
 	}
 	f, err := h.featureAfterWrite(projectKey, d.Key)
 	if err != nil {
@@ -405,7 +405,7 @@ func (h *Handler) ChangeFeatureVariantsAndFlags(projectKey, keyOrName string, c 
 
 	updated, err := h.sdk.UpdateFeature(context.Background(), projectKey, d.Key, body, opts.version(d.Version))
 	if err != nil {
-		return nil, conflictError(err, fmt.Sprintf("feature %q", d.Key))
+		return nil, opts.conflict(err, fmt.Sprintf("feature %q", d.Key), d.Version)
 	}
 	if updated == nil || updated.Key == "" {
 		if updated, err = h.sdk.GetFeature(context.Background(), projectKey, d.Key); err != nil {
