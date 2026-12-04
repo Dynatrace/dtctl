@@ -60,7 +60,7 @@ Examples:
 				return err
 			}
 
-			handler := settings.NewHandler(c)
+			handler := settings.NewHandler(c).WithAdminAccess(adminAccessRequested(cmd))
 
 			// Get the settings object as raw JSON
 			data, err := handler.GetRaw(identifier)
@@ -160,6 +160,7 @@ Examples:
 	}
 	c.Flags().StringP("format", "", "yaml", "edit format (yaml|json)")
 	c.Flags().Bool("validate-only", false, "validate the edited value against the API without saving")
+	addSettingsAdminAccessFlag(c)
 	stability.MarkStable(c)
 	return c
 }

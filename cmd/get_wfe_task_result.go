@@ -34,7 +34,7 @@ task (e.g. the object from a JavaScript task's default export function).`,
 				return err
 			}
 
-			handler := workflow.NewExecutionHandler(c).WithAdminAccess(workflowAdminAccess(cmd))
+			handler := workflow.NewExecutionHandler(c).WithAdminAccess(adminAccessRequested(cmd))
 			result, err := handler.GetTaskResult(executionID, taskName)
 			if err != nil {
 				return err

@@ -213,7 +213,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 270 stable, 20 experimental, 16 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 970
+- entries below (commands + flags): 974
 
 ## Surface
 
@@ -534,6 +534,7 @@ delete segment                       stable
   --dry-run                          stable
   --yes                              stable
 delete settings                      stable
+  --admin-access                     experimental  since 0.49.0  (declared)
   --dry-run                          stable
   --yes                              stable
 delete slo                           stable
@@ -595,6 +596,7 @@ describe notebook                    stable
 describe scheduling-rule             stable
 describe segment                     stable
 describe settings                    stable
+  --admin-access                     experimental  since 0.49.0  (declared)
 describe settings-schema             stable
 describe slo                         stable
 describe trash                       stable
@@ -659,6 +661,7 @@ edit notebook                        stable
 edit segment                         stable
   --format                           stable
 edit settings                        stable
+  --admin-access                     experimental  since 0.49.0  (declared)
   --format                           stable
   --validate-only                    stable
 edit workflow                        stable
@@ -847,6 +850,7 @@ get scheduling-rules                 stable
 get sdk-versions                     stable
 get segments                         stable
 get settings                         stable
+  --admin-access                     experimental  since 0.49.0  (declared)
   --schema                           stable
   --scope                            stable
 get settings-schemas                 stable

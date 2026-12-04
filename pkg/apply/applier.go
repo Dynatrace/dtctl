@@ -224,9 +224,10 @@ type ApplyOptions struct {
 	// (from --snapshot-description); ignored without CreateSnapshot.
 	SnapshotDescription string
 
-	// AdminAccess sends adminAccess=true on every Automation API call a
-	// workflow apply makes (from --admin-access), so it can look up and update
-	// a workflow the caller does not own. Workflows only.
+	// AdminAccess sends adminAccess=true on every API call a workflow or
+	// settings apply makes (from --admin-access), so it can look up and update
+	// a workflow or settings object the caller does not own. Workflows and
+	// settings objects only.
 	AdminAccess bool
 }
 
@@ -470,12 +471,13 @@ func (a *Applier) runPostApplyHook(resourceType ResourceType, results []ApplyRes
 	}
 }
 
-// checkAdminAccess refuses --admin-access for anything but a workflow. Only the
-// Automation API has the parameter; silently applying a dashboard without it
-// would leave the caller believing they had acted as an administrator.
+// checkAdminAccess refuses --admin-access for anything but a workflow or a
+// settings object. Only the Automation and Settings APIs have the parameter
+// wired; silently applying a dashboard without it would leave the caller
+// believing they had acted as an administrator.
 func checkAdminAccess(resourceType ResourceType, opts ApplyOptions) error {
-	if opts.AdminAccess && resourceType != ResourceWorkflow {
-		return fmt.Errorf("--admin-access applies to workflows only, not %s", resourceType)
+	if opts.AdminAccess && resourceType != ResourceWorkflow && resourceType != ResourceSettings {
+		return fmt.Errorf("--admin-access applies to workflows and settings objects only, not %s", resourceType)
 	}
 	return nil
 }
@@ -514,7 +516,7 @@ func (a *Applier) applySingle(resourceType ResourceType, jsonData []byte, det de
 	case ResourceBucket:
 		result, err = a.applyBucket(jsonData)
 	case ResourceSettings:
-		result, err = a.applySettings(jsonData)
+		result, err = a.applySettings(jsonData, opts)
 	case ResourceAWSMonitoringConfig:
 		result, err = a.applyAWSMonitoringConfig(jsonData)
 	case ResourceAzureMonitoringConfig:
@@ -959,7 +961,7 @@ func (a *Applier) dryRun(resourceType ResourceType, data []byte, det detected, o
 		// resolve create vs update by looking the objectId up, falling back to
 		// a create that needs schemaId and scope. See
 		// https://github.com/Dynatrace/dtctl/issues/521
-		return a.dryRunSettings(doc, data)
+		return a.dryRunSettings(doc, data, opts)
 	}
 
 	// For other resources, return basic info

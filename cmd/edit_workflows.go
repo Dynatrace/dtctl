@@ -50,13 +50,13 @@ Examples:
 			}
 
 			// Resolve name to ID
-			res := resolver.NewResolver(c).WithWorkflowAdminAccess(workflowAdminAccess(cmd))
+			res := resolver.NewResolver(c).WithWorkflowAdminAccess(adminAccessRequested(cmd))
 			workflowID, err := res.ResolveID(resolver.TypeWorkflow, identifier)
 			if err != nil {
 				return err
 			}
 
-			handler := workflow.NewHandler(c).WithAdminAccess(workflowAdminAccess(cmd))
+			handler := workflow.NewHandler(c).WithAdminAccess(adminAccessRequested(cmd))
 
 			// Get workflow to check ownership
 			wf, err := handler.Get(workflowID)

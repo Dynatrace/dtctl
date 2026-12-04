@@ -79,7 +79,7 @@ Examples:
 				return err
 			}
 
-			handler := workflow.NewHandler(c).WithAdminAccess(workflowAdminAccess(cmd))
+			handler := workflow.NewHandler(c).WithAdminAccess(adminAccessRequested(cmd))
 			ap := enrichAgent(printer, "get", "workflow")
 
 			// Get specific workflow if ID provided
@@ -222,7 +222,7 @@ Examples:
 				return err
 			}
 
-			handler := workflow.NewExecutionHandler(c).WithAdminAccess(workflowAdminAccess(cmd))
+			handler := workflow.NewExecutionHandler(c).WithAdminAccess(adminAccessRequested(cmd))
 			ap := enrichAgent(printer, "get", "workflow-execution")
 
 			// Get specific execution if ID provided
@@ -331,13 +331,13 @@ Examples:
 			}
 
 			// Resolve name to ID
-			res := resolver.NewResolver(c).WithWorkflowAdminAccess(workflowAdminAccess(cmd))
+			res := resolver.NewResolver(c).WithWorkflowAdminAccess(adminAccessRequested(cmd))
 			workflowID, err := res.ResolveID(resolver.TypeWorkflow, identifier)
 			if err != nil {
 				return err
 			}
 
-			handler := workflow.NewHandler(c).WithAdminAccess(workflowAdminAccess(cmd))
+			handler := workflow.NewHandler(c).WithAdminAccess(adminAccessRequested(cmd))
 
 			// Get workflow details for confirmation and ownership check
 			wf, err := handler.Get(workflowID)

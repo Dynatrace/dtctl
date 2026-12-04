@@ -34,7 +34,7 @@ Examples:
 				return err
 			}
 
-			handler := settings.NewHandler(c)
+			handler := settings.NewHandler(c).WithAdminAccess(adminAccessRequested(cmd))
 
 			obj, err := handler.Get(objectID)
 			if err != nil {
@@ -100,6 +100,7 @@ Examples:
 			return printer.Print(obj)
 		},
 	}
+	addSettingsAdminAccessFlag(c)
 	stability.MarkStable(c)
 	return c
 }
