@@ -97,7 +97,7 @@ func Check(environmentURL string) []Problem {
 	// Managed/ActiveGate: <host>/e/<envid> pattern (classic managed URL)
 	if strings.Contains(lower, "/e/") && !strings.Contains(lower, "apps.") {
 		problems = append(problems, Problem{
-			Message: "environment URL looks like a Dynatrace Managed or ActiveGate URL (/e/<envid> path); the Dynatrace Platform (SaaS) 'apps' URL is required",
+			Message: "environment URL looks like a Dynatrace Managed or ActiveGate URL (/e/<envid> path); dtctl supports Dynatrace SaaS (the 'apps' URL) only; for Dynatrace Managed, use dtmgd (https://github.com/dynatrace-oss/dtmgd)",
 		})
 	}
 

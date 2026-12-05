@@ -12,7 +12,7 @@
 
 `dtctl` is a CLI for **Dynatrace SaaS**. Manage workflows, dashboards, queries, and more from your terminal or let AI agents do it for you. Its predictable verb-noun syntax (inspired by `kubectl`) makes it easy for both humans and AI agents to operate.
 
-> **Supported platform**: dtctl supports Dynatrace SaaS on Grail (Gen3) only, with environment URLs like `https://<environment-id>.apps.dynatrace.com`. Dynatrace Managed and classic (non-platform) environments are not supported; dtctl stops with an error when pointed at a Managed URL.
+> **Supported platform**: dtctl supports Dynatrace SaaS on Grail (Gen3) only, with environment URLs like `https://<environment-id>.apps.dynatrace.com`. Dynatrace Managed and classic (non-platform) environments are not supported; dtctl warns when pointed at a Managed URL.
 >
 > Looking for something else? [dtmgd](https://github.com/dynatrace-oss/dtmgd) covers Dynatrace Managed, and [dtwiz](https://github.com/dynatrace-oss/dtwiz) helps with Dynatrace setup and onboarding.
 

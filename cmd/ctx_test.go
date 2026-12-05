@@ -246,42 +246,6 @@ func TestCtxSetCmd(t *testing.T) {
 			t.Errorf("exit code %d, want %d", got, client.ExitUsageError)
 		}
 	})
-
-	t.Run("managed environment URL is rejected", func(t *testing.T) {
-		_ = ctxSetCmd.Flags().Set("environment", "https://abc.managed.example.com/e/0b2c4d6e-1234")
-		defer clearFlag(ctxSetCmd, "environment")
-
-		err := ctxSetCmd.RunE(ctxSetCmd, []string{"managed-ctx"})
-		if err == nil {
-			t.Fatal("expected error for a Managed environment URL")
-		}
-		for _, want := range []string{"Dynatrace Managed", "dtmgd"} {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("error %q does not mention %q", err.Error(), want)
-			}
-		}
-		if got := exitCodeForError(err); got != client.ExitUsageError {
-			t.Errorf("exit code %d, want %d", got, client.ExitUsageError)
-		}
-		cfg, loadErr := config.Load()
-		if loadErr != nil {
-			t.Fatalf("load config: %v", loadErr)
-		}
-		for _, nc := range cfg.Contexts {
-			if nc.Name == "managed-ctx" {
-				t.Error("managed-ctx was stored despite the error")
-			}
-		}
-	})
-
-	t.Run("unknown host is accepted", func(t *testing.T) {
-		_ = ctxSetCmd.Flags().Set("environment", "https://tenant.custom.example.com")
-		defer clearFlag(ctxSetCmd, "environment")
-
-		if err := ctxSetCmd.RunE(ctxSetCmd, []string{"custom-ctx"}); err != nil {
-			t.Fatalf("unexpected error for an unknown host: %v", err)
-		}
-	})
 }
 
 func TestCtxDeleteCmd(t *testing.T) {
