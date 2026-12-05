@@ -49,6 +49,11 @@ name: Release
 # unchanged and builds it with the .goreleaser.yaml of the dispatched ref, uploading
 # into the existing release. The tag is never moved: the module proxy and checksum
 # database have already recorded it.
+#
+# RECOVERY: if the Claude Code plugin step did not run for a published release,
+# re-dispatch with `plugin_tag` set to that tag. It builds dtctl-plugin.zip from
+# the release's own archives (checked against its checksums.txt), signs it and
+# uploads it. Nothing else of the release changes.
 
 on:
   workflow_dispatch:
@@ -69,6 +74,14 @@ on:
         required: false
         type: string
         default: ''
+      plugin_tag:
+        description: >-
+          Recovery only: published release tag (e.g. v0.49.0) that is missing
+          dtctl-plugin.zip. Builds it from that release's archives and uploads it.
+          Leave empty for a normal release.
+        required: false
+        type: string
+        default: ''
 
 permissions: {}
 
@@ -76,7 +89,7 @@ jobs:
   release-please:
     name: Release Please
     # A republish must not open or update a release PR for the fix commits.
-    if: ${{ inputs.republish_tag == '' }}
+    if: ${{ inputs.republish_tag == '' && inputs.plugin_tag == '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -384,6 +397,7 @@ jobs:
       # replaces each freshly built dtctl.exe with its signed counterpart before
       # archiving, so every asset derived from the zips covers the signed binary.
       - name: Run GoReleaser
+        id: goreleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: latest
@@ -400,7 +414,10 @@ jobs:
       # so dist/ already holds the signed dtctl.exe. It is assembled after
       # checksums.txt, so it carries its own cosign bundle and .sha256. A republish
       # of a tag from before the plugin existed has no build script and skips it.
+      # It also runs when GoReleaser failed after building and uploading the
+      # archives (the Homebrew tap PR can fail on its own); the job still fails.
       - name: Build, sign and upload the Claude Code plugin
+        if: ${{ !cancelled() && (steps.goreleaser.outcome == 'success' || hashFiles('dist/checksums.txt') != '') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.republish_tag || needs.release-please.outputs.tag_name }}
@@ -410,6 +427,61 @@ jobs:
             echo "::notice::$TAG predates the Claude Code plugin; not building it"
             exit 0
           fi
+          .github/scripts/build-plugin.sh "$TAG"
+          cd dist
+          cosign sign-blob --yes --bundle=dtctl-plugin.zip.sigstore.json dtctl-plugin.zip
+          sha256sum dtctl-plugin.zip > dtctl-plugin.zip.sha256
+          gh release upload "$TAG" --clobber \
+            dtctl-plugin.zip dtctl-plugin.zip.sigstore.json dtctl-plugin.zip.sha256
+
+  # Recovery for a published release without dtctl-plugin.zip (see the RECOVERY
+  # note at the top). The plugin is assembled from the release's own archives, so
+  # its binaries are the ones in checksums.txt, never a rebuild.
+  plugin-recovery:
+    name: Recover Claude Code Plugin
+    if: ${{ inputs.plugin_tag != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write # Required for cosign keyless signing
+    steps:
+      - name: Validate the plugin tag
+        env:
+          TAG: ${{ inputs.plugin_tag }}
+        run: |
+          set -euo pipefail
+          release_tag_re='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$'
+          if [[ ! "$TAG" =~ $release_tag_re ]]; then
+            echo "::error::Refusing to build the plugin: '$TAG' is not a release tag (vX.Y.Z[-rc.N])."
+            exit 1
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ format('refs/tags/{0}', inputs.plugin_tag) }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Build, sign and upload the Claude Code plugin from the release archives
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.plugin_tag }}
+        run: |
+          set -euo pipefail
+          v=${TAG#v}
+          mkdir dist
+          cd dist
+          gh release download "$TAG" --pattern checksums.txt \
+            --pattern "dtctl_${v}_*.tar.gz" --pattern "dtctl_${v}_windows_amd64.zip"
+          sha256sum --check --ignore-missing --strict checksums.txt
+          # Unpack into the dist/dtctl_<os>_<arch>*/ layout build-plugin.sh reads.
+          for p in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
+            mkdir "dtctl_$p" && tar -xzf "dtctl_${v}_$p.tar.gz" -C "dtctl_$p" dtctl
+          done
+          mkdir dtctl_windows_amd64 && unzip -q "dtctl_${v}_windows_amd64.zip" dtctl.exe -d dtctl_windows_amd64
+          cd ..
           .github/scripts/build-plugin.sh "$TAG"
           cd dist
           cosign sign-blob --yes --bundle=dtctl-plugin.zip.sigstore.json dtctl-plugin.zip
