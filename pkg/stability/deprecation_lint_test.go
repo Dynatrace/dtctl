@@ -8,9 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Below 1.0 the version number cannot announce a break, so the deprecation
-// record is the whole notice a caller gets. These are the ways it can fail to
-// be one.
+// The deprecation record is the notice a caller gets of what a removal breaks
+// and when. These are the ways it can fail to be one.
 func TestDeprecationLint(t *testing.T) {
 	tests := []struct {
 		name    string

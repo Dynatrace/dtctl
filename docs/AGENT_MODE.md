@@ -639,8 +639,8 @@ Agent-mode output is shaped for agents, and it keeps being tuned for them. What
 the envelope carries (which fields and how many items a default returns, how
 rows are encoded, how numbers are rounded) may change in any minor release, on
 `stable` commands too. An agent reads every response afresh, so it adapts, and
-the release notes do not treat such a change as breaking. See [what `stable` promises before
-1.0](STABILITY.md#what-stable-promises-before-10).
+the release notes do not treat such a change as breaking. See [what `stable`
+promises](STABILITY.md#what-stable-promises).
 
 What does not change without a deprecation cycle:
 

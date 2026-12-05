@@ -1,7 +1,10 @@
 package stability_test
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,15 +20,16 @@ import (
 // A since-version is a claim about a release: `experimental since 0.39.0` tells
 // a caller which version withdrew the guarantee. A declaration is written
 // before that release exists, so it can name a release that never comes -- an
-// extra release in between, a different bump than release-please's
-// bump-minor-pre-major produced -- and the manifest would then be wrong in the
+// extra release in between, a different bump than release-please produced --
+// and the manifest would then be wrong in the
 // direction that matters: it would understate how long the surface was still
 // guaranteed.
 //
 // This test sees only the tree, so it checks what the tree alone can decide: a
 // since-version must be a version, and it must be a release that has either
 // already happened (at or below pkg/version.Version) or is the next one (the
-// next patch or the next minor). Anything further out names a release nobody
+// next patch, minor or major, or exactly the release-as pin in
+// release-please-config.json while one is set). Anything further out names a release nobody
 // can know the number of yet.
 //
 // What it cannot decide is whether a since-version is *correct for the change
@@ -45,10 +49,7 @@ func TestSinceVersionsNameNoReleaseBeyondTheNextOne(t *testing.T) {
 		t.Fatalf("pkg/version.Version is not a release version: %v", err)
 	}
 
-	// release-please runs with bump-minor-pre-major, so below 1.0 the next
-	// release is the next patch (fixes only) or the next minor (any feature).
-	nextPatch := [3]int{current[0], current[1], current[2] + 1}
-	nextMinor := [3]int{current[0], current[1] + 1, 0}
+	next := nextReleases(t, current)
 
 	for since, users := range cmd.StabilitySinceVersions() {
 		v, err := parseVersion(since)
@@ -56,7 +57,7 @@ func TestSinceVersionsNameNoReleaseBeyondTheNextOne(t *testing.T) {
 			t.Errorf("stability-since %q is not a version (declared by %s)", since, first(users))
 			continue
 		}
-		if !versionLess(current, v) || v == nextPatch || v == nextMinor {
+		if !versionLess(current, v) || slices.Contains(next, v) {
 			continue
 		}
 		sort.Strings(users)
@@ -66,14 +67,67 @@ func TestSinceVersionsNameNoReleaseBeyondTheNextOne(t *testing.T) {
 		}
 		t.Errorf("%d declaration(s) name stability-since %s, but pkg/version.Version is %s.\n"+
 			"A since-version must name a release that already happened or the next one "+
-			"(%d.%d.%d or %d.%d.%d), because the badge is a claim about which release changed the contract.\n"+
+			"(%s), because the badge is a claim about which release changed the contract.\n"+
 			"Fix the declarations (cmd/stability_pre_1_0.go, cmd/breakpoint_helpers.go, "+
 			"cmd/inventory.go, ...) and run `make stability-manifest`.\n"+
 			"Declared by: %s",
-			len(users), since, version.Version,
-			nextPatch[0], nextPatch[1], nextPatch[2], nextMinor[0], nextMinor[1], nextMinor[2],
+			len(users), since, version.Version, showVersions(next),
 			strings.Join(shown, ", "))
 	}
+}
+
+// releasePleaseConfig is read for the root package's release-as pin.
+const releasePleaseConfig = "../../release-please-config.json"
+
+// nextReleases is what the next release can be numbered. A release-as pin in
+// release-please-config.json above the current version (the 0.x -> 1.0.0
+// jump) is the only possibility while it is set. Otherwise it is the next
+// patch (fixes only), the next minor (any feature) or the next major (a
+// breaking change).
+func nextReleases(t *testing.T, current [3]int) [][3]int {
+	t.Helper()
+	raw, err := os.ReadFile(releasePleaseConfig)
+	if err != nil {
+		t.Fatalf("read %s: %v", releasePleaseConfig, err)
+	}
+	var cfg struct {
+		ReleaseAs string `json:"release-as"`
+		Packages  map[string]struct {
+			ReleaseAs string `json:"release-as"`
+		} `json:"packages"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatalf("parse %s: %v", releasePleaseConfig, err)
+	}
+	pin := cfg.Packages["."].ReleaseAs
+	if pin == "" {
+		pin = cfg.ReleaseAs
+	}
+	if pin != "" {
+		v, err := parseVersion(pin)
+		if err != nil {
+			t.Fatalf("%s: release-as %q: %v", releasePleaseConfig, pin, err)
+		}
+		if versionLess(current, v) {
+			return [][3]int{v}
+		}
+		// A pin at or below the current version is stale: the release it
+		// forced has shipped, and it should be removed (see the dtctl-release
+		// skill). Until then the usual bumps apply.
+	}
+	return [][3]int{
+		{current[0], current[1], current[2] + 1},
+		{current[0], current[1] + 1, 0},
+		{current[0] + 1, 0, 0},
+	}
+}
+
+func showVersions(vs [][3]int) string {
+	out := make([]string, len(vs))
+	for i, v := range vs {
+		out[i] = fmt.Sprintf("%d.%d.%d", v[0], v[1], v[2])
+	}
+	return strings.Join(out, " or ")
 }
 
 // versionLess reports whether a is an earlier release than b.
