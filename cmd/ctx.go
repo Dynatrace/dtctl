@@ -473,6 +473,12 @@ func setContext(ctx context.Context, name string, s contextSettings) error {
 	if safetyLevel != "" && !config.SafetyLevel(safetyLevel).IsValid() {
 		return &invalidInputError{err: fmt.Errorf("invalid safety level %q (valid values: %s)", safetyLevel, validSafetyLevelList())}
 	}
+	// A Managed URL can never work, so refuse to store it. Only an explicit
+	// --environment is checked: updating other fields of an existing context
+	// is not blocked by its stored URL.
+	if err := diagnostic.UnsupportedPlatformError("set context", environment); err != nil {
+		return &invalidInputError{err: err}
+	}
 	cfg, err := newConfigIfMissing(loadConfigForWrite(ctx, global))
 	if err != nil {
 		return err

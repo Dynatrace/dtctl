@@ -231,6 +231,29 @@ func TestAuthLogin_CurrentContextFallback(t *testing.T) {
 	}
 }
 
+// TestAuthLogin_RejectsManagedURL verifies that a Dynatrace Managed URL fails
+// before the login flow, naming the supported platform and dtmgd.
+func TestAuthLogin_RejectsManagedURL(t *testing.T) {
+	viper.Reset()
+	resetAuthLoginFlags(t)
+	gFlags.cfgFile = filepath.Join(t.TempDir(), "config.yaml")
+	defer func() { gFlags.cfgFile = "" }()
+
+	rootCmd.SetArgs([]string{"auth", "login", "--context", "managed", "--environment", "https://abc.managed.example.com/e/0b2c4d6e-1234"})
+	err := rootCmd.Execute()
+	if err == nil {
+		t.Fatal("expected error for a Managed environment URL")
+	}
+	for _, want := range []string{"Dynatrace Managed", "dtmgd", "apps.dynatrace.com"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %q", err.Error(), want)
+		}
+	}
+	if got := exitCodeForError(err); got != client.ExitUsageError {
+		t.Errorf("exit code %d, want %d", got, client.ExitUsageError)
+	}
+}
+
 // TestAuthLogin_PartialFlags verifies that supplying only --context (without
 // --environment) causes the missing value to be filled from the current context.
 func TestAuthLogin_PartialFlags_EnvironmentFromContext(t *testing.T) {

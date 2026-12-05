@@ -1173,6 +1173,12 @@ Non-interactive login (CI/CD):
 				}
 			}
 
+			// A Managed URL can never work: fail before the browser flow
+			// rather than after a login that every API call then rejects.
+			if err := diagnostic.UnsupportedPlatformError("auth login", environment); err != nil {
+				return &invalidInputError{err: err}
+			}
+
 			// Default token name to context name if not provided
 			if tokenName == "" {
 				tokenName = contextName + "-oauth"
