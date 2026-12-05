@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Tests for check_compat.py. Run: python3 -m unittest discover -s scripts/stability"""
 
+import json
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -14,12 +16,17 @@ def manifest(*rows):
     return "# header\n\n## Surface\n\n```\n" + "\n".join(rows) + "\n```\n"
 
 
-def findings(base_rows, head_rows, base_version, head_version):
+def releases(base_version, head_version, release_as=None):
+    return cc.next_releases(cc.parse_version(base_version), cc.parse_version(head_version),
+                            cc.parse_version(release_as) if release_as else None)
+
+
+def findings(base_rows, head_rows, base_version, head_version, release_as=None):
     return cc.since_findings(
         cc.surface(manifest(*base_rows)),
         cc.surface(manifest(*head_rows)),
         cc.parse_version(base_version),
-        cc.parse_version(head_version),
+        releases(base_version, head_version, release_as),
     )
 
 
@@ -138,10 +145,12 @@ class FlagWithdrawalTest(unittest.TestCase):
 class PrematureRemovalTest(unittest.TestCase):
     """A deprecated entry may leave only on its schedule."""
 
-    def check(self, base, head, base_version="0.47.0", head_version="0.47.0"):
+    def check(self, base, head, base_version="0.47.0", head_version="0.47.0",
+              release_as=None):
         return cc.premature_removals(
             cc.surface(manifest(*base)), cc.surface(manifest(*head)),
-            cc.parse_version(base_version), cc.parse_version(head_version))
+            cc.parse_version(base_version),
+            releases(base_version, head_version, release_as))
 
     @staticmethod
     def flag(schedule):
@@ -150,16 +159,46 @@ class PrematureRemovalTest(unittest.TestCase):
 
     HEAD = ["get widgets                   stable"]
 
-    def test_on_time_removal_passes(self):
-        # Deprecated in 0.45.0 (shipped), removal planned in 0.48.0, and this
-        # change ships in the next minor, 0.48.0.
-        self.assertEqual(self.check(self.flag("0.45.0 → remove 0.48.0"), self.HEAD), [])
+    def test_removal_after_the_scheduled_release_shipped_passes(self):
+        # Removal planned in 0.48.0, which has shipped: whatever comes next is
+        # later than the schedule.
+        self.assertEqual(self.check(self.flag("0.45.0 → remove 0.48.0"), self.HEAD,
+                                    "0.48.0", "0.48.0"), [])
+
+    def test_removal_may_not_bet_on_the_next_release_being_a_minor(self):
+        # The gap: on 0.47.0 the next release could be a fix-only 0.47.1, so a
+        # removal scheduled for 0.48.0 would ship early.
+        out = self.check(self.flag("0.45.0 → remove 0.48.0"), self.HEAD)
+        self.assertEqual(len(out), 1)
+        self.assertIn("as early as 0.47.1", out[0][1])
+
+    def test_a_pinned_release_as_decides_the_shipping_release(self):
+        base = self.flag("0.45.0 → remove 0.48.0")
+        self.assertEqual(self.check(base, self.HEAD, release_as="0.48.0"), [])
+        self.assertEqual(len(self.check(base, self.HEAD, release_as="0.47.1")), 1)
+
+    def test_the_1_0_0_release_as_ships_removals_scheduled_for_it(self):
+        base = self.flag("0.46.0 → remove 1.0.0")
+        self.assertEqual(self.check(base, self.HEAD, "0.48.0", "0.48.0", "1.0.0"), [])
+        self.assertEqual(len(self.check(base, self.HEAD, "0.48.0", "0.48.0")), 1)
+
+    def test_a_stale_release_as_is_ignored(self):
+        # release-as left behind after the release it pinned shipped.
+        base = self.flag("1.0.0 → remove 1.2.0")
+        self.assertEqual(len(self.check(base, self.HEAD, "1.1.0", "1.1.0", "1.0.0")), 1)
+        self.assertEqual(self.check(base, self.HEAD, "1.2.0", "1.2.0", "1.0.0"), [])
+
+    def test_after_1_0_the_same_rules_hold(self):
+        base = self.flag("1.0.0 → remove 1.2.0")
+        self.assertEqual(len(self.check(base, self.HEAD, "1.1.0", "1.1.0")), 1)
+        self.assertEqual(self.check(base, self.HEAD, "1.1.0", "1.2.0"), [])
+        self.assertEqual(self.check(base, self.HEAD, "1.1.0", "2.0.0"), [])
 
     def test_removal_past_the_schedule_passes(self):
         self.assertEqual(self.check(self.flag("0.40.0 → remove 0.42.0"), self.HEAD), [])
 
     def test_too_early_removal_is_refused(self):
-        out = self.check(self.flag("0.46.0 → remove 0.49.0"), self.HEAD)
+        out = self.check(self.flag("0.46.0 → remove 0.49.0"), self.HEAD, release_as="0.48.0")
         self.assertEqual(len(out), 1)
         self.assertEqual(out[0][0], "get widgets --old")
         self.assertIn("removed in 0.48.0", out[0][1])
@@ -189,9 +228,10 @@ class PrematureRemovalTest(unittest.TestCase):
                 "get widgets                   stable  deprecated 0.46.0 → remove 0.49.0",
                 "  --limit                     stable"]
         head = ["get gadgets                   stable"]
-        keys = [k for k, _ in self.check(base, head)]
+        keys = [k for k, _ in self.check(base, head, "0.48.0", "0.48.0")]
         self.assertEqual(keys, ["get widgets", "get widgets --limit"])
-        self.assertIn("via get widgets", dict(self.check(base, head))["get widgets --limit"])
+        self.assertIn("via get widgets",
+                      dict(self.check(base, head, "0.48.0", "0.48.0"))["get widgets --limit"])
 
     def test_entries_that_stay_or_were_never_deprecated_are_not_its_business(self):
         base = ["get widgets                   stable",
@@ -406,10 +446,102 @@ class SinceTest(unittest.TestCase):
         main = self.RELEASED + ["get gadgets                   experimental  since 0.41.0"]
         self.assertEqual(findings(main, main, "0.40.0", "0.41.0"), [])
 
+    def test_a_pinned_release_as_is_the_only_upcoming_release(self):
+        # The 0.x -> 1.0.0 transition: release-as 1.0.0 on main.
+        head = self.RELEASED + ["get gadgets                   experimental  since 1.0.0"]
+        self.assertEqual(findings(self.RELEASED, head, "0.40.0", "0.40.0", "1.0.0"), [])
+        head = self.RELEASED + ["get gadgets                   experimental  since 0.41.0"]
+        out = findings(self.RELEASED, head, "0.40.0", "0.40.0", "1.0.0")
+        self.assertEqual([k for k, _ in out], ["get gadgets"])
+        self.assertIn("expected one of 1.0.0", out[0][1])
+
     def test_not_a_version(self):
         head = self.RELEASED + ["get gadgets                   experimental  since soon"]
         self.assertEqual([k for k, _ in findings(self.RELEASED, head, "0.40.0", "0.40.0")],
                          ["get gadgets"])
+
+
+class DeprecationSinceTest(unittest.TestCase):
+    """A deprecation new against the base must open its window now."""
+
+    BASE = ["get widgets                   stable",
+            "  --old                       stable"]
+
+    @staticmethod
+    def deprecated(schedule):
+        return ["get widgets                   stable",
+                "  --old                       stable  deprecated %s, use `--new`" % schedule]
+
+    def test_new_deprecation_naming_the_upcoming_release_passes(self):
+        for since, remove in (("0.48.1", "0.50.0"), ("0.49.0", "0.51.0")):
+            head = self.deprecated("%s → remove %s" % (since, remove))
+            self.assertEqual(findings(self.BASE, head, "0.48.0", "0.48.0"), [], since)
+
+    def test_backdated_new_deprecation_is_refused(self):
+        # 0.47.0 and 0.48.0 shipped without the deprecation: claiming either
+        # would let the flag go a release or two early.
+        for since in ("0.47.0", "0.48.0"):
+            head = self.deprecated("%s → remove 0.50.0" % since)
+            out = findings(self.BASE, head, "0.48.0", "0.48.0")
+            self.assertEqual([k for k, _ in out], ["get widgets --old"], since)
+            self.assertIn("deprecated %s is new here" % since, out[0][1])
+
+    def test_new_deprecation_beyond_the_upcoming_release_is_refused(self):
+        head = self.deprecated("0.50.0 → remove 0.52.0")
+        out = findings(self.BASE, head, "0.48.0", "0.48.0")
+        self.assertIn("not the upcoming release", out[0][1])
+
+    def test_new_deprecation_must_match_a_pinned_release(self):
+        self.assertEqual(findings(self.BASE, self.deprecated("1.0.0 → remove 1.2.0"),
+                                  "0.48.0", "0.48.0", "1.0.0"), [])
+        out = findings(self.BASE, self.deprecated("0.49.0 → remove 1.2.0"),
+                       "0.48.0", "0.48.0", "1.0.0")
+        self.assertEqual([k for k, _ in out], ["get widgets --old"])
+
+    def test_a_shipped_deprecation_stays_valid(self):
+        base = self.deprecated("0.46.0 → remove 0.48.0")
+        self.assertEqual(findings(base, base, "0.48.0", "0.48.0"), [])
+
+    def test_backdating_an_existing_deprecation_is_refused(self):
+        base = self.deprecated("0.49.0 → remove 0.51.0")
+        head = self.deprecated("0.47.0 → remove 0.49.0")
+        self.assertEqual([k for k, _ in findings(base, head, "0.48.0", "0.48.0")],
+                         ["get widgets --old"])
+
+    def test_a_deprecated_command_is_checked_too(self):
+        base = ["get widgets                   stable"]
+        head = ["get widgets                   stable  deprecated 0.48.0 → remove 0.50.0"]
+        self.assertEqual([k for k, _ in findings(base, head, "0.48.0", "0.48.0")],
+                         ["get widgets"])
+
+
+class NextReleasesTest(unittest.TestCase):
+    def test_ordinary_pr_is_the_next_patch_or_minor(self):
+        self.assertEqual(releases("0.48.0", "0.48.0"), [(0, 48, 1), (0, 49, 0)])
+        self.assertEqual(releases("1.2.3", "1.2.3"), [(1, 2, 4), (1, 3, 0)])
+
+    def test_release_pr_is_its_own_version(self):
+        self.assertEqual(releases("0.48.0", "1.0.0", "1.0.0"), [(1, 0, 0)])
+        self.assertEqual(releases("1.2.3", "2.0.0"), [(2, 0, 0)])
+
+    def test_release_as_pins_it(self):
+        self.assertEqual(releases("0.48.0", "0.48.0", "1.0.0"), [(1, 0, 0)])
+
+    def test_release_as_at_or_below_the_base_is_stale(self):
+        self.assertEqual(releases("1.0.0", "1.0.0", "1.0.0"), [(1, 0, 1), (1, 1, 0)])
+
+    def test_reads_release_as_from_the_config(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "release-please-config.json")
+            for config, want in (
+                ({"packages": {".": {"release-as": "1.0.0"}}}, (1, 0, 0)),
+                ({"release-as": "1.0.0", "packages": {".": {}}}, (1, 0, 0)),
+                ({"bump-minor-pre-major": True, "packages": {".": {}}}, None),
+            ):
+                with open(path, "w", encoding="utf-8") as fh:
+                    json.dump(config, fh)
+                self.assertEqual(cc.release_as_of(path), want, config)
+            self.assertIsNone(cc.release_as_of(os.path.join(d, "missing.json")))
 
 
 class ParseVersionTest(unittest.TestCase):

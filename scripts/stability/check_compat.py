@@ -17,7 +17,8 @@ the last release) and refuses two transitions:
     flags of a command deprecated on the base, which go with it. The
     deprecation must also have shipped at the base, and the release this
     change ships in must have reached the recorded removal version, so a
-    deprecated entry cannot leave ahead of its own schedule;
+    deprecated entry cannot leave ahead of its own schedule (see "The
+    upcoming release" below);
   * a stable entry coming back weaker, which is a demotion and always needs a
     major release rather than a manifest regeneration.
 
@@ -36,13 +37,27 @@ depends on what the base looked like. Three more things are refused here:
   * a released since-version rewritten (to any version) or removed while its
     entry keeps its tier -- the change it records is history, and a different
     number, or none, misdates it;
-  * a since-version naming a release the base had not reached that is not this
-    release or the next one by the head's pkg/version -- on release-please's
-    version-bump PR, that is a declaration written for a release that is now
-    being numbered differently.
+  * a since-version naming a release the base had not reached that is not the
+    upcoming release -- on release-please's version-bump PR, that is a
+    declaration written for a release that is now being numbered differently.
+
+The deprecated-in version of a deprecation record ("deprecated 0.48.0 →
+remove 0.50.0") is held to the same rules, so a record that is new against the
+base must name the upcoming release and cannot backdate the window it opens.
 
 "Shipped at the base" means at or below the base's pkg/version.Version, which
 release-please bumps only in the release commit itself.
+
+The upcoming release is known exactly in two cases: on release-please's PR,
+where the head's pkg/version has moved past the base's, and when
+release-please-config.json pins `release-as` above the base (how a major such
+as 1.0.0 is cut). Otherwise release-please picks it from commit types when the
+release is cut: the next patch for fixes only, the next minor for features --
+and, pre-1.0 under bump-minor-pre-major, for breaking changes; from 1.0 on a
+breaking change is a major, which is not guessed and needs `release-as`. A
+since-version may then name the next patch or the next minor, and a removal is
+judged by the earliest, the next patch: a removal scheduled for 0.48.0 lands
+once 0.48.0 has shipped, or on a branch that pins it.
 
 Finally it refuses stable surface that nobody chose. A flag with no tier of its
 own inherits its command's, so a flag added to an already-stable command is
@@ -59,15 +74,18 @@ the same way, because only the head's tags are read.
 Usage:
     check_compat.py [--base REF_OR_FILE] [--head FILE]
                     [--base-version X.Y.Z] [--head-version X.Y.Z]
+                    [--release-please-config FILE]
 """
 
 import argparse
+import json
 import re
 import subprocess
 import sys
 
 MANIFEST = "docs/STABILITY.md"
 VERSION_FILE = "pkg/version/version.go"
+RELEASE_PLEASE_CONFIG = "release-please-config.json"
 VERSION_LINE = re.compile(r'^var Version = "(?P<v>[^"]+)"', re.M)
 ROW = re.compile(
     r"^(?P<indent>\s*)(?P<name>\S+(?: \S+)*?)\s{2,}"
@@ -169,7 +187,7 @@ def _deprecated_command(base, command, head):
     return entry is not None and entry[1] and command not in head
 
 
-def premature_removals(base, head, base_version, head_version):
+def premature_removals(base, head, base_version, releases):
     """Deprecated stable entries that vanished ahead of their schedule.
 
     withdrawal_findings lets a stable entry go when it, or for a flag its
@@ -179,12 +197,13 @@ def premature_removals(base, head, base_version, head_version):
     must have reached the recorded removal version (otherwise callers lose the
     entry before the date they were given). Returns (entry key, message) pairs.
 
-    The release this change ships in is the head's pkg/version on the release
-    PR itself, and otherwise the next minor: a removal is a breaking change, and
-    below 1.0 release-please ships a breaking change as a minor bump.
+    `releases` is next_releases(): the release this change ships in when it is
+    decided, otherwise the candidates, of which the earliest (the next patch)
+    is the one that must have reached the schedule.
     """
-    shipping = (head_version if head_version > base_version
-                else (head_version[0], head_version[1] + 1, 0))
+    shipping = releases[0]
+    when = show(shipping) if len(releases) == 1 else (
+        "the next release (as early as %s: no release-as pins it)" % show(shipping))
     out = []
     for key, entry in sorted(base.items()):
         if entry[0] != "stable" or key in head:
@@ -213,7 +232,7 @@ def premature_removals(base, head, base_version, head_version):
                              % (via, show(since), show(base_version))))
         elif remove > shipping:
             out.append((key, "removed in %s, but its deprecation%s schedules the removal "
-                             "for %s" % (show(shipping), via, show(remove))))
+                             "for %s" % (when, via, show(remove))))
     return out
 
 
@@ -230,24 +249,42 @@ def show(v):
     return "%d.%d.%d" % v
 
 
-def this_or_next(v):
-    """This release and the two release-please can cut next below 1.0
-    (bump-minor-pre-major: a fix-only patch or a feature minor)."""
-    return sorted({v, (v[0], v[1], v[2] + 1), (v[0], v[1] + 1, 0)})
+def next_releases(base_version, head_version, release_as=None):
+    """The releases this change can ship in, earliest first.
+
+    One when it is decided: the head's pkg/version on release-please's PR, or a
+    `release-as` above the base. Otherwise the next patch or the next minor
+    after the base, whichever release-please picks from the commit types.
+    """
+    if head_version > base_version:
+        return [head_version]
+    if release_as is not None and release_as > base_version:
+        return [release_as]
+    v = base_version
+    return [(v[0], v[1], v[2] + 1), (v[0], v[1] + 1, 0)]
 
 
-def since_findings(base, head, base_version, head_version):
-    """Since-versions in head that misdate the change they record.
+def release_as_of(path):
+    """The `release-as` release-please-config.json pins for the root package
+    (or at the top level), parsed; None when it pins nothing."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            config = json.load(fh)
+    except OSError:
+        return None
+    pinned = config.get("packages", {}).get(".", {}).get("release-as") or config.get("release-as")
+    return parse_version(pinned) if pinned else None
+
+
+def since_findings(base, head, base_version, releases):
+    """Since-versions and deprecated-in versions in head that misdate the
+    change they record. `releases` is next_releases().
 
     Returns (entry key, message) pairs; the rules are in the module docstring.
     """
-    allowed = this_or_next(head_version)
-    # What a new declaration may name: the next release, as the head numbers
-    # it. On an ordinary PR that excludes pkg/version itself, which shipped at
-    # the base; on the release PR it is the release being cut.
-    unreleased_text = ", ".join(show(v) for v in allowed if v > base_version)
+    expected = ", ".join(show(v) for v in releases)
     out = []
-    for key, (level, _, since, _, _) in sorted(head.items()):
+    for key, (level, _, since, _, schedule) in sorted(head.items()):
         old = base.get(key)
         if (old is not None and old[0] == level and old[2] is not None
                 and old[2] != since and _released(old[2], base_version)):
@@ -257,26 +294,37 @@ def since_findings(base, head, base_version, head_version):
             out.append((key, "since %s %s without a tier change; it already shipped"
                              % (old[2], "removed" if since is None
                                 else "rewritten to %s" % since)))
-            continue
-        if since is None:
-            continue
-        try:
-            v = parse_version(since)
-        except ValueError:
-            out.append((key, "since %s is not a version" % since))
-            continue
-        if v > base_version:
-            # Not released at the base: whichever release carries it is this
-            # one or the next, as the head numbers them.
-            if v not in allowed:
-                out.append((key, "since %s is not this release or the next one "
-                                 "(pkg/version is %s; expected one of %s)"
-                                 % (since, show(head_version), unreleased_text)))
-        elif old is None or old[2] != since:
-            out.append((key, "since %s is new here, but %s had already shipped "
-                             "without it (expected one of %s)"
-                             % (since, since, unreleased_text)))
+        elif since is not None:
+            msg = _misdated(since, old is None or old[2] != since, base_version,
+                            releases, expected)
+            if msg:
+                out.append((key, "since " + msg))
+        if schedule is not None:
+            # A deprecation new against the base opens its window now; naming
+            # a release that already shipped would backdate it.
+            was = old[4][0] if old is not None and old[4] else None
+            msg = _misdated(schedule[0], was != schedule[0], base_version,
+                            releases, expected)
+            if msg:
+                out.append((key, "deprecated " + msg))
     return out
+
+
+def _misdated(version, is_new, base_version, releases, expected):
+    """Why a since- or deprecated-in version misdates its change, or None."""
+    try:
+        v = parse_version(version)
+    except ValueError:
+        return "%s is not a version" % version
+    if v > base_version:
+        # Not released at the base: whichever release carries it is the
+        # upcoming one.
+        if v not in releases:
+            return "%s is not the upcoming release (expected one of %s)" % (version, expected)
+    elif is_new:
+        return ("%s is new here, but %s had already shipped without it "
+                "(expected one of %s)" % (version, version, expected))
+    return None
 
 
 def undeclared_findings(base, head):
@@ -361,6 +409,9 @@ def main():
                          "required when --base is a file)")
     ap.add_argument("--head-version",
                     help="pkg/version.Version on the head (default: the working tree's)")
+    ap.add_argument("--release-please-config", default=RELEASE_PLEASE_CONFIG,
+                    help="config whose release-as pins the upcoming release "
+                         "(default: the working tree's)")
     args = ap.parse_args()
 
     base, head = surface(read(args.base)), surface(read(args.head))
@@ -373,10 +424,12 @@ def main():
         base_version = version_of(args.base)
     head_version = (parse_version(args.head_version) if args.head_version
                     else version_of(None))
+    releases = next_releases(base_version, head_version,
+                             release_as_of(args.release_please_config))
 
     removed, replaced, demoted = withdrawal_findings(base, head)
-    premature = premature_removals(base, head, base_version, head_version)
-    misdated = since_findings(base, head, base_version, head_version)
+    premature = premature_removals(base, head, base_version, releases)
+    misdated = since_findings(base, head, base_version, releases)
     undeclared = undeclared_findings(base, head)
 
     for key in replaced:
@@ -386,7 +439,7 @@ def main():
         print("OK Stable surface intact against %s (%d stable entries checked); "
               "since-versions consistent with %s; no new flag is stable by omission."
               % (args.base, sum(1 for e in base.values() if e[0] == "stable"),
-                 show(head_version)))
+                 " or ".join(show(v) for v in releases)))
         return 0
 
     sections = 0
@@ -419,27 +472,29 @@ def main():
         print(
             "\nA deprecation is a promise of a date: the entry keeps working until the\n"
             "release it names, and at least one released version warns about it first.\n"
-            "Keep the entry until then, or fix the schedule in the deprecation record."
+            "Keep the entry until then, or fix the schedule in the deprecation record.\n"
+            "Without a release-as pin the next release may be a patch, so a removal\n"
+            "scheduled for X.Y.0 lands once X.Y.0 has shipped."
         )
     if misdated:
         if sections:
             print()
         sections += 1
-        print("Since-versions that misdate their change relative to %s "
+        print("Since- or deprecated-in versions that misdate their change relative to %s "
               "(base pkg/version %s, head %s):\n"
               % (args.base, show(base_version), show(head_version)))
         for key, msg in misdated:
             print("  %s: %s" % (key, msg))
         print(
-            "\nA since-version records the release that changed the contract, so it\n"
-            "names the release the change first ships in and never changes after.\n"
+            "\nA since-version or deprecation records the release that changed the\n"
+            "contract, so it names the release the change first ships in and never\n"
+            "changes after; a backdated deprecation would shorten its own window.\n"
             "Fix the declaration in cmd/ and run `make stability-manifest`."
         )
     if undeclared:
         if sections:
             print()
-        next_release = " or ".join(show(v) for v in this_or_next(head_version)
-                                   if v > base_version)
+        next_release = " or ".join(show(v) for v in releases)
         print("New flags that are stable only because their command is "
               "(relative to %s):\n" % args.base)
         for key in undeclared:

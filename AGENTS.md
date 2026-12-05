@@ -279,10 +279,14 @@ already-released since-version stays valid forever, as it must, since it is
 true. `make stability-compat` sees the base branch too, so it checks the
 change: a since-version that is new or changed must name the next release, not
 one that already shipped without it; a released one may not be rewritten; and
-an unreleased one must still be this release or the next by the head's
-`pkg/version`, so a differently-numbered release fails on release-please's own
-version-bump PR rather than after the tag exists. (The first version of the
-test only allowed this release or the next one, and so broke main on the first
+an unreleased one must still be the upcoming release, so a differently-numbered
+release fails on release-please's own version-bump PR rather than after the tag
+exists. A new deprecation's `deprecated X.Y.Z` is held to the same rules, so it
+cannot backdate its window. The upcoming release is exact on the release PR
+(the head's `pkg/version`) or when `release-please-config.json` pins
+`release-as`; otherwise it is the next patch or minor, and a removal is judged
+by the earlier — it lands once its scheduled release has shipped. (The first
+version of the test only allowed this release or the next one, and so broke main on the first
 commit after every release.)
 
 That list is a test and not a comment for a reason: `stability.MarkFlag` is a
