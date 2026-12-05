@@ -4,6 +4,8 @@ Get from a fresh install to productive in a few minutes. This guide covers the e
 
 > **Note**: This guide assumes dtctl is already installed. To install or build it, see [INSTALLATION.md](INSTALLATION.md).
 
+> **Supported platform**: dtctl supports Dynatrace SaaS on Grail (Gen3) only, with environment URLs like `https://<environment-id>.apps.dynatrace.com`. Dynatrace Managed and classic (non-platform) environments are not supported; for Managed, use [dtmgd](https://github.com/dynatrace-oss/dtmgd).
+
 ## 1. Configure a context
 
 A context stores the environment URL and credentials dtctl talks to. OAuth login is the quickest path:

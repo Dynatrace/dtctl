@@ -2,6 +2,8 @@
 
 This guide covers installing dtctl on your system.
 
+> **Supported platform**: dtctl supports Dynatrace SaaS on Grail (Gen3) only, with environment URLs like `https://<environment-id>.apps.dynatrace.com`. Dynatrace Managed and classic (non-platform) environments are not supported; for Managed, use [dtmgd](https://github.com/dynatrace-oss/dtmgd).
+
 ## Homebrew (Recommended — macOS and Linux)
 
 ```bash
