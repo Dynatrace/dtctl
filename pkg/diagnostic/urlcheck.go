@@ -56,23 +56,20 @@ func IsManagedEnvironmentURL(environmentURL string) bool {
 	return len(segs) >= 2 && strings.EqualFold(segs[0], "e") && segs[1] != ""
 }
 
-// UnsupportedPlatformError returns a diagnostic error when environmentURL is
+// UnsupportedPlatformError returns an error when environmentURL is
 // unambiguously a Dynatrace Managed URL (see IsManagedEnvironmentURL), and nil
 // otherwise. Commands that store or log in to an environment call it so a
-// Managed URL fails up front instead of at the first API call.
+// Managed URL fails up front instead of at the first API call. It is a plain
+// error, not an *Error, so callers can mark it as a usage error: an *Error
+// would take its exit code from the (absent) HTTP status.
 func UnsupportedPlatformError(operation, environmentURL string) error {
 	if !IsManagedEnvironmentURL(environmentURL) {
 		return nil
 	}
-	return &Error{
-		Operation: operation,
-		Message: fmt.Sprintf("%q looks like a Dynatrace Managed environment URL (/e/<environment-id>); dtctl supports %s only",
-			environmentURL, SupportedPlatform),
-		Suggestions: []string{
-			"For Dynatrace Managed, use dtmgd: " + DtmgdURL,
-			"For Dynatrace SaaS, use the platform URL: https://<environment-id>.apps.dynatrace.com",
-		},
-	}
+	return fmt.Errorf("failed to %s: %q looks like a Dynatrace Managed environment URL (/e/<environment-id>); dtctl supports %s only\n"+
+		"  • For Dynatrace Managed, use dtmgd: %s\n"+
+		"  • For Dynatrace SaaS, use the platform URL: https://<environment-id>.apps.dynatrace.com",
+		operation, environmentURL, SupportedPlatform, DtmgdURL)
 }
 
 // fixDomain replaces oldSuffix with newSuffix in the URL, case-insensitively.
