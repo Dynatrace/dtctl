@@ -219,6 +219,75 @@ func TestAuthLogin_WritesBackTheFileItStartedFrom(t *testing.T) {
 	}
 }
 
+// TestAuthLogin_SaysItWroteTheProjectConfig (#824): like ctx set and config
+// set-credentials, a login that adds or changes a context in an
+// auto-discovered .dtctl.yaml says so, with both grants. A login that only
+// refreshes the token of a context the file already holds as it is does not:
+// that is the everyday re-login in a project. The same file named with
+// DTCTL_CONFIG is the one the user asked for, and gets no notice either.
+func TestAuthLogin_SaysItWroteTheProjectConfig(t *testing.T) {
+	const envURL = "https://abc12345.apps.dynatrace.com"
+	const otherURL = "https://xyz67890.apps.dynatrace.com"
+	cases := []struct {
+		name       string
+		args       []string
+		explicit   bool
+		wantNotice string // context named in the notice; "" for none
+	}{
+		{"new context", []string{"--context", "fresh", "--environment", envURL, "--token-name", "prod-oauth"}, false, "fresh"},
+		{"changed environment", []string{"--context", "project", "--environment", otherURL}, false, "project"},
+		{"refresh", []string{"--context", "project"}, false, ""},
+		{"DTCTL_CONFIG", []string{"--context", "fresh", "--environment", envURL, "--token-name", "prod-oauth"}, true, ""},
+	}
+	for _, grant := range []string{"browser", "client credentials"} {
+		for _, tc := range cases {
+			t.Run(grant+"/"+tc.name, func(t *testing.T) {
+				global := loginConfigYAML("prod", loginTestContext{"prod", envURL, "prod-oauth", config.SafetyLevelReadOnly})
+				localPath := setupLoginProject(t, global,
+					loginConfigYAML("project", loginTestContext{"project", envURL, "prod-oauth", config.SafetyLevelReadOnly}))
+				stubBrowserLogin(t, nil)
+				if grant == "client credentials" {
+					t.Setenv(envLoginClientID, "dt0s02.EXAMPLE")
+					t.Setenv(envLoginClientSecret, "dt0s02.EXAMPLE.SECRET")
+					origGrant := authClientCredentialsFunc
+					t.Cleanup(func() { authClientCredentialsFunc = origGrant })
+					authClientCredentialsFunc = func(context.Context, *auth.OAuthFlow, string, string, string, []string) (*auth.TokenSet, error) {
+						return &auth.TokenSet{AccessToken: "test-access-token", TokenType: "Bearer", ExpiresIn: 300, ExpiresAt: time.Now().Add(5 * time.Minute)}, nil
+					}
+				}
+				if tc.explicit {
+					t.Setenv(config.EnvConfig, localPath)
+				}
+
+				code, stderr := runCommandLine(t, append([]string{"auth", "login"}, tc.args...)...)
+				if code != 0 {
+					t.Fatalf("auth login: exit %d\n%s", code, stderr)
+				}
+				if got := readConfigFile(t, config.DefaultConfigPath()); got != global {
+					t.Fatalf("the login wrote the global config:\n%s", got)
+				}
+				const noticeTail = "written to the local config"
+				if tc.wantNotice == "" {
+					if strings.Contains(stderr, noticeTail) {
+						t.Errorf("unexpected local-write notice:\n%s", stderr)
+					}
+					return
+				}
+				if want := fmt.Sprintf("Context %q %s %s", tc.wantNotice, noticeTail, localPath); !strings.Contains(stderr, want) {
+					t.Errorf("stderr lacks %q:\n%s", want, stderr)
+				}
+				// auth login has no --global; the way to the global config is --config.
+				if want := "Log in with --config " + shellWord(config.DefaultConfigPath()) + " to write there."; !strings.Contains(stderr, want) {
+					t.Errorf("stderr lacks %q:\n%s", want, stderr)
+				}
+				if strings.Contains(stderr, "Re-run with --global") {
+					t.Errorf("stderr suggests --global, which auth login does not have:\n%s", stderr)
+				}
+			})
+		}
+	}
+}
+
 // TestAuthLogin_PrunesTheConfigInitPlaceholder: in a project `config init`
 // created, logging in to a real context removes the template's
 // ${DT_ENVIRONMENT_URL} context while the variable is unset.
