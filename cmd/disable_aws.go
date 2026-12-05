@@ -27,9 +27,8 @@ func newDisableAWSProviderCmd() *cobra.Command {
 var disableAWSMonitoringCmd = newDisableAWSMonitoringCmd()
 
 func newDisableAWSMonitoringCmd() *cobra.Command {
-	var disableAWSMonitoringName string
 	c := &cobra.Command{
-		Use:     "monitoring [id-or-name]",
+		Use:     "monitoring <id-or-name>",
 		Aliases: []string{"monitoring-config"},
 		Short:   "Disable AWS monitoring configuration",
 		Long: `Disable an AWS monitoring configuration by setting it and all its credentials
@@ -41,20 +40,11 @@ enabled flag is toggled off.
 Examples:
   dtctl disable aws monitoring "my-aws-monitoring"
   dtctl disable aws monitoring <id>`,
-		Args: maximumNArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
-				return err
-			}
-			if len(args) == 0 && disableAWSMonitoringName == "" {
-				return fmt.Errorf("provide the monitoring config ID or name as an argument")
-			}
 
 			if dryRun(cmdContext(cmd)) {
-				name := disableAWSMonitoringName
-				if len(args) > 0 {
-					name = args[0]
-				}
+				name := args[0]
 				return newDryRunReport(cmd).OnStderr().
 					Linef("Dry run: would resolve AWS monitoring config %q", name).
 					Detail("monitoring_config", "%s", name).
@@ -70,19 +60,12 @@ Examples:
 			monitoringHandler := awsmonitoringconfig.NewHandler(c)
 
 			var existing *awsmonitoringconfig.AWSMonitoringConfig
-			if len(args) > 0 {
-				identifier := args[0]
-				existing, err = monitoringHandler.FindByName(identifier)
+			identifier := args[0]
+			existing, err = monitoringHandler.FindByName(identifier)
+			if err != nil {
+				existing, err = monitoringHandler.Get(identifier)
 				if err != nil {
-					existing, err = monitoringHandler.Get(identifier)
-					if err != nil {
-						return fmt.Errorf("AWS monitoring config %q not found by name or ID", identifier)
-					}
-				}
-			} else {
-				existing, err = monitoringHandler.FindByName(disableAWSMonitoringName)
-				if err != nil {
-					return err
+					return fmt.Errorf("AWS monitoring config %q not found by name or ID", identifier)
 				}
 			}
 
@@ -113,8 +96,6 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().StringVar(&disableAWSMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
-	stability.DeprecateFlag(c, "name", monitoringNameSelectorDeprecation)
 	stability.MarkStable(c)
 	return c
 }

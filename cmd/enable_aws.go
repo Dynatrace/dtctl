@@ -28,10 +28,9 @@ func newEnableAWSProviderCmd() *cobra.Command {
 var enableAWSMonitoringCmd = newEnableAWSMonitoringCmd()
 
 func newEnableAWSMonitoringCmd() *cobra.Command {
-	var enableAWSMonitoringName string
 	var enableAWSMonitoringRoleArn string
 	c := &cobra.Command{
-		Use:     "monitoring [id-or-name]",
+		Use:     "monitoring <id-or-name>",
 		Aliases: []string{"monitoring-config"},
 		Short:   "Enable AWS monitoring configuration",
 		Long: `Enable an AWS monitoring configuration by optionally patching the linked connection's
@@ -41,14 +40,8 @@ Examples:
   dtctl enable aws monitoring "my-aws" --role-arn arn:aws:iam::123456789012:role/DynatraceMonitoringRole
   dtctl enable aws monitoring <id> --role-arn arn:aws:iam::123456789012:role/DynatraceMonitoringRole
   dtctl enable aws monitoring "my-aws"`,
-		Args: maximumNArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
-				return err
-			}
-			if len(args) == 0 && enableAWSMonitoringName == "" {
-				return fmt.Errorf("provide the monitoring config ID or name as an argument")
-			}
 			if enableAWSMonitoringRoleArn != "" {
 				if err := awsconnection.ValidateRoleArn(enableAWSMonitoringRoleArn); err != nil {
 					return err
@@ -56,10 +49,7 @@ Examples:
 			}
 
 			if dryRun(cmdContext(cmd)) {
-				name := enableAWSMonitoringName
-				if len(args) > 0 {
-					name = args[0]
-				}
+				name := args[0]
 				report := newDryRunReport(cmd).OnStderr().
 					Linef("Dry run: would resolve AWS monitoring config %q", name).
 					Detail("monitoring_config", "%s", name)
@@ -79,19 +69,12 @@ Examples:
 			connectionHandler := awsconnection.NewHandler(c)
 
 			var existing *awsmonitoringconfig.AWSMonitoringConfig
-			if len(args) > 0 {
-				identifier := args[0]
-				existing, err = monitoringHandler.FindByName(identifier)
+			identifier := args[0]
+			existing, err = monitoringHandler.FindByName(identifier)
+			if err != nil {
+				existing, err = monitoringHandler.Get(identifier)
 				if err != nil {
-					existing, err = monitoringHandler.Get(identifier)
-					if err != nil {
-						return fmt.Errorf("aws monitoring config %q not found by name or ID", identifier)
-					}
-				}
-			} else {
-				existing, err = monitoringHandler.FindByName(enableAWSMonitoringName)
-				if err != nil {
-					return err
+					return fmt.Errorf("aws monitoring config %q not found by name or ID", identifier)
 				}
 			}
 
@@ -164,8 +147,6 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().StringVar(&enableAWSMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
-	stability.DeprecateFlag(c, "name", monitoringNameSelectorDeprecation)
 	c.Flags().StringVar(&enableAWSMonitoringRoleArn, "role-arn", "", "AWS IAM role ARN to set on the linked connection (optional)")
 	stability.MarkFlag(c, "role-arn", stability.Experimental, cloudFlagsKebabSince)
 	stability.MarkStable(c)

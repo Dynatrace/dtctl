@@ -213,7 +213,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 270 stable, 21 experimental, 16 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 977
+- entries below (commands + flags): 967
 
 ## Surface
 
@@ -619,15 +619,12 @@ disable                              stable
 disable aws                          stable
 disable aws monitoring               stable
   --dry-run                          stable
-  --name                             stable  deprecated 0.48.0 → remove 0.50.0, use `positional <id-or-name>`
 disable azure                        stable
 disable azure monitoring             stable
   --dry-run                          stable
-  --name                             stable  deprecated 0.48.0 → remove 0.50.0, use `positional <id-or-name>`
 disable gcp                          stable
 disable gcp monitoring               stable
   --dry-run                          stable
-  --name                             stable  deprecated 0.48.0 → remove 0.50.0, use `positional <id-or-name>`
 doctor                               stable
 download                             stable
 download extension                   stable
@@ -637,11 +634,9 @@ edit anomaly-detector                stable
 edit aws                             stable
 edit aws monitoring                  stable
   --format                           stable
-  --name                             stable  deprecated 0.48.0 → remove 0.50.0, use `positional <id-or-name>`
 edit azure                           stable
 edit azure monitoring                stable
   --format                           stable
-  --name                             stable  deprecated 0.48.0 → remove 0.50.0, use `positional <id-or-name>`
 edit dashboard                       stable
   --create-snapshot                  stable
   --format                           stable
@@ -653,7 +648,6 @@ edit document                        stable
 edit gcp                             stable
 edit gcp monitoring                  stable
   --format                           stable
-  --name                             stable  deprecated 0.48.0 → remove 0.50.0, use `positional <id-or-name>`
 edit notebook                        stable
   --create-snapshot                  stable
   --format                           stable
@@ -671,18 +665,15 @@ enable                               stable
 enable aws                           stable
 enable aws monitoring                stable
   --dry-run                          stable
-  --name                             stable  deprecated 0.48.0 → remove 0.50.0, use `positional <id-or-name>`
   --role-arn                         experimental  since 0.48.0  (declared)
 enable azure                         stable
 enable azure monitoring              stable
   --application-id                   experimental  since 0.48.0  (declared)
   --directory-id                     experimental  since 0.48.0  (declared)
   --dry-run                          stable
-  --name                             stable  deprecated 0.48.0 → remove 0.50.0, use `positional <id-or-name>`
 enable gcp                           stable
 enable gcp monitoring                stable
   --dry-run                          stable
-  --name                             stable  deprecated 0.48.0 → remove 0.50.0, use `positional <id-or-name>`
   --service-account-id               experimental  since 0.48.0  (declared)
 exec                                 stable
 exec analyzer                        stable
@@ -1097,7 +1088,6 @@ update aws connection                experimental  since 0.39.0
 update aws monitoring                stable
   --dry-run                          stable
   --feature-sets                     experimental  since 0.48.0  (declared)
-  --name                             stable  deprecated 0.48.0 → remove 0.50.0, use `positional <id-or-name>`
   --regions                          stable
 update azure                         stable
 update azure connection              experimental  since 0.39.0

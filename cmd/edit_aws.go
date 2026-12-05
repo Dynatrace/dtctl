@@ -30,9 +30,8 @@ func newEditAWSProviderCmd() *cobra.Command {
 var editAWSMonitoringCmd = newEditAWSMonitoringCmd()
 
 func newEditAWSMonitoringCmd() *cobra.Command {
-	var editAWSMonitoringName string
 	c := &cobra.Command{
-		Use:     "monitoring [id-or-name]",
+		Use:     "monitoring <id-or-name>",
 		Aliases: []string{"monitoring-config"},
 		Short:   "Edit an AWS monitoring configuration",
 		Long: `Edit an AWS monitoring configuration by opening it in your default editor.
@@ -47,14 +46,8 @@ Examples:
   dtctl edit aws monitoring <id>
   dtctl edit aws monitoring "my-aws-monitoring"
   dtctl edit aws monitoring "my-aws-monitoring" --format=json`,
-		Args: maximumNArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
-				return err
-			}
-			if len(args) == 0 && editAWSMonitoringName == "" {
-				return fmt.Errorf("provide the monitoring config ID or name as an argument")
-			}
 
 			cfg, c, err := setupWithSafety(cmdContext(cmd), safety.OperationUpdate)
 			if err != nil {
@@ -64,19 +57,12 @@ Examples:
 			handler := awsmonitoringconfig.NewHandler(c)
 
 			var existing *awsmonitoringconfig.AWSMonitoringConfig
-			if len(args) > 0 {
-				identifier := args[0]
-				existing, err = handler.FindByName(identifier)
+			identifier := args[0]
+			existing, err = handler.FindByName(identifier)
+			if err != nil {
+				existing, err = handler.Get(identifier)
 				if err != nil {
-					existing, err = handler.Get(identifier)
-					if err != nil {
-						return fmt.Errorf("AWS monitoring config %q not found by name or ID", identifier)
-					}
-				}
-			} else {
-				existing, err = handler.FindByName(editAWSMonitoringName)
-				if err != nil {
-					return err
+					return fmt.Errorf("AWS monitoring config %q not found by name or ID", identifier)
 				}
 			}
 
@@ -170,8 +156,6 @@ Examples:
 		},
 	}
 	c.Flags().StringP("format", "", "yaml", "edit format (yaml|json)")
-	c.Flags().StringVar(&editAWSMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
-	stability.DeprecateFlag(c, "name", monitoringNameSelectorDeprecation)
 	stability.MarkStable(c)
 	return c
 }

@@ -88,10 +88,9 @@ var updateAWSMonitoringConfigCmd = newUpdateAWSMonitoringConfigCmd()
 
 func newUpdateAWSMonitoringConfigCmd() *cobra.Command {
 	var updateAWSMonitoringConfigFeatureSets string
-	var updateAWSMonitoringConfigName string
 	var updateAWSMonitoringConfigRegions string
 	c := &cobra.Command{
-		Use:     "monitoring [id-or-name]",
+		Use:     "monitoring <id-or-name>",
 		Aliases: []string{"monitoring-config"},
 		Short:   "Update AWS monitoring config from flags",
 		Long: `Update an AWS monitoring configuration by ID or name/description.
@@ -99,11 +98,8 @@ func newUpdateAWSMonitoringConfigCmd() *cobra.Command {
 Examples:
   dtctl update aws monitoring "my-aws" --regions us-east-1,eu-central-1
   dtctl update aws monitoring "my-aws" --feature-sets EC2_essential,RDS_essential`,
-		Args: maximumNArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
-				return err
-			}
 			if strings.TrimSpace(updateAWSMonitoringConfigRegions) == "" &&
 				strings.TrimSpace(updateAWSMonitoringConfigFeatureSets) == "" {
 				return fmt.Errorf("at least one of --regions or --feature-sets is required")
@@ -117,22 +113,12 @@ Examples:
 			handler := awsmonitoringconfig.NewHandler(c)
 
 			var existing *awsmonitoringconfig.AWSMonitoringConfig
-			if len(args) > 0 {
-				identifier := args[0]
-				existing, err = handler.FindByName(identifier)
+			identifier := args[0]
+			existing, err = handler.FindByName(identifier)
+			if err != nil {
+				existing, err = handler.Get(identifier)
 				if err != nil {
-					existing, err = handler.Get(identifier)
-					if err != nil {
-						return fmt.Errorf("monitoring config with name/description or ID %q not found", identifier)
-					}
-				}
-			} else {
-				if updateAWSMonitoringConfigName == "" {
-					return fmt.Errorf("provide the monitoring config ID or name as an argument")
-				}
-				existing, err = handler.FindByName(updateAWSMonitoringConfigName)
-				if err != nil {
-					return err
+					return fmt.Errorf("monitoring config with name/description or ID %q not found", identifier)
 				}
 			}
 
@@ -181,8 +167,6 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().StringVar(&updateAWSMonitoringConfigName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
-	stability.DeprecateFlag(c, "name", monitoringNameSelectorDeprecation)
 	c.Flags().StringVar(&updateAWSMonitoringConfigRegions, "regions", "", "Comma-separated AWS regions")
 	c.Flags().StringVar(&updateAWSMonitoringConfigFeatureSets, "feature-sets", "", "Comma-separated feature sets")
 	stability.MarkFlag(c, "feature-sets", stability.Experimental, cloudFlagsKebabSince)
