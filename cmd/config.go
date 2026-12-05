@@ -159,8 +159,15 @@ func warnLocalWriteTarget(ctx context.Context, what string) {
 	if local == "" {
 		return
 	}
-	output.FprintWarning(currentStderr(ctx), "%s written to the local config %s, not your global config", what, local)
-	output.FprintHint(currentStderr(ctx), "A local .dtctl.yaml cannot hold credentials; it resolves one through a global context that binds the same environment. Re-run with --global to write there.")
+	warnLocalWrite(ctx, what, local, "Re-run with --global to write there.")
+}
+
+// warnLocalWrite prints the notice of warnLocalWriteTarget for a write that
+// landed in the auto-discovered .dtctl.yaml at path. rerun tells the user how
+// to make the same write in the global config, which differs by command.
+func warnLocalWrite(ctx context.Context, what, path, rerun string) {
+	output.FprintWarning(currentStderr(ctx), "%s written to the local config %s, not your global config", what, path)
+	output.FprintHint(currentStderr(ctx), "A local .dtctl.yaml cannot hold credentials; it resolves one through a global context that binds the same environment. %s", rerun)
 }
 
 // configCmd represents the config command

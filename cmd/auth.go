@@ -1363,6 +1363,14 @@ Non-interactive login (CI/CD):
 			}
 
 			output.FprintSuccess(currentStderr(cmdContext(cmd)), "Context '%s' configured and activated", contextName)
+			// configPath is the file the login read and wrote back, chosen
+			// before the browser wait; looking for a .dtctl.yaml again now
+			// could name a file the login did not write. auth login has no
+			// --global: the global config is logged in to with --config.
+			if localFile {
+				warnLocalWrite(cmdContext(cmd), fmt.Sprintf("Context %q", contextName), configPath,
+					"Log in with --config "+shellWord(config.DefaultConfigPath())+" to write there.")
+			}
 			output.FprintInfo(currentStderr(cmdContext(cmd)), "\nYou can now use dtctl commands with this context.")
 
 			return nil
