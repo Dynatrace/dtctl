@@ -433,6 +433,8 @@ func TestGlobalFlags_ChunkSize(t *testing.T) {
 
 // TestNewPrinter tests the NewPrinter helper function
 func TestNewPrinter(t *testing.T) {
+	origFormat, origPlain := gFlags.outputFormat, gFlags.plainMode
+	t.Cleanup(func() { gFlags.outputFormat, gFlags.plainMode = origFormat, origPlain })
 	tests := []struct {
 		name         string
 		outputFormat string
@@ -519,10 +521,12 @@ func TestInitConfig(t *testing.T) {
 // explicit non-JSON format must still opt out.
 func TestAgentModeAutoDetectWithExplicitJSON(t *testing.T) {
 	origAgent, origNoAgent, origOutput := agentMode(context.Background()), noAgent(context.Background()), outputFormat(context.Background())
+	origPlain := plainMode(context.Background())
 	outputFlag := rootCmd.PersistentFlags().Lookup("output")
 	origChanged := outputFlag.Changed
 	defer func() {
 		gFlags.agentMode, gFlags.noAgent, gFlags.outputFormat = origAgent, origNoAgent, origOutput
+		gFlags.plainMode = origPlain
 		outputFlag.Changed = origChanged
 		os.Unsetenv("AI_AGENT")
 	}()
