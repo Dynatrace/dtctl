@@ -210,8 +210,16 @@ func Run(argv []string, opts RunOptions) (code int) {
 		// writes auto-detected agent and plain mode there too. Put back what
 		// the caller had, so an in-process caller (the serialized engine path,
 		// tests) does not inherit --agent from the previous invocation (#867).
+		// The Changed bits go back too: a value restored under a bit the run
+		// set would read as an explicit flag the caller never passed (say
+		// outputFormatChanged with the default format).
 		prevFlags := gFlags
-		defer func() { gFlags = prevFlags }()
+		prevChanged := map[*pflag.Flag]bool{}
+		rootCmd.PersistentFlags().VisitAll(func(f *pflag.Flag) { prevChanged[f] = f.Changed })
+		defer func() {
+			gFlags = prevFlags
+			rootCmd.PersistentFlags().VisitAll(func(f *pflag.Flag) { f.Changed = prevChanged[f] })
+		}()
 	}
 
 	cleanup, err := applyRunEnvironment(ctx, opts)

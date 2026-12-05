@@ -7,10 +7,10 @@ import (
 )
 
 func TestDownloadExtensionValidation(t *testing.T) {
-	origAgentMode := agentMode(context.Background())
+	origAgentMode, origPlainMode := agentMode(context.Background()), plainMode(context.Background())
 	origOutputFormat := outputFormat(context.Background())
 	defer func() {
-		gFlags.agentMode = origAgentMode
+		gFlags.agentMode, gFlags.plainMode = origAgentMode, origPlainMode
 		gFlags.outputFormat = origOutputFormat
 	}()
 

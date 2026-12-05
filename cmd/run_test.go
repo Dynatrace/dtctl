@@ -79,6 +79,28 @@ func TestRunFlagStateDoesNotLeakBetweenInvocations(t *testing.T) {
 		"a later invocation must not inherit the earlier -o json")
 }
 
+// TestRunRestoresRootFlags: a serialized Run puts the root flag values and
+// their Changed bits back as the caller had them, so --agent (and the plain mode
+// it implies) or -o does not reach a later in-process caller (#867, #893).
+func TestRunRestoresRootFlags(t *testing.T) {
+	isolatedConfig(t, "contexts: []\n")
+	orig := gFlags
+	t.Cleanup(func() { gFlags = orig })
+	gFlags.agentMode, gFlags.plainMode = false, false
+	gFlags.cfgFile = "/caller/chose/this.yaml"
+
+	code, _ := captureRun(t, []string{"--agent", "-o", "json", "version"}, RunOptions{})
+	require.Zero(t, code)
+
+	require.False(t, gFlags.agentMode, "--agent leaked out of Run")
+	require.False(t, gFlags.plainMode, "the plain mode --agent implies leaked out of Run")
+	require.Equal(t, "/caller/chose/this.yaml", gFlags.cfgFile, "a caller's own flag value must survive Run")
+	require.False(t, outputFormatChanged(context.Background()), "the -o Changed bit leaked out of Run")
+	for _, name := range []string{"agent", "output"} {
+		require.False(t, rootCmd.PersistentFlags().Lookup(name).Changed, "--%s still marked as given", name)
+	}
+}
+
 // TestRunProfileMaskDoesNotLeakBetweenInvocations: applyProfile destructively
 // masks commands (Hidden, RunE overwritten). A profiled invocation must leave
 // no trace on the next unprofiled one.

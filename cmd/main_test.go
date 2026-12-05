@@ -138,17 +138,20 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// checkAgentModeNotLeaked fails the run when a test left agent mode on in the
-// shared root flags. Agent mode turns table output into the JSON envelope, so a
-// leak makes later tests fail only in a full run, depending on test order
-// (#867). A test that sets gFlags.agentMode must restore it with t.Cleanup or
-// defer.
+// checkAgentModeNotLeaked fails the run when a test left agent or plain mode on
+// in the shared root flags. Agent mode turns table output into the JSON
+// envelope and implies plain mode, which drops colour and prompts, so a leak
+// makes later tests fail only in a full run, depending on test order (#867). A
+// test that sets either must restore it with t.Cleanup or defer.
 func checkAgentModeNotLeaked() int {
-	if gFlags.agentMode {
-		fmt.Fprintln(os.Stderr, "FAIL: a test left gFlags.agentMode set; restore it with t.Cleanup or defer (#867)")
-		return 1
+	code := 0
+	for name, leaked := range map[string]bool{"agentMode": gFlags.agentMode, "plainMode": gFlags.plainMode} {
+		if leaked {
+			fmt.Fprintf(os.Stderr, "FAIL: a test left gFlags.%s set; restore it with t.Cleanup or defer (#867)\n", name)
+			code = 1
+		}
 	}
-	return 0
+	return code
 }
 
 // TestDataDirectoryIsNotTheDevelopersOwn: the data directory holds the file
