@@ -521,6 +521,22 @@ func finalizeLoginConfig(cfg *config.Config, contextName, environment, tokenName
 	cfg.PruneEmptyEnvironments(contextName, placeholderNames)
 }
 
+// loginFields are the values auth login writes into a context.
+type loginFields struct {
+	environment, tokenRef string
+	safetyLevel           config.SafetyLevel
+}
+
+// loginFieldsOf returns the login fields of context name in cfg, and whether
+// cfg has that context.
+func loginFieldsOf(cfg *config.Config, name string) (loginFields, bool) {
+	nc, err := cfg.GetContext(name)
+	if err != nil {
+		return loginFields{}, false
+	}
+	return loginFields{nc.Context.Environment, nc.Context.TokenRef, nc.Context.SafetyLevel}, true
+}
+
 // applyLoginToConfig records a login in raw, a config read without expanding
 // ${VAR} references. Placeholder contexts are those whose environment expands
 // to the empty string (literally empty, or an unset reference such as
@@ -1347,8 +1363,12 @@ Non-interactive login (CI/CD):
 			// meanwhile (a context added in another terminal). Apply the login's
 			// changes to the file as it is now, not to the copy read before the
 			// wait, and write it back to the file that copy came from.
+			var contextChanged bool
 			if err := updateConfigFile(cmdContext(cmd), configPath, fileExisted, func(fresh *config.Config) error {
+				before, existed := loginFieldsOf(fresh, contextName)
 				applyLoginToConfig(fresh, localFile, contextName, environment, tokenName, levels.saved)
+				after, _ := loginFieldsOf(fresh, contextName)
+				contextChanged = !existed || before != after
 				return nil
 			}); err != nil {
 				// The tokens are stored already; say where, so they can be used.
@@ -1366,8 +1386,10 @@ Non-interactive login (CI/CD):
 			// configPath is the file the login read and wrote back, chosen
 			// before the browser wait; looking for a .dtctl.yaml again now
 			// could name a file the login did not write. auth login has no
-			// --global: the global config is logged in to with --config.
-			if localFile {
+			// --global: the global config is logged in to with --config. A
+			// login that only refreshes the token of a context the project
+			// file already holds as it is changes nothing there worth a notice.
+			if localFile && contextChanged {
 				warnLocalWrite(cmdContext(cmd), fmt.Sprintf("Context %q", contextName), configPath,
 					"Log in with --config "+shellWord(config.DefaultConfigPath())+" to write there.")
 			}

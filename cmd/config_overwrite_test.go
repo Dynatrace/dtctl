@@ -220,19 +220,28 @@ func TestAuthLogin_WritesBackTheFileItStartedFrom(t *testing.T) {
 }
 
 // TestAuthLogin_SaysItWroteTheProjectConfig (#824): like ctx set and config
-// set-credentials, a login whose context lands in an auto-discovered
-// .dtctl.yaml says so, with both grants. The same file named with
-// DTCTL_CONFIG is the one the user asked for, and gets no notice.
+// set-credentials, a login that adds or changes a context in an
+// auto-discovered .dtctl.yaml says so, with both grants. A login that only
+// refreshes the token of a context the file already holds as it is does not:
+// that is the everyday re-login in a project. The same file named with
+// DTCTL_CONFIG is the one the user asked for, and gets no notice either.
 func TestAuthLogin_SaysItWroteTheProjectConfig(t *testing.T) {
 	const envURL = "https://abc12345.apps.dynatrace.com"
-	const notice = `Context "project" written to the local config`
+	const otherURL = "https://xyz67890.apps.dynatrace.com"
+	cases := []struct {
+		name       string
+		args       []string
+		explicit   bool
+		wantNotice string // context named in the notice; "" for none
+	}{
+		{"new context", []string{"--context", "fresh", "--environment", envURL, "--token-name", "prod-oauth"}, false, "fresh"},
+		{"changed environment", []string{"--context", "project", "--environment", otherURL}, false, "project"},
+		{"refresh", []string{"--context", "project"}, false, ""},
+		{"DTCTL_CONFIG", []string{"--context", "fresh", "--environment", envURL, "--token-name", "prod-oauth"}, true, ""},
+	}
 	for _, grant := range []string{"browser", "client credentials"} {
-		for _, explicit := range []bool{false, true} {
-			name := grant + "/discovered"
-			if explicit {
-				name = grant + "/DTCTL_CONFIG"
-			}
-			t.Run(name, func(t *testing.T) {
+		for _, tc := range cases {
+			t.Run(grant+"/"+tc.name, func(t *testing.T) {
 				global := loginConfigYAML("prod", loginTestContext{"prod", envURL, "prod-oauth", config.SafetyLevelReadOnly})
 				localPath := setupLoginProject(t, global,
 					loginConfigYAML("project", loginTestContext{"project", envURL, "prod-oauth", config.SafetyLevelReadOnly}))
@@ -246,31 +255,32 @@ func TestAuthLogin_SaysItWroteTheProjectConfig(t *testing.T) {
 						return &auth.TokenSet{AccessToken: "test-access-token", TokenType: "Bearer", ExpiresIn: 300, ExpiresAt: time.Now().Add(5 * time.Minute)}, nil
 					}
 				}
-				if explicit {
+				if tc.explicit {
 					t.Setenv(config.EnvConfig, localPath)
 				}
 
-				code, stderr := runCommandLine(t, "auth", "login", "--context", "project")
+				code, stderr := runCommandLine(t, append([]string{"auth", "login"}, tc.args...)...)
 				if code != 0 {
 					t.Fatalf("auth login: exit %d\n%s", code, stderr)
 				}
 				if got := readConfigFile(t, config.DefaultConfigPath()); got != global {
 					t.Fatalf("the login wrote the global config:\n%s", got)
 				}
-				if explicit {
-					if strings.Contains(stderr, notice) {
-						t.Errorf("notice printed for a config named with DTCTL_CONFIG:\n%s", stderr)
+				const noticeTail = "written to the local config"
+				if tc.wantNotice == "" {
+					if strings.Contains(stderr, noticeTail) {
+						t.Errorf("unexpected local-write notice:\n%s", stderr)
 					}
 					return
 				}
-				if !strings.Contains(stderr, notice+" "+localPath) {
-					t.Errorf("stderr lacks %q:\n%s", notice+" "+localPath, stderr)
-				}
-				// auth login has no --global; the way to the global config is --config.
-				if want := "Log in with --config " + shellWord(config.DefaultConfigPath()); !strings.Contains(stderr, want) {
+				if want := fmt.Sprintf("Context %q %s %s", tc.wantNotice, noticeTail, localPath); !strings.Contains(stderr, want) {
 					t.Errorf("stderr lacks %q:\n%s", want, stderr)
 				}
-				if strings.Contains(stderr, "--global") {
+				// auth login has no --global; the way to the global config is --config.
+				if want := "Log in with --config " + shellWord(config.DefaultConfigPath()) + " to write there."; !strings.Contains(stderr, want) {
+					t.Errorf("stderr lacks %q:\n%s", want, stderr)
+				}
+				if strings.Contains(stderr, "Re-run with --global") {
 					t.Errorf("stderr suggests --global, which auth login does not have:\n%s", stderr)
 				}
 			})
