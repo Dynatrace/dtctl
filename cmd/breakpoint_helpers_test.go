@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -413,21 +414,21 @@ func TestBuildGraphQLResponse(t *testing.T) {
 }
 
 func TestPrintGraphQLResponse(t *testing.T) {
-	originalOut := rootCmd.OutOrStdout()
-	defer rootCmd.SetOut(originalOut)
-
-	var out bytes.Buffer
-	rootCmd.SetOut(&out)
+	var out, errOut bytes.Buffer
+	ctx := withInvocation(context.Background(), &invocation{stdout: &out, stderr: &errOut})
 
 	payload := map[string]interface{}{
 		"data": map[string]interface{}{"ok": true},
 	}
 
-	if err := printGraphQLResponse(context.Background(), "getWorkspaceRules", payload); err != nil {
+	if err := printGraphQLResponse(ctx, "getWorkspaceRules", payload); err != nil {
 		t.Fatalf("printGraphQLResponse returned error: %v", err)
 	}
 
-	output := out.String()
+	if out.Len() != 0 {
+		t.Fatalf("the verbose dump must not touch stdout, got %q", out.String())
+	}
+	output := errOut.String()
 	if !strings.Contains(output, "\"operation\": \"getWorkspaceRules\"") {
 		t.Fatalf("missing operation in output: %q", output)
 	}
@@ -558,6 +559,95 @@ func TestRunGetBreakpoints_TableView(t *testing.T) {
 	text := out.String()
 	if !strings.Contains(text, "bp-1") || !strings.Contains(text, "OrderController.java") {
 		t.Fatalf("unexpected table output: %q", text)
+	}
+}
+
+// TestRunGetBreakpoints_VerboseKeepsRowsOnStdout: with -v the raw GraphQL
+// dump goes to stderr and the rows are still the result on stdout. The dump
+// used to be the whole result, so moving it to stderr left stdout empty.
+func TestRunGetBreakpoints_VerboseKeepsRowsOnStdout(t *testing.T) {
+	originalOutputFormat := outputFormat(context.Background())
+	originalAgentMode := agentMode(context.Background())
+	originalDebugMode := debugMode(context.Background())
+	originalVerbosity := verbosity(context.Background())
+	originalOut := rootCmd.OutOrStdout()
+	originalStderr := os.Stderr
+	defer func() {
+		gFlags.outputFormat = originalOutputFormat
+		gFlags.agentMode = originalAgentMode
+		gFlags.debugMode = originalDebugMode
+		gFlags.verbosity = originalVerbosity
+		rootCmd.SetOut(originalOut)
+		os.Stderr = originalStderr
+	}()
+
+	gFlags.outputFormat = "json"
+	gFlags.agentMode = false
+	gFlags.debugMode = false
+	gFlags.verbosity = 1
+
+	deps := liveDebuggerDeps{}
+	deps.loadConfig = func(context.Context) (*config.Config, error) {
+		cfg := config.NewConfig()
+		cfg.SetContext("test", "https://example.invalid", "token")
+		cfg.CurrentContext = "test"
+		return cfg, nil
+	}
+	deps.newClient = func(_ context.Context, cfg *config.Config) (*client.Client, error) { return nil, nil }
+	deps.newHandler = func(c *client.Client, environment string) (*livedebugger.Handler, error) { return nil, nil }
+	deps.getOrCreateWorkspace = func(handler *livedebugger.Handler, projectPath string) (map[string]interface{}, string, error) {
+		return map[string]interface{}{"data": map[string]interface{}{}}, "ws-1", nil
+	}
+	deps.getWorkspaceRules = func(handler *livedebugger.Handler, workspaceID string) (map[string]interface{}, error) {
+		return map[string]interface{}{
+			"data": map[string]interface{}{
+				"org": map[string]interface{}{
+					"workspace": map[string]interface{}{
+						"rules": []interface{}{
+							map[string]interface{}{
+								"id":          "bp-1",
+								"is_disabled": false,
+								"aug_json": map[string]interface{}{
+									"location": map[string]interface{}{"filename": "OrderController.java", "lineno": float64(306)},
+								},
+							},
+						},
+					},
+				},
+			},
+		}, nil
+	}
+
+	var out bytes.Buffer
+	rootCmd.SetOut(&out)
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("pipe: %v", err)
+	}
+	os.Stderr = w
+	errCh := make(chan string, 1)
+	go func() {
+		data, _ := io.ReadAll(r)
+		errCh <- string(data)
+	}()
+
+	runErr := runGetBreakpointsWithDeps(nil, nil, deps)
+	_ = w.Close()
+	os.Stderr = originalStderr
+	stderr := <-errCh
+	if runErr != nil {
+		t.Fatalf("runGetBreakpoints returned error: %v", runErr)
+	}
+
+	stdout := out.String()
+	if !strings.Contains(stdout, "bp-1") {
+		t.Fatalf("stdout must still hold the rows, got %q", stdout)
+	}
+	if strings.Contains(stdout, `"operation"`) {
+		t.Fatalf("the GraphQL dump must not reach stdout, got %q", stdout)
+	}
+	if !strings.Contains(stderr, `"operation": "getWorkspaceRules"`) {
+		t.Fatalf("stderr must hold the dump, got %q", stderr)
 	}
 }
 

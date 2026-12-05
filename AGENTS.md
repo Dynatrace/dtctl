@@ -554,14 +554,16 @@ to add.
 A command that asks for confirmation on stdin is declared too, with the flags
 that skip the prompt: `markPrompts(c, "yes", "dry-run")` (`"force"`,
 `"confirm"`). List `"dry-run"` only when the dry run returns *before* the
-question; `delete breakpoint` and `delete scheduling-rule` ask first, so theirs
-is not listed. A command that asks only for a single argument (`restore trash`)
+question; `delete scheduling-rule` asks first, so it is not listed there. Ask
+through `confirm`/`confirmDeletion`/`confirmDataDeletion` (`cmd/confirm.go`),
+never `pkg/prompt` directly: they put the question on stderr, so stdout stays
+the result. A command that asks only for a single argument (`restore trash`)
 uses `markPromptsOneArgument`. Without an answer the command cancels itself and
 exits 0, so Parse reports it as reading input unless a skip flag, `--plain` or
 `--agent` is given. A group whose own `RunE` only refuses a missing or unknown subcommand
 (anything other than `requireSubcommand` itself) is marked with
 `markRefusalOnly(c)`, so Parse keeps the refusal instead of recording a run.
-*Guard*: `go test ./cmd/ -run 'TestPromptCallSitesAreKnown|TestPromptingCommandsAreDeclared|TestParseKeepsAGroupsDeclaredRefusal'`
+*Guard*: `go test ./cmd/ -run 'TestPromptCallSitesAreKnown|TestConfirmPromptsUseSharedHelpers|TestPromptingCommandsAreDeclared|TestParseKeepsAGroupsDeclaredRefusal'`
 
 The test is **whose file is it**: a path the *user named* (`-f`, `--file`,
 `--data-file`, a query file, a file to `diff`, an `apply --write-id` writeback)

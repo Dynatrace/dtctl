@@ -125,8 +125,11 @@ func runGetBreakpointsWithDeps(cmd *cobra.Command, args []string, deps liveDebug
 		return err
 	}
 
+	// The dump is a diagnostic on stderr; the rows are still the result.
 	if verbose {
-		return printGraphQLResponse(cmdContext(cmd), "getWorkspaceRules", workspaceRulesResp)
+		if err := printGraphQLResponse(cmdContext(cmd), "getWorkspaceRules", workspaceRulesResp); err != nil {
+			return err
+		}
 	}
 
 	rows, err := extractBreakpointRows(workspaceRulesResp)
@@ -440,7 +443,9 @@ func printGraphQLResponse(ctx context.Context, operation string, payload map[str
 		return fmt.Errorf("failed to encode %s response: %w", operation, err)
 	}
 
-	_, _ = fmt.Fprintln(currentStdoutOr(ctx, rootCmd.OutOrStdout()), string(encoded))
+	// A diagnostic dump, not the result: stderr, so stdout stays the one
+	// document (the agent envelope or -o json) a caller parses (#813).
+	_, _ = fmt.Fprintln(currentStderr(ctx), string(encoded))
 	return nil
 }
 

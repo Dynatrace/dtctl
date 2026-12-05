@@ -181,6 +181,7 @@ object via --input.`,
 	}
 	registerWorkflowExecFlags(c)
 	stability.MarkFlagStable(c, "no-wait")
+	markSafetyOperation(c, safety.OperationCreate)
 	stability.MarkStable(c)
 	return c
 }

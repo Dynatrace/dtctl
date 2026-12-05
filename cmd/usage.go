@@ -13,7 +13,6 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/exec"
 	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/prompt"
 	"github.com/Dynatrace/dtctl/pkg/stability"
 	"github.com/Dynatrace/dtctl/pkg/usage"
 )
@@ -281,7 +280,7 @@ func runUsageReset(ctx context.Context, allContexts, yes bool) error {
 		what = "the local usage tally of every context"
 	}
 	if !yes && !plainMode(ctx) {
-		if !prompt.ConfirmWith(currentStdin(ctx), currentStdout(ctx), "Clear "+what+"?") {
+		if !confirm(ctx, "Clear "+what+"?") {
 			output.FprintInfo(currentStderr(ctx), "Reset cancelled")
 			return nil
 		}

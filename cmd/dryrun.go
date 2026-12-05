@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -45,6 +46,10 @@ type dryRunReport struct {
 	payload json.RawMessage
 	stderr  bool
 
+	// ctx is the invocation's context for a report built without a command
+	// (newDryRunReportCtx); nil means cmdContext(cmd).
+	ctx context.Context
+
 	// verb and resource override what the command tree reports; see As.
 	verb, resource string
 }
@@ -80,6 +85,15 @@ func kvPadding(label string, width int) int {
 // from what the caller typed.
 func newDryRunReport(cmd *cobra.Command) *dryRunReport {
 	return &dryRunReport{cmd: cmd, details: make(map[string]string)}
+}
+
+// newDryRunReportCtx starts a report for dry-run code that has the invocation's
+// context but no command (the breakpoint deletes take a context so tests can
+// drive them directly). verb and resource are what the envelope reports.
+func newDryRunReportCtx(ctx context.Context, verb, resource string) *dryRunReport {
+	r := newDryRunReport(nil).As(verb, resource)
+	r.ctx = ctx
+	return r
 }
 
 // As sets the verb and resource the envelope reports, for a command nested under
@@ -152,7 +166,10 @@ func (r *dryRunReport) Payload(raw []byte) *dryRunReport {
 
 // Print renders the report. It is the return value of a dry-run branch.
 func (r *dryRunReport) Print() error {
-	ctx := cmdContext(r.cmd)
+	ctx := r.ctx
+	if ctx == nil {
+		ctx = cmdContext(r.cmd)
+	}
 	if !agentMode(ctx) {
 		// Resolved per call, not cached: the streams belong to the invocation.
 		w := currentStdout(ctx)

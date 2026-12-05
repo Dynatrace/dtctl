@@ -372,9 +372,9 @@ func TestParse_RequiresInputForConfirmationPrompts(t *testing.T) {
 		"restore trash, two documents": {"restore trash " + id + " " + id, false},
 		"delete breakpoint":            {"delete breakpoint 123", true},
 		"delete breakpoint --yes":      {"delete breakpoint 123 --yes", false},
-		// These two ask before their dry run returns, so --dry-run does not
-		// keep them from reading stdin.
-		"delete breakpoint --dry-run":      {"delete breakpoint 123 --dry-run", true},
+		"delete breakpoint --dry-run":  {"delete breakpoint 123 --dry-run", false},
+		// This one asks before its dry run returns, so --dry-run does not
+		// keep it from reading stdin.
 		"delete scheduling-rule --dry-run": {"delete scheduling-rule r --dry-run", true},
 		"delete scheduling-rule --yes":     {"delete scheduling-rule r --yes", false},
 		"a read never asks":                {"get workflows", false},

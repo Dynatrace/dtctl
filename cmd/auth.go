@@ -18,7 +18,6 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/diagnostic"
 	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/prompt"
 	"github.com/Dynatrace/dtctl/pkg/stability"
 	"github.com/Dynatrace/dtctl/sdk/urls"
 )
@@ -39,9 +38,7 @@ var (
 		in, ok := currentStdin(ctx).(*os.File)
 		return !getPlainMode(ctx) && !getAgentMode(ctx) && ok && isTerminal(in) && writerIsTerminal(currentStderr(ctx))
 	}
-	authConfirmFunc = func(ctx context.Context, message string) bool {
-		return prompt.ConfirmWith(currentStdin(ctx), currentStdout(ctx), message)
-	}
+	authConfirmFunc = confirm
 )
 
 // offerFileTokenStorage handles a keyring failure that file storage can solve.

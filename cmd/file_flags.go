@@ -95,10 +95,9 @@ func markArgumentFlag(cmd *cobra.Command, name string) {
 // flags, so that is not listed.
 //
 // List "dry-run" only where the dry run returns before the question is asked:
-// delete breakpoint and delete scheduling-rule ask first, so a dry run of
-// either still reads stdin. --dry-run is bound after the constructors run, so
-// it is not looked up here; TestFileFlagAnnotationsAreValid checks that the
-// command has one.
+// delete scheduling-rule asks first, so a dry run of it still reads stdin.
+// --dry-run is bound after the constructors run, so it is not looked up here;
+// TestFileFlagAnnotationsAreValid checks that the command has one.
 //
 // "May": breakpoint commands ask only when existing breakpoints are affected,
 // and the declaration covers the command, not the case. It panics when cmd has

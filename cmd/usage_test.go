@@ -244,7 +244,8 @@ func TestUsageResetPromptDeclined(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := Run([]string{"usage", "reset"}, RunOptions{Stdout: &stdout, Stderr: &stderr, Stdin: strings.NewReader("n\n")})
 	require.Zero(t, code)
-	require.Contains(t, stdout.String(), "[y/N]")
+	require.NotContains(t, stdout.String(), "[y/N]", "the prompt belongs on stderr, not with the result")
+	require.Contains(t, stderr.String(), "[y/N]")
 	require.Contains(t, stderr.String(), "Reset cancelled")
 	days, err := ledger.Read()
 	require.NoError(t, err)

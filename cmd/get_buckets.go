@@ -119,7 +119,7 @@ Examples:
 					}
 				} else {
 					// Interactive confirmation - require typing the bucket name
-					if !prompt.ConfirmDataDeletionWith(currentStdin(cmdContext(cmd)), currentStdout(cmdContext(cmd)), "bucket", bucketName) {
+					if !confirmDataDeletion(cmdContext(cmd), "bucket", bucketName) {
 						fmt.Fprintln(currentStdout(cmdContext(cmd)), "Deletion cancelled")
 						return nil
 					}

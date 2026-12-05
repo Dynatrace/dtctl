@@ -51,28 +51,36 @@ func TestPromptCallSitesAreKnown(t *testing.T) {
 	fset := token.NewFileSet()
 	found := map[string]bool{}
 	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
+		// confirm.go holds the helpers themselves; their callers are the sites.
+		if strings.HasSuffix(name, "_test.go") || name == "confirm.go" {
 			continue
 		}
 		f, err := parser.ParseFile(fset, name, nil, 0)
 		require.NoError(t, err)
 		for _, decl := range f.Decls {
 			ast.Inspect(decl, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
-				if !ok {
+				var at ast.Node
+				switch n := n.(type) {
+				case *ast.CallExpr:
+					if isConfirmCall(n) {
+						at = n
+					}
+				case *ast.ValueSpec:
+					// A hook bound to a helper (authConfirmFunc = confirm)
+					// asks wherever it is called.
+					for _, v := range n.Values {
+						if isConfirmHelper(v) {
+							at = v
+						}
+					}
+				}
+				if at == nil {
 					return true
 				}
-				sel, ok := call.Fun.(*ast.SelectorExpr)
-				if !ok || !strings.HasPrefix(sel.Sel.Name, "Confirm") {
-					return true
-				}
-				if id, ok := sel.X.(*ast.Ident); !ok || id.Name != "prompt" {
-					return true
-				}
-				site := name + ":" + declName(decl, call.Pos())
+				site := name + ":" + declName(decl, at.Pos())
 				found[site] = true
 				if _, ok := known[site]; !ok {
-					t.Errorf("%q: %s asks for confirmation", site, fset.Position(call.Pos()))
+					t.Errorf("%q: %s asks for confirmation", site, fset.Position(at.Pos()))
 				}
 				return true
 			})
@@ -83,6 +91,34 @@ func TestPromptCallSitesAreKnown(t *testing.T) {
 			t.Errorf("%s no longer asks for confirmation: remove its entry", site)
 		}
 	}
+}
+
+// isConfirmCall reports whether call asks for confirmation: one of the cmd/
+// helpers in confirm.go, or pkg/prompt directly (which
+// TestConfirmPromptsUseSharedHelpers refuses outside confirm.go).
+func isConfirmCall(call *ast.CallExpr) bool {
+	if isConfirmHelper(call.Fun) {
+		return true
+	}
+	fn, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	id, ok := fn.X.(*ast.Ident)
+	return ok && id.Name == "prompt" && strings.HasPrefix(fn.Sel.Name, "Confirm")
+}
+
+// isConfirmHelper reports whether e names one of the helpers in confirm.go.
+func isConfirmHelper(e ast.Expr) bool {
+	id, ok := e.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	switch id.Name {
+	case "confirm", "confirmDeletion", "confirmDataDeletion":
+		return true
+	}
+	return false
 }
 
 // declName names the function, or the var of a var block, that holds pos.
@@ -104,14 +140,14 @@ func declName(decl ast.Decl, pos token.Pos) string {
 // the flags that skip each one's question, so a rename or a dropped
 // declaration cannot quietly make Parse report that a command which asks for
 // confirmation needs no input. "dry-run" is listed only where the dry run
-// returns before the question: delete breakpoint and delete scheduling-rule
-// ask first. A "+one-argument" suffix is markPromptsOneArgument.
+// returns before the question: delete scheduling-rule asks first. A
+// "+one-argument" suffix is markPromptsOneArgument.
 func TestPromptingCommandsAreDeclared(t *testing.T) {
 	want := map[string]string{
 		"dtctl create breakpoint":       "yes,dry-run",
 		"dtctl delete anomaly-detector": "yes,dry-run",
 		"dtctl delete app":              "yes,dry-run",
-		"dtctl delete breakpoint":       "yes",
+		"dtctl delete breakpoint":       "yes,dry-run",
 		"dtctl delete bucket":           "yes,confirm,dry-run",
 		"dtctl delete dashboard":        "yes,dry-run",
 		"dtctl delete document":         "yes,dry-run",

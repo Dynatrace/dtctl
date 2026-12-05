@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/prompt"
 	"github.com/Dynatrace/dtctl/pkg/resources/document"
 	"github.com/Dynatrace/dtctl/pkg/resources/resolver"
 	"github.com/Dynatrace/dtctl/pkg/resources/workflow"
@@ -95,7 +94,7 @@ Examples:
 			// Confirm restore unless --yes or --plain
 			if !forceDelete && !plainMode(cmdContext(cmd)) {
 				confirmMsg := fmt.Sprintf("Restore workflow %q to version %d?", wf.Title, version)
-				if !prompt.ConfirmWith(currentStdin(cmdContext(cmd)), currentStdout(cmdContext(cmd)), confirmMsg) {
+				if !confirm(cmdContext(cmd), confirmMsg) {
 					fmt.Fprintln(currentStdout(cmdContext(cmd)), "Restore cancelled")
 					return nil
 				}
@@ -191,7 +190,7 @@ Examples:
 			// Confirm restore unless --yes or --plain
 			if !forceDelete && !plainMode(cmdContext(cmd)) {
 				confirmMsg := fmt.Sprintf("Restore dashboard %q from snapshot %d?", metadata.Name, version)
-				if !prompt.ConfirmWith(currentStdin(cmdContext(cmd)), currentStdout(cmdContext(cmd)), confirmMsg) {
+				if !confirm(cmdContext(cmd), confirmMsg) {
 					fmt.Fprintln(currentStdout(cmdContext(cmd)), "Restore cancelled")
 					return nil
 				}
@@ -286,7 +285,7 @@ Examples:
 			// Confirm restore unless --yes or --plain
 			if !forceDelete && !plainMode(cmdContext(cmd)) {
 				confirmMsg := fmt.Sprintf("Restore notebook %q from snapshot %d?", metadata.Name, version)
-				if !prompt.ConfirmWith(currentStdin(cmdContext(cmd)), currentStdout(cmdContext(cmd)), confirmMsg) {
+				if !confirm(cmdContext(cmd), confirmMsg) {
 					fmt.Fprintln(currentStdout(cmdContext(cmd)), "Restore cancelled")
 					return nil
 				}
@@ -380,7 +379,7 @@ Examples:
 			// Confirm restore unless --yes or --plain
 			if !forceDelete && !plainMode(cmdContext(cmd)) {
 				confirmMsg := fmt.Sprintf("Restore document %q (%s) from snapshot %d?", metadata.Name, metadata.Type, version)
-				if !prompt.ConfirmWith(currentStdin(cmdContext(cmd)), currentStdout(cmdContext(cmd)), confirmMsg) {
+				if !confirm(cmdContext(cmd), confirmMsg) {
 					fmt.Fprintln(currentStdout(cmdContext(cmd)), "Restore cancelled")
 					return nil
 				}
@@ -471,7 +470,7 @@ Examples:
 				// Confirm restore unless --yes, --force or --plain or restoring multiple
 				if !skipConfirm && !forceRestore && !plainMode(cmdContext(cmd)) && len(args) == 1 {
 					confirmMsg := fmt.Sprintf("Restore %s %q from trash?", doc.Type, doc.Name)
-					if !prompt.ConfirmWith(currentStdin(cmdContext(cmd)), currentStdout(cmdContext(cmd)), confirmMsg) {
+					if !confirm(cmdContext(cmd), confirmMsg) {
 						fmt.Fprintln(currentStdout(cmdContext(cmd)), "Restore cancelled")
 						continue
 					}

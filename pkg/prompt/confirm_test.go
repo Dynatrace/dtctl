@@ -84,15 +84,15 @@ func TestConfirm(t *testing.T) {
 			cleanup := simulateInput(tt.input)
 			defer cleanup()
 
-			// Capture stdout to avoid cluttering test output
-			oldStdout := os.Stdout
+			// Capture stderr (where prompts go) to avoid cluttering test output
+			oldStderr := os.Stderr
 			r, w, _ := os.Pipe()
-			os.Stdout = w
+			os.Stderr = w
 
 			result := Confirm("Test message")
 
 			w.Close()
-			os.Stdout = oldStdout
+			os.Stderr = oldStderr
 			// Discard captured output
 			io.Copy(io.Discard, r)
 
@@ -143,15 +143,15 @@ func TestConfirmDeletion(t *testing.T) {
 			cleanup := simulateInput(tt.input)
 			defer cleanup()
 
-			// Capture stdout
-			oldStdout := os.Stdout
+			// Capture stderr
+			oldStderr := os.Stderr
 			r, w, _ := os.Pipe()
-			os.Stdout = w
+			os.Stderr = w
 
 			result := ConfirmDeletion(tt.resourceType, tt.resourceName, tt.resourceID)
 
 			w.Close()
-			os.Stdout = oldStdout
+			os.Stderr = oldStderr
 
 			// Read and verify output contains expected information
 			var buf bytes.Buffer
@@ -233,15 +233,15 @@ func TestConfirmDataDeletion(t *testing.T) {
 			cleanup := simulateInput(tt.input)
 			defer cleanup()
 
-			// Capture stdout
-			oldStdout := os.Stdout
+			// Capture stderr
+			oldStderr := os.Stderr
 			r, w, _ := os.Pipe()
-			os.Stdout = w
+			os.Stderr = w
 
 			result := ConfirmDataDeletion(tt.resourceType, tt.resourceName)
 
 			w.Close()
-			os.Stdout = oldStdout
+			os.Stderr = oldStderr
 
 			// Read output
 			var buf bytes.Buffer

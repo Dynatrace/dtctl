@@ -104,6 +104,7 @@ end in the future, and can lie anywhere in the past.
 Required token scopes: storage:entities:read, storage:profiles:read.`,
 		RunE: requireSubcommand,
 	}
+	markSafetyOperation(c, safety.OperationRead)
 	stability.Mark(c, stability.Experimental, profilingSince)
 	// The scope catalog lists `exec profiling`, not each kind: its leaves take
 	// the group's scopes, so --check-scopes answers for them.
@@ -206,6 +207,7 @@ func newProfilingHotspotsCmd() *cobra.Command {
 	c.Flags().StringVar(&f.focus, "focus", "", "show this function's callers and callees (an exact frame, or a substring of exactly one)")
 	c.Flags().StringVar(&f.state, "state", "running", "thread states --view functions/--focus count: running, lock, net_io, disk_io, wait, offcpu, or all")
 	c.Flags().StringVar(&f.sortBy, "sort", "self", "--view functions order: self or total")
+	markSafetyOperation(c, safety.OperationRead)
 	stability.Mark(c, stability.Experimental, profilingSince)
 	return c
 }
@@ -254,6 +256,7 @@ allocation site first.`,
 	}
 	addProfilingCommonFlags(c, f)
 	c.Flags().BoolVar(&f.survivorsOnly, "survivors-only", false, "restrict to surviving allocations, ranked by survived bytes")
+	markSafetyOperation(c, safety.OperationRead)
 	stability.Mark(c, stability.Experimental, profilingSince)
 	return c
 }

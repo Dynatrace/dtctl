@@ -277,7 +277,7 @@ const (
 // required scopes, so scope checks look the group up in the catalog rather than
 // each leaf. Opt-in per group: `exec profiling` is one, while other three-level
 // commands keep their own lookup.
-const annotationScopeGroup = "dtctl.io/scope-group"
+const annotationScopeGroup = commands.ScopeGroupAnnotation
 
 // markScopeGroup declares that cmd's subcommands take cmd's catalog scopes.
 func markScopeGroup(cmd *cobra.Command) {
