@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
+
 	dbus "github.com/godbus/dbus/v5"
 	ss "github.com/zalando/go-keyring/secret_service"
 )
@@ -78,7 +80,7 @@ func EnsureKeyringCollection(ctx context.Context) error {
 		case <-ctx.Done():
 			return fmt.Errorf("keyring collection creation cancelled: %w", ctx.Err())
 		case <-deadline:
-			return fmt.Errorf("timed out waiting for keyring password prompt to complete")
+			return httpclient.Timeoutf("timed out waiting for keyring password prompt to complete")
 		case <-ticker.C:
 			var alias dbus.ObjectPath
 			call := obj.Call("org.freedesktop.Secret.Service.ReadAlias", 0, "default")

@@ -52,6 +52,10 @@ var ErrOAuthSessionRevoked = session.ErrOAuthSessionRevoked
 // errors.Is works across both names).
 var ErrNoRefreshToken = session.ErrNoRefreshToken
 
+// TokenRefreshError is session.TokenRefreshError: a stored OAuth token could
+// not be renewed. Detect it with errors.As.
+type TokenRefreshError = session.TokenRefreshError
+
 func NewTokenManager(oauthConfig *OAuthConfig) (*TokenManager, error) {
 	return session.NewTokenManager(oauthConfig)
 }

@@ -60,7 +60,7 @@ func (h *Handler) Preview(ctx context.Context, envelope json.RawMessage) (*Previ
 	case http.StatusNotFound:
 		return nil, fmt.Errorf("preview processor: endpoint not found (the preview processor endpoint is not available in this environment)")
 	case http.StatusRequestTimeout:
-		return nil, fmt.Errorf("preview processor: request timed out — the sample data may be too large or the processor too complex; try reducing the number of sample records")
+		return nil, httpclient.Timeoutf("preview processor: request timed out — the sample data may be too large or the processor too complex; try reducing the number of sample records")
 	case http.StatusTooManyRequests:
 		return nil, fmt.Errorf("preview processor: too many concurrent preview requests — wait a moment and retry")
 	}

@@ -21,6 +21,19 @@ var ErrOAuthSessionRevoked = errors.New("OAuth session revoked")
 // instead of refreshing.
 var ErrNoRefreshToken = errors.New("no refresh token available")
 
+// TokenRefreshError reports that a stored OAuth token could not be renewed, so
+// the session needs a new login. Detect it with errors.As rather than by the
+// wording of the message.
+type TokenRefreshError struct {
+	// Op describes what was being done when the refresh failed.
+	Op string
+	// Err is the cause.
+	Err error
+}
+
+func (e *TokenRefreshError) Error() string { return e.Op + ": " + e.Err.Error() }
+func (e *TokenRefreshError) Unwrap() error { return e.Err }
+
 const (
 	// OAuthTokenPrefix is prepended to OAuth token names in keyring
 	OAuthTokenPrefix = "oauth:"
@@ -173,7 +186,7 @@ func (tm *TokenManager) GetToken(tokenName string) (string, error) {
 				_ = tm.DeleteToken(tokenName)
 				return "", fmt.Errorf("token %q: %w; re-authenticate with `dtctl auth login` or re-run `dtctl config set-credentials`", tokenName, ErrOAuthSessionRevoked)
 			}
-			return "", fmt.Errorf("failed to refresh token from compact storage: %w", err)
+			return "", &TokenRefreshError{Op: "failed to refresh token from compact storage", Err: err}
 		}
 		return refreshed.AccessToken, nil
 	}
@@ -190,7 +203,7 @@ func (tm *TokenManager) GetToken(tokenName string) (string, error) {
 			if time.Now().Before(stored.ExpiresAt) {
 				return stored.AccessToken, nil
 			}
-			return "", fmt.Errorf("token expired and refresh failed: %w", err)
+			return "", &TokenRefreshError{Op: "token expired and refresh failed", Err: err}
 		}
 		return refreshed.AccessToken, nil
 	}
@@ -264,7 +277,7 @@ func (tm *TokenManager) refreshTokenLocked(tokenName string) (*TokenSet, error) 
 	// Refresh the token
 	newTokens, err := tm.flow.RefreshToken(stored.RefreshToken)
 	if err != nil {
-		return nil, fmt.Errorf("failed to refresh token: %w", err)
+		return nil, &TokenRefreshError{Op: "failed to refresh token", Err: err}
 	}
 
 	// Preserve existing refresh token if the provider does not return a new one

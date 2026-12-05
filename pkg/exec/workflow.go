@@ -165,7 +165,7 @@ func (e *WorkflowExecutor) WaitForCompletion(ctx context.Context, executionID st
 
 		select {
 		case <-ctx.Done():
-			return status, fmt.Errorf("timeout waiting for execution to complete (current state: %s)", status.State)
+			return status, httpclient.Timeoutf("timeout waiting for execution to complete (current state: %s)", status.State)
 		case <-ticker.C:
 			// Continue polling
 		}

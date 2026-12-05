@@ -364,7 +364,7 @@ OAuth-specific fields.`,
 			}
 
 			if cfg.CurrentContext == "" {
-				return fmt.Errorf("no current context set")
+				return config.ErrNoCurrentContext
 			}
 
 			ctx, err := cfg.CurrentContextObj()
@@ -491,7 +491,7 @@ func refreshTokenSummary(status *SessionStatus) string {
 func resolveLoginContext(cfg *config.Config, contextName, environment, tokenName string) (string, string, string, error) {
 	if contextName == "" {
 		if cfg.CurrentContext == "" {
-			return "", "", "", fmt.Errorf("no current context set")
+			return "", "", "", config.ErrNoCurrentContext
 		}
 		contextName = cfg.CurrentContext
 	}
@@ -1426,7 +1426,7 @@ If no context name is provided, the current context will be used.`,
 			}
 
 			if contextName == "" {
-				return fmt.Errorf("no context specified and no current context set")
+				return fmt.Errorf("no context specified and %w", config.ErrNoCurrentContext)
 			}
 
 			// Find context
@@ -1525,7 +1525,7 @@ to force a refresh.`,
 			}
 
 			if contextName == "" {
-				return fmt.Errorf("no context specified and no current context set")
+				return fmt.Errorf("no context specified and %w", config.ErrNoCurrentContext)
 			}
 
 			// Find context
@@ -1566,7 +1566,7 @@ to force a refresh.`,
 						Err: err,
 					}
 				}
-				return fmt.Errorf("failed to refresh tokens: %w", err)
+				return &auth.TokenRefreshError{Op: "failed to refresh tokens", Err: err}
 			}
 
 			output.FprintSuccess(currentStderr(cmdContext(cmd)), "Tokens refreshed")

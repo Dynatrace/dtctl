@@ -8,6 +8,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
+
 	"golang.org/x/sys/windows"
 )
 
@@ -36,7 +38,7 @@ func acquireLock(lockPath string, timeout time.Duration) (func(), error) {
 		}
 		if time.Now().After(deadline) {
 			_ = f.Close()
-			return nil, fmt.Errorf("usage ledger: timed out after %s waiting for the lock", timeout)
+			return nil, httpclient.Timeoutf("usage ledger: timed out after %s waiting for the lock", timeout)
 		}
 		time.Sleep(lockRetryInterval)
 	}

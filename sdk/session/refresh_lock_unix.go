@@ -8,6 +8,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
+
 	"golang.org/x/sys/unix"
 )
 
@@ -91,7 +93,7 @@ func doAcquireRefreshLock(environment, tokenName string, timeout, retryInterval 
 		}
 		if time.Now().After(deadline) {
 			_ = f.Close()
-			return func() {}, fmt.Errorf("refresh lock: timed out waiting for %s after %s", lockPath, timeout)
+			return func() {}, httpclient.Timeoutf("refresh lock: timed out waiting for %s after %s", lockPath, timeout)
 		}
 		time.Sleep(retryInterval)
 	}

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
+
 	"github.com/google/shlex"
 )
 
@@ -99,7 +101,7 @@ func RunPreApply(ctx context.Context, command string, resourceType string, sourc
 	elapsed := time.Since(start)
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return nil, fmt.Errorf("pre-apply hook timed out after %s", DefaultTimeout)
+			return nil, httpclient.Timeoutf("pre-apply hook timed out after %s", DefaultTimeout)
 		}
 		if exitErr, ok := err.(*exec.ExitError); ok {
 			return &Result{
@@ -158,7 +160,7 @@ func RunPostApply(ctx context.Context, command string, resourceType string, sour
 	elapsed := time.Since(start)
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return nil, fmt.Errorf("post-apply hook timed out after %s", DefaultTimeout)
+			return nil, httpclient.Timeoutf("post-apply hook timed out after %s", DefaultTimeout)
 		}
 		if exitErr, ok := err.(*exec.ExitError); ok {
 			return &Result{

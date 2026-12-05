@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"regexp"
 	"slices"
@@ -338,7 +337,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		// present (kubectl semantics; built-ins always win because they never
 		// reach this error path). See docs/dev/PLUGIN_CONVENTIONS.md.
 		var typedUsage *invalidInputError
-		if !errors.As(err, &typedUsage) && strings.Contains(err.Error(), "unknown command") {
+		if !errors.As(err, &typedUsage) && isCobraUnknownCommand(root, executed, err) {
 			if code, handled := tryPluginDispatch(cmdContext(root), spanArgs); handled {
 				return code
 			}
@@ -468,17 +467,13 @@ func collectSubcommands(cmd *cobra.Command) []string {
 
 // enhanceFlagError adds suggestions to flag errors
 func enhanceFlagError(cmd *cobra.Command, err error) error {
-	errStr := err.Error()
-
 	// Handle unknown flag errors
-	if strings.Contains(errStr, "unknown flag") || strings.Contains(errStr, "unknown shorthand flag") {
-		if name := suggest.UnknownFlagName(errStr); name != "" {
-			if fe := adviseFlag(cmd, name); fe != nil {
-				return fe
-			}
+	if unknown, ok := asUnknownFlagError(err); ok {
+		if fe := adviseFlag(cmd, unknown.GetSpecifiedName()); fe != nil {
+			return fe
 		}
 		flags := collectFlags(cmd)
-		return suggest.ParseFlagError(errStr, flags)
+		return suggest.ParseFlagError(unknown.Error(), flags)
 	}
 
 	// A bad --timeout value: the error already carries the fix.
@@ -512,6 +507,24 @@ func enhanceFlagError(cmd *cobra.Command, err error) error {
 	}
 
 	return err
+}
+
+// asUnknownFlagError returns the error pflag raised for a flag the command does
+// not have (`--nope`, `-z`). It is recognised by its type, so an error that
+// merely quotes the words "unknown flag" (a resource name, a server message) is
+// left alone. pflag uses the same type for a lookup of a flag that does not
+// exist ("flag \"x\" does not exist"), which is a defect in dtctl and not the
+// caller's command line, so only the two wordings of the parse error count.
+func asUnknownFlagError(err error) (*pflag.NotExistError, bool) {
+	var notExist *pflag.NotExistError
+	if !errors.As(err, &notExist) {
+		return nil, false
+	}
+	msg := notExist.Error()
+	if strings.HasPrefix(msg, "unknown flag: ") || strings.HasPrefix(msg, "unknown shorthand flag: ") {
+		return notExist, true
+	}
+	return nil, false
 }
 
 // isFlagValueError reports whether err is one of pflag's typed parse errors
@@ -767,7 +780,7 @@ func classifyCommandLineError(root, executed *cobra.Command, err error, devSignp
 	if executed != nil && !executed.HasSubCommands() && isCobraUsageError(executed, err) {
 		return &invalidInputError{err: err}
 	}
-	if strings.Contains(errStr, "unknown command") {
+	if isCobraUnknownCommand(root, executed, err) {
 		// A disabled development feature explains itself only to a caller who
 		// has already demonstrated knowledge of the mechanism, and never in
 		// agent mode. Everyone else gets the ordinary unknown command answer —
@@ -777,14 +790,11 @@ func classifyCommandLineError(root, executed *cobra.Command, err error, devSignp
 		}
 		return enhanceCommandError(root, err)
 	}
-	// Enhance unknown flag errors with suggestions. A flag error the command's
-	// own FlagErrorFunc already typed is left alone: its message no longer
-	// matches cobra's raw wording, so re-running the enhancer would flatten
-	// *suggest.FlagError back to a plain error and cost the invocation its
-	// usage exit code.
-	var typedFlagErr *suggest.FlagError
-	if !errors.As(err, &typedFlagErr) &&
-		(strings.Contains(errStr, "unknown flag") || strings.Contains(errStr, "unknown shorthand flag")) {
+	// Enhance unknown flag errors with suggestions. Normally the command's
+	// FlagErrorFunc (enhanceFlagError) has already typed them as
+	// *suggest.FlagError, which is not a *pflag.NotExistError and is left
+	// alone; this catches one that reached here raw.
+	if _, ok := asUnknownFlagError(err); ok {
 		return enhanceFlagError(root, err)
 	}
 	// A group's required flags, flag groups and count validators.
@@ -792,6 +802,37 @@ func classifyCommandLineError(root, executed *cobra.Command, err error, devSignp
 		return &invalidInputError{err: err}
 	}
 	return err
+}
+
+// cobraUnknownCommandRe matches the whole first line of cobra's unknown
+// command error, `unknown command "x" for "dtctl get"`, optionally followed by
+// its "Did you mean this?" block. Both values are %q-quoted.
+var cobraUnknownCommandRe = regexp.MustCompile(`^unknown command ("(?:[^"\\]|\\.)*") for ("(?:[^"\\]|\\.)*")(?:\n|$)`)
+
+// isCobraUnknownCommand reports whether err is the error cobra raised because
+// a command line names no command: cobra builds it with fmt.Errorf and no
+// wrapped cause, words it `unknown command %q for %q`, and names the command
+// path it was resolving, which is the command ExecuteC returned. An error a
+// command body returned — a typed not-found for a workflow named "unknown
+// command", a query error that quotes the words — fails at least one of
+// these, so it keeps its type, its exit code and its suggestions.
+func isCobraUnknownCommand(root, executed *cobra.Command, err error) bool {
+	if err == nil || errors.Unwrap(err) != nil {
+		return false
+	}
+	m := cobraUnknownCommandRe.FindStringSubmatch(err.Error())
+	if m == nil {
+		return false
+	}
+	path, uerr := strconv.Unquote(m[2])
+	if uerr != nil {
+		return false
+	}
+	at := executed
+	if at == nil {
+		at = root
+	}
+	return at != nil && path == at.CommandPath()
 }
 
 // ExecuteStandalone executes a command tree outside Execute (main's
@@ -842,7 +883,7 @@ func enhanceCommandError(cmd *cobra.Command, err error) error {
 	errStr := err.Error()
 
 	// Handle unknown command errors
-	if strings.Contains(errStr, "unknown command") {
+	if strings.HasPrefix(errStr, "unknown command ") {
 		if name := suggest.UnknownCommandName(errStr); name != "" {
 			if syn, ok := verbSynonyms[name]; ok {
 				return &suggest.CommandError{
@@ -1424,32 +1465,24 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 	}
 }
 
-// classifyGenericError attempts to classify an error by inspecting its message
-// when no typed error is available.
+// classifyGenericError picks the agent error code of an error that matched no
+// more specific type in errorToDetail. It decides by the type of the error or
+// of an error it wraps, set where the failure happened (see error_class.go),
+// never by a word anywhere in the message: the message quotes names and
+// values, and a dashboard named "timeout-overview" is not a timeout.
 //
-// A concurrent invocation recognises a deadline by type first. Its request
-// context and its HTTP client time out on one budget, and whichever fires
-// first decides the wording — "Client.Timeout exceeded" matches the message
-// rules below, "context deadline exceeded" does not — so a message-only rule
-// would report the same breach as "timeout" or as "error" depending on which
-// timer won. The CLI and serialized invocations keep the message rules alone,
-// exactly as before.
-func classifyGenericError(ctx context.Context, err error) string {
-	if concurrentInvocation(ctx) != nil {
-		var netErr net.Error
-		if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()) {
-			return "timeout"
-		}
-	}
-	msg := strings.ToLower(err.Error())
+// A deadline is a timeout whichever timer fired first — the request context
+// ("context deadline exceeded") or the HTTP client ("Client.Timeout
+// exceeded") — since both are recognised by type.
+func classifyGenericError(_ context.Context, err error) string {
 	switch {
-	case strings.Contains(msg, "no active context") || strings.Contains(msg, "no context"):
+	case isContextError(err):
 		return "context_error"
-	case strings.Contains(msg, "config") || strings.Contains(msg, "configuration"):
+	case isConfigError(err):
 		return "config_error"
-	case strings.Contains(msg, "timed out") || strings.Contains(msg, "timeout"):
+	case isTimeoutError(err):
 		return "timeout"
-	case strings.Contains(msg, "validation") || strings.Contains(msg, "invalid"):
+	case isMalformedInput(err), isDtctlValidationMessage(err):
 		return "validation_error"
 	default:
 		return "error"
@@ -1538,15 +1571,11 @@ func getAPIIndexHintsForError(err error) []string {
 	return nil
 }
 
-// isTokenRefreshError returns true if the error looks like an OAuth token
-// refresh failure (expired session, invalid grant, etc.).
+// isTokenRefreshError reports whether err is an OAuth token refresh failure
+// (expired session, invalid grant, etc.), as the token manager types it.
 func isTokenRefreshError(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "failed to refresh token") ||
-		strings.Contains(msg, "token expired and refresh failed")
+	var refreshErr *auth.TokenRefreshError
+	return errors.As(err, &refreshErr)
 }
 
 // isPermissionDenied reports whether err is a typed 403. Callers that fall back
@@ -1581,16 +1610,9 @@ func isURLRelatedError(err error) bool {
 		return apiErr.StatusCode == 401 || apiErr.StatusCode == 403
 	}
 
-	// Check untyped error messages (since resource handlers use fmt.Errorf)
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "access denied") ||
-		strings.Contains(msg, "forbidden") ||
-		strings.Contains(msg, "403") ||
-		strings.Contains(msg, "unauthorized") ||
-		strings.Contains(msg, "401") ||
-		strings.Contains(msg, "cannot reach") ||
-		strings.Contains(msg, "connection refused") ||
-		strings.Contains(msg, "no such host")
+	// Not by the message: an entity "HOST-403" or a workflow named
+	// "forbidden-zone" says nothing about the URL.
+	return isConnectivityError(err)
 }
 
 // exitCodeForError returns the appropriate process exit code for an error.
@@ -2202,9 +2224,9 @@ func loadConfig(ctx context.Context) (*config.Config, error) {
 
 	// Load from specified config file or default location
 	if cfgFile(ctx) != "" {
-		cfg, err = config.LoadFrom(cfgFile(ctx))
+		cfg, err = configFile(config.LoadFrom(cfgFile(ctx)))
 	} else {
-		cfg, err = config.Load()
+		cfg, err = configFile(config.Load())
 	}
 
 	if err != nil {

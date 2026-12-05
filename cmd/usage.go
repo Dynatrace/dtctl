@@ -164,7 +164,7 @@ func runUsage(ctx context.Context, allContexts bool, now time.Time) error {
 		return err
 	}
 	if !allContexts && cfg.CurrentContext == "" {
-		return fmt.Errorf("no current context; select one with 'dtctl ctx <name>' or pass --all-contexts")
+		return fmt.Errorf("%w; select one with 'dtctl ctx <name>' or pass --all-contexts", config.ErrNoCurrentContext)
 	}
 
 	var warnings, suggestions []string
@@ -270,7 +270,7 @@ func runUsageReset(ctx context.Context, allContexts, yes bool) error {
 			return err
 		}
 		if cfg.CurrentContext == "" {
-			return fmt.Errorf("no current context; select one with 'dtctl ctx <name>' or pass --all-contexts")
+			return fmt.Errorf("%w; select one with 'dtctl ctx <name>' or pass --all-contexts", config.ErrNoCurrentContext)
 		}
 		target = cfg.CurrentContext
 	}

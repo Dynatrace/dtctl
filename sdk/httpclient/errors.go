@@ -75,3 +75,25 @@ func sentinelForStatus(code int) error {
 		return nil
 	}
 }
+
+// TimeoutError reports that an operation gave up because its time budget ran
+// out: a poll that never reached a terminal state, a lock that was never
+// released. It implements Timeout() like the standard library's timeout
+// errors (net.Error, os.ErrDeadlineExceeded), so a caller recognises every
+// kind of timeout by type rather than by the wording of the message, which
+// can quote a name or a value that merely contains the word.
+type TimeoutError struct {
+	// Message is the complete error text.
+	Message string
+}
+
+// Error implements the error interface.
+func (e *TimeoutError) Error() string { return e.Message }
+
+// Timeout reports true: the error is a timeout.
+func (e *TimeoutError) Timeout() bool { return true }
+
+// Timeoutf formats a [*TimeoutError] like fmt.Sprintf.
+func Timeoutf(format string, args ...any) error {
+	return &TimeoutError{Message: fmt.Sprintf(format, args...)}
+}

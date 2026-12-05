@@ -633,6 +633,39 @@ func (c *Config) IgnoredEnvRefs() bool { return c.ignoredEnvRefs }
 // is. Detect it with errors.Is.
 var ErrConfigNotFound = errors.New("config file not found")
 
+// ConfigError reports a config file that loaded but cannot be used as written:
+// an auto-discovered .dtctl.yaml whose environment did not resolve to a
+// Dynatrace URL or whose tokens it may not use, a token missing from a sealed
+// config. Fixing it means editing the config, not retrying. Detect it with
+// errors.As; the message is Err's.
+type ConfigError struct {
+	Err error
+}
+
+func (e *ConfigError) Error() string { return e.Err.Error() }
+func (e *ConfigError) Unwrap() error { return e.Err }
+
+// ErrNoCurrentContext is returned when a context is needed and the config
+// selects none. Detect it with errors.Is.
+var ErrNoCurrentContext = errors.New("no current context set")
+
+// ContextNotFoundError reports that a context name, given by the caller or
+// selected as the current one, names no context in the config. Detect it with
+// errors.As rather than by the wording of the message, which quotes the name.
+type ContextNotFoundError struct {
+	// Name is the context that was asked for.
+	Name string
+	// Current is true when Name is the config's current context.
+	Current bool
+}
+
+func (e *ContextNotFoundError) Error() string {
+	if e.Current {
+		return fmt.Sprintf("current context %q not found", e.Name)
+	}
+	return fmt.Sprintf("context %q not found", e.Name)
+}
+
 // LoadFrom loads the configuration from a specific path
 func LoadFrom(path string) (*Config, error) {
 	return loadFrom(path, true)
@@ -927,7 +960,7 @@ func (e *KeyringCleanupError) Unwrap() error { return e.Err }
 // the entry in c.Contexts, so writes through it change the config.
 func (c *Config) CurrentContextObj() (*Context, error) {
 	if c.CurrentContext == "" {
-		return nil, fmt.Errorf("no current context set")
+		return nil, ErrNoCurrentContext
 	}
 
 	// Index the slice rather than ranging over copies: a pointer into the loop
@@ -938,7 +971,7 @@ func (c *Config) CurrentContextObj() (*Context, error) {
 		}
 	}
 
-	return nil, fmt.Errorf("current context %q not found", c.CurrentContext)
+	return nil, &ContextNotFoundError{Name: c.CurrentContext, Current: true}
 }
 
 // GetContext returns a named context by name
@@ -948,7 +981,7 @@ func (c *Config) GetContext(name string) (*NamedContext, error) {
 			return &c.Contexts[i], nil
 		}
 	}
-	return nil, fmt.Errorf("context %q not found", name)
+	return nil, &ContextNotFoundError{Name: name}
 }
 
 // GetToken retrieves a token by reference name.
@@ -967,7 +1000,7 @@ func (c *Config) GetToken(tokenRef string) (string, error) {
 				}
 			}
 		}
-		return "", fmt.Errorf("token %q not found in sealed config", tokenRef)
+		return "", &ConfigError{Err: fmt.Errorf("token %q not found in sealed config", tokenRef)}
 	}
 
 	// Local configs must not carry inline token values: an attacker-controlled
@@ -976,9 +1009,9 @@ func (c *Config) GetToken(tokenRef string) (string, error) {
 	if c.IsLocal() {
 		for _, nt := range c.Tokens {
 			if nt.Name == tokenRef && nt.Token != "" {
-				return "", fmt.Errorf(
+				return "", &ConfigError{Err: fmt.Errorf(
 					"local config %q defines inline token %q; inline tokens are not allowed in auto-discovered local configs — use --config or DTCTL_CONFIG",
-					c.localPath, tokenRef)
+					c.localPath, tokenRef)}
 			}
 		}
 
@@ -989,14 +1022,14 @@ func (c *Config) GetToken(tokenRef string) (string, error) {
 			localHost := urls.Host(ctx.Environment)
 			if binding, ok := c.globalBindings[tokenRef]; ok {
 				if !binding.allows(localHost) {
-					return "", fmt.Errorf(
+					return "", &ConfigError{Err: fmt.Errorf(
 						"local config %q redirects token %q from trusted host(s) %s to %q — use --config or DTCTL_CONFIG",
-						c.localPath, tokenRef, strings.Join(binding.hosts, ", "), localHost)
+						c.localPath, tokenRef, strings.Join(binding.hosts, ", "), localHost)}
 				}
 			} else {
-				return "", fmt.Errorf(
+				return "", &ConfigError{Err: fmt.Errorf(
 					"local config %q uses token-ref %q which is not bound to any environment in the global config — use --config or DTCTL_CONFIG",
-					c.localPath, tokenRef)
+					c.localPath, tokenRef)}
 			}
 		}
 	}
@@ -1468,7 +1501,7 @@ func (c *Config) DeleteContext(name string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("context %q not found", name)
+	return &ContextNotFoundError{Name: name}
 }
 
 // PruneEmptyEnvironments removes contexts whose names are in placeholderNames,

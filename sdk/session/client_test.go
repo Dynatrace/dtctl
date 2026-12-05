@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -1026,4 +1027,32 @@ func TestNewClientFromConfig_LocalUnresolvedEnvVarNamesTheReference(t *testing.T
 			t.Errorf("NewClientFromConfig() error = %q, want it to contain %q", err.Error(), want)
 		}
 	}
+}
+
+// TestNewClientFromConfig_UnusableConfigIsAConfigError: a config that loaded
+// but cannot be used as written is typed, so a caller can tell "fix the config"
+// apart from other failures without reading the message.
+func TestNewClientFromConfig_UnusableConfigIsAConfigError(t *testing.T) {
+	for name, environment := range map[string]string{
+		"unresolved variable":    "${DT_TEST_UNSET_ENVIRONMENT_URL}",
+		"not a Dynatrace origin": "https://evil.example.invalid",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := NewClientFromConfig(newLocalConfig(t, environment, "some-ref", nil))
+			var cfgErr *ConfigError
+			if !errors.As(err, &cfgErr) {
+				t.Fatalf("NewClientFromConfig() error = %v (%T), want a *ConfigError", err, err)
+			}
+		})
+	}
+
+	t.Run("token missing from a sealed config", func(t *testing.T) {
+		cfg := NewConfig()
+		cfg.SealInlineCredentials()
+		_, err := GetTokenForContext(cfg, "https://prod.example.invalid", "absent")
+		var cfgErr *ConfigError
+		if !errors.As(err, &cfgErr) {
+			t.Fatalf("GetTokenForContext() error = %v (%T), want a *ConfigError", err, err)
+		}
+	})
 }
