@@ -83,7 +83,7 @@ affect host code that parses it.
 | Old | New | Since |
 |-----|-----|-------|
 | Large `query` results report `context.measured_bytes` / `measured_encoding` | Above the streaming switch point those are omitted and `context.streamed: true` is set | 0.41.0 |
-| `ctx token`, `ctx current`, `config current-context`, `version` print a bare value | An envelope. `$(dtctl config current-context)` in an agent session needs `--no-agent`. | 0.48.0 |
+| `ctx token`, `ctx current`, `config current-context`, `version` print a bare value | An envelope. A script that captures the bare value in an agent session needs `--no-agent`, for example `dtctl config current-context --no-agent`. | 0.48.0 |
 | `logs workflow-execution --follow`, `get --watch`, `query --live`, `exec copilot --stream` stream in agent mode | Usage error in agent mode | 0.48.0 |
 | A waited `exec workflow` (then `--wait`) ending in ERROR or cancelled exits 0 | Exits 1; the envelope stays `ok: true` with a warning | 0.48.0 |
 
