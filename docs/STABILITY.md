@@ -132,40 +132,44 @@ and `DTCTL_DEVELOPMENT` are scrubbed, because which commands exist is the
 request's decision and not the host process's. See
 `docs/dev/SERVICE_ENGINE_DESIGN.md`.
 
-## What `stable` promises before 1.0
+## What `stable` promises
 
-dtctl is pre-1.0, and `release-please-config.json` sets
-`bump-minor-pre-major`: a breaking change ships as a minor bump, and semver's
-own 0.x clause says anything may change at any time. Read literally, that would
-make every badge in this file worthless on the day it shipped. So the promise is
-carved out of the version policy rather than derived from it.
+From 1.0, dtctl follows [Semantic Versioning](https://semver.org/), and the
+tier says which surface semver covers.
 
-**The tier carries the contract, not the version number.** A `stable`
-command's invocation and output are additive-only from the release that declared
-it, whatever the version number does next. dtctl does not get to break a
-`stable` command in 0.40.0 on the grounds that 0.x permits it.
+**`stable` is the semver-covered surface.** A `stable` command's
+invocation and output are additive-only from the release that declared it. A
+breaking change to it ships only in a major release. A minor release may add
+commands, flags and output fields; a patch release only fixes bugs.
 
-**A removal needs a deprecation cycle, and the deprecation record is the
-signal.** A minor bump cannot be read as "safe" here, so the warning cannot come
-from the version number. It comes from the surface instead:
+**`experimental` and `development` are not covered by semver.** They
+may change or go away in any minor or patch release, without a deprecation cycle
+and without a major bump. Pin a floor (see above) if you cannot absorb that.
+
+**A removal needs a deprecation cycle as well as a major release.** The version
+number says *that* a release breaks you; the deprecation record says *what*
+breaks and lets you find out before you upgrade:
 
 - The removal is announced by deprecating the command or flag, naming the
   version that deprecated it and the version it will disappear in.
 - That removal version is at least **two minor releases** after the deprecating
   one, so there is always a release you can run that both warns and still works.
+- The deprecation must have shipped in a release before the entry is removed,
+  and the entry stays until the recorded removal version.
+- A `stable` entry is never demoted to a weaker tier in place: that is a
+  breaking change too.
 - `DTCTL_NO_DEPRECATED=1` turns the warning into a failing build on demand,
-  and this file records every deprecation. Together they are what replaces
-  "watch the major version".
+  and this file records every deprecation.
 
-`stability.Lint` enforces the window, so a deprecation that skips it fails the
-build rather than a review.
+`stability.Lint` enforces the window, and `make stability-compat`
+(`scripts/stability/check_compat.py`) refuses a stable entry that
+disappears without a shipped deprecation, ahead of its schedule, or comes back
+weaker, so a change that skips the cycle fails the build rather than a review.
 
 **Surface that a known breaking change already targets is not `stable`.**
-This is what keeps the promise honest without a major version available: when an
-accepted breaking-change document renames or removes a flag, the flag is
+When an accepted breaking-change document renames or removes a flag, the flag is
 declared `experimental` *now*, ahead of the break, rather than carrying a
-`stable` badge dtctl already knows it cannot keep. Most of the
-`experimental` entries below are there for that reason and no other.
+`stable` badge dtctl already knows it cannot keep.
 
 **Agent-mode output is shaped for agents, not frozen.** The additive-only
 promise covers what a caller *types* (commands, flags, arguments, exit codes)
@@ -202,12 +206,8 @@ A new field that should not carry the promise ships behind an experimental flag
 or on an experimental command, because that is the finest grain a tier can be
 declared at.
 
-**`experimental` and `development` are not covered.** They may
-change in any release, patch releases included. That is the whole distinction.
-
-**1.0 adds to this policy, it does not replace it.** Semver then applies on its
-own terms: a removal from the stable surface needs a major bump *as well as* the
-deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
+Only the latest release is supported: fixes ship in the next release, and
+older releases get no backports.
 
 ## Summary
 

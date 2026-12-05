@@ -131,20 +131,20 @@ the answer is a declaration.
 Hidden commands are **not** exempt. Hiding removes a command from help, not from
 the tree: `dtctl exec api` still runs, so it still carries a contract.
 
-**Pre-1.0, the tier carries the contract and the version number does not.**
-release-please runs with `bump-minor-pre-major`, so a break ships as a minor
-bump and semver's 0.x clause would let anything change at any time — which would
-make every `stable` badge worthless. dtctl carves the tier out of that policy:
-`stable` is additive-only from the release that declared it, whatever the version
-does next, and the only exit is a deprecation whose removal lands **at least two
-minor releases** later, so there is always a release that both warns and works.
-`stability.Lint` fails the build on a shorter window or an incomplete record.
+**From 1.0, `stable` is the SemVer-covered surface.** A breaking change to it
+(`feat!:`/`fix!:`) is a major bump; `experimental` and `development` may change in
+any minor and are not marked `!`. `stable` is additive-only from the release that
+declared it, and the only exit is a deprecation whose removal lands in a major
+release **at least two minor releases** after the deprecation, so there is always
+a release that both warns and works. `stability.Lint` fails the build on a
+shorter window or an incomplete record, and `make stability-compat` on a removal
+ahead of its shipped schedule.
 A flag is deprecated with `stability.DeprecateFlag`, which records the schedule
 on the flag *and* calls cobra's `MarkDeprecated` (the warning, the hiding,
 `DTCTL_NO_DEPRECATED`); a bare `MarkDeprecated` leaves no record, so Lint
 rejects it.
-The policy is user-facing in the manifest header ("What `stable` promises before
-1.0"); `pkg/stability/manifest.go` is where you edit it.
+The policy is user-facing in the manifest header ("What `stable` promises");
+`pkg/stability/manifest.go` is where you edit it.
 
 **Agent-mode output is the one exception to additive-only.** In agent mode the
 reader is a model that reads every response afresh and adapts to it, so what the

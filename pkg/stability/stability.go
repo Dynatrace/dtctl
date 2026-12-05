@@ -592,11 +592,10 @@ func Lint(root *cobra.Command) []error {
 				"%s: declared %s without a development feature key", path, own))
 		}
 
-		// A deprecation is the only exit from stable, and below 1.0 it is also
-		// the *only* signal a caller gets: bump-minor-pre-major means the
-		// version number cannot say "this release breaks you". So the record
-		// has to be complete and the window has to be real -- see the manifest
-		// header, "What `stable` promises before 1.0".
+		// A deprecation is the only exit from stable. The major version says
+		// *that* a release breaks a caller; the record says *what* and *when*,
+		// so it has to be complete and the window has to be real -- see the
+		// manifest header, "What `stable` promises".
 		if d, ok := DeprecationOf(cmd); ok {
 			problems = append(problems, deprecationProblems(path, d)...)
 		}
@@ -638,8 +637,8 @@ func deprecationProblems(path string, d Deprecation) []error {
 	}
 	if d.RemoveIn == "" {
 		problems = append(problems, fmt.Errorf(
-			"%s: deprecated without a remove-in version; below 1.0 the version number "+
-				"cannot announce the removal, so the schedule is the only notice there is", path))
+			"%s: deprecated without a remove-in version; the schedule is what tells a "+
+				"caller which release removes it", path))
 	}
 	if d.Since == "" || d.RemoveIn == "" {
 		return problems
@@ -682,9 +681,9 @@ func flagDeprecationProblems(path string, f flagInfo) []error {
 		path, f.name, f.name)}
 }
 
-// parseMinor reduces X.Y.Z to a comparable minor ordinal. Only pre-1.0
-// arithmetic is needed today; a major bump makes the ordinal jump, which is
-// correct -- a removal across a major boundary is always far enough away.
+// parseMinor reduces X.Y.Z to a comparable minor ordinal. A major bump makes
+// the ordinal jump, which is correct -- a removal across a major boundary is
+// always far enough away.
 func parseMinor(v string) (int, bool) {
 	v = strings.TrimPrefix(v, "v")
 	if i := strings.IndexAny(v, "-+"); i >= 0 {

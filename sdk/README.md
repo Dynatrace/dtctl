@@ -84,5 +84,12 @@ Thin, typed Go clients for Dynatrace REST APIs. Each package covers one API surf
 
 ## Versioning
 
-- `sdk/v0.x.y` -- no stability promise during v0.
-- `sdk/v1.0.0` -- once at least two consumer CLIs have adopted the module.
+The SDK is versioned in lockstep with the dtctl CLI: every CLI release `vX.Y.Z`
+is also tagged `sdk/vX.Y.Z` at the same commit, whether or not `sdk/` changed.
+
+- From `sdk/v1.0.0` the module follows [Semantic Versioning](https://semver.org/):
+  a breaking change to its exported API ships only in a major release, together
+  with the CLI's.
+- Releases before `sdk/v1.0.0` made no stability promise.
+- Only the latest release is supported; fixes ship in the next release.
+- What changed per release is recorded in [CHANGELOG.md](CHANGELOG.md).

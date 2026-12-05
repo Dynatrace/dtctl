@@ -27,7 +27,7 @@ dtctl exec profiling hotspots PROCESS-ABC123    # Code-level profiling (experime
 
 ![dtctl dashboard workflow demo](docs/assets/dtctl-1.gif)
 
-> **Active Development**: dtctl has stabilized considerably, but some commands and flags are still `experimental` or `development` tier (see [Stability](docs/STABILITY.md)). If you encounter any bugs or issues, please [file a GitHub issue](https://github.com/Dynatrace/dtctl/issues/new). Contributions and feedback are welcome!
+> **Generally available (1.0)**: `stable` commands and flags follow [Semantic Versioning](https://semver.org/); `experimental` and `development` ones may still change (see [Stability](docs/STABILITY.md)). Upgrading from 0.4x? Read [Migrating to 1.0](docs/MIGRATING_TO_1.0.md). Found a bug? Please [file a GitHub issue](https://github.com/Dynatrace/dtctl/issues/new).
 
 **[Documentation](docs/README.md)** · **[Installation](docs/INSTALLATION.md)** · **[Quick Start](docs/QUICK_START.md)** · **[Command Reference](docs/COMMANDS.md)**
 
@@ -183,8 +183,13 @@ Full documentation lives in the repo's **[docs/](docs/README.md)** directory:
 - [Token Scopes](docs/TOKEN_SCOPES.md): Required API token scopes per safety level
 - [Server Mode](docs/SERVE.md): Running dtctl as a server, the execute API, and embedding `pkg/engine`
 - [Stability](docs/STABILITY.md): What `stable`, `experimental`, and `development` promise, and how to pin a floor
+- [Migrating to 1.0](docs/MIGRATING_TO_1.0.md): Renamed and removed flags and commands, and changed defaults, for users of 0.4x releases
 
 Resource-specific guides: [API Discovery](docs/resources/api-discovery.md) · [DQL Queries](docs/resources/dql-queries.md) · [Workflows](docs/resources/workflows.md) · [Dashboards](docs/resources/dashboards-notebooks.md) · [SLOs](docs/resources/slos.md) · [Settings](docs/resources/settings-api.md) · [Extensions](docs/resources/extensions.md) · [Analyzers](docs/resources/analyzers.md) · [CoPilot](docs/resources/copilot.md) · [and more...](docs/QUICK_START.md)
+
+## Versioning
+
+dtctl follows [Semantic Versioning](https://semver.org/) from 1.0: breaking changes to `stable` surface ship only in a major release. `experimental` and `development` surface is not covered and may change in any release. The Go SDK (`sdk/`) is versioned in lockstep with the CLI. Only the latest release is supported: there are no backports, and fixes ship in the next release.
 
 ## Contributing
 
