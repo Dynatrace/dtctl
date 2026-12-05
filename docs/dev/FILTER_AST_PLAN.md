@@ -253,7 +253,7 @@ This keeps conversion centralized in the handler. No changes needed in `cmd/` fi
 
 **`docs/site/_docs/segments.md`** (that page now lives at
 [../resources/filter-segments.md](../resources/filter-segments.md) -- `docs/site/`
-is retired and holds only redirect stubs):
+has been removed):
 - No changes needed to YAML examples (they already show DQL, which is correct).
 - Add a brief note under the `filter` field description: "dtctl automatically converts DQL filter expressions to the API's internal format."
 

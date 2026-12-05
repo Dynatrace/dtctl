@@ -32,8 +32,7 @@
 
 ## GitHub Pages
 
-GitHub Pages URLs do not redirect on transfer. The only remaining reference to
-`dynatrace-oss.github.io` is `docs/site/_config.yml`, the redirect-stub site that
-keeps pre-move links such as `/dtctl/docs/<slug>/` resolving. It must stay up
-until those links are retired, and the Pages shutdown is ordered **after** the
-transfer.
+GitHub Pages URLs do not redirect on transfer, so every pre-move
+`dynatrace-oss.github.io/dtctl/...` link returns 404. The redirect-stub site in
+`docs/site/` would only have served `dynatrace.github.io/dtctl/`, which nothing
+links to, so it was removed instead of moved.

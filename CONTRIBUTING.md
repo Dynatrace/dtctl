@@ -450,14 +450,11 @@ and anchors. It runs on every PR that touches `docs/**`. If a doc deliberately
 shows a command the CLI rejects ("these commands have been removed"), mark it
 with `<!-- prose-check:ignore -->`.
 
-### The retired documentation site
+### No documentation website
 
-`docs/site/` was a Jekyll site published to GitHub Pages. It is retired: the
-pages there are now redirect stubs that keep old URLs (including ones published
-on docs.dynatrace.com) resolving to `docs/`. Do not add content to
-`docs/site/` -- `make docs-check` fails on any page there that is not a stub.
-To add or change documentation, edit `docs/` and, if the page is new, add a
-redirect stub only if an old published URL needs to point at it.
+The documentation lives in `docs/` and is read on GitHub; docs.dynatrace.com
+links to it. The former GitHub Pages site (`docs/site/`) was removed before
+1.0. Do not add one back.
 
 ## Getting Help
 

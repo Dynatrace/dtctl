@@ -146,9 +146,8 @@ Is the change properly documented for users and contributors?
 
 ### 6. Documentation checks
 
-There is no documentation website: `docs/site/` is retired and holds only
-redirect stubs that keep previously published URLs resolving to `docs/`. A PR
-that adds a page under `docs/site/_docs/` is wrong.
+There is no documentation website: `docs/site/` was removed. A PR that adds
+a Pages site or a `docs/site/` page is wrong; the docs live in `docs/`.
 
 **Check:**
 - **Generated blocks untouched by hand**: no edits inside `<!-- GENERATED:x:start/end -->`. If the catalog changed, `make docs-generate` was run and its output committed.
