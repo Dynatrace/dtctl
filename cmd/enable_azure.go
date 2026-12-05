@@ -30,9 +30,8 @@ var enableAzureMonitoringCmd = newEnableAzureMonitoringCmd()
 func newEnableAzureMonitoringCmd() *cobra.Command {
 	var enableAzureMonitoringApplicationID string
 	var enableAzureMonitoringDirectoryID string
-	var enableAzureMonitoringName string
 	c := &cobra.Command{
-		Use:     "monitoring [id-or-name]",
+		Use:     "monitoring <id-or-name>",
 		Aliases: []string{"monitoring-config"},
 		Short:   "Enable Azure monitoring configuration",
 		Long: `Enable an Azure monitoring configuration by optionally updating the linked connection
@@ -46,21 +45,10 @@ Examples:
   dtctl enable azure monitoring "my-azure-monitoring" --directory-id "$TENANT_ID" --application-id "$CLIENT_ID"
   dtctl enable azure monitoring <id> --directory-id "$TENANT_ID" --application-id "$CLIENT_ID"
   dtctl enable azure monitoring "my-azure-monitoring"`,
-		Args: maximumNArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
-				return err
-			}
-			// Early flag validation — before any auth/network calls
-			if len(args) == 0 && enableAzureMonitoringName == "" {
-				return fmt.Errorf("provide the monitoring config ID or name as an argument")
-			}
-
 			if dryRun(cmdContext(cmd)) {
-				name := enableAzureMonitoringName
-				if len(args) > 0 {
-					name = args[0]
-				}
+				name := args[0]
 				report := newDryRunReport(cmd).OnStderr().
 					Linef("Dry run: would resolve Azure monitoring config %q", name).
 					Detail("monitoring_config", "%s", name)
@@ -87,21 +75,14 @@ Examples:
 			monitoringHandler := azuremonitoringconfig.NewHandler(c)
 			connectionHandler := azureconnection.NewHandler(c)
 
-			// Resolve monitoring config by ID arg or --name flag
+			// Resolve monitoring config by ID or name
 			var existing *azuremonitoringconfig.AzureMonitoringConfig
-			if len(args) > 0 {
-				identifier := args[0]
-				existing, err = monitoringHandler.FindByName(identifier)
+			identifier := args[0]
+			existing, err = monitoringHandler.FindByName(identifier)
+			if err != nil {
+				existing, err = monitoringHandler.Get(identifier)
 				if err != nil {
-					existing, err = monitoringHandler.Get(identifier)
-					if err != nil {
-						return fmt.Errorf("azure monitoring config %q not found by name or ID", identifier)
-					}
-				}
-			} else {
-				existing, err = monitoringHandler.FindByName(enableAzureMonitoringName)
-				if err != nil {
-					return err
+					return fmt.Errorf("azure monitoring config %q not found by name or ID", identifier)
 				}
 			}
 
@@ -184,8 +165,6 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().StringVar(&enableAzureMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
-	stability.DeprecateFlag(c, "name", monitoringNameSelectorDeprecation)
 	c.Flags().StringVar(&enableAzureMonitoringDirectoryID, "directory-id", "", "Directory (tenant) ID to set on the linked connection (optional)")
 	c.Flags().StringVar(&enableAzureMonitoringApplicationID, "application-id", "", "Application (client) ID to set on the linked connection (optional)")
 	stability.MarkFlag(c, "directory-id", stability.Experimental, cloudFlagsKebabSince)

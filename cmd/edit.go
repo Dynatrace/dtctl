@@ -71,7 +71,7 @@ Supported resources:
   dtctl edit settings <object-id>
 
   # Edit an AWS monitoring configuration
-  dtctl edit aws monitoring --name "my-aws-monitoring"
+  dtctl edit aws monitoring "my-aws-monitoring"
 
   # Edit an Azure monitoring configuration by ID
   dtctl edit azure monitoring <id>`,

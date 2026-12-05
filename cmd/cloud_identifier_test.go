@@ -10,12 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Dynatrace/dtctl/pkg/client"
 	"github.com/Dynatrace/dtctl/pkg/resources/gcpconnection"
-	"github.com/Dynatrace/dtctl/pkg/stability"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
@@ -224,7 +222,8 @@ func TestDescribeCloudConnectionAcceptsName(t *testing.T) {
 }
 
 // TestCloudNameSelectorRemoved: on the commands where --name only selected the
-// object, it is gone and the error names the positional form instead (#848).
+// object, it is gone and the error names the positional form instead (#848,
+// and #869 for the stable monitoring commands that deprecated it first).
 func TestCloudNameSelectorRemoved(t *testing.T) {
 	cases := [][]string{
 		{"update", "aws", "connection", "--name", "c", "--role-arn", "arn:aws:iam::123456789012:role/r"},
@@ -232,9 +231,20 @@ func TestCloudNameSelectorRemoved(t *testing.T) {
 		{"update", "gcp", "connection", "--name", "c", "--service-account-id", "a@example.invalid"},
 		{"update", "azure", "monitoring", "--name", "c", "--locations", "eastus"},
 		{"update", "gcp", "monitoring", "--name", "c", "--locations", "all"},
+		// Removed before 1.0 after a deprecation in 0.48.0 (#869).
+		{"update", "aws", "monitoring", "--name", "c", "--regions", "us-east-1"},
+		{"enable", "aws", "monitoring", "--name", "c"},
+		{"enable", "azure", "monitoring", "--name", "c"},
+		{"enable", "gcp", "monitoring", "--name", "c"},
+		{"disable", "aws", "monitoring", "--name", "c"},
+		{"disable", "azure", "monitoring", "--name", "c"},
+		{"disable", "gcp", "monitoring", "--name", "c"},
+		{"edit", "aws", "monitoring", "--name", "c"},
+		{"edit", "azure", "monitoring", "--name", "c"},
+		{"edit", "gcp", "monitoring", "--name", "c"},
 	}
 	for _, args := range cases {
-		t.Run(args[1]+" "+args[2], func(t *testing.T) {
+		t.Run(strings.Join(args[:3], " "), func(t *testing.T) {
 			isolatedConfig(t, "contexts: []\n")
 			var stderr bytes.Buffer
 			code := Run(append(args, "--no-agent"), RunOptions{Stderr: &stderr})
@@ -242,29 +252,5 @@ func TestCloudNameSelectorRemoved(t *testing.T) {
 			require.Contains(t, stderr.String(),
 				"unknown flag: --name (select by argument instead: dtctl "+args[0]+" "+args[1]+" "+args[2]+" <id-or-name>)")
 		})
-	}
-}
-
-// TestCloudNameSelectorDeprecatedOnStableCommands: where the command is
-// stable, --name keeps working through a deprecation cycle instead (#848).
-func TestCloudNameSelectorDeprecatedOnStableCommands(t *testing.T) {
-	for path, cmd := range map[string]*cobra.Command{
-		"update aws monitoring":    updateAWSMonitoringConfigCmd,
-		"enable aws monitoring":    enableAWSMonitoringCmd,
-		"enable azure monitoring":  enableAzureMonitoringCmd,
-		"enable gcp monitoring":    enableGCPMonitoringCmd,
-		"disable aws monitoring":   disableAWSMonitoringCmd,
-		"disable azure monitoring": disableAzureMonitoringCmd,
-		"disable gcp monitoring":   disableGCPMonitoringCmd,
-		"edit aws monitoring":      editAWSMonitoringCmd,
-		"edit azure monitoring":    editAzureMonitoringCmd,
-		"edit gcp monitoring":      editGCPMonitoringCmd,
-	} {
-		f := cmd.Flags().Lookup("name")
-		require.NotNil(t, f, path)
-		require.Equal(t, "since 0.48.0, removal planned in 0.50.0; use positional <id-or-name> instead", f.Deprecated, path)
-		d, ok := stability.FlagDeprecationOf(f)
-		require.True(t, ok, path)
-		require.Equal(t, monitoringNameSelectorDeprecation, d, path)
 	}
 }

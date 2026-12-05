@@ -160,7 +160,7 @@ Examples:
 			}
 
 			output.FprintSuccess(currentStderr(cmdContext(cmd)), "AWS monitoring config created (disabled): %s", created.ObjectID)
-			output.FprintInfo(currentStderr(cmdContext(cmd)), "Run 'dtctl enable aws monitoring --name %q' to enable it", createAWSMonitoringConfigName)
+			output.FprintInfo(currentStderr(cmdContext(cmd)), "Run 'dtctl enable aws monitoring %s' to enable it", created.ObjectID)
 			return nil
 		},
 	}

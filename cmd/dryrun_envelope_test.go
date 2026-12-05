@@ -148,7 +148,7 @@ func TestCloudMonitoringToggleDryRuns(t *testing.T) {
 		details map[string]string
 	}{
 		{
-			argv: []string{"enable", "aws", "monitoring", "--name", "mon-1", "--role-arn", "arn:aws:iam::123456789012:role/r"},
+			argv: []string{"enable", "aws", "monitoring", "mon-1", "--role-arn", "arn:aws:iam::123456789012:role/r"},
 			verb: "enable",
 			human: "Dry run: would resolve AWS monitoring config \"mon-1\"\n" +
 				"Dry run: would update linked AWS connection roleArn=\"arn:aws:iam::123456789012:role/r\"\n" +
@@ -164,7 +164,7 @@ func TestCloudMonitoringToggleDryRuns(t *testing.T) {
 			details: map[string]string{"monitoring_config": "mon-1", "service_account_id": "sa@example.invalid"},
 		},
 		{
-			argv: []string{"enable", "azure", "monitoring", "--name", "mon-1", "--directory-id", "dir-1", "--application-id", "app-1"},
+			argv: []string{"enable", "azure", "monitoring", "mon-1", "--directory-id", "dir-1", "--application-id", "app-1"},
 			verb: "enable",
 			human: "Dry run: would resolve Azure monitoring config \"mon-1\"\n" +
 				"Dry run: would update linked Azure connection directoryId=\"dir-1\" applicationId=\"app-1\"\n" +
@@ -172,7 +172,7 @@ func TestCloudMonitoringToggleDryRuns(t *testing.T) {
 			details: map[string]string{"monitoring_config": "mon-1", "directory_id": "dir-1", "application_id": "app-1"},
 		},
 		{
-			argv: []string{"disable", "aws", "monitoring", "--name", "mon-1"},
+			argv: []string{"disable", "aws", "monitoring", "mon-1"},
 			verb: "disable",
 			human: "Dry run: would resolve AWS monitoring config \"mon-1\"\n" +
 				"Dry run: would disable monitoring config and all credentials\n",
@@ -186,7 +186,7 @@ func TestCloudMonitoringToggleDryRuns(t *testing.T) {
 			details: map[string]string{"monitoring_config": "mon-1"},
 		},
 		{
-			argv: []string{"disable", "azure", "monitoring", "--name", "mon-1"},
+			argv: []string{"disable", "azure", "monitoring", "mon-1"},
 			verb: "disable",
 			human: "Dry run: would resolve Azure monitoring config \"mon-1\"\n" +
 				"Dry run: would disable monitoring config and all credentials\n",

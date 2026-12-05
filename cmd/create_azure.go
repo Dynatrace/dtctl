@@ -216,7 +216,7 @@ Examples:
 			}
 
 			output.FprintSuccess(currentStderr(cmdContext(cmd)), "Azure monitoring config created (disabled): %s", created.ObjectID)
-			output.FprintInfo(currentStderr(cmdContext(cmd)), "Run 'dtctl enable azure monitoring --name %q' to enable it", createAzureMonitoringConfigName)
+			output.FprintInfo(currentStderr(cmdContext(cmd)), "Run 'dtctl enable azure monitoring %s' to enable it", created.ObjectID)
 			return nil
 		},
 	}

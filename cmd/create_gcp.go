@@ -231,7 +231,7 @@ Examples:
 			}
 
 			output.FprintSuccess(currentStderr(cmdContext(cmd)), "GCP monitoring config created (disabled): %s", created.ObjectID)
-			output.FprintInfo(currentStderr(cmdContext(cmd)), "Run 'dtctl enable gcp monitoring --name %q' to enable it", createGCPMonitoringConfigName)
+			output.FprintInfo(currentStderr(cmdContext(cmd)), "Run 'dtctl enable gcp monitoring %s' to enable it", created.ObjectID)
 			return nil
 		},
 	}

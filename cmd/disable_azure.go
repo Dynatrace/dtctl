@@ -27,9 +27,8 @@ func newDisableAzureProviderCmd() *cobra.Command {
 var disableAzureMonitoringCmd = newDisableAzureMonitoringCmd()
 
 func newDisableAzureMonitoringCmd() *cobra.Command {
-	var disableAzureMonitoringName string
 	c := &cobra.Command{
-		Use:     "monitoring [id-or-name]",
+		Use:     "monitoring <id-or-name>",
 		Aliases: []string{"monitoring-config"},
 		Short:   "Disable Azure monitoring configuration",
 		Long: `Disable an Azure monitoring configuration by setting it and all its credentials
@@ -41,20 +40,11 @@ enabled flag is toggled off.
 Examples:
   dtctl disable azure monitoring "my-azure-monitoring"
   dtctl disable azure monitoring <id>`,
-		Args: maximumNArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
-				return err
-			}
-			if len(args) == 0 && disableAzureMonitoringName == "" {
-				return fmt.Errorf("provide the monitoring config ID or name as an argument")
-			}
 
 			if dryRun(cmdContext(cmd)) {
-				name := disableAzureMonitoringName
-				if len(args) > 0 {
-					name = args[0]
-				}
+				name := args[0]
 				return newDryRunReport(cmd).OnStderr().
 					Linef("Dry run: would resolve Azure monitoring config %q", name).
 					Detail("monitoring_config", "%s", name).
@@ -70,19 +60,12 @@ Examples:
 			monitoringHandler := azuremonitoringconfig.NewHandler(c)
 
 			var existing *azuremonitoringconfig.AzureMonitoringConfig
-			if len(args) > 0 {
-				identifier := args[0]
-				existing, err = monitoringHandler.FindByName(identifier)
+			identifier := args[0]
+			existing, err = monitoringHandler.FindByName(identifier)
+			if err != nil {
+				existing, err = monitoringHandler.Get(identifier)
 				if err != nil {
-					existing, err = monitoringHandler.Get(identifier)
-					if err != nil {
-						return fmt.Errorf("azure monitoring config %q not found by name or ID", identifier)
-					}
-				}
-			} else {
-				existing, err = monitoringHandler.FindByName(disableAzureMonitoringName)
-				if err != nil {
-					return err
+					return fmt.Errorf("azure monitoring config %q not found by name or ID", identifier)
 				}
 			}
 
@@ -113,8 +96,6 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().StringVar(&disableAzureMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
-	stability.DeprecateFlag(c, "name", monitoringNameSelectorDeprecation)
 	stability.MarkStable(c)
 	return c
 }
