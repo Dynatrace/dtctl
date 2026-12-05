@@ -36,6 +36,21 @@ type QueryWaiter struct {
 	config   WaitConfig
 }
 
+// FailureReason says why a wait ended without its condition being met. The
+// command maps it to the documented exit code, so the waiter and the command
+// share these constants rather than matching strings.
+type FailureReason string
+
+const (
+	// FailureTimeout: the timeout ended the wait, during the initial delay, an
+	// attempt or the pause between attempts.
+	FailureTimeout FailureReason = "timeout"
+	// FailureMaxAttempts: every allowed attempt ran without meeting the condition.
+	FailureMaxAttempts FailureReason = "max attempts exceeded"
+	// FailureQueryError: the query failed in a way a retry cannot fix.
+	FailureQueryError FailureReason = "query error"
+)
+
 // Result contains the result of a wait operation
 type Result struct {
 	Success       bool
@@ -43,7 +58,38 @@ type Result struct {
 	Elapsed       time.Duration
 	RecordCount   int64
 	Records       []map[string]any
-	FailureReason string
+	FailureReason FailureReason
+	// PartialCause is set when the last completed attempt returned a result
+	// that a limit cut short (one of the exec.Partial* causes). Its count was
+	// a lower bound, so it could not settle the condition.
+	PartialCause string
+}
+
+// partialCause returns the first truncation cause the response's
+// notifications report, or "" for a complete result.
+func partialCause(result *exec.DQLQueryResponse) string {
+	for _, n := range result.GetNotifications() {
+		if cause := exec.PartialCause(n); cause != "" {
+			return cause
+		}
+	}
+	return ""
+}
+
+// DescribePartialCause names a truncation cause for progress and failure
+// output.
+func DescribePartialCause(cause string) string {
+	switch cause {
+	case exec.PartialScanLimit:
+		return "the scan limit stopped the scan early"
+	case exec.PartialResultLimit:
+		return "the result was truncated to the record/byte limit"
+	case exec.PartialTimeout:
+		return "the fetch timed out"
+	case exec.PartialConsumption:
+		return "the query hit a consumption limit"
+	}
+	return "the result was cut short (" + cause + ")"
 }
 
 // NewQueryWaiter creates a new query waiter
@@ -95,29 +141,39 @@ func (w *QueryWaiter) Wait(ctx context.Context) (*Result, error) {
 		select {
 		case <-time.After(w.config.Backoff.InitialDelay):
 		case <-ctx.Done():
+			// The same failure as a timeout that ends during an attempt, and
+			// the same exit code: the timeout covers the initial delay too.
+			elapsed := time.Since(startTime)
+			if !w.config.Quiet {
+				fmt.Fprintf(w.config.ProgressOut, "\nTimeout reached during initial delay\n")
+				fmt.Fprintf(w.config.ProgressOut, "Elapsed: %s\n", elapsed.Round(100*time.Millisecond))
+			}
 			return &Result{
 				Success:       false,
 				Attempts:      0,
-				Elapsed:       time.Since(startTime),
-				FailureReason: "timeout during initial delay",
+				Elapsed:       elapsed,
+				FailureReason: FailureTimeout,
 			}, ctx.Err()
 		}
 	}
 
 	attempt := 0
+	lastPartial := "" // truncation cause of the last completed attempt
 	for {
 		// Check max attempts
 		if w.config.MaxAttempts > 0 && attempt >= w.config.MaxAttempts {
 			elapsed := time.Since(startTime)
 			if !w.config.Quiet {
 				fmt.Fprintf(w.config.ProgressOut, "\nMax attempts (%d) exceeded\n", w.config.MaxAttempts)
+				w.printPartialNote(lastPartial)
 				fmt.Fprintf(w.config.ProgressOut, "Elapsed: %s\n", elapsed.Round(100*time.Millisecond))
 			}
 			return &Result{
 				Success:       false,
 				Attempts:      attempt,
 				Elapsed:       elapsed,
-				FailureReason: "max attempts exceeded",
+				FailureReason: FailureMaxAttempts,
+				PartialCause:  lastPartial,
 			}, nil
 		}
 
@@ -138,22 +194,17 @@ func (w *QueryWaiter) Wait(ctx context.Context) (*Result, error) {
 		// Bound to ctx, so the --timeout deadline (or an embedding caller going
 		// away) cancels the in-flight query instead of only the next attempt.
 		result, err := w.executor.ExecuteQueryWithContext(ctx, w.config.Query, w.config.QueryOptions)
-		if err == nil && result == nil {
-			// ExecuteQueryWithContext reports a cancelled context as (nil, nil).
-			err = context.Canceled
-			if ctxErr := ctx.Err(); ctxErr != nil {
-				err = ctxErr
-			}
-		}
 		if err != nil {
 			// Query execution error - retry unless context cancelled
 			if ctx.Err() != nil {
 				elapsed := time.Since(startTime)
+				w.printTimeout(lastPartial, elapsed)
 				return &Result{
 					Success:       false,
 					Attempts:      attempt + 1,
 					Elapsed:       elapsed,
-					FailureReason: "timeout",
+					FailureReason: FailureTimeout,
+					PartialCause:  lastPartial,
 				}, ctx.Err()
 			}
 
@@ -169,7 +220,7 @@ func (w *QueryWaiter) Wait(ctx context.Context) (*Result, error) {
 					Success:       false,
 					Attempts:      attempt + 1,
 					Elapsed:       elapsed,
-					FailureReason: "query error",
+					FailureReason: FailureQueryError,
 				}, nil
 			}
 
@@ -191,8 +242,20 @@ func (w *QueryWaiter) Wait(ctx context.Context) (*Result, error) {
 				fmt.Fprintf(w.config.ProgressOut, "  Result: %d record(s)\n", recordCount)
 			}
 
+			// A result that a limit cut short holds only part of the records
+			// the query matches, so its count is a lower bound. It settles a
+			// condition only if every larger count would meet it too (any,
+			// count-gte, count-gt); for none or an upper bound, the rows the
+			// scan never read could contradict it, so the attempt is retried.
+			cause := partialCause(result)
+			lastPartial = cause
+			if cause != "" && w.config.Verbose {
+				fmt.Fprintf(w.config.ProgressOut, "  Result is partial: %s\n", DescribePartialCause(cause))
+			}
+			conclusive := cause == "" || w.config.Condition.HoldsForLowerBound()
+
 			// Evaluate condition
-			if w.config.Condition.Evaluate(recordCount) {
+			if conclusive && w.config.Condition.Evaluate(recordCount) {
 				elapsed := time.Since(startTime)
 				if !w.config.Quiet {
 					if w.config.Verbose {
@@ -218,7 +281,11 @@ func (w *QueryWaiter) Wait(ctx context.Context) (*Result, error) {
 
 			// Condition not met - continue retrying
 			if w.config.Verbose {
-				fmt.Fprintf(w.config.ProgressOut, "  Condition not met")
+				if !conclusive {
+					fmt.Fprintf(w.config.ProgressOut, "  Not conclusive: the result is partial")
+				} else {
+					fmt.Fprintf(w.config.ProgressOut, "  Condition not met")
+				}
 			} else if !w.config.Quiet {
 				recordStr := "records"
 				if recordCount == 1 {
@@ -226,6 +293,9 @@ func (w *QueryWaiter) Wait(ctx context.Context) (*Result, error) {
 				}
 				fmt.Fprintf(w.config.ProgressOut, "Attempt %d/%s: %d %s found",
 					attempt+1, attemptsDisplay, recordCount, recordStr)
+				if cause != "" {
+					fmt.Fprintf(w.config.ProgressOut, " (partial: %s)", DescribePartialCause(cause))
+				}
 			}
 		}
 
@@ -245,20 +315,55 @@ func (w *QueryWaiter) Wait(ctx context.Context) (*Result, error) {
 			// Continue to next attempt
 		case <-ctx.Done():
 			elapsed := time.Since(startTime)
-			if !w.config.Quiet {
-				fmt.Fprintf(w.config.ProgressOut, "\nTimeout reached\n")
-				fmt.Fprintf(w.config.ProgressOut, "Elapsed: %s\n", elapsed.Round(100*time.Millisecond))
-			}
+			w.printTimeout(lastPartial, elapsed)
 			return &Result{
 				Success:       false,
 				Attempts:      attempt + 1,
 				Elapsed:       elapsed,
-				FailureReason: "timeout",
+				FailureReason: FailureTimeout,
+				PartialCause:  lastPartial,
 			}, ctx.Err()
 		}
 
 		attempt++
 	}
+}
+
+// printTimeout reports a timeout that ended the wait, during an attempt or
+// between attempts, with the partial-result note when the last attempt's
+// result was cut short.
+func (w *QueryWaiter) printTimeout(lastPartial string, elapsed time.Duration) {
+	if w.config.Quiet {
+		return
+	}
+	fmt.Fprintf(w.config.ProgressOut, "\nTimeout reached\n")
+	w.printPartialNote(lastPartial)
+	fmt.Fprintf(w.config.ProgressOut, "Elapsed: %s\n", elapsed.Round(100*time.Millisecond))
+}
+
+// printPartialNote explains, on a failed wait, that the last attempt's result
+// was cut short and so could not settle the condition.
+func (w *QueryWaiter) printPartialNote(cause string) {
+	if cause == "" {
+		return
+	}
+	fmt.Fprintf(w.config.ProgressOut, "Last result was partial (%s); its count could not settle '%s'. %s\n",
+		DescribePartialCause(cause), w.config.Condition.String(), PartialRemedy(cause))
+}
+
+// PartialRemedy names what lets the query read its whole timeframe.
+func PartialRemedy(cause string) string {
+	switch cause {
+	case exec.PartialScanLimit:
+		return "Narrow the timeframe or filters, or raise --default-scan-limit-gbytes."
+	case exec.PartialResultLimit:
+		return "Aggregate in DQL (| summarize count()), or raise --max-result-records / --max-result-bytes."
+	case exec.PartialTimeout:
+		return "Narrow the timeframe or filters, or raise --fetch-timeout-seconds."
+	case exec.PartialConsumption:
+		return "Narrow the timeframe or filters."
+	}
+	return ""
 }
 
 // isPermanentQueryError reports whether a query execution error is permanent —

@@ -70,6 +70,7 @@ Error codes are stable identifiers that agents can match on programmatically:
 | `timeout` | The operation timed out client-side | Narrow the request (timeframe, limit) and retry |
 | `query_failed` | The query ended in state `FAILED` | Don't retry unchanged; fix the query |
 | `query_cancelled` | The query was cancelled on the server | Retry if the cancellation was not intended |
+| `cancelled` | The query was cancelled on the client before it finished (Ctrl-C, or the embedding host went away); a client-side deadline is reported as `timeout` | Retry if the cancellation was not intended |
 | `result_expired` | The query result expired, was consumed, or was cancelled before it was fetched (HTTP 410) | Run the same query again |
 | `unknown_query_state` | The query reported a state this dtctl does not know, or never left it before the poll deadline | Upgrade dtctl; re-run if the query was simply slow |
 | `function_error` | The code you submitted to `exec function` failed | Fix the code; don't retry unchanged |

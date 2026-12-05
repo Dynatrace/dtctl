@@ -1207,6 +1207,31 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 		return queryStateErrorDetail(err, stateErr.State)
 	}
 
+	// waitPartialError — wait query failed while its results were cut short.
+	var waitPartial *waitPartialError
+	if errors.As(err, &waitPartial) {
+		return waitPartial.detail()
+	}
+
+	// exec.QueryInterruptedError — the query's own context ended before the
+	// query finished (Ctrl-C, a deadline, a host that went away). Distinct from
+	// query_cancelled, which the server reports.
+	var interrupted *exec.QueryInterruptedError
+	if errors.As(err, &interrupted) {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return &output.ErrorDetail{
+				Code:        "timeout",
+				Message:     err.Error(),
+				Suggestions: []string{"the query ran out of time on the client: narrow the timeframe or add filters, then run it again"},
+			}
+		}
+		return &output.ErrorDetail{
+			Code:        "cancelled",
+			Message:     err.Error(),
+			Suggestions: []string{"the query was cancelled on the client before it finished: run it again if that was not intended"},
+		}
+	}
+
 	// suggest.CommandError — unknown command with "did you mean?" suggestions
 	var cmdErr *suggest.CommandError
 	if errors.As(err, &cmdErr) {

@@ -107,9 +107,7 @@ func TestDQLExecutor_SIGINT_CancelsBackendQuery(t *testing.T) {
 
 	select {
 	case o := <-done:
-		if o.err != nil {
-			t.Fatalf("expected nil error after SIGINT cancellation, got: %v", o.err)
-		}
+		requireInterrupted(t, o.err, context.Canceled)
 		if o.result != nil {
 			t.Errorf("expected nil result after SIGINT cancellation, got: %+v", o.result)
 		}

@@ -35,7 +35,7 @@ These commands take dtctl's **global flags** (`-o/--output`, `--context`, `--jq`
 | Safety level | Scopes |
 | --- | --- |
 | delete | `dev-obs:breakpoints:set` |
-| read | `dev-obs:breakpoints:set` |
+| read | `dev-obs:breakpoints:set`, `storage:application.snapshots:read` |
 | write | `dev-obs:breakpoints:set` |
 <!-- GENERATED:live-debugger:end -->
 

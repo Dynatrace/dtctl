@@ -2135,9 +2135,7 @@ func TestDQLExecutor_CancelDuringPoll(t *testing.T) {
 	}()
 
 	result, err := executor.ExecuteQueryWithContext(ctx, "fetch logs", DQLExecuteOptions{})
-	if err != nil {
-		t.Fatalf("expected nil error on cancellation (clean exit), got: %v", err)
-	}
+	requireInterrupted(t, err, context.Canceled)
 	if result != nil {
 		t.Errorf("expected nil result on cancellation, got: %+v", result)
 	}
@@ -2218,9 +2216,7 @@ func TestDQLExecutor_CancelWhilePollInFlight(t *testing.T) {
 	close(releasePoll)
 
 	o := <-done
-	if o.err != nil {
-		t.Fatalf("expected nil error after in-flight cancellation, got: %v", o.err)
-	}
+	requireInterrupted(t, o.err, context.Canceled)
 	if o.result != nil {
 		t.Errorf("expected nil result after cancellation, got: %+v", o.result)
 	}
@@ -2311,7 +2307,7 @@ func TestDQLExecutor_CancelQuery_EmptyToken(t *testing.T) {
 // TestDQLExecutor_CancelAfterExecute verifies the code path where ctx is cancelled
 // after the initial query:execute POST returns (and a requestToken is available) but
 // before any poll request is sent.  ExecuteQueryWithContext must call query:cancel with
-// the correct token and return (nil, nil).
+// the correct token and return a *QueryInterruptedError.
 func TestDQLExecutor_CancelAfterExecute(t *testing.T) {
 	cancelCalled := false
 	cancelToken := ""
@@ -2354,9 +2350,7 @@ func TestDQLExecutor_CancelAfterExecute(t *testing.T) {
 
 	executor := NewDQLExecutor(c)
 	result, err := executor.ExecuteQueryWithContext(ctx, "fetch logs", DQLExecuteOptions{})
-	if err != nil {
-		t.Fatalf("expected nil error on post-execute cancellation, got: %v", err)
-	}
+	requireInterrupted(t, err, context.Canceled)
 	if result != nil {
 		t.Errorf("expected nil result on cancellation, got: %+v", result)
 	}
@@ -3280,4 +3274,62 @@ func TestEnvelopeFormat_LeavesOtherInvocationsAlone(t *testing.T) {
 			t.Errorf("envelopeFormat(%+v) changed the options", opts)
 		}
 	}
+}
+
+// requireInterrupted asserts that a query its context ended reports an error
+// (#816): a *QueryInterruptedError that wraps the context's error, so the
+// command exits non-zero rather than reading as an empty result.
+func requireInterrupted(t *testing.T, err error, ctxErr error) {
+	t.Helper()
+	var interrupted *QueryInterruptedError
+	if !errors.As(err, &interrupted) {
+		t.Fatalf("expected a *QueryInterruptedError, got: %v", err)
+	}
+	if !errors.Is(err, ctxErr) {
+		t.Errorf("expected the error to wrap %v, got: %v", ctxErr, err)
+	}
+}
+
+// TestDQLExecutor_DeadlineIsAnError: a query whose deadline ends while it runs
+// fails with an error that wraps context.DeadlineExceeded (#816).
+func TestDQLExecutor_DeadlineIsAnError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/platform/storage/query/v1/query:execute":
+			select {
+			case <-r.Context().Done():
+			case <-time.After(2 * time.Second):
+			}
+			w.WriteHeader(http.StatusAccepted)
+			_, _ = w.Write([]byte(`{"state":"RUNNING","requestToken":"tok"}`))
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	}))
+	defer server.Close()
+
+	c, err := client.NewForTesting(server.URL, "test-token")
+	if err != nil {
+		t.Fatalf("failed to create client: %v", err)
+	}
+	var stderr bytes.Buffer
+	executor := NewDQLExecutor(c)
+	executor.stderr = &stderr
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	result, err := executor.ExecuteQueryWithContext(ctx, "fetch logs", DQLExecuteOptions{})
+	if result != nil {
+		t.Errorf("expected nil result, got: %+v", result)
+	}
+	requireInterrupted(t, err, context.DeadlineExceeded)
+	if !strings.Contains(err.Error(), "deadline") {
+		t.Errorf("message should name the deadline: %q", err.Error())
+	}
+
+	// ExecuteWithContext, the path `dtctl query` takes, returns it too.
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel2()
+	requireInterrupted(t, executor.ExecuteWithContext(ctx2, "fetch logs", DQLExecuteOptions{}), context.DeadlineExceeded)
 }

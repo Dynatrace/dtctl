@@ -201,7 +201,7 @@ type Result struct {
 // CLI-style in Result: exit code plus stdout/stderr. The one exception is an
 // Engine built with WithConcurrentExecution whose context ended while the
 // command ran: it returns the Result as produced together with the context's
-// error, whatever the exit code (a cancelled query exits 0).
+// error, whatever the exit code.
 func Execute(ctx context.Context, req Request) (*Result, error) {
 	return ExecuteWithLimits(ctx, req, DefaultLimits())
 }
@@ -449,8 +449,7 @@ func executeInner(ctx context.Context, req Request, limits Limits, adm *admissio
 
 	// The context is the invocation's only deadline. When it ended the run, say
 	// so, rather than leave the caller to infer it from whatever the command
-	// made of being cut off: a query reports "Query cancelled." and exits 0.
-	// The Result still comes back, since the command may have written before it
+	// made of being cut off. The Result still comes back, since the command may have written before it
 	// was cut off. Only a concurrent engine does this; the serialized one
 	// reports what the command returned, as it always has.
 	if opts.concurrent {

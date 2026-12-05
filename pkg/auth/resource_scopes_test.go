@@ -415,3 +415,21 @@ func TestScopesForResourcePluralAndDeleteFallback(t *testing.T) {
 		t.Errorf("ScopesForResource(unknown) = %v, want nil", got)
 	}
 }
+
+// TestSnapshotReadNeedsGrailScope: get snapshots queries the
+// application.snapshots Grail table, which the breakpoint scope does not open
+// (#814).
+func TestSnapshotReadNeedsGrailScope(t *testing.T) {
+	got := ScopesForResource("snapshots", AccessRead)
+	want := map[string]bool{"dev-obs:breakpoints:set": false, "storage:application.snapshots:read": false}
+	for _, s := range got {
+		if _, ok := want[s]; ok {
+			want[s] = true
+		}
+	}
+	for s, seen := range want {
+		if !seen {
+			t.Errorf("ScopesForResource(snapshots, read) = %v, missing %s", got, s)
+		}
+	}
+}

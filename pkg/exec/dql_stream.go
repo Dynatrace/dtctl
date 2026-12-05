@@ -242,9 +242,6 @@ func (e *DQLExecutor) executeStreaming(ctx context.Context, query string, opts D
 	if err != nil {
 		return err
 	}
-	if result == nil {
-		return nil // context was cancelled; message already printed to stderr
-	}
 	return col.finish(query, result, opts)
 }
 
