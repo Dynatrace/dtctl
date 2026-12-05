@@ -1,6 +1,6 @@
 # dtctl Implementation Status
 
-Last Updated: August 2026
+Last Updated: December 2026
 
 ## Overview
 
@@ -392,7 +392,9 @@ See [FUTURE_FEATURES.md](FUTURE_FEATURES.md) for the complete implementation pla
 - [x] Multi-platform binaries (Linux, macOS, Windows - AMD64/ARM64)
 - [x] GitHub Releases
 - [x] Homebrew tap
-- [ ] Container image
+- [x] Windows binaries Authenticode-signed (since v0.46.0)
+- [ ] macOS binaries notarized
+- [ ] Container image, GitHub Action, winget, native packages ([#430](https://github.com/Dynatrace/dtctl/issues/430))
 
 ### Testing
 - [x] Unit tests for core packages

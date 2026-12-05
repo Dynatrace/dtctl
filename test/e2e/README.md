@@ -259,8 +259,7 @@ test/
     ├── settings_test.go     # Settings lifecycle tests
     ├── slo_test.go         # SLO lifecycle and evaluation tests
     ├── edgeconnect_test.go  # EdgeConnect lifecycle tests
-    ├── README.md           # This file
-    └── TESTING_STATUS.md   # Test status and coverage details
+    └── README.md           # This file
 ```
 
 ## Best Practices

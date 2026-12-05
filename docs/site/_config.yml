@@ -7,7 +7,7 @@
 # that is not a redirect stub.
 title: dtctl
 description: "Your Dynatrace platform, one command away."
-url: "https://dynatrace-oss.github.io"
+url: "https://dynatrace.github.io"
 baseurl: "/dtctl"
 
 # The permalink is the contract: /dtctl/docs/<slug>/ must keep resolving.

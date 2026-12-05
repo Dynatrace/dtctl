@@ -72,7 +72,7 @@ dtctl version
 Expected output:
 
 ```
-dtctl version 0.x.x
+dtctl version X.Y.Z
 commit: abc1234
 built: 2025-01-01T00:00:00Z
 ```
@@ -401,10 +401,11 @@ If extracting to `Program Files` or another protected location, run PowerShell a
 
 ### Antivirus blocks dtctl.exe
 
-Some antivirus software may flag unsigned binaries. You can:
+`dtctl.exe` is Authenticode-signed by Dynatrace from v0.46.0 on. If antivirus software still blocks it:
 
-1. Verify the checksum matches the official release (see [Verify Download Integrity](#verify-download-integrity))
-2. Add an exclusion for `%LOCALAPPDATA%\dtctl\dtctl.exe` in your antivirus settings
+1. Check the signature: `Get-AuthenticodeSignature (Get-Command dtctl).Source` should report `Valid`. A missing or invalid signature means the binary is not an official release.
+2. Verify the checksum matches the official release (see [Verify Download Integrity](#verify-download-integrity)).
+3. If both check out, report the false positive to your antivirus vendor and [file an issue](https://github.com/Dynatrace/dtctl/issues/new) with the product name and the detection name.
 
 ### PowerShell execution policy blocks profile loading
 
