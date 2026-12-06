@@ -27,6 +27,22 @@ func spillProvenanceOf(query string, result *DQLQueryResponse, opts DQLExecuteOp
 	return sampled, canonical, tfStart, tfEnd, samplingRatio
 }
 
+// sidecarSegments copies the query's filter segments into the sidecar shape, so
+// a re-run suggestion can name them (#830). nil when the query ran without any.
+func sidecarSegments(refs []FilterSegmentRef) []output.SidecarSegment {
+	if len(refs) == 0 {
+		return nil
+	}
+	out := make([]output.SidecarSegment, len(refs))
+	for i, ref := range refs {
+		out[i].ID = ref.ID
+		for _, v := range ref.Variables {
+			out[i].Variables = append(out[i].Variables, output.SidecarSegmentVariable{Name: v.Name, Values: v.Values})
+		}
+	}
+	return out
+}
+
 // writeResultFile writes the full rows to targetPath atomically, then the
 // sidecar manifest (D34), then prunes the managed cache (D11). It returns the
 // data file's size. Only the data write can fail it: the sidecar and the prune
@@ -58,6 +74,7 @@ func writeResultFile(targetPath, format, query string, result *DQLQueryResponse,
 		TenantID:        opts.TenantID,
 		ContextName:     opts.ContextName,
 		Query:           query,
+		Segments:        sidecarSegments(opts.Segments),
 		Rows:            len(records),
 		Bytes:           written,
 		Created:         time.Now().UTC(),

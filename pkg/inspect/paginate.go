@@ -209,5 +209,5 @@ func wrapReadError(err error) error {
 	if ie, ok := err.(*Error); ok {
 		return ie
 	}
-	return errUnreadable("", "", err)
+	return errUnreadable("", requery{}, err)
 }
