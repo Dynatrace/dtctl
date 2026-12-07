@@ -34,7 +34,8 @@ a comma or spaces: 'city = "Paris, TX",Austin'.
   any type   exists  !exists
 
 Times (DATE_TIME values and --rollout): now, an offset (+30m, +2h, +1d, +2w,
-+1mo, +1y), RFC 3339 with a zone, or Unix seconds.`
++1mo, +1y), RFC 3339 with a zone, or Unix seconds. Every offset counts from
+when the command runs, not from the step before it.`
 
 // fmRuleArgHelp explains the <rule> argument of update and delete.
 const fmRuleArgHelp = `<rule> is a position from 1, as 'dtctl get fm feature-targeting' shows it, or
@@ -114,7 +115,7 @@ func printFMTargetingWrite(ctx context.Context, printer output.Printer, action, 
 		out.Position = &p
 	}
 	if ap := enrichAgent(printer, action, kind); ap != nil && !res.Changed {
-		ap.Context().Suggestions = append(ap.Context().Suggestions, "nothing changed: the stage already was what the command asked for")
+		ap.Context().Suggestions = append(ap.Context().Suggestions, "nothing changed: the stage already was what the command asked for; "+fmNothingSentNote)
 	}
 	return printer.Print(out)
 }
@@ -354,7 +355,7 @@ Examples:
 			ref := fullRuleRef(res.Position, res.RuleID)
 			msg := fmt.Sprintf("Updated %s in stage %s of feature %s", ref, ft.ReleaseStageKey, ft.FeatureKey)
 			if !res.Changed {
-				msg = fmt.Sprintf("Nothing to change: %s in stage %s of feature %s already is as requested", ref, ft.ReleaseStageKey, ft.FeatureKey)
+				msg = fmt.Sprintf("Nothing to change: %s in stage %s of feature %s already is as requested", ref, ft.ReleaseStageKey, ft.FeatureKey) + " (" + fmNothingSentNote + ")"
 			}
 			return printFMTargetingWrite(cmdContext(cmd), printer, "update", featuremanagement.KindFeatureTargetingRule, msg, res)
 		},
@@ -520,7 +521,7 @@ Examples:
 			ft := res.Targeting
 			msg := fmt.Sprintf("Turned targeting %s for feature %s in stage %s", state, ft.FeatureKey, ft.ReleaseStageKey)
 			if !res.Changed {
-				msg = fmt.Sprintf("Nothing to change: targeting of feature %s in stage %s is already %s", ft.FeatureKey, ft.ReleaseStageKey, state)
+				msg = fmt.Sprintf("Nothing to change: targeting of feature %s in stage %s is already %s", ft.FeatureKey, ft.ReleaseStageKey, state) + " (" + fmNothingSentNote + ")"
 			}
 			return printFMTargetingWrite(cmdContext(cmd), printer, verb, featuremanagement.KindFeatureTargeting, msg, res)
 		},
@@ -530,3 +531,9 @@ Examples:
 	c.Flags().StringVar(&version, "expected-version", "", fmExpectedVersionHelp)
 	return c
 }
+
+// fmNothingSentNote follows a "nothing to change" message. A write that finds
+// nothing to do sends no request, so it says nothing about whether the caller
+// may write there: a token without the scope, or a stage that needs a change
+// request, would only be refused by the write that was skipped.
+const fmNothingSentNote = "nothing was sent, so this does not confirm you may change it"
