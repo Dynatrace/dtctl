@@ -85,19 +85,25 @@ func TestDecorateCitation_CiteBuildsThePinnedLink(t *testing.T) {
 // A window named in the query text wins over the one the link carries. It is
 // pinned only when reading it again reads the same window: both ends literal.
 func TestQueryWindowIsFixed(t *testing.T) {
-	for dql, want := range map[string]bool{
-		"fetch logs | limit 1": true,
-		`fetch logs, from:"2026-01-01T08:00:00Z", to:"2026-01-01T10:00:00Z"`:        true,
-		`fetch logs, timeframe:"2026-01-01T08:00:00Z/2026-01-01T10:00:00Z"`:         true,
-		`fetch logs, from : "2026-01-01T08:00:00Z", to:"2026-01-01T10:00:00Z" // x`: true,
-		"fetch logs, from:now()-2h":                         false,
-		"fetch logs, from:-2h":                              false,
-		`fetch logs, from:"2026-01-01T08:00:00Z"`:           false, // open-ended: ends now
-		`fetch logs, from:"2026-01-01T08:00:00Z", to:now()`: false,
-		`fetch logs, from:toTimestamp("2026-01-01T08:00:00Z"), to:"2026-01-01T10:00:00Z"`: false, // not provably a literal
-		`fetch logs | filter content == "from:now()-2h"`:                                  true,  // inside a string
+	for _, tc := range []struct {
+		dql  string
+		want bool
+	}{
+		{"fetch logs | limit 1", true},
+		{`fetch logs, from:"2026-01-01T08:00:00Z", to:"2026-01-01T10:00:00Z"`, true},
+		{`fetch logs, timeframe:"2026-01-01T08:00:00Z/2026-01-01T10:00:00Z"`, true},
+		{`fetch logs, from : "2026-01-01T08:00:00Z", to:"2026-01-01T10:00:00Z" // x`, true},
+		// a window argument inside a string is not one
+		{`fetch logs | filter content == "from:now()-2h"`, true},
+		{"fetch logs, from:now()-2h", false},
+		{"fetch logs, from:-2h", false},
+		// open-ended: it ends now
+		{`fetch logs, from:"2026-01-01T08:00:00Z"`, false},
+		{`fetch logs, from:"2026-01-01T08:00:00Z", to:now()`, false},
+		// not provably a literal
+		{`fetch logs, from:toTimestamp("2026-01-01T08:00:00Z"), to:"2026-01-01T10:00:00Z"`, false},
 	} {
-		require.Equal(t, want, queryWindowIsFixed(dql), dql)
+		require.Equal(t, tc.want, queryWindowIsFixed(tc.dql), tc.dql)
 	}
 }
 
