@@ -76,6 +76,8 @@ Examples:
 		},
 	}
 	addFMHistoryFlags(c, opts)
+	// It reads the audit events from Grail and calls no other API.
+	markScopesDQL(c)
 	return c
 }
 
@@ -110,6 +112,8 @@ Examples:
 		},
 	}
 	addFMHistoryFlags(c, opts)
+	// It reads the audit events from Grail and calls no other API.
+	markScopesDQL(c)
 	return c
 }
 

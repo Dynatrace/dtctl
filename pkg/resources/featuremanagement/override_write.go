@@ -156,7 +156,7 @@ func (h *Handler) DeleteTargetingKeys(projectKey string) error {
 
 // TargetingKeyRow is one table row of the caller's targeting keys.
 type TargetingKeyRow struct {
-	TargetingKey string `table:"TARGETING_KEY"`
+	TargetingKey string `json:"targetingKey" table:"TARGETING_KEY"`
 }
 
 // TargetingKeyRows turns targeting keys into table rows.

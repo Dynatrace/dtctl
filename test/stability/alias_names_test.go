@@ -82,6 +82,7 @@ var aliasShapeExceptions = map[string]string{
 	"override self-targeting":                "the Feature Management app calls overrides self-targeting",
 	"overrides self-targeting":               "the Feature Management app calls overrides self-targeting",
 	"feature-targeting-rule targeting-rule":  "the rule noun without its feature- prefix",
+	"feature-targeting targeting":            "the stage's targeting, without the feature- prefix",
 	"feature-targeting-rule targeting-rules": "the rule noun without its feature- prefix",
 }
 

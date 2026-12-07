@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/prompt"
 )
 
 // fmNoChangeSuggestion tells an agent that a write found nothing to do.
@@ -48,7 +47,7 @@ func confirmFMDelete(ctx context.Context, yes bool, what string) (bool, error) {
 	if plainMode(ctx) || agentMode(ctx) {
 		return false, fmt.Errorf("deleting %s cannot be undone; pass -y to confirm", what)
 	}
-	if !prompt.ConfirmWith(currentStdin(ctx), currentStdout(ctx), fmt.Sprintf("Delete %s? This cannot be undone.", what)) {
+	if !confirm(ctx, fmt.Sprintf("Delete %s? This cannot be undone.", what)) {
 		output.FprintInfo(currentStderr(ctx), "Deletion cancelled")
 		return false, nil
 	}
