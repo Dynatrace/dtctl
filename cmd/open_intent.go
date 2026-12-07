@@ -38,7 +38,7 @@ Examples:
     --data trace_id=abc123,timestamp=2026-02-02T16:04:19.947000000Z
 
   # Generate from JSON file
-  dtctl open intent dynatrace.logs/view-log-entry --data-file payload.json
+  dtctl open intent dynatrace.logs/view_query --data-file payload.json
 
   # Generate and open in browser
   dtctl open intent dynatrace.distributedtracing/view-trace \\
@@ -103,8 +103,9 @@ Examples:
 				return err
 			}
 
-			// Print URL
-			fmt.Fprintln(currentStdout(cmdContext(cmd)), intentURL)
+			if err := printIntentURL(cmdContext(cmd), intentURL); err != nil {
+				return err
+			}
 
 			// Open in browser if requested
 			if openIntentBrowser {
@@ -122,6 +123,19 @@ Examples:
 	c.Flags().BoolVar(&openIntentBrowser, "browser", false, "open URL in browser")
 	stability.MarkStable(c)
 	return c
+}
+
+// printIntentURL writes the URL as a bare line, or in agent mode as the
+// envelope's result. A bare line there would be followed by the fallback
+// envelope with a null result: two documents on stdout, the URL in neither.
+func printIntentURL(ctx context.Context, intentURL string) error {
+	if agentMode(ctx) {
+		printer := newPrinterCtx(ctx)
+		enrichAgent(printer, "open", "intent")
+		return printer.Print(map[string]string{"url": intentURL})
+	}
+	_, err := fmt.Fprintln(currentStdout(ctx), intentURL)
+	return err
 }
 
 // openBrowser opens a URL in the default browser

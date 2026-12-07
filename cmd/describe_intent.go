@@ -33,7 +33,7 @@ Examples:
   dtctl describe intent dynatrace.distributedtracing/view-trace -o json
 
   # Output as YAML
-  dtctl describe intent dynatrace.logs/view-log-entry -o yaml
+  dtctl describe intent dynatrace.logs/view_query -o yaml
 `,
 		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

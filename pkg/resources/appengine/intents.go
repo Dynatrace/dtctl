@@ -193,8 +193,10 @@ func rankIntentMatches(intents []Intent, data map[string]interface{}) []IntentMa
 
 // GenerateIntentURL generates an intent URL for the given app, intent, and payload
 func (h *IntentHandler) GenerateIntentURL(appID, intentID string, payload map[string]interface{}) (string, error) {
-	// Get base URL from client
-	baseURL := h.client.BaseURL()
+	// A context URL saved with a trailing slash would otherwise yield
+	// "//ui/intent/...", which the environment answers with its home page
+	// instead of the intent.
+	baseURL := strings.TrimRight(h.client.BaseURL(), "/")
 
 	// Marshal payload to JSON
 	jsonPayload, err := json.Marshal(payload)
