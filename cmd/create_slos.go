@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -89,7 +90,7 @@ Examples:
 			output.FprintSuccess(currentStderr(cmdContext(cmd)), "SLO %q created", result.Name)
 			output.FprintInfo(currentStderr(cmdContext(cmd)), "  ID:   %s", result.ID)
 			output.FprintInfo(currentStderr(cmdContext(cmd)), "  Name: %s", result.Name)
-			output.FprintInfo(currentStderr(cmdContext(cmd)), "  URL:  %s/ui/apps/dynatrace.site.reliability/slos/%s", c.BaseURL(), result.ID)
+			output.FprintInfo(currentStderr(cmdContext(cmd)), "  URL:  %s/ui/apps/dynatrace.site.reliability/slos/%s", strings.TrimRight(c.BaseURL(), "/"), result.ID)
 			return nil
 		},
 	}

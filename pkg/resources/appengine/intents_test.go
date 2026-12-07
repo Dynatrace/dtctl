@@ -689,3 +689,26 @@ func TestRankIntentMatches_DeprecatedRanksBelow(t *testing.T) {
 		t.Errorf("order = %v, want %v", got, want)
 	}
 }
+
+// TestGenerateIntentURLDropsTrailingSlash: a context URL saved as
+// "https://host/" used to yield "https://host//ui/intent/...", which the
+// environment answers with its home page instead of the intent.
+func TestGenerateIntentURLDropsTrailingSlash(t *testing.T) {
+	const want = "https://example.apps.dynatrace.com/ui/intent/dynatrace.notebooks/view-query#"
+	for _, baseURL := range []string{
+		"https://example.apps.dynatrace.com",
+		"https://example.apps.dynatrace.com/",
+	} {
+		c, err := client.NewForTesting(baseURL, "fake-token")
+		if err != nil {
+			t.Fatalf("NewForTesting: %v", err)
+		}
+		got, err := NewIntentHandler(c).GenerateIntentURL("dynatrace.notebooks", "view-query", map[string]interface{}{"dt.query": "fetch logs"})
+		if err != nil {
+			t.Fatalf("GenerateIntentURL: %v", err)
+		}
+		if !strings.HasPrefix(got, want) {
+			t.Errorf("base URL %q: got %q, want prefix %q", baseURL, got, want)
+		}
+	}
+}

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -90,7 +91,7 @@ Examples:
 			output.FprintSuccess(currentStderr(cmdContext(cmd)), "Workflow %q created", result.Title)
 			output.FprintInfo(currentStderr(cmdContext(cmd)), "  ID:   %s", result.ID)
 			output.FprintInfo(currentStderr(cmdContext(cmd)), "  Name: %s", result.Title)
-			output.FprintInfo(currentStderr(cmdContext(cmd)), "  URL:  %s/ui/apps/dynatrace.automations/workflows/%s", c.BaseURL(), result.ID)
+			output.FprintInfo(currentStderr(cmdContext(cmd)), "  URL:  %s/ui/apps/dynatrace.automations/workflows/%s", strings.TrimRight(c.BaseURL(), "/"), result.ID)
 			return nil
 		},
 	}
