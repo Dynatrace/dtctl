@@ -102,3 +102,13 @@ func TestFMUpdateProject_KeepsUnknownSettings(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, srv.puts)
 }
+
+func TestFMUserIDWarnings(t *testing.T) {
+	id := "00000000-0000-4000-8000-000000000001"
+	require.Empty(t, fmUserIDWarnings("", nil))
+	require.Empty(t, fmUserIDWarnings(id, []string{id}))
+	w := fmUserIDWarnings("checkout-team", []string{id, "someone@example.invalid"})
+	require.Len(t, w, 1)
+	require.Contains(t, w[0], "checkout-team, someone@example.invalid: not a user id")
+	require.Contains(t, w[0], "dtctl get users")
+}

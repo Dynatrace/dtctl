@@ -205,7 +205,7 @@ Examples:
 			}
 			msg := fmt.Sprintf("Updated release stage %s%s", res.Stage.Key, fmMovedNote(res.Moved))
 			if !res.Changed {
-				msg = fmt.Sprintf("Nothing to change: release stage %s already is as requested", res.Stage.Key)
+				msg = fmt.Sprintf("Nothing to change: release stage %s already is as requested (%s)", res.Stage.Key, fmNothingSentNote)
 			}
 			return printFMWrite(ctx, printer, "update", featuremanagement.KindReleaseStage, msg, res.Changed, nil, res.Stage)
 		},

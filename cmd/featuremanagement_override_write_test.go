@@ -129,6 +129,19 @@ func TestFMUpdateOverrides_TargetingKeys(t *testing.T) {
 	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteMine, newUpdateFMCmd(), "overrides", "--add-targeting-key", "user-1")
 	require.NoError(t, err)
 	require.Empty(t, srv.puts, "user-1 already was a targeting key")
+
+	// --targeting-key replaces the list, repeated or comma-separated, and the
+	// plural spelling still works.
+	for _, args := range [][]string{
+		{"overrides", "--targeting-key", "a", "--targeting-key", "b"},
+		{fmSelfTargetingAlias, "--targeting-key", "a,b"},
+		{"override", "--targeting-keys", "a,b"},
+	} {
+		srv = newFMOverridesServer(t)
+		_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteMine, newUpdateFMCmd(), args...)
+		require.NoError(t, err, "%v", args)
+		require.Equal(t, []any{"a", "b"}, srv.puts[0]["targetingKeys"], "%v", args)
+	}
 }
 
 func TestFMDeleteOverrides(t *testing.T) {
@@ -140,9 +153,32 @@ func TestFMDeleteOverrides(t *testing.T) {
 	require.Equal(t, []any{}, srv.puts[0]["overrides"])
 
 	srv = newFMOverridesServer(t)
-	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteMine, newDeleteFMCmd(), "overrides", "--all", "--targeting-keys", "-y")
+	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteMine, newDeleteFMCmd(), "overrides", "--all", "--all-targeting-keys", "-y")
 	require.NoError(t, err)
 	require.Len(t, srv.puts, 2)
+
+	// --targeting-key removes only the keys named; the plural, the flag's
+	// earlier name, still means the same.
+	for _, flag := range []string{"--targeting-key", "--targeting-keys"} {
+		srv = newFMOverridesServer(t)
+		_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteMine, newDeleteFMCmd(), fmSelfTargetingAlias, flag, "user-1", "-y")
+		require.NoError(t, err, flag)
+		require.Len(t, srv.puts, 1, flag)
+		require.Equal(t, []any{}, srv.puts[0]["targetingKeys"], flag)
+	}
+
+	srv = newFMOverridesServer(t)
+	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteMine, newDeleteFMCmd(), "overrides", "--targeting-key", "absent", "-y")
+	require.NoError(t, err)
+	require.Empty(t, srv.puts, "absent never was a targeting key")
+
+	for _, bad := range [][]string{
+		{"overrides", "--targeting-key", "user-1", "--all-targeting-keys", "-y"},
+		{"override", "new-checkout", "--targeting-key", "user-1", "-y"},
+	} {
+		_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteMine, newDeleteFMCmd(), bad...)
+		require.Error(t, err, "%v", bad)
+	}
 
 	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteMine, newDeleteFMCmd(), "overrides", "-y")
 	require.ErrorContains(t, err, "--all")

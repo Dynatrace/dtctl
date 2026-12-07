@@ -64,6 +64,8 @@ Resources and aliases are discoverable via `dtctl commands` (run at init). They 
 | find / open | `dtctl find intents --data trace.id=abc` · `dtctl open intent <app/intent> --data k=v` |
 | diff / verify | `dtctl diff -f wf.yaml` · `dtctl verify query 'fetch logs' --fail-on-warn` · `dtctl verify analyzer <id> -f in.json` |
 
+Feature Management (feature flags: projects, features, targeting rules, rollouts, overrides, and the `feature_flag.evaluation.count` metric): development tier, opt in first; see [references/resources/feature-management.md](references/resources/feature-management.md).
+
 Davis analyzers: before running one, `dtctl describe analyzer <id>` shows its required/optional inputs and result schema (add `--doc` for full docs, `-o json` for the raw schemas); `dtctl verify analyzer <id> -f in.json` validates an input without executing (exit 0 valid / 1 invalid).
 
 ## Output for agents
@@ -185,4 +187,4 @@ step that prints a token has leaked exactly what it was told to destroy.
 
 ## More
 
-[troubleshooting](references/troubleshooting.md) · [multi-tenant config](references/config-management.md) · [DQL](references/DQL-reference.md) · [notebooks](references/resources/notebooks.md) · [extensions](references/resources/extensions.md) · `dtctl --help`, `dtctl <command> --help`
+[troubleshooting](references/troubleshooting.md) · [multi-tenant config](references/config-management.md) · [DQL](references/DQL-reference.md) · [notebooks](references/resources/notebooks.md) · [extensions](references/resources/extensions.md) · [feature management](references/resources/feature-management.md) · `dtctl --help`, `dtctl <command> --help`

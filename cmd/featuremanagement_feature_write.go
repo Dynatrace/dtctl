@@ -132,7 +132,7 @@ Examples:
 				return err
 			}
 			return printFMWrite(ctx, printer, "create", featuremanagement.KindFeature,
-				fmt.Sprintf("Created feature %s in project %s", res.Feature.Key, project), true, nil, res.Feature)
+				fmt.Sprintf("Created feature %s in project %s", res.Feature.Key, project), true, fmUserIDWarnings(body.Owner, body.Maintainers), res.Feature)
 		},
 	}
 	c.Flags().SortFlags = false
@@ -140,8 +140,8 @@ Examples:
 	c.Flags().StringVar(&name, "name", "", "display name (required unless -f is given)")
 	c.Flags().StringVar(&description, "description", "", "feature description")
 	c.Flags().StringVar(&featureType, "type", "", "RELEASE|CONFIGURATION|ENTITLEMENTS|EXPERIMENT|OPS (default RELEASE)")
-	c.Flags().StringVar(&owner, "owner", "", "feature owner")
-	c.Flags().StringSliceVar(&maintainers, "maintainers", nil, "comma-separated maintainers")
+	c.Flags().StringVar(&owner, "owner", "", "feature owner, as a user id (UUID)")
+	c.Flags().StringSliceVar(&maintainers, "maintainers", nil, "maintainers, as comma-separated user ids (UUIDs)")
 	c.Flags().StringSliceVar(&variants, "variants", nil, "comma-separated variant keys, in display order (default disabled,enabled)")
 	c.Flags().StringArrayVar(&flagValues, "variant-value", nil, "the initial flag's value for one variant, as <variant>=<value> (repeatable; one per variant, or none)")
 	c.Flags().StringVar(&flagKey, "flag-key", "", "key of the initial flag (default: the feature key)")
@@ -199,7 +199,7 @@ Stages whose rules still name it are listed as a warning afterwards.
 
 Examples:
   dtctl update fm feature new-checkout --status ARCHIVED
-  dtctl update fm feature new-checkout --owner checkout-team --maintainers alice,bob
+  dtctl update fm feature new-checkout --owner <user-uuid> --maintainers <user-uuid>,<user-uuid>
   dtctl update fm feature new-checkout --add-variant variation-b \
     --flag-value new-checkout=true --flag-value checkout-layout=express
   dtctl update fm feature new-checkout --add-flag checkout-theme --flag-type STRING \
@@ -303,17 +303,17 @@ Examples:
 			}
 			msg := fmt.Sprintf("Updated feature %s", res.Feature.Key)
 			if !res.Changed {
-				msg = fmt.Sprintf("Nothing to change: feature %s already is as requested", res.Feature.Key)
+				msg = fmt.Sprintf("Nothing to change: feature %s already is as requested (%s)", res.Feature.Key, fmNothingSentNote)
 			}
-			return printFMWrite(ctx, printer, "update", featuremanagement.KindFeature, msg, res.Changed, res.Warnings, res.Feature)
+			return printFMWrite(ctx, printer, "update", featuremanagement.KindFeature, msg, res.Changed, append(res.Warnings, fmUserIDWarnings(owner, maintainers)...), res.Feature)
 		},
 	}
 	c.Flags().SortFlags = false
 	c.Flags().StringVar(&name, "name", "", "new display name")
 	c.Flags().StringVar(&description, "description", "", "new description")
 	c.Flags().StringVar(&featureType, "type", "", "RELEASE|CONFIGURATION|ENTITLEMENTS|EXPERIMENT|OPS")
-	c.Flags().StringVar(&owner, "owner", "", "new owner")
-	c.Flags().StringSliceVar(&maintainers, "maintainers", nil, "replace the maintainers (comma-separated)")
+	c.Flags().StringVar(&owner, "owner", "", "new owner, as a user id (UUID)")
+	c.Flags().StringSliceVar(&maintainers, "maintainers", nil, "replace the maintainers (comma-separated user ids)")
 	c.Flags().StringVar(&status, "status", "", "ACTIVE|ARCHIVED")
 	c.Flags().StringVar(&addVariant, "add-variant", "", "add a variant with this key")
 	c.Flags().StringVar(&removeVariant, "remove-variant", "", "remove a variant and its value on every flag")

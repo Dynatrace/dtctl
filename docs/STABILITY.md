@@ -213,7 +213,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 270 stable, 21 experimental, 63 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 1167
+- entries below (commands + flags): 1168
 
 ## Surface
 
@@ -587,7 +587,8 @@ delete feature-management feature-targeting-rule  development
   --yes                                           development
 delete feature-management override                development
   --all                                           development
-  --targeting-keys                                development
+  --all-targeting-keys                            development
+  --targeting-key                                 development
   --yes                                           development
 delete feature-management project                 development
   --yes                                           development
@@ -1312,7 +1313,7 @@ update feature-management override                development
   --clear                                         development
   --remove-targeting-key                          development
   --stage                                         development
-  --targeting-keys                                development
+  --targeting-key                                 development
   --variant                                       development
 update feature-management project                 development
   --change-requests                               development

@@ -42,7 +42,7 @@ exported with 'dtctl get fm project <key> -o yaml' creates a copy.
 
 Examples:
   dtctl create fm project checkout --name "Checkout"
-  dtctl create fm project checkout --name "Checkout" --owner checkout-team --change-requests
+  dtctl create fm project checkout --name "Checkout" --owner <user-uuid> --change-requests
   dtctl create fm project -f project.yaml
 `,
 		Args: fmArgs(cobra.MaximumNArgs(1)),
@@ -89,15 +89,15 @@ Examples:
 			if err != nil {
 				return err
 			}
-			return printFMWrite(ctx, printer, "create", featuremanagement.KindProject, fmt.Sprintf("Created project %s", res.Project.Key), true, nil, res.Project)
+			return printFMWrite(ctx, printer, "create", featuremanagement.KindProject, fmt.Sprintf("Created project %s", res.Project.Key), true, fmUserIDWarnings(body.Owner, body.Maintainers), res.Project)
 		},
 	}
 	c.Flags().SortFlags = false
 	c.Flags().StringVarP(&file, "file", "f", "", "file containing the project (YAML or JSON)")
 	c.Flags().StringVar(&name, "name", "", "display name (required unless -f is given)")
 	c.Flags().StringVar(&description, "description", "", "project description")
-	c.Flags().StringVar(&owner, "owner", "", "project owner")
-	c.Flags().StringSliceVar(&maintainers, "maintainers", nil, "comma-separated maintainers")
+	c.Flags().StringVar(&owner, "owner", "", "project owner, as a user id (UUID)")
+	c.Flags().StringSliceVar(&maintainers, "maintainers", nil, "maintainers, as comma-separated user ids (UUIDs)")
 	c.Flags().BoolVar(&changeRequests, "change-requests", false, "require change requests for targeting in guarded release stages")
 	markFileFlag(c, "file", fileValuePath)
 	return c
@@ -118,7 +118,7 @@ everything it read, settings this dtctl doesn't know included, with the
 version it read; a change that leaves the project as it was sends nothing.
 
 Examples:
-  dtctl update fm project checkout --owner checkout-team --maintainers alice,bob
+  dtctl update fm project checkout --owner <user-uuid> --maintainers <user-uuid>,<user-uuid>
   dtctl update fm project checkout --change-requests=false
 `,
 		Args: fmArgs(cobra.ExactArgs(1)),
@@ -153,16 +153,16 @@ Examples:
 			}
 			msg := fmt.Sprintf("Updated project %s", res.Project.Key)
 			if !res.Changed {
-				msg = fmt.Sprintf("Nothing to change: project %s already is as requested", res.Project.Key)
+				msg = fmt.Sprintf("Nothing to change: project %s already is as requested (%s)", res.Project.Key, fmNothingSentNote)
 			}
-			return printFMWrite(ctx, printer, "update", featuremanagement.KindProject, msg, res.Changed, nil, res.Project)
+			return printFMWrite(ctx, printer, "update", featuremanagement.KindProject, msg, res.Changed, fmUserIDWarnings(owner, maintainers), res.Project)
 		},
 	}
 	c.Flags().SortFlags = false
 	c.Flags().StringVar(&name, "name", "", "new display name")
 	c.Flags().StringVar(&description, "description", "", "new description")
-	c.Flags().StringVar(&owner, "owner", "", "new owner")
-	c.Flags().StringSliceVar(&maintainers, "maintainers", nil, "replace the maintainers (comma-separated)")
+	c.Flags().StringVar(&owner, "owner", "", "new owner, as a user id (UUID)")
+	c.Flags().StringSliceVar(&maintainers, "maintainers", nil, "replace the maintainers (comma-separated user ids)")
 	c.Flags().BoolVar(&changeRequests, "change-requests", false, "require change requests for targeting in guarded release stages")
 	c.Flags().StringVar(&version, "expected-version", "", fmExpectedVersionHelp)
 	return c

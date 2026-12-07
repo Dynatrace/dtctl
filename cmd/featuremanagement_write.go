@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -11,7 +12,7 @@ import (
 )
 
 // fmNoChangeSuggestion tells an agent that a write found nothing to do.
-const fmNoChangeSuggestion = "nothing changed: the resource already was what the command asked for"
+const fmNoChangeSuggestion = "nothing changed: the resource already was what the command asked for; " + fmNothingSentNote
 
 // printFMWrite reports a write of one resource: a line on stderr in table
 // view, then the resource through the printer. When nothing changed the line
@@ -79,4 +80,20 @@ func printFMDeleted(ctx context.Context, printer output.Printer, resource, messa
 	}
 	enrichAgent(printer, "delete", resource)
 	return printer.Print(map[string]any{"deleted": deleted})
+}
+
+// fmUserIDWarnings warns about an owner or maintainer that is not a user id.
+// The API takes any string, but the app resolves these to users, so a team
+// name or an email is saved and then shown as an unknown user.
+func fmUserIDWarnings(owner string, maintainers []string) []string {
+	var bad []string
+	for _, v := range append([]string{owner}, maintainers...) {
+		if v = strings.TrimSpace(v); v != "" && !fmUserIDPattern.MatchString(v) {
+			bad = append(bad, v)
+		}
+	}
+	if len(bad) == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("%s: not a user id; the Feature Management app expects owners and maintainers as user ids (UUIDs) and shows anything else as an unknown user. Find ids with 'dtctl get users'", strings.Join(bad, ", "))}
 }
