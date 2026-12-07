@@ -239,8 +239,8 @@ type DQLExecuteOptions struct {
 	seriesAdvice string
 
 	// Timeframe options
-	DefaultTimeframeStart string // Query timeframe start timestamp (ISO-8601/RFC3339)
-	DefaultTimeframeEnd   string // Query timeframe end timestamp (ISO-8601/RFC3339)
+	DefaultTimeframeStart string // Query timeframe start as typed; see ResolveTimeframe
+	DefaultTimeframeEnd   string // Query timeframe end as typed; see ResolveTimeframe
 
 	// Localization options
 	Locale   string // Query locale (e.g., "en_US")
@@ -342,11 +342,12 @@ func buildExecuteRequest(query string, opts DQLExecuteOptions) sdkquery.ExecuteR
 		includeContributions := true
 		req.IncludeContributions = &includeContributions
 	}
-	if opts.DefaultTimeframeStart != "" {
-		req.DefaultTimeframeStart = opts.DefaultTimeframeStart
-	}
-	if opts.DefaultTimeframeEnd != "" {
-		req.DefaultTimeframeEnd = opts.DefaultTimeframeEnd
+	// Resolved per request, so a relative window moves with a query that runs
+	// again (--live, wait). Commands validate the flags first; a pair that still
+	// fails here is sent as typed and the API reports it.
+	req.DefaultTimeframeStart, req.DefaultTimeframeEnd = opts.DefaultTimeframeStart, opts.DefaultTimeframeEnd
+	if start, end, err := ResolveTimeframe(opts.DefaultTimeframeStart, opts.DefaultTimeframeEnd, time.Now()); err == nil {
+		req.DefaultTimeframeStart, req.DefaultTimeframeEnd = start, end
 	}
 	if opts.Locale != "" {
 		req.Locale = opts.Locale
