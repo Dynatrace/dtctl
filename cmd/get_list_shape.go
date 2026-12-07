@@ -30,12 +30,15 @@ var (
 // no context yet to find the invocation through.
 func addGetListShapeFlags(c *cobra.Command, limit *int, fields *string) {
 	c.PersistentFlags().IntVar(limit, "limit", 0,
-		"return at most this many items (0 = all; agent mode defaults to 50); applied after fetching, so --chunk-size still controls paging")
+		"return at most this many items (0 = all; agent mode defaults to 50); a list that can page fetches only these, and says how to get the next page (--page-key)")
 	c.PersistentFlags().StringVar(fields, "fields", "",
 		"comma-separated fields to keep, in this order; dotted paths reach nested fields (modificationInfo.lastModifiedTime). table/csv/toon flatten them into columns")
+	c.PersistentFlags().String("page-key", "",
+		"continue a list where its previous page ended: the next_page_key of that page (it carries the filters and --limit)")
 
 	stability.MarkFlag(c, "limit", stability.Experimental, listShapeSince)
 	stability.MarkFlag(c, "fields", stability.Experimental, listShapeSince)
+	stability.MarkFlag(c, "page-key", stability.Experimental, pageKeySince)
 }
 
 // listShapeLimit and listShapeFields are this invocation's get-wide --limit
@@ -95,10 +98,19 @@ func installGetListPaging(cmd *cobra.Command) {
 	cmd.RunE = func(c *cobra.Command, args []string) error {
 		if inv := current(cmdContext(c)); inv != nil && inv.concurrent {
 			inv.invokedGetCmd = c
-			defer func() { inv.invokedGetCmd = nil }()
+			defer func() { inv.invokedGetCmd, inv.listPaging = nil, nil }()
 		} else {
 			invokedGetCmd = c
-			defer func() { invokedGetCmd = nil }()
+			defer func() { invokedGetCmd, invokedListPaging = nil, nil }()
+		}
+		lp, err := beginListPaging(c, args)
+		if err != nil {
+			return err
+		}
+		if inv := current(cmdContext(c)); inv != nil && inv.concurrent {
+			inv.listPaging = lp
+		} else {
+			invokedListPaging = lp
 		}
 		return orig(c, args)
 	}
@@ -120,20 +132,21 @@ func agentPageLimit(cmd *cobra.Command, limit int64) int64 {
 // the flattened column form (see output.ShapeOptions).
 func shapeListOutput(ctx context.Context, p output.Printer, format string, tabular bool) output.Printer {
 	fields := output.ParseFields(listShapeFields(ctx))
-	limit := listShapeLimit(ctx)
-	if agentMode(ctx) && usesDefaultGetLimit(currentInvokedGetCmd(ctx)) {
-		limit = agentDefaultPage
-	}
+	limit := getListPageLimit(ctx)
 	if limit == 0 && len(fields) == 0 {
 		return p
 	}
-	return output.NewShapingPrinter(p, output.ShapeOptions{
+	opts := output.ShapeOptions{
 		Limit:   limit,
 		Fields:  fields,
 		Tabular: tabular,
 		Format:  format,
 		Notices: currentStderr(ctx),
-	})
+	}
+	if limit > 0 {
+		opts.Paging = listPagingFor(ctx)
+	}
+	return output.NewShapingPrinter(p, opts)
 }
 
 // usesDefaultGetLimit reports whether c is a get subcommand whose --limit is

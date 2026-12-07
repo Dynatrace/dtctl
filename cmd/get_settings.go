@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -9,6 +10,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/resources/settings"
 	"github.com/Dynatrace/dtctl/pkg/safety"
 	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // getSettingsSchemasCmd retrieves settings schemas
@@ -120,12 +122,23 @@ Examples:
 				return fmt.Errorf("--schema is required when listing settings objects")
 			}
 
-			list, err := handler.ListObjects(schemaID, scope, getChunkSize(cmdContext(cmd)))
+			chunk := getChunkSize(cmdContext(cmd))
+			objects, err := fetchList(cmdContext(cmd),
+				func(ctx context.Context, start httpclient.Cursor, limit int) (httpclient.PageResult[settings.SettingsObject], error) {
+					return handler.ListObjectsPage(ctx, schemaID, scope, chunk, start, limit)
+				},
+				func() ([]settings.SettingsObject, error) {
+					list, err := handler.ListObjects(schemaID, scope, chunk)
+					if err != nil {
+						return nil, err
+					}
+					return list.Items, nil
+				})
 			if err != nil {
 				return err
 			}
 
-			return printer.PrintList(list.Items)
+			return printer.PrintList(objects)
 		},
 	}
 	c.Flags().String("schema", "", "Schema ID (required when listing settings objects)")

@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/resources/extension"
 	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // getExtensionsCmd retrieves Extensions 2.0 extensions
@@ -55,12 +57,29 @@ Examples:
 				return printer.PrintList(versions.Items)
 			}
 
-			list, err := handler.List(cmd.Context(), name, getChunkSize(cmdContext(cmd)))
+			chunk := getChunkSize(cmdContext(cmd))
+			all := func() ([]extension.Extension, error) {
+				list, err := handler.List(cmd.Context(), name, chunk)
+				if err != nil {
+					return nil, err
+				}
+				return list.Items, nil
+			}
+			var items []extension.Extension
+			if name != "" {
+				// --name filters in memory, so it needs every extension.
+				items, err = all()
+			} else {
+				items, err = fetchList(cmdContext(cmd),
+					func(ctx context.Context, start httpclient.Cursor, limit int) (httpclient.PageResult[extension.Extension], error) {
+						return handler.ListPage(ctx, chunk, start, limit)
+					}, all)
+			}
 			if err != nil {
 				return err
 			}
 
-			return printer.PrintList(list.Items)
+			return printer.PrintList(items)
 		},
 	}
 	c.Flags().String("name", "", "Filter extensions by name")
@@ -118,12 +137,29 @@ Examples:
 			}
 
 			// List all monitoring configurations
-			list, err := handler.ListMonitoringConfigurations(extensionName, version, getChunkSize(cmdContext(cmd)))
+			chunk := getChunkSize(cmdContext(cmd))
+			all := func() ([]extension.MonitoringConfiguration, error) {
+				list, err := handler.ListMonitoringConfigurations(extensionName, version, chunk)
+				if err != nil {
+					return nil, err
+				}
+				return list.Items, nil
+			}
+			var configs []extension.MonitoringConfiguration
+			if version != "" {
+				// --version filters in memory, so it needs every configuration.
+				configs, err = all()
+			} else {
+				configs, err = fetchList(cmdContext(cmd),
+					func(ctx context.Context, start httpclient.Cursor, limit int) (httpclient.PageResult[extension.MonitoringConfiguration], error) {
+						return handler.ListMonitoringConfigurationsPage(ctx, extensionName, chunk, start, limit)
+					}, all)
+			}
 			if err != nil {
 				return err
 			}
 
-			return printer.PrintList(list.Items)
+			return printer.PrintList(configs)
 		},
 	}
 	c.Flags().String("config-id", "", "Get a specific monitoring configuration by ID")

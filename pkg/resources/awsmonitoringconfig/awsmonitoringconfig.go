@@ -3,9 +3,11 @@
 package awsmonitoringconfig
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -193,7 +195,13 @@ type CustomMetric struct {
 type ListResponse struct {
 	Items       []AWSMonitoringConfig `json:"items"`
 	NextPageKey string                `json:"nextPageKey,omitempty"`
+	// TotalCount is the API's count of the whole list; nil when it gives none.
+	TotalCount *int `json:"totalCount,omitempty"`
 }
+
+// maxPageSize is the largest page-size the Extensions 2.0
+// monitoring-configurations API accepts.
+const maxPageSize = 100
 
 // GetLatestVersion returns the highest semver version of the extension. Returns
 // an error wrapping ErrExtensionNotInEnvironment when no versions exist yet.
@@ -354,37 +362,72 @@ func (h *Handler) Get(id string) (*AWSMonitoringConfig, error) {
 }
 
 func (h *Handler) List() ([]AWSMonitoringConfig, error) {
-	var allItems []AWSMonitoringConfig
-	nextPageKey := ""
-
-	for {
-		var result ListResponse
-		req := h.client.HTTP().R().SetResult(&result)
-
-		client.PaginationParams{
-			Style:        client.PaginationDefault,
-			PageKeyParam: "next-page-key",
-			NextPageKey:  nextPageKey,
-		}.Apply(req)
-
-		resp, err := req.Get(BaseAPI)
-		if err != nil {
-			return nil, err
-		}
-		if resp.IsError() {
-			return nil, fmt.Errorf("failed to list aws_monitoring_configs: %w", httpclient.CheckResponse(resp))
-		}
-		for i := range result.Items {
-			flatten(&result.Items[i])
-		}
-		allItems = append(allItems, result.Items...)
-
-		if result.NextPageKey == "" {
-			break
-		}
-		nextPageKey = result.NextPageKey
+	res, err := h.ListPage(context.Background(), httpclient.Cursor{}, 0)
+	if err != nil {
+		return nil, err
 	}
-	return allItems, nil
+	return res.Items, nil
+}
+
+// ListPage returns up to limit AWS monitoring configurations (0 = all)
+// starting at start, and requests no page it does not need: with a limit, the
+// first request asks for a page of that size (at most 100, the API's maximum),
+// so a first page costs one request. Without a limit no page-size is sent and
+// every page is walked at the API's default size.
+func (h *Handler) ListPage(ctx context.Context, start httpclient.Cursor, limit int) (httpclient.PageResult[AWSMonitoringConfig], error) {
+	pager := httpclient.KeyPager[AWSMonitoringConfig]{
+		Params: httpclient.PaginationParams{
+			Style:         httpclient.PaginationDefault,
+			PageKeyParam:  "next-page-key",
+			PageSizeParam: "page-size",
+		},
+		Fetch: h.fetchPage,
+	}
+	if limit > 0 {
+		pager.Params.PageSize = int64(min(limit, maxPageSize))
+		return pager.Collect(ctx, start, limit)
+	}
+
+	// A zero PageSize is the pager's single-page mode: continue from each
+	// page's Next until the list ends.
+	var all httpclient.PageResult[AWSMonitoringConfig]
+	for {
+		res, err := pager.Collect(ctx, start, 0)
+		if err != nil {
+			return httpclient.PageResult[AWSMonitoringConfig]{}, err
+		}
+		all.Items = append(all.Items, res.Items...)
+		if res.TotalCount != nil {
+			all.TotalCount = res.TotalCount
+		}
+		if res.Next == nil {
+			return all, nil
+		}
+		start = *res.Next
+	}
+}
+
+// fetchPage requests one page of the monitoring-configurations list.
+func (h *Handler) fetchPage(ctx context.Context, query url.Values) (httpclient.KeyPage[AWSMonitoringConfig], error) {
+	var result ListResponse
+	resp, err := h.client.HTTP().R().SetContext(ctx).
+		SetResult(&result).
+		SetQueryParamsFromValues(query).
+		Get(BaseAPI)
+	if err != nil {
+		return httpclient.KeyPage[AWSMonitoringConfig]{}, err
+	}
+	if resp.IsError() {
+		return httpclient.KeyPage[AWSMonitoringConfig]{}, fmt.Errorf("failed to list aws_monitoring_configs: %w", httpclient.CheckResponse(resp))
+	}
+	for i := range result.Items {
+		flatten(&result.Items[i])
+	}
+	return httpclient.KeyPage[AWSMonitoringConfig]{
+		Items:       result.Items,
+		NextPageKey: result.NextPageKey,
+		TotalCount:  result.TotalCount,
+	}, nil
 }
 
 func flatten(c *AWSMonitoringConfig) {

@@ -808,15 +808,28 @@ This is about the data in the environment, not the resources you manage -- for d
 ### Keep list output small
 
 In agent mode a `get` list returns a page of at most **50** items by
-default. When the page cuts the list, `context.total` holds the full count,
-`context.has_more` is `true`, and a suggestion names the opt-out: `--limit 0`
-returns every item, a larger `--limit` returns more. Trim the items themselves
+default. When the page cuts the list, `context.total` holds the full count
+(when the API gives one), `context.has_more` is `true`,
+`context.next_page_key` is the key of the next page and `context.next` the
+command that prints it. `--limit 0` returns every item, a larger `--limit`
+returns more. The last page has no `next_page_key`. Trim the items themselves
 with `--fields` *(experimental)*:
 
 ```bash
 dtctl get dashboards -A --fields id,name,owner,modificationInfo.lastModifiedTime
+dtctl get dashboards -A --page-key eyJ2Ijox...   # the next page: run context.next
 dtctl get dashboards -A --limit 0     # every dashboard
 ```
+
+```json
+"context": {"total": 1234, "has_more": true,
+            "next": "dtctl get dashboards --page-key eyJ2Ijox...",
+            "next_page_key": "eyJ2Ijox..."}
+```
+
+The key is opaque: it carries the command, its filters and the page size, so
+`--page-key` needs no other flag. `context.next` keeps the page's `--fields`.
+The flags a key carries are checked like flags typed on the command line.
 
 With `-o toon`, the projected fields are flattened into columns so the result stays a single TOON table. See
 [Output Formats](OUTPUT_FORMATS.md#trimming-lists---limit---fields).

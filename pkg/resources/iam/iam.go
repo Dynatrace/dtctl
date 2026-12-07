@@ -87,6 +87,21 @@ func (h *Handler) ListUsers(partialString string, uuids []string, chunkSize int6
 	}, nil
 }
 
+// ListUsersPage returns up to limit users (0 = all) matching partialString and
+// uuids, starting at start, and fetches no page it does not need. Next in the
+// result is where the following page starts, nil when the list ended.
+func (h *Handler) ListUsersPage(ctx context.Context, partialString string, uuids []string, chunkSize int64, start httpclient.Cursor, limit int) (httpclient.PageResult[User], error) {
+	page, err := h.sdk.ListUsersPage(ctx, partialString, uuids, chunkSize, start, limit)
+	if err != nil {
+		return httpclient.PageResult[User]{}, err
+	}
+	users := make([]User, len(page.Items))
+	for i := range page.Items {
+		users[i] = fromSDKUser(&page.Items[i])
+	}
+	return httpclient.PageResult[User]{Items: users, Next: page.Next, TotalCount: page.TotalCount}, nil
+}
+
 // GetUser gets a specific user by UUID.
 func (h *Handler) GetUser(uuid string) (*User, error) {
 	sdkResult, err := h.sdk.GetUser(context.Background(), uuid)
@@ -111,4 +126,20 @@ func (h *Handler) ListGroups(partialGroupName string, uuids []string, chunkSize 
 		Results:    groups,
 		TotalCount: sdkResult.TotalCount,
 	}, nil
+}
+
+// ListGroupsPage returns up to limit groups (0 = all) matching
+// partialGroupName and uuids, starting at start, and fetches no page it does
+// not need. Next in the result is where the following page starts, nil when
+// the list ended.
+func (h *Handler) ListGroupsPage(ctx context.Context, partialGroupName string, uuids []string, chunkSize int64, start httpclient.Cursor, limit int) (httpclient.PageResult[Group], error) {
+	page, err := h.sdk.ListGroupsPage(ctx, partialGroupName, uuids, chunkSize, start, limit)
+	if err != nil {
+		return httpclient.PageResult[Group]{}, err
+	}
+	groups := make([]Group, len(page.Items))
+	for i := range page.Items {
+		groups[i] = fromSDKGroup(&page.Items[i])
+	}
+	return httpclient.PageResult[Group]{Items: groups, Next: page.Next, TotalCount: page.TotalCount}, nil
 }

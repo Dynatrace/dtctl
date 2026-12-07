@@ -243,6 +243,90 @@ func TestResolveID_WorkflowByName_MultipleMatches(t *testing.T) {
 	}
 }
 
+// TestResolveID_WorkflowByName_SearchesOnTheServer: a workflow name is looked
+// up with the API's search, asking for the id and title only, so resolving it
+// fetches the candidates instead of every workflow. The API matches each word,
+// so a title that holds the words but not the name is still left out.
+func TestResolveID_WorkflowByName_SearchesOnTheServer(t *testing.T) {
+	var requests int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		q := r.URL.Query()
+		if got := q.Get("search"); got != "deploy prod" {
+			t.Errorf("search = %q, want the name", got)
+		}
+		if got := q.Get("fields"); got != "id,title" {
+			t.Errorf("fields = %q, want id,title", got)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(workflow.WorkflowList{
+			Count: 2,
+			Results: []workflow.Workflow{
+				{ID: "workflow-id-1", Title: "Deploy Prod nightly"},
+				{ID: "workflow-id-2", Title: "Prod deploy"},
+			},
+		})
+	}))
+	defer server.Close()
+
+	c, err := client.NewForTesting(server.URL, "test-token")
+	if err != nil {
+		t.Fatalf("failed to create client: %v", err)
+	}
+
+	id, err := NewResolver(c).ResolveID(TypeWorkflow, "deploy prod")
+	if err != nil {
+		t.Fatalf("ResolveID() error = %v", err)
+	}
+	if id != "workflow-id-1" {
+		t.Errorf("ResolveID() = %q, want workflow-id-1", id)
+	}
+	if requests != 1 {
+		t.Errorf("%d requests, want 1", requests)
+	}
+}
+
+// A name the API's search finds nothing for is looked up in the whole list, so
+// it resolves even where the API reads the name differently.
+func TestResolveID_WorkflowByName_FallsBackToTheWholeList(t *testing.T) {
+	var searched, listed int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if got := q.Get("fields"); got != "id,title" {
+			t.Errorf("fields = %q, want id,title", got)
+		}
+		list := workflow.WorkflowList{Results: []workflow.Workflow{}}
+		if q.Get("search") != "" {
+			searched++
+		} else {
+			listed++
+			list = workflow.WorkflowList{Count: 2, Results: []workflow.Workflow{
+				{ID: "workflow-id-1", Title: `Run "a\"b" nightly`},
+				{ID: "workflow-id-2", Title: "Something else"},
+			}}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(list)
+	}))
+	defer server.Close()
+
+	c, err := client.NewForTesting(server.URL, "test-token")
+	if err != nil {
+		t.Fatalf("failed to create client: %v", err)
+	}
+
+	id, err := NewResolver(c).ResolveID(TypeWorkflow, `"a\"b"`)
+	if err != nil {
+		t.Fatalf("ResolveID() error = %v", err)
+	}
+	if id != "workflow-id-1" {
+		t.Errorf("ResolveID() = %q, want workflow-id-1", id)
+	}
+	if searched != 1 || listed != 1 {
+		t.Errorf("%d searches and %d full lists, want one of each", searched, listed)
+	}
+}
+
 func TestResolveID_WorkflowByName_NoMatches(t *testing.T) {
 	workflowList := workflow.WorkflowList{
 		Count:   0,

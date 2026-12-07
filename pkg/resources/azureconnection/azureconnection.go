@@ -1,8 +1,10 @@
 package azureconnection
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/Dynatrace/dtctl/pkg/client"
@@ -19,6 +21,10 @@ const (
 	// schemaId and scope that apply reads to tell a connection document from a
 	// custom document. See https://github.com/Dynatrace/dtctl/issues/509
 	listFields = "objectId,schemaId,schemaVersion,scope,value"
+
+	// maxSettingsPageSize is the largest pageSize the Settings objects API
+	// accepts.
+	maxSettingsPageSize = 500
 
 	// The authentication types the Azure connection schema accepts.
 	TypeFederatedIdentityCredential = "federatedIdentityCredential"
@@ -139,48 +145,85 @@ func (h *Handler) Get(id string) (*AzureConnection, error) {
 }
 
 func (h *Handler) List() ([]AzureConnection, error) {
-	var allItems []AzureConnection
-	nextPageKey := ""
-
-	for {
-		var result ListResponse
-		req := h.client.HTTP().R().SetResult(&result)
-
-		client.PaginationParams{
-			Style:        client.PaginationSettingsAPI,
-			PageKeyParam: "nextPageKey",
-			NextPageKey:  nextPageKey,
-			Filters:      map[string]string{"schemaIds": SchemaID, "fields": listFields},
-		}.Apply(req)
-
-		resp, err := req.Get(SettingsAPI)
-		if err != nil {
-			return nil, err
-		}
-		if resp.IsError() {
-			if resp.StatusCode() == 403 {
-				return nil, diagnostic.SettingsForbidden(diagnostic.SettingsDenial{
-					Operation:  "list azure_connections",
-					Permission: "settings:objects:read",
-					SchemaID:   SchemaID,
-					Body:       resp.String(),
-				})
-			}
-			return nil, fmt.Errorf("failed to list azure_connections: %w", httpclient.CheckResponse(resp))
-		}
-
-		for i := range result.Items {
-			result.Items[i].Name = result.Items[i].Value.Name
-			result.Items[i].Type = result.Items[i].Value.Type
-		}
-		allItems = append(allItems, result.Items...)
-
-		if result.NextPageKey == "" {
-			break
-		}
-		nextPageKey = result.NextPageKey
+	res, err := h.ListPage(context.Background(), httpclient.Cursor{}, 0)
+	if err != nil {
+		return nil, err
 	}
-	return allItems, nil
+	return res.Items, nil
+}
+
+// ListPage returns up to limit Azure connections (0 = all) starting at start,
+// and requests no page it does not need: with a limit, the first request asks
+// for a page of that size (at most 500, the Settings API's maximum), so a
+// first page costs one request. Without a limit no pageSize is sent and every
+// page is walked at the API's default size.
+func (h *Handler) ListPage(ctx context.Context, start httpclient.Cursor, limit int) (httpclient.PageResult[AzureConnection], error) {
+	pager := httpclient.KeyPager[AzureConnection]{
+		Params: httpclient.PaginationParams{
+			Style:         httpclient.PaginationSettingsAPI,
+			PageKeyParam:  "nextPageKey",
+			PageSizeParam: "pageSize",
+			Filters:       map[string]string{"schemaIds": SchemaID, "fields": listFields},
+		},
+		Fetch: h.fetchPage,
+	}
+	if limit > 0 {
+		pager.Params.PageSize = int64(min(limit, maxSettingsPageSize))
+		return pager.Collect(ctx, start, limit)
+	}
+
+	// A zero PageSize is the pager's single-page mode: continue from each
+	// page's Next until the list ends.
+	var all httpclient.PageResult[AzureConnection]
+	for {
+		res, err := pager.Collect(ctx, start, 0)
+		if err != nil {
+			return httpclient.PageResult[AzureConnection]{}, err
+		}
+		all.Items = append(all.Items, res.Items...)
+		if res.TotalCount != nil {
+			all.TotalCount = res.TotalCount
+		}
+		if res.Next == nil {
+			return all, nil
+		}
+		start = *res.Next
+	}
+}
+
+// fetchPage requests one page of the Settings objects list of Azure
+// connections.
+func (h *Handler) fetchPage(ctx context.Context, query url.Values) (httpclient.KeyPage[AzureConnection], error) {
+	var result ListResponse
+	resp, err := h.client.HTTP().R().SetContext(ctx).
+		SetResult(&result).
+		SetQueryParamsFromValues(query).
+		Get(SettingsAPI)
+	if err != nil {
+		return httpclient.KeyPage[AzureConnection]{}, err
+	}
+	if resp.IsError() {
+		if resp.StatusCode() == 403 {
+			return httpclient.KeyPage[AzureConnection]{}, diagnostic.SettingsForbidden(diagnostic.SettingsDenial{
+				Operation:  "list azure_connections",
+				Permission: "settings:objects:read",
+				SchemaID:   SchemaID,
+				Body:       resp.String(),
+			})
+		}
+		return httpclient.KeyPage[AzureConnection]{}, fmt.Errorf("failed to list azure_connections: %w", httpclient.CheckResponse(resp))
+	}
+
+	for i := range result.Items {
+		result.Items[i].Name = result.Items[i].Value.Name
+		result.Items[i].Type = result.Items[i].Value.Type
+	}
+	total := result.TotalCount
+	return httpclient.KeyPage[AzureConnection]{
+		Items:       result.Items,
+		NextPageKey: result.NextPageKey,
+		TotalCount:  &total,
+	}, nil
 }
 
 // Delete deletes an Azure connection by ID

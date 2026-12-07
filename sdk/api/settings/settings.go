@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 
 	"github.com/go-resty/resty/v2"
 
@@ -156,83 +157,94 @@ func (h *Handler) GetSchema(ctx context.Context, schemaID string) (map[string]an
 	return result, nil
 }
 
+// objectFields are the settings-object fields a read asks for: the API leaves
+// scope, value and the rest out unless they are named.
+const objectFields = "objectId,scope,schemaId,schemaVersion,externalId,summary,value,modificationInfo"
+
 // ListObjects lists settings objects for a schema with automatic pagination.
+// A chunkSize of 0 fetches the API's first page only and keeps its key to the
+// next page.
 func (h *Handler) ListObjects(ctx context.Context, schemaID, scope string, chunkSize int64) (*SettingsObjectsList, error) {
-	var allItems []SettingsObject
-	var totalCount int
-	nextPageKey := ""
+	page, err := h.ListObjectsPage(ctx, schemaID, scope, chunkSize, httpclient.Cursor{}, 0)
+	if err != nil {
+		return nil, err
+	}
+	list := &SettingsObjectsList{Items: page.Items}
+	if page.TotalCount != nil {
+		list.TotalCount = *page.TotalCount
+	}
+	if chunkSize == 0 && page.Next != nil {
+		list.NextPageKey = page.Next.Key
+	}
+	return list, nil
+}
 
-	for {
-		req := h.client.HTTP().R().SetContext(ctx)
+// ListObjectsPage returns up to limit settings objects (0 = all) of a schema,
+// starting at start, and requests no page it does not need. With a limit
+// below chunkSize the API is asked for pages of that size, so a first page
+// costs one request.
+func (h *Handler) ListObjectsPage(ctx context.Context, schemaID, scope string, chunkSize int64, start httpclient.Cursor, limit int) (httpclient.PageResult[SettingsObject], error) {
+	pageSize := chunkSize
+	if limit > 0 && pageSize > 0 && int64(limit) < pageSize {
+		pageSize = int64(limit)
+	}
 
-		params := httpclient.PaginationParams{
+	// The Settings API embeds every query parameter (fields and adminAccess
+	// included) in nextPageKey and answers 400 when one is sent next to it,
+	// so these go on the first page only: the Settings pagination style.
+	filters := map[string]string{"schemaIds": schemaID, "scopes": scope, "fields": objectFields}
+	if h.adminAccess {
+		filters["adminAccess"] = "true"
+	}
+
+	pager := httpclient.KeyPager[SettingsObject]{
+		Params: httpclient.PaginationParams{
 			Style:         httpclient.PaginationSettingsAPI,
 			PageKeyParam:  "nextPageKey",
 			PageSizeParam: "pageSize",
-			NextPageKey:   nextPageKey,
-			PageSize:      chunkSize,
-			Filters:       map[string]string{"schemaIds": schemaID, "scopes": scope},
-		}.QueryParams()
-
-		req.SetQueryParamsFromValues(params)
-
-		// Settings API embeds ALL query params (including fields and
-		// adminAccess) in the nextPageKey token. Sending them on page 2+ causes
-		// HTTP 400. Only set on first request.
-		if nextPageKey == "" {
-			req.SetQueryParam("fields", "objectId,scope,schemaId,schemaVersion,externalId,summary,value,modificationInfo")
-			if h.adminAccess {
-				req.SetQueryParam("adminAccess", "true")
+			PageSize:      pageSize,
+			Filters:       filters,
+		},
+		Fetch: func(ctx context.Context, query url.Values) (httpclient.KeyPage[SettingsObject], error) {
+			resp, err := h.client.HTTP().R().SetContext(ctx).
+				SetQueryParamsFromValues(query).
+				Get("/platform/classic/environment-api/v2/settings/objects")
+			if err != nil {
+				return httpclient.KeyPage[SettingsObject]{}, fmt.Errorf("list settings objects: %w", err)
 			}
-		}
+			if err := httpclient.CheckResponse(resp); err != nil {
+				return httpclient.KeyPage[SettingsObject]{}, fmt.Errorf("list settings objects for schema %q: %w", schemaID, err)
+			}
 
-		resp, err := req.Get("/platform/classic/environment-api/v2/settings/objects")
-		if err != nil {
-			return nil, fmt.Errorf("list settings objects: %w", err)
-		}
-		if err := httpclient.CheckResponse(resp); err != nil {
-			return nil, fmt.Errorf("list settings objects for schema %q: %w", schemaID, err)
-		}
+			var result SettingsObjectsList
+			if err := json.Unmarshal(resp.Body(), &result); err != nil {
+				return httpclient.KeyPage[SettingsObject]{}, fmt.Errorf("parse settings objects response: %w", err)
+			}
 
-		var result SettingsObjectsList
-		if err := json.Unmarshal(resp.Body(), &result); err != nil {
-			return nil, fmt.Errorf("parse settings objects response: %w", err)
-		}
-
-		// API bug workaround: The API returns empty schemaId field, so populate it from the query parameter
-		if schemaID != "" {
-			for i := range result.Items {
-				if result.Items[i].SchemaID == "" {
-					result.Items[i].SchemaID = schemaID
+			// API bug workaround: The API returns empty schemaId field, so populate it from the query parameter
+			if schemaID != "" {
+				for i := range result.Items {
+					if result.Items[i].SchemaID == "" {
+						result.Items[i].SchemaID = schemaID
+					}
 				}
 			}
-		}
 
-		allItems = append(allItems, result.Items...)
-		totalCount = result.TotalCount
-
-		// If chunking is disabled (chunkSize == 0), return first page only
-		if chunkSize == 0 {
-			return &result, nil
-		}
-
-		// Check if there are more pages
-		if result.NextPageKey == "" {
-			break
-		}
-		nextPageKey = result.NextPageKey
+			total := result.TotalCount
+			return httpclient.KeyPage[SettingsObject]{
+				Items:       result.Items,
+				NextPageKey: result.NextPageKey,
+				TotalCount:  &total,
+			}, nil
+		},
 	}
-
-	return &SettingsObjectsList{
-		Items:      allItems,
-		TotalCount: totalCount,
-	}, nil
+	return pager.Collect(ctx, start, limit)
 }
 
 // Get gets a specific settings object by objectId.
 func (h *Handler) Get(ctx context.Context, objectID string) (*SettingsObject, error) {
 	resp, err := h.objectRequest(ctx).
-		SetQueryParam("fields", "objectId,scope,schemaId,schemaVersion,externalId,summary,value,modificationInfo").
+		SetQueryParam("fields", objectFields).
 		Get(fmt.Sprintf("/platform/classic/environment-api/v2/settings/objects/%s", httpclient.PathSegment(objectID)))
 	if err != nil {
 		return nil, fmt.Errorf("get settings object %q: %w", objectID, err)

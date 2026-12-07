@@ -37,6 +37,10 @@ type ShapeOptions struct {
 	// the wrapped printer is not an agent envelope (typically stderr). Nil
 	// discards them.
 	Notices io.Writer
+	// Paging, when set, pages the list for --page-key: it reports a page the
+	// command fetched itself, or where an in-memory page starts and the key
+	// of the next one. Nil keeps a plain --limit cut.
+	Paging Paging
 }
 
 // ShapingPrinter applies ShapeOptions to whatever it prints, then delegates to
@@ -85,7 +89,10 @@ func (p *ShapingPrinter) shape(obj interface{}) (interface{}, error) {
 		return nil, fmt.Errorf("--fields is not supported with -o %s (use json, yaml, jsonl, csv, toon, table or wide)", p.opts.Format)
 	}
 
-	obj = p.applyLimit(obj)
+	obj, err := p.applyLimit(obj)
+	if err != nil {
+		return nil, err
+	}
 	if len(p.opts.Fields) == 0 {
 		return obj, nil
 	}
@@ -94,22 +101,61 @@ func (p *ShapingPrinter) shape(obj interface{}) (interface{}, error) {
 
 // applyLimit truncates a slice to opts.Limit, keeping its element type so a
 // --limit-only invocation prints exactly what the unlimited one would have
-// printed for those items.
-func (p *ShapingPrinter) applyLimit(obj interface{}) interface{} {
-	if p.opts.Limit == 0 {
-		return obj
-	}
+// printed for those items. With opts.Paging it prints the page --page-key
+// asked for and reports the key of the next one.
+func (p *ShapingPrinter) applyLimit(obj interface{}) (interface{}, error) {
 	v := reflect.ValueOf(obj)
 	if v.Kind() == reflect.Pointer && !v.IsNil() && v.Elem().Kind() == reflect.Slice {
 		v = v.Elem()
 	}
-	if v.Kind() != reflect.Slice || v.Len() <= p.opts.Limit {
-		return obj
+	isList := v.Kind() == reflect.Slice
+
+	if p.opts.Paging != nil {
+		next, total, served, err := p.opts.Paging.Served()
+		if err != nil {
+			return nil, err
+		}
+		if served {
+			if isList && p.opts.Limit > 0 && v.Len() > p.opts.Limit {
+				obj = v.Slice(0, p.opts.Limit).Interface()
+				v = reflect.ValueOf(obj)
+			}
+			if next != "" && isList {
+				p.notifyPage(p.opts.Paging.Offset(), v.Len(), total, next)
+			}
+			return obj, nil
+		}
 	}
 
+	if p.opts.Limit == 0 || !isList {
+		return obj, nil
+	}
 	total := v.Len()
-	p.notifyTruncated(p.opts.Limit, total)
-	return v.Slice(0, p.opts.Limit).Interface()
+	if p.opts.Paging == nil {
+		if total <= p.opts.Limit {
+			return obj, nil
+		}
+		p.notifyTruncated(p.opts.Limit, total)
+		return v.Slice(0, p.opts.Limit).Interface(), nil
+	}
+
+	from := min(p.opts.Paging.Offset(), total)
+	to := min(from+p.opts.Limit, total)
+	if from == 0 && to == total {
+		return obj, nil
+	}
+	next := ""
+	if to < total {
+		key, err := p.opts.Paging.KeyAt(to)
+		if err != nil {
+			return nil, err
+		}
+		next = key
+	}
+	if next != "" {
+		p.notifyPage(from, to-from, &total, next)
+	}
+	return v.Slice(from, to).Interface(), nil
 }
 
 func (p *ShapingPrinter) notifyTruncated(shown, total int) {
@@ -126,6 +172,32 @@ func (p *ShapingPrinter) notifyTruncated(shown, total int) {
 	}
 	if p.opts.Notices != nil {
 		FprintHint(p.opts.Notices, "Showing %d of %d items (--limit %d); use --limit 0 for all", shown, total, shown)
+	}
+}
+
+// notifyPage tells the reader that a page of a list was printed and how to
+// get the next one: the envelope's context in agent mode, a hint on Notices
+// otherwise. from is the zero-based position of the page's first item.
+func (p *ShapingPrinter) notifyPage(from, shown int, total *int, next string) {
+	command := p.opts.Paging.Command(next)
+	showing := fmt.Sprintf("Showing %d items", shown)
+	switch {
+	case total != nil && from == 0:
+		showing = fmt.Sprintf("Showing %d of %d items", shown, *total)
+	case total != nil:
+		showing = fmt.Sprintf("Showing items %d-%d of %d", from+1, from+shown, *total)
+	}
+
+	if ap := AsAgentPrinter(p.inner); ap != nil {
+		if total != nil && (ap.ctx.Total == nil || *ap.ctx.Total < *total) {
+			ap.SetTotal(*total)
+		}
+		ap.SetNextPage(next, command)
+		ap.ctx.Suggestions = append(ap.ctx.Suggestions, showing+"; run context.next for the next page, or --limit 0 for all")
+		return
+	}
+	if p.opts.Notices != nil {
+		FprintHint(p.opts.Notices, "%s. More: %s", showing, command)
 	}
 }
 

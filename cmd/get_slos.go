@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -9,6 +10,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/resources/slo"
 	"github.com/Dynatrace/dtctl/pkg/safety"
 	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // getSLOsCmd retrieves SLOs
@@ -58,16 +60,27 @@ Examples:
 			}
 
 			// List all SLOs
-			list, err := handler.List(filter, getChunkSize(cmdContext(cmd)))
+			chunk := getChunkSize(cmdContext(cmd))
+			slos, err := fetchList(cmdContext(cmd),
+				func(ctx context.Context, start httpclient.Cursor, limit int) (httpclient.PageResult[slo.SLO], error) {
+					return handler.ListPage(ctx, filter, chunk, start, limit)
+				},
+				func() ([]slo.SLO, error) {
+					list, err := handler.List(filter, chunk)
+					if err != nil {
+						return nil, err
+					}
+					return list.SLOs, nil
+				})
 			if err != nil {
 				return err
 			}
 
 			// A definition is not a status; point at exec slo.
-			if ap := enrichAgent(printer, "get", "slo"); ap != nil && len(list.SLOs) > 0 {
+			if ap := enrichAgent(printer, "get", "slo"); ap != nil && len(slos) > 0 {
 				ap.SetSuggestions([]string{sloEvaluateAdvice})
 			}
-			return printer.PrintList(list.SLOs)
+			return printer.PrintList(slos)
 		},
 	}
 	c.Flags().String("filter", "", "Filter SLOs by a server-side expression (e.g., \"name contains 'production'\")")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
@@ -87,58 +88,73 @@ type EvaluationResponse struct {
 	TTLSeconds        int64              `json:"ttlSeconds,omitempty"`
 }
 
-// List lists all SLOs with automatic pagination
+// List lists all SLOs with automatic pagination. A chunkSize of 0 returns the
+// first page only, with the API's key to the next one.
 func (h *Handler) List(ctx context.Context, filter string, chunkSize int64) (*SLOList, error) {
-	var allSLOs []SLO
-	var totalCount int
-	nextPageKey := ""
+	page, err := h.ListPage(ctx, filter, chunkSize, httpclient.Cursor{}, 0)
+	if err != nil {
+		return nil, err
+	}
+	list := &SLOList{SLOs: page.Items}
+	if page.TotalCount != nil {
+		list.TotalCount = *page.TotalCount
+	}
+	// Single-page mode keeps the API's key to the next page, as the first
+	// page's response carried it.
+	if chunkSize == 0 && page.Next != nil {
+		list.NextPageKey = page.Next.Key
+	}
+	return list, nil
+}
 
-	for {
-		var result SLOList
-		req := h.client.HTTP().R().SetContext(ctx)
+// sloPage is one page of the SLO list as the API sends it. TotalCount is a
+// pointer so that a response without a count reports none rather than zero.
+type sloPage struct {
+	SLOs        []SLO  `json:"slos"`
+	TotalCount  *int   `json:"totalCount"`
+	NextPageKey string `json:"nextPageKey"`
+}
 
-		params := httpclient.PaginationParams{
+// ListPage returns up to limit SLOs (0 = all) matching filter, starting at
+// start, and requests no page it does not need. With a limit below chunkSize
+// the API is asked for pages of that size, so a first page costs one request.
+// A chunkSize of 0 fetches a single page at the API's default size.
+func (h *Handler) ListPage(ctx context.Context, filter string, chunkSize int64, start httpclient.Cursor, limit int) (httpclient.PageResult[SLO], error) {
+	pageSize := chunkSize
+	if limit > 0 && pageSize > 0 && int64(limit) < pageSize {
+		pageSize = int64(limit)
+	}
+
+	pager := httpclient.KeyPager[SLO]{
+		Params: httpclient.PaginationParams{
 			Style:         httpclient.PaginationDefault,
 			PageKeyParam:  "page-key",
 			PageSizeParam: "page-size",
-			NextPageKey:   nextPageKey,
-			PageSize:      chunkSize,
+			PageSize:      pageSize,
 			Filters:       map[string]string{"filter": filter},
-		}.QueryParams()
-		req.SetQueryParamsFromValues(params)
-
-		resp, err := req.Get("/platform/slo/v1/slos")
-		if err != nil {
-			return nil, fmt.Errorf("failed to list SLOs: %w", err)
-		}
-
-		if err := httpclient.CheckResponse(resp); err != nil {
-			return nil, fmt.Errorf("failed to list SLOs: %w", err)
-		}
-
-		if err := json.Unmarshal(resp.Body(), &result); err != nil {
-			return nil, fmt.Errorf("list SLOs: parse response: %w", err)
-		}
-
-		allSLOs = append(allSLOs, result.SLOs...)
-		totalCount = result.TotalCount
-
-		// If chunking is disabled (chunkSize == 0), return first page only
-		if chunkSize == 0 {
-			return &result, nil
-		}
-
-		// Check if there are more pages
-		if result.NextPageKey == "" {
-			break
-		}
-		nextPageKey = result.NextPageKey
+		},
+		Fetch: func(ctx context.Context, query url.Values) (httpclient.KeyPage[SLO], error) {
+			resp, err := h.client.HTTP().R().SetContext(ctx).
+				SetQueryParamsFromValues(query).
+				Get("/platform/slo/v1/slos")
+			if err != nil {
+				return httpclient.KeyPage[SLO]{}, fmt.Errorf("failed to list SLOs: %w", err)
+			}
+			if err := httpclient.CheckResponse(resp); err != nil {
+				return httpclient.KeyPage[SLO]{}, fmt.Errorf("failed to list SLOs: %w", err)
+			}
+			var result sloPage
+			if err := json.Unmarshal(resp.Body(), &result); err != nil {
+				return httpclient.KeyPage[SLO]{}, fmt.Errorf("list SLOs: parse response: %w", err)
+			}
+			return httpclient.KeyPage[SLO]{
+				Items:       result.SLOs,
+				NextPageKey: result.NextPageKey,
+				TotalCount:  result.TotalCount,
+			}, nil
+		},
 	}
-
-	return &SLOList{
-		SLOs:       allSLOs,
-		TotalCount: totalCount,
-	}, nil
+	return pager.Collect(ctx, start, limit)
 }
 
 // Get gets a specific SLO by ID

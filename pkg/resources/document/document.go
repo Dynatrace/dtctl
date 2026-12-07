@@ -282,6 +282,7 @@ func fromSDKSnapshotList(l *sdkdocument.SnapshotList) *SnapshotList {
 type (
 	DocumentMetadata                = sdkdocument.DocumentMetadata
 	DocumentList                    = sdkdocument.DocumentList
+	DocumentPage                    = sdkdocument.DocumentPage
 	DocumentFilters                 = sdkdocument.DocumentFilters
 	ModificationInfo                = sdkdocument.ModificationInfo
 	ShareInfo                       = sdkdocument.ShareInfo
@@ -351,6 +352,12 @@ func NewHandler(c *client.Client) *Handler {
 // List retrieves documents matching the provided filters with automatic pagination.
 func (h *Handler) List(filters DocumentFilters) (*DocumentList, error) {
 	return h.sdk.List(context.Background(), filters)
+}
+
+// ListPage returns up to limit documents (0 = all) starting at start, fetching
+// no page it does not need.
+func (h *Handler) ListPage(ctx context.Context, filters DocumentFilters, start httpclient.Cursor, limit int) (*DocumentPage, error) {
+	return h.sdk.ListPage(ctx, filters, start, limit)
 }
 
 // Get retrieves a specific document by ID.

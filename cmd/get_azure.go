@@ -97,7 +97,7 @@ func newGetAzureConnectionCmd() *cobra.Command {
 				return err
 			}
 
-			items, err := handler.List()
+			items, err := fetchList(cmdContext(cmd), handler.ListPage, handler.List)
 			if err != nil {
 				return err
 			}
@@ -150,7 +150,7 @@ func newGetAzureMonitoringConfigCmd() *cobra.Command {
 				return err
 			}
 
-			items, err := handler.List()
+			items, err := fetchList(cmdContext(cmd), handler.ListPage, handler.List)
 			if err != nil {
 				return err
 			}
