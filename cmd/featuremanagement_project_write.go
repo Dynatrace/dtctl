@@ -153,7 +153,7 @@ Examples:
 			}
 			msg := fmt.Sprintf("Updated project %s", res.Project.Key)
 			if !res.Changed {
-				msg = fmt.Sprintf("Nothing to change: project %s already is as requested (%s)", res.Project.Key, fmNothingSentNote)
+				msg = fmNothingToChange("project %s already is as requested", res.Project.Key)
 			}
 			return printFMWrite(ctx, printer, "update", featuremanagement.KindProject, msg, res.Changed, fmUserIDWarnings(owner, maintainers), res.Project)
 		},

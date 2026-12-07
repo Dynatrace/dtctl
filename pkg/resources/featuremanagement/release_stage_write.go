@@ -176,11 +176,9 @@ type ReleaseStageChange struct {
 // UpdateReleaseStage changes a release stage's fields. It sends back
 // everything it read, with the version it read.
 func (h *Handler) UpdateReleaseStage(projectKey, keyOrName string, c ReleaseStageChange, opts WriteOptions) (*ReleaseStageWriteResult, error) {
-	r, err := h.GetReleaseStage(projectKey, keyOrName)
-	if err != nil {
-		return nil, err
-	}
-	d, err := h.sdk.GetReleaseStage(context.Background(), projectKey, r.Key)
+	d, err := withReleaseStageKey(h, projectKey, keyOrName, func(key string) (*sdkfm.ReleaseStageDetails, error) {
+		return h.sdk.GetReleaseStage(context.Background(), projectKey, key)
+	})
 	if err != nil {
 		return nil, err
 	}

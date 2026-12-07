@@ -58,7 +58,7 @@ func fromSDKContextAttribute(s *sdkfm.ContextAttributeDetails) ContextAttribute 
 		a.UsagesDisplay = strconv.Itoa(*a.UsageCount)
 	}
 	a.BuiltInDisplay = yesNo(a.BuiltIn)
-	a.LastModifiedDisplay = displayTime(s.ModificationInfo.LastModifiedTime)
+	a.LastModifiedDisplay = DisplayTime(s.ModificationInfo.LastModifiedTime)
 	return a
 }
 

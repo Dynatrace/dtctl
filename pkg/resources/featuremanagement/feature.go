@@ -73,7 +73,7 @@ func fromSDKFeature(s *sdkfm.FeatureDetails) Feature {
 	}
 	f.VariantsDisplay = strings.Join(keys, ",")
 	f.FlagsDisplay = strconv.Itoa(len(f.Flags))
-	f.LastModifiedDisplay = displayTime(s.ModificationInfo.LastModifiedTime)
+	f.LastModifiedDisplay = DisplayTime(s.ModificationInfo.LastModifiedTime)
 	return f
 }
 

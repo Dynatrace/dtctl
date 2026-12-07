@@ -91,7 +91,7 @@ Examples:
 				}
 				msg := fmt.Sprintf("Updated your targeting keys in project %s", project)
 				if !changed {
-					msg = fmt.Sprintf("Nothing to change: your targeting keys in project %s already are as requested (%s)", project, fmNothingSentNote)
+					msg = fmNothingToChange("your targeting keys in project %s already are as requested", project)
 				}
 				var view any = map[string][]string{"targetingKeys": keys}
 				if useFMTableView(ctx) {
@@ -109,7 +109,7 @@ Examples:
 			}
 			msg := fmt.Sprintf("Updated your override of feature %s in stage %s", res.Overrides.FeatureKey, stage)
 			if !res.Changed {
-				msg = fmt.Sprintf("Nothing to change: your override of feature %s in stage %s already is as requested (%s)", res.Overrides.FeatureKey, stage, fmNothingSentNote)
+				msg = fmNothingToChange("your override of feature %s in stage %s already is as requested", res.Overrides.FeatureKey, stage)
 			}
 			return printFMWrite(ctx, printer, "update", featuremanagement.KindOverride, msg, res.Changed, nil, fmOverrideView(cmd, res.Overrides))
 		},
@@ -216,7 +216,7 @@ Examples:
 					return err
 				}
 				if !changed && !all {
-					return printFMWrite(ctx, printer, "delete", featuremanagement.KindOverride, fmt.Sprintf("Nothing to change: you have none of the targeting keys %s in project %s (%s)", strings.Join(rmKeys, ", "), project, fmNothingSentNote), false, nil, map[string][]string{"targetingKeys": left})
+					return printFMWrite(ctx, printer, "delete", featuremanagement.KindOverride, fmNothingToChange("you have none of the targeting keys %s in project %s", strings.Join(rmKeys, ", "), project), false, nil, map[string][]string{"targetingKeys": left})
 				}
 				deleted["targetingKeys"] = strings.Join(rmKeys, ",")
 				done = append(done, "your targeting keys "+strings.Join(rmKeys, ", "))

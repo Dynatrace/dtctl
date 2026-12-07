@@ -49,8 +49,8 @@ func fromSDKReleaseStage(s *sdkfm.ReleaseStageDetails) ReleaseStage {
 		ResourceContext:  s.ResourceContext,
 		Version:          s.Version,
 	}
-	r.GuardedDisplay = onOff(r.IsGuarded())
-	r.LastModifiedDisplay = displayTime(s.ModificationInfo.LastModifiedTime)
+	r.GuardedDisplay = OnOff(r.IsGuarded())
+	r.LastModifiedDisplay = DisplayTime(s.ModificationInfo.LastModifiedTime)
 	return r
 }
 

@@ -73,7 +73,7 @@ func fromSDKSDKKey(stage string, s *sdkfm.SDKKeyDetails, reveal bool) SDKKey {
 	k.CreatedDisplay = "-"
 	if mi := s.ModificationInfo; mi != nil {
 		if !mi.CreatedTime.IsZero() {
-			k.CreatedDisplay = displayTime(mi.CreatedTime)
+			k.CreatedDisplay = DisplayTime(mi.CreatedTime)
 		}
 		k.CreatedByDisplay = mi.CreatedBy
 	}

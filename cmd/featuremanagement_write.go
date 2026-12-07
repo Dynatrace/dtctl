@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Dynatrace/dtctl/pkg/apply"
 	"github.com/Dynatrace/dtctl/pkg/output"
 )
 
@@ -18,6 +19,20 @@ const fmNoChangeSuggestion = "nothing changed: the resource already was what the
 // view, then the resource through the printer. When nothing changed the line
 // says so and the agent envelope carries a suggestion that does.
 func printFMWrite(ctx context.Context, printer output.Printer, verb, resource, message string, changed bool, warnings []string, v any) error {
+	fmReportLine(ctx, changed, message, warnings)
+	if ap := enrichAgent(printer, verb, resource); ap != nil && !changed {
+		ap.Context().Suggestions = append(ap.Context().Suggestions, fmNoChangeSuggestion)
+	}
+	if rv := reflect.ValueOf(v); rv.Kind() == reflect.Slice {
+		return printer.PrintList(v)
+	}
+	return printer.Print(v)
+}
+
+// fmReportLine prints a write's result line on stderr in table view (a
+// success line when it changed something, an info line when not), then its
+// warnings in every view.
+func fmReportLine(ctx context.Context, changed bool, message string, warnings []string) {
 	stderr := currentStderr(ctx)
 	if useFMTableView(ctx) {
 		if changed {
@@ -29,13 +44,6 @@ func printFMWrite(ctx context.Context, printer output.Printer, verb, resource, m
 	for _, w := range warnings {
 		output.FprintWarning(stderr, "%s", w)
 	}
-	if ap := enrichAgent(printer, verb, resource); ap != nil && !changed {
-		ap.Context().Suggestions = append(ap.Context().Suggestions, fmNoChangeSuggestion)
-	}
-	if rv := reflect.ValueOf(v); rv.Kind() == reflect.Slice {
-		return printer.PrintList(v)
-	}
-	return printer.Print(v)
 }
 
 // confirmFMDelete asks before an FM delete unless -y was given. Without a
@@ -88,7 +96,7 @@ func printFMDeleted(ctx context.Context, printer output.Printer, resource, messa
 func fmUserIDWarnings(owner string, maintainers []string) []string {
 	var bad []string
 	for _, v := range append([]string{owner}, maintainers...) {
-		if v = strings.TrimSpace(v); v != "" && !fmUserIDPattern.MatchString(v) {
+		if v = strings.TrimSpace(v); v != "" && !apply.IsUUID(v) {
 			bad = append(bad, v)
 		}
 	}

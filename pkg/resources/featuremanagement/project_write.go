@@ -39,11 +39,15 @@ func (h *Handler) CreateProject(body ProjectCreate) (*ProjectWriteResult, error)
 // readProject reads a project by key or name with every member the API
 // returned, for a read-modify-write.
 func (h *Handler) readProject(keyOrName string) (*sdkfm.ProjectDetails, error) {
-	p, err := h.GetProject(keyOrName)
-	if err != nil {
-		return nil, err
-	}
-	return h.sdk.GetProject(context.Background(), p.Key)
+	return withResolvedKey(keyOrName, func(key string) (*sdkfm.ProjectDetails, error) {
+		return h.sdk.GetProject(context.Background(), key)
+	}, func() (string, error) {
+		p, err := h.GetProject(keyOrName)
+		if err != nil {
+			return "", err
+		}
+		return p.Key, nil
+	})
 }
 
 // ProjectChange is a project update; nil fields are kept.

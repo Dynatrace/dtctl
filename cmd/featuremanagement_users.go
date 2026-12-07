@@ -1,15 +1,13 @@
 package cmd
 
 import (
-	"regexp"
 	"strings"
 
+	"github.com/Dynatrace/dtctl/pkg/apply"
 	"github.com/Dynatrace/dtctl/pkg/client"
 	"github.com/Dynatrace/dtctl/pkg/resources/featuremanagement"
 	resiam "github.com/Dynatrace/dtctl/pkg/resources/iam"
 )
-
-var fmUserIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // fmUserNames turns the user IDs Feature Management returns (creator, last
 // modifier, owner, maintainers) into names for the describe text views. It is
@@ -30,7 +28,7 @@ func newFMUserNames(c *client.Client) *fmUserNames {
 // name is the display name for one ID: "Name Surname (<id prefix>)", the
 // email when the user has no name, or the ID itself when it does not resolve.
 func (u *fmUserNames) name(id string) string {
-	if u == nil || !fmUserIDPattern.MatchString(id) {
+	if u == nil || !apply.IsUUID(id) {
 		return id
 	}
 	if n, ok := u.cache[id]; ok {

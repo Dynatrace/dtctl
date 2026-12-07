@@ -68,6 +68,11 @@ func (e *FeatureManagementFileError) Error() string {
 // Management group, and nil otherwise, including when the file does not
 // parse: reporting that is Apply's job. file is the path shown in the error.
 func DetectFeatureManagementFile(data []byte, file string) error {
+	// A kind in the group names it, so a file without the name anywhere is
+	// not one, and is not decoded here at all.
+	if !bytes.Contains(data, []byte(featuremanagement.Group)) {
+		return nil
+	}
 	var docs []interface{}
 	if trimmed := bytes.TrimSpace(data); len(trimmed) > 0 && (trimmed[0] == '{' || trimmed[0] == '[') {
 		// JSON: decoded as JSON, since YAML refuses the tab indentation

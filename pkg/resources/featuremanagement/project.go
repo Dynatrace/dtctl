@@ -62,8 +62,8 @@ func fromSDKProject(s *sdkfm.ProjectDetails) Project {
 	if p.Maintainers == nil {
 		p.Maintainers = []string{}
 	}
-	p.ChangeRequestsDisplay = onOff(p.ChangeRequestsEnabled())
-	p.LastModifiedDisplay = displayTime(s.ModificationInfo.LastModifiedTime)
+	p.ChangeRequestsDisplay = OnOff(p.ChangeRequestsEnabled())
+	p.LastModifiedDisplay = DisplayTime(s.ModificationInfo.LastModifiedTime)
 	return p
 }
 

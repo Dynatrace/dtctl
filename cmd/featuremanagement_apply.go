@@ -47,7 +47,7 @@ func init() {
 // (featuremanagement.KindFeature, ...) as their resource argument: the
 // pre-apply hook on the file as JSON, before the dry run or the write, and
 // the post-apply hook on the result after a real apply.
-func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff, noHooks bool, verb, kind string,
+func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff, noHooks bool, kind string,
 	run func(project string, h *featuremanagement.Handler, data []byte) (*featuremanagement.ApplyResult, error)) error {
 	ctx := cmdContext(cmd)
 	data, err := readFileFlag(ctx, "file", file)
@@ -91,9 +91,9 @@ func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff, noHooks bool,
 	if err != nil {
 		return fmt.Errorf("%s: %w", sourceName(file), err)
 	}
+	out := fmApplyResult{Action: res.Action, Key: res.Key, Warnings: res.Warnings, Feature: res.Feature, Targeting: res.Targeting}
 	if hooks.post != "" && !dryRun {
-		if resultJSON, err := json.Marshal([]fmApplyResult{{Action: res.Action, Key: res.Key, Warnings: res.Warnings,
-			Feature: res.Feature, Targeting: res.Targeting}}); err == nil {
+		if resultJSON, err := json.Marshal([]fmApplyResult{out}); err == nil {
 			apply.RunPostApplyHook(hooks.post, kind, sourceName(file), resultJSON, hooks.out, hooks.out)
 		}
 	}
@@ -107,26 +107,19 @@ func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff, noHooks bool,
 		action = "would be " + action
 	}
 	msg := fmt.Sprintf("%s %s (%s)", strings.TrimPrefix(kind, featuremanagement.Group+"/"), res.Key, action)
+	changed := res.Action != featuremanagement.ApplyUnchanged
 	if !useFMTableView(ctx) {
-		out := fmApplyResult{Action: res.Action, DryRun: dryRun, Key: res.Key, Warnings: res.Warnings,
-			Feature: res.Feature, Targeting: res.Targeting}
+		out.DryRun = dryRun
 		if showDiff || dryRun {
 			out.Diff = res.Diff
 		}
-		return printFMWrite(ctx, printer, verb, kind, msg, res.Action != featuremanagement.ApplyUnchanged, nil, out)
+		return printFMWrite(ctx, printer, "apply", kind, msg, changed, nil, out)
 	}
 	if res.Targeting != nil {
-		if res.Action != featuremanagement.ApplyUnchanged {
-			output.FprintSuccess(stderr, "%s", msg)
-		} else {
-			output.FprintInfo(stderr, "%s", msg)
-		}
-		for _, w := range res.Warnings {
-			output.FprintWarning(stderr, "%s", w)
-		}
+		fmReportLine(ctx, changed, msg, res.Warnings)
 		return printFMTargetingTable(currentStdout(ctx), outputFormat(ctx), printer, []featuremanagement.FeatureTargeting{*res.Targeting}, true)
 	}
-	return printFMWrite(ctx, printer, verb, kind, msg, res.Action != featuremanagement.ApplyUnchanged, res.Warnings, res.Feature)
+	return printFMWrite(ctx, printer, "apply", kind, msg, changed, res.Warnings, res.Feature)
 }
 
 func newApplyFMFeatureCmd() *cobra.Command {
@@ -164,7 +157,7 @@ Examples:
 `,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runFMApply(cmd, file, dryRun, showDiff, noHooks, "apply", featuremanagement.KindFeature,
+			return runFMApply(cmd, file, dryRun, showDiff, noHooks, featuremanagement.KindFeature,
 				func(project string, h *featuremanagement.Handler, data []byte) (*featuremanagement.ApplyResult, error) {
 					return h.ApplyFeature(project, data, featuremanagement.ApplyOptions{DryRun: dryRun})
 				})
@@ -224,7 +217,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			return runFMApply(cmd, file, dryRun, showDiff, noHooks, "apply", featuremanagement.KindFeatureTargeting,
+			return runFMApply(cmd, file, dryRun, showDiff, noHooks, featuremanagement.KindFeatureTargeting,
 				func(project string, h *featuremanagement.Handler, data []byte) (*featuremanagement.ApplyResult, error) {
 					res, err := h.ApplyFeatureTargeting(project, args[0], s, data, featuremanagement.ApplyOptions{DryRun: dryRun, Force: force})
 					if errors.Is(err, featuremanagement.ErrVariantSplit) {

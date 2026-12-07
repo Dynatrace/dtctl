@@ -142,9 +142,9 @@ func printFMReleaseStageDescribe(w io.Writer, project string, rs *featuremanagem
 // Feature Management describe view ends with.
 func printFMModificationInfo(w io.Writer, kw int, mi featuremanagement.ModificationInfo) {
 	if !mi.CreatedTime.IsZero() {
-		output.FprintDescribeKV(w, "Created:", kw, "%s by %s", mi.CreatedTime.UTC().Format("2006-01-02 15:04:05"), mi.CreatedBy)
+		output.FprintDescribeKV(w, "Created:", kw, "%s by %s", featuremanagement.DisplayTime(mi.CreatedTime), mi.CreatedBy)
 	}
 	if !mi.LastModifiedTime.IsZero() {
-		output.FprintDescribeKV(w, "Last Modified:", kw, "%s by %s", mi.LastModifiedTime.UTC().Format("2006-01-02 15:04:05"), mi.LastModifiedBy)
+		output.FprintDescribeKV(w, "Last Modified:", kw, "%s by %s", featuremanagement.DisplayTime(mi.LastModifiedTime), mi.LastModifiedBy)
 	}
 }

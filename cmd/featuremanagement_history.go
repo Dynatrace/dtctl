@@ -189,7 +189,7 @@ func runFMHistory(cmd *cobra.Command, feature string, opts *fmHistoryOptions) er
 	}
 	q.Project = project
 	dql := q.DQL()
-	refine := "dtctl query " + shellQuoteArg(dql)
+	refine := "dtctl query " + quoteCommandArg(dql)
 
 	result, err := newDQLExecutorFromConfig(ctx, cfg, c).ExecuteQueryWithContext(ctx, dql, exec.DQLExecuteOptions{})
 	if err != nil {
@@ -246,10 +246,4 @@ func runFMHistory(cmd *cobra.Command, feature string, opts *fmHistoryOptions) er
 		fmt.Fprintln(stderr, "Query: "+refine)
 	}
 	return nil
-}
-
-// shellQuoteArg single-quotes s for a POSIX shell, so a printed command can
-// be pasted and run as it is.
-func shellQuoteArg(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

@@ -303,7 +303,7 @@ Examples:
 			}
 			msg := fmt.Sprintf("Updated feature %s", res.Feature.Key)
 			if !res.Changed {
-				msg = fmt.Sprintf("Nothing to change: feature %s already is as requested (%s)", res.Feature.Key, fmNothingSentNote)
+				msg = fmNothingToChange("feature %s already is as requested", res.Feature.Key)
 			}
 			return printFMWrite(ctx, printer, "update", featuremanagement.KindFeature, msg, res.Changed, append(res.Warnings, fmUserIDWarnings(owner, maintainers)...), res.Feature)
 		},

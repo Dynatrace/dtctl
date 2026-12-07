@@ -51,11 +51,15 @@ type ContextAttributeChange struct {
 // UpdateContextAttribute changes a context attribute's name, description or
 // schema, with the version it read.
 func (h *Handler) UpdateContextAttribute(projectKey, keyOrName string, c ContextAttributeChange, opts WriteOptions) (*ContextAttributeWriteResult, error) {
-	a, err := h.GetContextAttribute(projectKey, keyOrName)
-	if err != nil {
-		return nil, err
-	}
-	d, err := h.sdk.GetContextAttribute(context.Background(), projectKey, a.Key)
+	d, err := withResolvedKey(keyOrName, func(key string) (*sdkfm.ContextAttributeDetails, error) {
+		return h.sdk.GetContextAttribute(context.Background(), projectKey, key)
+	}, func() (string, error) {
+		a, err := h.GetContextAttribute(projectKey, keyOrName)
+		if err != nil {
+			return "", err
+		}
+		return a.Key, nil
+	})
 	if err != nil {
 		return nil, err
 	}

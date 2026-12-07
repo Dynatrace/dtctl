@@ -74,7 +74,7 @@ func FeatureOverrideRows(o *FeatureOverrides) []FeatureOverrideRow {
 			rows[i].Variant = *ov.VariantKey
 		}
 		if ov.LastModifiedTime != nil {
-			rows[i].LastModified = displayTime(*ov.LastModifiedTime)
+			rows[i].LastModified = DisplayTime(*ov.LastModifiedTime)
 		}
 	}
 	return rows

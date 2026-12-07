@@ -194,7 +194,8 @@ Examples:
 				return err
 			}
 
-			ft, err := featuremanagement.NewHandler(c).GetFeatureTargeting(project, args[0], stage)
+			h := featuremanagement.NewHandler(c)
+			ft, err := h.GetFeatureTargeting(project, args[0], stage)
 			if err != nil {
 				return err
 			}
@@ -206,7 +207,7 @@ Examples:
 				// and with color off it is not fetched at all.
 				var colors fmVariantColors
 				if output.ColorEnabled() {
-					if f, err := featuremanagement.NewHandler(c).GetFeature(project, args[0]); err == nil {
+					if f, err := h.GetFeature(project, ft.FeatureKey); err == nil {
 						colors = newFMVariantColors(f.Variants)
 					}
 				}
@@ -290,18 +291,11 @@ func printFMTargetingDescribe(w io.Writer, ft *featuremanagement.FeatureTargetin
 	}
 }
 
-func onOffString(b bool) string {
-	if b {
-		return "on"
-	}
-	return "off"
-}
-
-// onOffColored is onOffString padded to width and colored like the TARGETING
+// onOffColored is featuremanagement.OnOff padded to width and colored like the TARGETING
 // column of the tables: green on, red off. Padding comes first, so the escape
 // codes don't count toward the column.
 func onOffColored(b bool, width int) string {
-	s := fmt.Sprintf("%-*s", width, onOffString(b))
+	s := fmt.Sprintf("%-*s", width, featuremanagement.OnOff(b))
 	if b {
 		return output.Colorize(output.BrightGreen, s)
 	}

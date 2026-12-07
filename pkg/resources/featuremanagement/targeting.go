@@ -301,7 +301,7 @@ type TargetingRow struct {
 func TargetingRows(items []FeatureTargeting) []TargetingRow {
 	var rows []TargetingRow
 	for _, ft := range items {
-		state := onOff(ft.Enabled)
+		state := OnOff(ft.Enabled)
 		if len(ft.Targeting.Rules) == 0 {
 			rows = append(rows, TargetingRow{
 				Stage: ft.ReleaseStageKey, Targeting: state, Position: "-", ID: "-", Name: "",
@@ -356,7 +356,7 @@ func TargetingStageRows(items []FeatureTargeting) []TargetingStageRow {
 	for _, ft := range items {
 		rows = append(rows, TargetingStageRow{
 			Stage:     ft.ReleaseStageKey,
-			Targeting: onOff(ft.Enabled),
+			Targeting: OnOff(ft.Enabled),
 			Rules:     len(ft.Targeting.Rules),
 			Version:   ft.Version,
 		})

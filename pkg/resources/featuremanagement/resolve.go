@@ -68,17 +68,17 @@ func isKeyMiss(err error) bool {
 	return apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusBadRequest
 }
 
-// displayTime formats a timestamp for a table column, in UTC, or "" when
+// DisplayTime formats a timestamp for a table column, in UTC, or "" when
 // unset.
-func displayTime(t time.Time) string {
+func DisplayTime(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
 	return t.UTC().Format("2006-01-02 15:04:05")
 }
 
-// onOff renders a boolean setting for a table column.
-func onOff(b bool) string {
+// OnOff renders a boolean setting for a table column.
+func OnOff(b bool) string {
 	if b {
 		return "on"
 	}

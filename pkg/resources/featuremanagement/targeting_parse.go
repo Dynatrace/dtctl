@@ -508,7 +508,7 @@ func ParseServe(s string, variants []Variant) ([]VariantDistribution, error) {
 			return nil, fmt.Errorf("invalid --variant %q: %w; serve one variant, and use --rollout to release it gradually", s, ErrVariantSplit)
 		}
 	}
-	if len(variants) > 0 && variantIndexOf(variants, k) < 0 {
+	if len(variants) > 0 && variantIndex(variants, k) < 0 {
 		keys := make([]string, len(variants))
 		for i, v := range variants {
 			keys[i] = v.Key
@@ -525,15 +525,6 @@ func CheckServe(serve []VariantDistribution) error {
 		return ErrVariantSplit
 	}
 	return nil
-}
-
-func variantIndexOf(variants []Variant, key string) int {
-	for i, v := range variants {
-		if v.Key == key {
-			return i
-		}
-	}
-	return -1
 }
 
 func parsePercent(s string) (float64, error) {

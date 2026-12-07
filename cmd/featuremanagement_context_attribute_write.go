@@ -147,7 +147,7 @@ Examples:
 			}
 			msg := fmt.Sprintf("Updated context attribute %s", res.Attribute.Key)
 			if !res.Changed {
-				msg = fmt.Sprintf("Nothing to change: context attribute %s already is as requested (%s)", res.Attribute.Key, fmNothingSentNote)
+				msg = fmNothingToChange("context attribute %s already is as requested", res.Attribute.Key)
 			}
 			return printFMWrite(ctx, printer, "update", featuremanagement.KindContextAttribute, msg, res.Changed, nil, res.Attribute)
 		},

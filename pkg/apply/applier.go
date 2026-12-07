@@ -42,8 +42,9 @@ func isUUID(s string) bool {
 	return uuidRegex.MatchString(s)
 }
 
-// IsUUID reports whether s is a UUID, the form of a system-generated document
-// id, which the Documents API refuses as a user-chosen id on create.
+// IsUUID reports whether s is a UUID: the form of a system-generated document
+// id, which the Documents API refuses as a user-chosen id on create, and of a
+// user id.
 func IsUUID(s string) bool {
 	return isUUID(s)
 }
