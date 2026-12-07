@@ -5,14 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/diagnostic"
+	"github.com/Dynatrace/dtctl/pkg/exec"
 	"github.com/Dynatrace/dtctl/pkg/output"
 	"github.com/Dynatrace/dtctl/pkg/resources/profiling"
 	"github.com/Dynatrace/dtctl/pkg/safety"
@@ -758,12 +757,12 @@ func resolveProfilingTimeframe(startStr, endStr string, nowMs int64) (int64, int
 	var from, to int64
 	var err error
 	if endStr != "" {
-		if to, err = parseProfilingTime(endStr, nowMs); err != nil {
+		if to, err = exec.ParseTimeBound(endStr, nowMs); err != nil {
 			return 0, 0, fmt.Errorf("invalid --default-timeframe-end: %w", err)
 		}
 	}
 	if startStr != "" {
-		if from, err = parseProfilingTime(startStr, nowMs); err != nil {
+		if from, err = exec.ParseTimeBound(startStr, nowMs); err != nil {
 			return 0, 0, fmt.Errorf("invalid --default-timeframe-start: %w", err)
 		}
 	}
@@ -792,65 +791,6 @@ func resolveProfilingTimeframe(startStr, endStr string, nowMs int64) (int64, int
 	return from, to, nil
 }
 
-// profilingDurationUnits are the duration units a now()-relative bound takes:
-// DQL's, plus Go's spellings.
-var profilingDurationUnits = map[string]time.Duration{
-	"ns": time.Nanosecond, "us": time.Microsecond, "µs": time.Microsecond, "ms": time.Millisecond,
-	"s": time.Second, "m": time.Minute, "min": time.Minute, "h": time.Hour,
-	"d": 24 * time.Hour, "w": 7 * 24 * time.Hour,
-}
-
-var profilingDurationPart = regexp.MustCompile(`^(\d+(?:\.\d+)?)(ns|us|µs|ms|min|s|m|h|d|w)`)
-
-// parseProfilingDuration parses a duration such as 1d, 90m, 1h30m or 1.5h.
-func parseProfilingDuration(s string) (time.Duration, error) {
-	s = strings.ReplaceAll(s, " ", "")
-	if s == "" {
-		return 0, fmt.Errorf("missing duration")
-	}
-	var d time.Duration
-	for s != "" {
-		m := profilingDurationPart.FindStringSubmatch(s)
-		if m == nil {
-			return 0, fmt.Errorf("unknown duration %q: use a number and a unit (ms, s, m, h, d, w), e.g. 1d or 1h30m", s)
-		}
-		n, err := strconv.ParseFloat(m[1], 64)
-		if err != nil {
-			return 0, err
-		}
-		d += time.Duration(n * float64(profilingDurationUnits[m[2]]))
-		s = s[len(m[0]):]
-	}
-	return d, nil
-}
-
-// parseProfilingTime parses one timeframe bound: a now()-relative expression
-// (now(), now()-1d, now()-90m, now()-1h30m), epoch millis, or ISO-8601/RFC3339.
-func parseProfilingTime(s string, nowMs int64) (int64, error) {
-	s = strings.TrimSpace(s)
-	if rest, ok := strings.CutPrefix(s, "now()"); ok {
-		rest = strings.TrimSpace(rest)
-		if rest == "" {
-			return nowMs, nil
-		}
-		var sign int64
-		switch rest[0] {
-		case '-':
-			sign = -1
-		case '+':
-			sign = 1
-		default:
-			return 0, fmt.Errorf("expected now()-<duration> or now()+<duration>, got %q", s)
-		}
-		d, err := parseProfilingDuration(rest[1:])
-		if err != nil {
-			return 0, fmt.Errorf("invalid duration in %q: %w", s, err)
-		}
-		return nowMs + sign*d.Milliseconds(), nil
-	}
-	return parseProfileTimestamp(s)
-}
-
 // isEligibleProfilingEntity reports whether id is a process-level entity the
 // code-level analysis API accepts (PROCESS_GROUP, PROCESS_GROUP_INSTANCE, or the
 // 3rd-gen PROCESS rename). "PROCESS-" does not prefix-match "PROCESS_GROUP-" (the
@@ -860,27 +800,6 @@ func isEligibleProfilingEntity(id string) bool {
 	return strings.HasPrefix(id, "PROCESS-") ||
 		strings.HasPrefix(id, "PROCESS_GROUP-") ||
 		strings.HasPrefix(id, "PROCESS_GROUP_INSTANCE-")
-}
-
-// profilingTimeLayouts are the absolute timestamp forms a bound takes, beyond
-// epoch millis. Forms without a zone are UTC.
-var profilingTimeLayouts = []string{
-	time.RFC3339Nano,
-	"2006-01-02T15:04:05.999999999",
-	"2006-01-02T15:04",
-	"2006-01-02",
-}
-
-func parseProfileTimestamp(s string) (int64, error) {
-	if ms, err := strconv.ParseInt(s, 10, 64); err == nil {
-		return ms, nil
-	}
-	for _, layout := range profilingTimeLayouts {
-		if t, err := time.Parse(layout, s); err == nil {
-			return t.UnixMilli(), nil
-		}
-	}
-	return 0, fmt.Errorf("cannot parse time %q: use ISO-8601/RFC3339, epoch millis, or now()-<dur>", s)
 }
 
 // profilingVisualOnlyKeys are fields that carry UI rendering metadata with no

@@ -349,6 +349,9 @@ Examples:
 			// Get timeframe options
 			defaultTimeframeStart, _ := cmd.Flags().GetString("default-timeframe-start")
 			defaultTimeframeEnd, _ := cmd.Flags().GetString("default-timeframe-end")
+			if _, _, err := exec.ResolveTimeframe(defaultTimeframeStart, defaultTimeframeEnd, time.Now()); err != nil {
+				return err
+			}
 
 			// Get localization options
 			locale, _ := cmd.Flags().GetString("locale")
@@ -633,8 +636,8 @@ Examples:
 	c.Flags().Bool("compact", false, `omit null values and print columns that hold one value in every row once, under "constant"
 (json/yaml/toon and the agent envelope; also collapses them in a spill summary). Default: on in agent mode`)
 	stability.MarkFlag(c, "compact", stability.Experimental, compactSince)
-	c.Flags().String("default-timeframe-start", "", "query timeframe start timestamp (ISO-8601/RFC3339, e.g., '2022-04-20T12:10:04.123Z')")
-	c.Flags().String("default-timeframe-end", "", "query timeframe end timestamp (ISO-8601/RFC3339, e.g., '2022-04-20T13:10:04.123Z')")
+	c.Flags().String("default-timeframe-start", "", "query timeframe start (ISO-8601/RFC3339, epoch millis or now()-<dur>, e.g. 'now()-30m'; without --default-timeframe-end the window ends now)")
+	c.Flags().String("default-timeframe-end", "", "query timeframe end (ISO-8601/RFC3339, epoch millis or now()-<dur>; needs --default-timeframe-start)")
 	c.Flags().String("locale", "", "query locale (e.g., 'en_US', 'de_DE')")
 	c.Flags().String("timezone", "", "query timezone (e.g., 'UTC', 'Europe/Paris', 'America/New_York')")
 	c.Flags().StringP("metadata", "M", "", `include query metadata in output (use = for field selection)

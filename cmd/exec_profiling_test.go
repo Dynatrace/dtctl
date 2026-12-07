@@ -5,69 +5,6 @@ import (
 	"testing"
 )
 
-func TestParseProfileTimestamp(t *testing.T) {
-	cases := []struct {
-		input   string
-		wantMs  int64
-		wantErr bool
-	}{
-		{"1700000000000", 1700000000000, false},
-		{"2023-11-14T22:13:20Z", 1700000000000, false},
-		{"not-a-time", 0, true},
-		{"", 0, true},
-	}
-
-	for _, tc := range cases {
-		got, err := parseProfileTimestamp(tc.input)
-		if (err != nil) != tc.wantErr {
-			t.Errorf("parseProfileTimestamp(%q) error = %v, wantErr %v", tc.input, err, tc.wantErr)
-			continue
-		}
-		if !tc.wantErr && got != tc.wantMs {
-			t.Errorf("parseProfileTimestamp(%q) = %d, want %d", tc.input, got, tc.wantMs)
-		}
-	}
-}
-
-func TestParseProfilingTime_NowRelative(t *testing.T) {
-	const now = int64(1_700_000_000_000)
-	const h = int64(3600_000)
-	cases := []struct {
-		input   string
-		want    int64
-		wantErr bool
-	}{
-		{"now()", now, false},
-		{"now()-1h", now - h, false},
-		{"now()-30min", now - h/2, false},
-		{"now()+15m", now + h/4, false},
-		// what dtctl query takes: days, weeks, compound and fractional durations
-		{"now()-1d", now - 24*h, false},
-		{"now()-1w", now - 7*24*h, false},
-		{"now()-1h30m", now - 3*h/2, false},
-		{"now()-1.5h", now - 3*h/2, false},
-		{"now() - 2h", now - 2*h, false},
-		{"1700000000000", now, false},
-		{"2023-11-14T22:13:20Z", now, false},
-		{"2023-11-14T22:13:20.000+00:00", now, false},
-		{"2023-11-14T22:13:20", now, false}, // no zone: UTC
-		{"now()-", 0, true},
-		{"now()*5m", 0, true},
-		{"now()-1y", 0, true},
-		{"now()-1h-", 0, true},
-	}
-	for _, tc := range cases {
-		got, err := parseProfilingTime(tc.input, now)
-		if (err != nil) != tc.wantErr {
-			t.Errorf("parseProfilingTime(%q) error = %v, wantErr %v", tc.input, err, tc.wantErr)
-			continue
-		}
-		if !tc.wantErr && got != tc.want {
-			t.Errorf("parseProfilingTime(%q) = %d, want %d", tc.input, got, tc.want)
-		}
-	}
-}
-
 func TestResolveProfilingTimeframe(t *testing.T) {
 	const now = int64(1_700_100_000_000)
 	const h = int64(3600_000)

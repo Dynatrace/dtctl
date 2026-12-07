@@ -162,6 +162,9 @@ Examples:
 			fetchTimeoutSeconds, _ := cmd.Flags().GetInt32("fetch-timeout-seconds")
 			defaultTimeframeStart, _ := cmd.Flags().GetString("default-timeframe-start")
 			defaultTimeframeEnd, _ := cmd.Flags().GetString("default-timeframe-end")
+			if _, _, err := exec.ResolveTimeframe(defaultTimeframeStart, defaultTimeframeEnd, time.Now()); err != nil {
+				return err
+			}
 			locale, _ := cmd.Flags().GetString("locale")
 			timezone, _ := cmd.Flags().GetString("timezone")
 
@@ -239,8 +242,8 @@ Examples:
 	c.Flags().Float64("default-scan-limit-gbytes", 0, "scan limit in gigabytes")
 	c.Flags().Float64("default-sampling-ratio", 0, "default sampling ratio")
 	c.Flags().Int32("fetch-timeout-seconds", 0, "time limit for fetching data in seconds")
-	c.Flags().String("default-timeframe-start", "", "query timeframe start (ISO-8601/RFC3339)")
-	c.Flags().String("default-timeframe-end", "", "query timeframe end (ISO-8601/RFC3339)")
+	c.Flags().String("default-timeframe-start", "", "query timeframe start (ISO-8601/RFC3339, epoch millis or now()-<dur>, e.g. 'now()-30m'; without --default-timeframe-end the window ends now)")
+	c.Flags().String("default-timeframe-end", "", "query timeframe end (ISO-8601/RFC3339, epoch millis or now()-<dur>; needs --default-timeframe-start)")
 	c.Flags().String("locale", "", "query locale (e.g., 'en_US', 'de_DE')")
 	c.Flags().String("timezone", "", "query timezone (e.g., 'UTC', 'Europe/Paris')")
 	stability.MarkStable(c)

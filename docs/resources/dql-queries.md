@@ -25,7 +25,7 @@ Resource commands take dtctl's **global flags** (`-o/--output`, `--context`, `--
 
 | Flag | Purpose |
 | --- | --- |
-| `--default-timeframe-start` / `--default-timeframe-end` | Default query timeframe (ISO-8601/RFC3339) used when the query omits one |
+| `--default-timeframe-start` / `--default-timeframe-end` | Default query timeframe used when the query omits one: ISO-8601/RFC3339, epoch millis, or `now()`-relative (`now()-30m`). A start alone ends now; an end alone is an error |
 | `--timezone` | Query timezone (e.g. `UTC`, `Europe/Paris`) |
 | `--locale` | Query locale (e.g. `en_US`, `de_DE`) |
 | `--default-sampling-ratio` | Sampling ratio for faster approximate results (normalized to a power of 10) |

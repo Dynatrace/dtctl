@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -126,6 +127,9 @@ Use -o json / -o yaml for structured output.`,
 			maxResultRecords, _ := cmd.Flags().GetInt64("max-result-records")
 			defaultTimeframeStart, _ := cmd.Flags().GetString("default-timeframe-start")
 			defaultTimeframeEnd, _ := cmd.Flags().GetString("default-timeframe-end")
+			if _, _, err := exec.ResolveTimeframe(defaultTimeframeStart, defaultTimeframeEnd, time.Now()); err != nil {
+				return err
+			}
 			noProgress, _ := cmd.Flags().GetBool("no-progress")
 
 			metadataFields, metadataDefaulted, err := resolveMetadataFlag(cmd, agentMode(cmdContext(cmd)))
@@ -160,8 +164,8 @@ bare --decode-snapshots simplifies variant wrappers to plain values;
 --decode-snapshots=full preserves the full decoded tree with type annotations`)
 	c.Flags().Lookup("decode-snapshots").NoOptDefVal = "simplified"
 	c.Flags().Int64("max-result-records", 0, "maximum number of result records to return (0 = use default, typically 1000)")
-	c.Flags().String("default-timeframe-start", "", "query timeframe start timestamp (ISO-8601/RFC3339, e.g., '2022-04-20T12:10:04.123Z')")
-	c.Flags().String("default-timeframe-end", "", "query timeframe end timestamp (ISO-8601/RFC3339, e.g., '2022-04-20T13:10:04.123Z')")
+	c.Flags().String("default-timeframe-start", "", "query timeframe start (ISO-8601/RFC3339, epoch millis or now()-<dur>, e.g. 'now()-30m'; without --default-timeframe-end the window ends now)")
+	c.Flags().String("default-timeframe-end", "", "query timeframe end (ISO-8601/RFC3339, epoch millis or now()-<dur>; needs --default-timeframe-start)")
 	c.Flags().Bool("no-progress", false, "disable the live progress bar shown on stderr for long queries")
 	c.Flags().StringP("metadata", "M", "", `include query metadata in output (use = for field selection)
 bare --metadata or -M shows all fields; --metadata=field1,field2 selects specific fields`)
