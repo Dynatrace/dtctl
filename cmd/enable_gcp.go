@@ -29,10 +29,9 @@ func newEnableGCPProviderCmd() *cobra.Command {
 var enableGCPMonitoringCmd = newEnableGCPMonitoringCmd()
 
 func newEnableGCPMonitoringCmd() *cobra.Command {
-	var enableGCPMonitoringName string
 	var enableGCPMonitoringServiceAccountID string
 	c := &cobra.Command{
-		Use:     "monitoring [id-or-name]",
+		Use:     "monitoring <id-or-name>",
 		Aliases: []string{"monitoring-config"},
 		Short:   "Enable GCP monitoring configuration",
 		Long: `Enable a GCP monitoring configuration by updating the linked connection
@@ -52,21 +51,10 @@ Examples:
   dtctl enable gcp monitoring "my-gcp-monitoring" --service-account-id "sa@project.iam.gserviceaccount.com"
   dtctl enable gcp monitoring <id> --service-account-id "sa@project.iam.gserviceaccount.com"
   dtctl enable gcp monitoring "my-gcp-monitoring"`,
-		Args: maximumNArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := rejectArgWithFlags(cmd, args, "name"); err != nil {
-				return err
-			}
-			// Early flag validation — before any auth/network calls
-			if len(args) == 0 && enableGCPMonitoringName == "" {
-				return fmt.Errorf("provide the monitoring config ID or name as an argument")
-			}
-
 			if dryRun(cmdContext(cmd)) {
-				name := enableGCPMonitoringName
-				if len(args) > 0 {
-					name = args[0]
-				}
+				name := args[0]
 				report := newDryRunReport(cmd).OnStderr().
 					Linef("Dry run: would resolve GCP monitoring config %q", name).
 					Detail("monitoring_config", "%s", name)
@@ -85,21 +73,14 @@ Examples:
 			monitoringHandler := gcpmonitoringconfig.NewHandler(c)
 			connectionHandler := gcpconnection.NewHandler(c)
 
-			// Resolve monitoring config by ID arg or --name flag
+			// Resolve monitoring config by ID or name
 			var existing *gcpmonitoringconfig.GCPMonitoringConfig
-			if len(args) > 0 {
-				identifier := args[0]
-				existing, err = monitoringHandler.FindByName(identifier)
+			identifier := args[0]
+			existing, err = monitoringHandler.FindByName(identifier)
+			if err != nil {
+				existing, err = monitoringHandler.Get(identifier)
 				if err != nil {
-					existing, err = monitoringHandler.Get(identifier)
-					if err != nil {
-						return fmt.Errorf("GCP monitoring config %q not found by name or ID", identifier)
-					}
-				}
-			} else {
-				existing, err = monitoringHandler.FindByName(enableGCPMonitoringName)
-				if err != nil {
-					return err
+					return fmt.Errorf("GCP monitoring config %q not found by name or ID", identifier)
 				}
 			}
 
@@ -180,8 +161,6 @@ Examples:
 			return nil
 		},
 	}
-	c.Flags().StringVar(&enableGCPMonitoringName, "name", "", "Monitoring config name/description (deprecated: pass it as the argument)")
-	stability.DeprecateFlag(c, "name", monitoringNameSelectorDeprecation)
 	c.Flags().StringVar(&enableGCPMonitoringServiceAccountID, "service-account-id", "", "Service account email to set on the linked connection (optional)")
 	stability.MarkFlag(c, "service-account-id", stability.Experimental, cloudFlagsKebabSince)
 	stability.MarkStable(c)
