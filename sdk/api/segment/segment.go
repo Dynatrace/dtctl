@@ -96,7 +96,7 @@ func (h *Handler) Get(ctx context.Context, uid string, addFields ...string) (*Fi
 	}
 	if err := httpclient.CheckResponse(resp); err != nil {
 		if errors.Is(err, httpclient.ErrNotFound) {
-			return nil, fmt.Errorf("segment %q: %w", uid, ErrNotFound)
+			return nil, notFound(uid, err)
 		}
 		return nil, fmt.Errorf("get segment: %w", err)
 	}
@@ -146,7 +146,7 @@ func (h *Handler) Update(ctx context.Context, uid string, version int, data []by
 	}
 	if err := httpclient.CheckResponse(resp); err != nil {
 		if errors.Is(err, httpclient.ErrNotFound) {
-			return fmt.Errorf("segment %q: %w", uid, ErrNotFound)
+			return notFound(uid, err)
 		}
 		return fmt.Errorf("update segment: %w", err)
 	}
@@ -163,12 +163,18 @@ func (h *Handler) Delete(ctx context.Context, uid string) error {
 	}
 	if err := httpclient.CheckResponse(resp); err != nil {
 		if errors.Is(err, httpclient.ErrNotFound) {
-			return fmt.Errorf("segment %q: %w", uid, ErrNotFound)
+			return notFound(uid, err)
 		}
 		return fmt.Errorf("delete segment: %w", err)
 	}
 
 	return nil
+}
+
+// notFound wraps a 404 in ErrNotFound and keeps the API error, so callers
+// still see the status.
+func notFound(uid string, err error) error {
+	return fmt.Errorf("segment %q: %w: %w", uid, ErrNotFound, err)
 }
 
 // IsNotFound returns true if the error indicates a segment was not found (404).

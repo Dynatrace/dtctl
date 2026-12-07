@@ -79,20 +79,33 @@ func TestGet(t *testing.T) {
 	}
 }
 
-func TestGet_NotFound(t *testing.T) {
+func TestNotFound(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/platform/storage/filter-segments/v1/filter-segments/missing", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		fmt.Fprintf(w, `{"error":{"message":"not found"}}`)
 	})
-
 	h := NewHandler(newTestClient(t, mux))
-	_, err := h.Get(context.Background(), "missing")
-	if err == nil {
-		t.Fatal("Get() expected error for 404")
-	}
-	if !errors.Is(err, ErrNotFound) {
-		t.Errorf("expected ErrNotFound, got: %v", err)
+
+	for name, call := range map[string]func() error{
+		"Get": func() error {
+			_, err := h.Get(context.Background(), "missing")
+			return err
+		},
+		"Update": func() error { return h.Update(context.Background(), "missing", 1, []byte(`{}`)) },
+		"Delete": func() error { return h.Delete(context.Background(), "missing") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := call()
+			if !errors.Is(err, ErrNotFound) {
+				t.Errorf("expected ErrNotFound, got: %v", err)
+			}
+			// The status must survive, so the CLI reports not_found and exits 4.
+			var apiErr *httpclient.APIError
+			if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
+				t.Errorf("expected the 404 API error, got: %v", err)
+			}
+		})
 	}
 }
 
