@@ -9,9 +9,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/apply"
-	"github.com/Dynatrace/dtctl/pkg/client"
-	"github.com/Dynatrace/dtctl/pkg/config"
-	"github.com/Dynatrace/dtctl/pkg/output"
 	"github.com/Dynatrace/dtctl/pkg/resources/featuremanagement"
 	"github.com/Dynatrace/dtctl/pkg/safety"
 	"github.com/Dynatrace/dtctl/pkg/util/format"
@@ -28,7 +25,23 @@ type fmApplyResult struct {
 	Targeting *featuremanagement.FeatureTargeting `json:"targeting,omitempty" yaml:"targeting,omitempty"`
 }
 
-var applyFMCmd = newApplyFMCmd()
+var (
+	applyFMCmd = newApplyFMCmd()
+	// The leaves are in dryRunCommands, which gives them the shared --dry-run:
+	// a preview passes CheckSafety's dry-run exemption like every other.
+	applyFMFeatureCmd          = fmSubcommand(applyFMCmd, "feature")
+	applyFMFeatureTargetingCmd = fmSubcommand(applyFMCmd, "feature-targeting")
+)
+
+// fmSubcommand is the child of group named name.
+func fmSubcommand(group *cobra.Command, name string) *cobra.Command {
+	for _, c := range group.Commands() {
+		if c.Name() == name {
+			return c
+		}
+	}
+	panic("no subcommand " + name + " in " + group.Name())
+}
 
 func newApplyFMCmd() *cobra.Command {
 	c := newFMGroupCmd("Apply Feature Management files")
@@ -42,37 +55,22 @@ func init() {
 }
 
 // runFMApply reads the file, sets up the handler and runs apply. A dry run
-// is set up like a read: it sends no write, so it needs no safety level.
+// sends no write, so CheckSafety lets it through at any safety level.
 // The configured apply hooks run as for untyped apply, with the kind
 // (featuremanagement.KindFeature, ...) as their resource argument: the
 // pre-apply hook on the file as JSON, before the dry run or the write, and
 // the post-apply hook on the result after a real apply.
-func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff, noHooks bool, kind string,
+func runFMApply(cmd *cobra.Command, file string, showDiff, noHooks bool, kind string,
 	run func(project string, h *featuremanagement.Handler, data []byte) (*featuremanagement.ApplyResult, error)) error {
 	ctx := cmdContext(cmd)
 	data, err := readFileFlag(ctx, "file", file)
 	if err != nil {
 		return err
 	}
-	var (
-		cfg     *config.Config
-		project string
-		h       *featuremanagement.Handler
-		printer output.Printer
-	)
-	if dryRun {
-		var c *client.Client
-		if cfg, c, printer, err = setup(ctx); err != nil {
-			return err
-		}
-		if project, err = resolveFMProject(cmd, cfg); err != nil {
-			return err
-		}
-		h = featuremanagement.NewHandler(c)
-	} else {
-		if cfg, project, h, printer, err = setupFMWrite(cmd, safety.OperationUpdate); err != nil {
-			return err
-		}
+	preview := dryRun(ctx)
+	cfg, project, h, printer, err := setupFMWrite(cmd, safety.OperationUpdate)
+	if err != nil {
+		return err
 	}
 	hooks, err := applyHooksFor(cmd, cfg, noHooks)
 	if err != nil {
@@ -92,25 +90,25 @@ func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff, noHooks bool,
 		return fmt.Errorf("%s: %w", sourceName(file), err)
 	}
 	out := fmApplyResult{Action: res.Action, Key: res.Key, Warnings: res.Warnings, Feature: res.Feature, Targeting: res.Targeting}
-	if hooks.post != "" && !dryRun {
+	if hooks.post != "" && !preview {
 		if resultJSON, err := json.Marshal([]fmApplyResult{out}); err == nil {
 			apply.RunPostApplyHook(hooks.post, kind, sourceName(file), resultJSON, hooks.out, hooks.out)
 		}
 	}
 
 	stderr := currentStderr(ctx)
-	if res.Diff != "" && (showDiff || dryRun) && useFMTableView(ctx) {
+	if res.Diff != "" && (showDiff || preview) && useFMTableView(ctx) {
 		_, _ = fmt.Fprintln(stderr, strings.TrimRight(res.Diff, "\n"))
 	}
 	action := res.Action
-	if dryRun && action != featuremanagement.ApplyUnchanged {
+	if preview && action != featuremanagement.ApplyUnchanged {
 		action = "would be " + action
 	}
 	msg := fmt.Sprintf("%s %s (%s)", strings.TrimPrefix(kind, featuremanagement.Group+"/"), res.Key, action)
 	changed := res.Action != featuremanagement.ApplyUnchanged
 	if !useFMTableView(ctx) {
-		out.DryRun = dryRun
-		if showDiff || dryRun {
+		out.DryRun = preview
+		if showDiff || preview {
 			out.Diff = res.Diff
 		}
 		return printFMWrite(ctx, printer, "apply", kind, msg, changed, nil, out)
@@ -125,7 +123,7 @@ func runFMApply(cmd *cobra.Command, file string, dryRun, showDiff, noHooks bool,
 func newApplyFMFeatureCmd() *cobra.Command {
 	var (
 		file                      string
-		dryRun, showDiff, noHooks bool
+		showDiff, noHooks bool
 	)
 	c := &cobra.Command{
 		Use:     "feature -f <file>",
@@ -157,14 +155,13 @@ Examples:
 `,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runFMApply(cmd, file, dryRun, showDiff, noHooks, featuremanagement.KindFeature,
+			return runFMApply(cmd, file, showDiff, noHooks, featuremanagement.KindFeature,
 				func(project string, h *featuremanagement.Handler, data []byte) (*featuremanagement.ApplyResult, error) {
-					return h.ApplyFeature(project, data, featuremanagement.ApplyOptions{DryRun: dryRun})
+					return h.ApplyFeature(project, data, featuremanagement.ApplyOptions{DryRun: dryRun(cmdContext(cmd))})
 				})
 		},
 	}
 	c.Flags().StringVarP(&file, "file", "f", "", "file containing the feature (YAML or JSON)")
-	c.Flags().BoolVar(&dryRun, "dry-run", false, "check the file and print the change without applying it")
 	c.Flags().BoolVar(&showDiff, "show-diff", false, "print the change on stderr")
 	c.Flags().BoolVar(&noHooks, "no-hooks", false, "skip pre-apply and post-apply hooks")
 	_ = c.MarkFlagRequired("file")
@@ -175,7 +172,7 @@ Examples:
 func newApplyFMFeatureTargetingCmd() *cobra.Command {
 	var (
 		file, stage                      string
-		dryRun, showDiff, force, noHooks bool
+		showDiff, force, noHooks bool
 	)
 	c := &cobra.Command{
 		Use:     "feature-targeting <feature-key-or-name> --stage <stage> -f <file>",
@@ -217,9 +214,9 @@ Examples:
 			if err != nil {
 				return err
 			}
-			return runFMApply(cmd, file, dryRun, showDiff, noHooks, featuremanagement.KindFeatureTargeting,
+			return runFMApply(cmd, file, showDiff, noHooks, featuremanagement.KindFeatureTargeting,
 				func(project string, h *featuremanagement.Handler, data []byte) (*featuremanagement.ApplyResult, error) {
-					res, err := h.ApplyFeatureTargeting(project, args[0], s, data, featuremanagement.ApplyOptions{DryRun: dryRun, Force: force})
+					res, err := h.ApplyFeatureTargeting(project, args[0], s, data, featuremanagement.ApplyOptions{DryRun: dryRun(cmdContext(cmd)), Force: force})
 					if errors.Is(err, featuremanagement.ErrVariantSplit) {
 						// The same code create gives a split.
 						return nil, &invalidInputError{err: err}
@@ -230,7 +227,6 @@ Examples:
 	}
 	c.Flags().StringVarP(&stage, fmStageFlag, "s", "", fmTargetingStageHelp)
 	c.Flags().StringVarP(&file, "file", "f", "", "file containing the stage's targeting (YAML or JSON)")
-	c.Flags().BoolVar(&dryRun, "dry-run", false, "check the file and print the change without applying it")
 	c.Flags().BoolVar(&showDiff, "show-diff", false, "print the change on stderr")
 	c.Flags().BoolVar(&noHooks, "no-hooks", false, "skip pre-apply and post-apply hooks")
 	c.Flags().BoolVar(&force, "force", false, "apply a file that drops an existing rule's id, re-bucketing its users")

@@ -264,6 +264,8 @@ func deleteDryRun(cmd *cobra.Command, kind, name, id string) error {
 // command for DQL.
 var dryRunCommands = []*cobra.Command{
 	applyCmd,
+	applyFMFeatureCmd,
+	applyFMFeatureTargetingCmd,
 	updateDocumentCmd,
 	accountCreateTokenCmd,
 	accountCreateServiceUserCmd,
