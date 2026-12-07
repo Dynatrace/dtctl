@@ -327,7 +327,7 @@ config set                                     stable
 config set-context                             stable
   --description                                stable
   --environment                                stable
-  --fm-project                                 experimental  since 0.48.0  (declared)
+  --fm-project                                 experimental  since 0.50.0  (declared)
   --global                                     stable
   --min-stability                              stable
   --profile                                    stable
@@ -471,7 +471,7 @@ ctx describe                                   stable
 ctx set                                        stable
   --description                                stable
   --environment                                stable
-  --fm-project                                 experimental  since 0.48.0  (declared)
+  --fm-project                                 experimental  since 0.50.0  (declared)
   --global                                     stable
   --min-stability                              stable
   --profile                                    stable

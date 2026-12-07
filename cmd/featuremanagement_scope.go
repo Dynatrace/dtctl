@@ -23,7 +23,7 @@ const fmProjectContextFlag = "fm-project"
 
 // fmSince is the release that ships the first Feature Management flag on a
 // command outside the development-tier fm groups.
-const fmSince = "0.48.0"
+const fmSince = "0.50.0"
 
 // addFMProjectFlag declares --project on an fm group, for every resource
 // below it. The group's development tier covers the flag.
