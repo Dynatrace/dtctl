@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/resources/resolver"
 	"github.com/Dynatrace/dtctl/pkg/safety"
 	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // getDashboardsCmd retrieves dashboards
@@ -82,7 +84,7 @@ Examples:
 				return executeWithWatch(cmd, fetcher, printer)
 			}
 
-			list, err := listDocuments(handler, filters, cfg)
+			list, err := listDocumentsPage(cmdContext(cmd), handler, filters, cfg)
 			if err != nil {
 				return err
 			}
@@ -164,7 +166,7 @@ Examples:
 				return executeWithWatch(cmd, fetcher, printer)
 			}
 
-			list, err := listDocuments(handler, filters, cfg)
+			list, err := listDocumentsPage(cmdContext(cmd), handler, filters, cfg)
 			if err != nil {
 				return err
 			}
@@ -242,6 +244,7 @@ Examples:
 					return fmt.Errorf("invalid --deleted-since: %w", err)
 				}
 				opts.DeletedAfter = t
+				pinRelativeTime(cmdContext(cmd), "deleted-since", deletedSince, t)
 			}
 			if deletedUntil != "" {
 				t, err := parseTrashTime(deletedUntil, true)
@@ -249,6 +252,7 @@ Examples:
 					return fmt.Errorf("invalid --deleted-until: %w", err)
 				}
 				opts.DeletedBefore = t
+				pinRelativeTime(cmdContext(cmd), "deleted-until", deletedUntil, t)
 			}
 
 			// The deprecated spellings keep their exact meaning: a date only,
@@ -278,7 +282,11 @@ Examples:
 			}
 
 			// List trash
-			docs, err := handler.List(opts)
+			docs, err := fetchList(cmdContext(cmd),
+				func(ctx context.Context, start httpclient.Cursor, limit int) (httpclient.PageResult[document.TrashDocumentListEntry], error) {
+					return handler.ListPage(ctx, opts, start, limit)
+				},
+				func() ([]document.TrashDocumentListEntry, error) { return handler.List(opts) })
 			if err != nil {
 				return err
 			}
@@ -706,7 +714,7 @@ Examples:
 				return executeWithWatch(cmd, fetcher, printer)
 			}
 
-			list, err := listDocuments(handler, filters, cfg)
+			list, err := listDocumentsPage(cmdContext(cmd), handler, filters, cfg)
 			if err != nil {
 				return err
 			}

@@ -212,36 +212,60 @@ func (h *Handler) List(ctx context.Context, name string, chunkSize int64) (*Exte
 		return nil, err
 	}
 	result := fromSDKExtensionList(l)
+	h.enrichActiveVersions(ctx, result.Items)
+	return result, nil
+}
 
-	// Fetch the active version for each extension concurrently, bounded to
-	// avoid bursting too many simultaneous requests. 404 (no env config) is
-	// already translated to ("", nil) by GetActiveVersion; any other error is
-	// treated as best-effort — the ACTIVE VERSION column is left empty rather
-	// than failing the entire listing.
+// ListPage returns up to limit extensions (0 = all), starting at start,
+// fetching only the API pages it needs, and looks up the active version of the
+// returned extensions only. It applies no name filter (see the SDK's ListPage).
+func (h *Handler) ListPage(ctx context.Context, chunkSize int64, start httpclient.Cursor, limit int) (httpclient.PageResult[Extension], error) {
+	page, err := h.sdk.ListPage(ctx, chunkSize, start, limit)
+	if err != nil {
+		return httpclient.PageResult[Extension]{}, err
+	}
+	items := make([]Extension, len(page.Items))
+	for i := range page.Items {
+		items[i] = fromSDKExtension(&page.Items[i])
+	}
+	h.enrichActiveVersions(ctx, items)
+	return httpclient.PageResult[Extension]{
+		Items:      items,
+		Next:       page.Next,
+		TotalCount: page.TotalCount,
+	}, nil
+}
+
+// enrichActiveVersions sets the ActiveVersion of each extension in items.
+//
+// It fetches the active versions concurrently, bounded to avoid bursting too
+// many simultaneous requests. 404 (no env config) is already translated to
+// ("", nil) by GetActiveVersion; any other error is treated as best-effort —
+// the ACTIVE VERSION column is left empty rather than failing the entire
+// listing.
+func (h *Handler) enrichActiveVersions(ctx context.Context, items []Extension) {
 	const maxWorkers = 10
 	var (
 		wg  sync.WaitGroup
 		sem = make(chan struct{}, maxWorkers)
 	)
-	for i := range result.Items {
+	for i := range items {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			activeVersion, err := h.sdk.GetActiveVersion(ctx, result.Items[idx].ExtensionName)
+			activeVersion, err := h.sdk.GetActiveVersion(ctx, items[idx].ExtensionName)
 			if err != nil {
 				return
 			}
 			if activeVersion != "" {
-				result.Items[idx].ActiveVersion = activeVersion
+				items[idx].ActiveVersion = activeVersion
 			}
 		}(i)
 	}
 	wg.Wait()
-
-	return result, nil
 }
 
 // Get gets a specific extension by name (returns all versions)
@@ -270,6 +294,26 @@ func (h *Handler) ListMonitoringConfigurations(extensionName, version string, ch
 		return nil, err
 	}
 	return fromSDKMonitoringConfigurationList(l), nil
+}
+
+// ListMonitoringConfigurationsPage returns up to limit monitoring
+// configurations (0 = all) of an extension, starting at start, fetching only
+// the API pages it needs. It applies no version filter (see the SDK's
+// ListMonitoringConfigurationsPage).
+func (h *Handler) ListMonitoringConfigurationsPage(ctx context.Context, extensionName string, chunkSize int64, start httpclient.Cursor, limit int) (httpclient.PageResult[MonitoringConfiguration], error) {
+	page, err := h.sdk.ListMonitoringConfigurationsPage(ctx, extensionName, chunkSize, start, limit)
+	if err != nil {
+		return httpclient.PageResult[MonitoringConfiguration]{}, err
+	}
+	items := make([]MonitoringConfiguration, len(page.Items))
+	for i := range page.Items {
+		items[i] = *fromSDKMonitoringConfiguration(&page.Items[i])
+	}
+	return httpclient.PageResult[MonitoringConfiguration]{
+		Items:      items,
+		Next:       page.Next,
+		TotalCount: page.TotalCount,
+	}, nil
 }
 
 // GetMonitoringConfiguration gets a specific monitoring configuration

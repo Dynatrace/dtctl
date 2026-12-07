@@ -154,21 +154,39 @@ func (h *Handler) ListObjects(schemaID, scope string, chunkSize int64) (*Setting
 		return nil, err
 	}
 
-	items := make([]SettingsObject, len(sdkResult.Items))
-	for i := range sdkResult.Items {
-		obj := settingsObjectFromSDK(&sdkResult.Items[i])
+	return &SettingsObjectsList{
+		Items:       settingsObjectsFromSDK(sdkResult.Items, schemaID),
+		TotalCount:  sdkResult.TotalCount,
+		NextPageKey: sdkResult.NextPageKey,
+	}, nil
+}
+
+// ListObjectsPage returns up to limit settings objects (0 = all) of a schema,
+// starting at start, fetching only the API pages it needs.
+func (h *Handler) ListObjectsPage(ctx context.Context, schemaID, scope string, chunkSize int64, start httpclient.Cursor, limit int) (httpclient.PageResult[SettingsObject], error) {
+	page, err := h.sdk.ListObjectsPage(ctx, schemaID, scope, chunkSize, start, limit)
+	if err != nil {
+		return httpclient.PageResult[SettingsObject]{}, err
+	}
+	return httpclient.PageResult[SettingsObject]{
+		Items:      settingsObjectsFromSDK(page.Items, schemaID),
+		Next:       page.Next,
+		TotalCount: page.TotalCount,
+	}, nil
+}
+
+// settingsObjectsFromSDK converts SDK settings objects of schemaID to CLI ones.
+func settingsObjectsFromSDK(sdkItems []sdksettings.SettingsObject, schemaID string) []SettingsObject {
+	items := make([]SettingsObject, len(sdkItems))
+	for i := range sdkItems {
+		obj := settingsObjectFromSDK(&sdkItems[i])
 		// API bug workaround: The API returns empty schemaId field
 		if schemaID != "" && obj.SchemaID == "" {
 			obj.SchemaID = schemaID
 		}
 		items[i] = *obj
 	}
-
-	return &SettingsObjectsList{
-		Items:       items,
-		TotalCount:  sdkResult.TotalCount,
-		NextPageKey: sdkResult.NextPageKey,
-	}, nil
+	return items
 }
 
 // Get gets a specific settings object by objectId.

@@ -82,7 +82,7 @@ func newGetAWSConnectionCmd() *cobra.Command {
 				return err
 			}
 
-			items, err := handler.List()
+			items, err := fetchList(cmdContext(cmd), handler.ListPage, handler.List)
 			if err != nil {
 				return err
 			}
@@ -131,7 +131,7 @@ func newGetAWSMonitoringConfigCmd() *cobra.Command {
 				return err
 			}
 
-			items, err := handler.List()
+			items, err := fetchList(cmdContext(cmd), handler.ListPage, handler.List)
 			if err != nil {
 				return err
 			}

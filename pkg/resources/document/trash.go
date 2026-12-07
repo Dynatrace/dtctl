@@ -92,11 +92,30 @@ func (h *TrashHandler) List(opts TrashListOptions) ([]TrashDocumentListEntry, er
 	if err != nil {
 		return nil, err
 	}
+	return fromSDKTrashDocumentListEntries(sdkEntries), nil
+}
+
+// ListPage returns up to limit trashed documents (0 = all) matching opts,
+// starting at start, fetching only the API pages it needs.
+func (h *TrashHandler) ListPage(ctx context.Context, opts TrashListOptions, start httpclient.Cursor, limit int) (httpclient.PageResult[TrashDocumentListEntry], error) {
+	page, err := h.sdk.ListPage(ctx, opts, start, limit)
+	if err != nil {
+		return httpclient.PageResult[TrashDocumentListEntry]{}, err
+	}
+	return httpclient.PageResult[TrashDocumentListEntry]{
+		Items:      fromSDKTrashDocumentListEntries(page.Items),
+		Next:       page.Next,
+		TotalCount: page.TotalCount,
+	}, nil
+}
+
+// fromSDKTrashDocumentListEntries converts SDK trash list entries to CLI ones.
+func fromSDKTrashDocumentListEntries(sdkEntries []sdkdocument.TrashDocumentListEntry) []TrashDocumentListEntry {
 	entries := make([]TrashDocumentListEntry, len(sdkEntries))
 	for i := range sdkEntries {
 		entries[i] = fromSDKTrashDocumentListEntry(&sdkEntries[i])
 	}
-	return entries, nil
+	return entries
 }
 
 // Get retrieves a specific trashed document by ID.

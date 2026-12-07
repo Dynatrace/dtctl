@@ -92,6 +92,10 @@ type invocation struct {
 	// it off the package-level var so concurrent invocations don't race.
 	invokedGetCmd *cobra.Command
 
+	// listPaging is the --page-key state of the get subcommand this
+	// invocation is dispatching, set alongside invokedGetCmd.
+	listPaging *listPaging
+
 	// getListLimit and getListFields are where this invocation's tree binds
 	// get's --limit and --fields (addGetListShapeFlags).
 	getListLimit  int

@@ -1,10 +1,13 @@
 package cmd
 
 import (
+	"context"
+
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/resources/iam"
 	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // getUsersCmd retrieves IAM users
@@ -53,12 +56,23 @@ Examples:
 
 			// List all users, optionally narrowed by a substring
 			search, _ := cmd.Flags().GetString("search")
-			list, err := handler.ListUsers(search, nil, getChunkSize(cmdContext(cmd)))
+			chunk := getChunkSize(cmdContext(cmd))
+			users, err := fetchList(cmdContext(cmd),
+				func(ctx context.Context, start httpclient.Cursor, limit int) (httpclient.PageResult[iam.User], error) {
+					return handler.ListUsersPage(ctx, search, nil, chunk, start, limit)
+				},
+				func() ([]iam.User, error) {
+					list, err := handler.ListUsers(search, nil, chunk)
+					if err != nil {
+						return nil, err
+					}
+					return list.Results, nil
+				})
 			if err != nil {
 				return err
 			}
 
-			return printer.PrintList(list.Results)
+			return printer.PrintList(users)
 		},
 	}
 	c.Flags().String("search", "", "Show only users whose email or name contains this text")
@@ -98,12 +112,23 @@ Examples:
 
 			// List all groups, optionally narrowed by a substring
 			search, _ := cmd.Flags().GetString("search")
-			list, err := handler.ListGroups(search, nil, getChunkSize(cmdContext(cmd)))
+			chunk := getChunkSize(cmdContext(cmd))
+			groups, err := fetchList(cmdContext(cmd),
+				func(ctx context.Context, start httpclient.Cursor, limit int) (httpclient.PageResult[iam.Group], error) {
+					return handler.ListGroupsPage(ctx, search, nil, chunk, start, limit)
+				},
+				func() ([]iam.Group, error) {
+					list, err := handler.ListGroups(search, nil, chunk)
+					if err != nil {
+						return nil, err
+					}
+					return list.Results, nil
+				})
 			if err != nil {
 				return err
 			}
 
-			return printer.PrintList(list.Results)
+			return printer.PrintList(groups)
 		},
 	}
 	c.Flags().String("search", "", "Show only groups whose name contains this text")

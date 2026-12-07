@@ -1,10 +1,13 @@
 package cmd
 
 import (
+	"context"
+
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/resources/hub"
 	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // getHubExtensionsCmd retrieves Hub catalog extensions
@@ -60,20 +63,37 @@ Examples:
 				return printer.Print(ext)
 			}
 
-			list, err := handler.ListExtensions(search, getChunkSize(cmdContext(cmd)))
+			chunk := getChunkSize(cmdContext(cmd))
+			all := func() ([]hub.HubExtension, error) {
+				list, err := handler.ListExtensions(search, chunk)
+				if err != nil {
+					return nil, err
+				}
+				return list.Items, nil
+			}
+			var items []hub.HubExtension
+			if search != "" {
+				// --search filters in memory, so it needs every extension.
+				items, err = all()
+			} else {
+				items, err = fetchList(cmdContext(cmd),
+					func(ctx context.Context, start httpclient.Cursor, limit int) (httpclient.PageResult[hub.HubExtension], error) {
+						return handler.ListExtensionsPage(ctx, chunk, start, limit)
+					}, all)
+			}
 			if err != nil {
 				return err
 			}
 			ap := enrichAgent(printer, "get", "hub-extension")
 			if ap != nil {
-				ap.SetTotal(len(list.Items))
+				ap.SetTotal(listTotal(cmdContext(cmd), len(items)))
 				ap.Context().Suggestions = []string{
 					"dtctl get hub-extensions --search <keyword> -- narrow by name, ID, or description",
 					"dtctl describe hub-extension <id> -- view full extension details",
 					"dtctl get hub-extension-releases <id> -- list releases for an extension",
 				}
 			}
-			return printer.PrintList(list.Items)
+			return printer.PrintList(items)
 		},
 	}
 	c.Flags().String("search", "", "Show only extensions whose name, ID, or description contains this text (case-insensitive)")
@@ -110,19 +130,30 @@ Examples:
 
 			handler := hub.NewHandler(c)
 
-			list, err := handler.ListExtensionReleases(id, getChunkSize(cmdContext(cmd)))
+			chunk := getChunkSize(cmdContext(cmd))
+			releases, err := fetchList(cmdContext(cmd),
+				func(ctx context.Context, start httpclient.Cursor, limit int) (httpclient.PageResult[hub.HubExtensionRelease], error) {
+					return handler.ListExtensionReleasesPage(ctx, id, chunk, start, limit)
+				},
+				func() ([]hub.HubExtensionRelease, error) {
+					list, err := handler.ListExtensionReleases(id, chunk)
+					if err != nil {
+						return nil, err
+					}
+					return list.Items, nil
+				})
 			if err != nil {
 				return err
 			}
 			ap := enrichAgent(printer, "get", "hub-extension-release")
 			if ap != nil {
-				ap.SetTotal(len(list.Items))
+				ap.SetTotal(listTotal(cmdContext(cmd), len(releases)))
 				ap.Context().Suggestions = []string{
 					"dtctl describe hub-extension " + id + " -- view full extension details",
 					"dtctl get hub-extensions -- list all Hub extensions",
 				}
 			}
-			return printer.PrintList(list.Items)
+			return printer.PrintList(releases)
 		},
 	}
 	stability.MarkStable(c)

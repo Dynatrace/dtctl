@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"mime"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -168,11 +169,83 @@ type DocumentFilters struct {
 
 // List retrieves documents matching the provided filters with automatic pagination
 func (h *Handler) List(ctx context.Context, filters DocumentFilters) (*DocumentList, error) {
-	var allDocuments []DocumentMetadata
-	var totalCount int
-	nextPageKey := ""
+	page, err := h.ListPage(ctx, filters, httpclient.Cursor{}, 0)
+	if err != nil {
+		return nil, err
+	}
+	list := &DocumentList{Documents: page.Documents, TotalCount: page.TotalCount}
+	// Single-page mode (ChunkSize == 0) keeps the API's key to the next page,
+	// as the first page's response carried it.
+	if filters.ChunkSize == 0 && page.Next != nil && page.Next.Skip == 0 {
+		list.NextPageKey = page.Next.Key
+	}
+	return list, nil
+}
 
-	// Build filter query parameter
+// DocumentPage is one page of a document list.
+type DocumentPage struct {
+	Documents  []DocumentMetadata
+	TotalCount int
+	// Next is where the following page starts; nil on the last page.
+	Next *httpclient.Cursor
+}
+
+// ListPage returns up to limit documents (0 = all) matching filters, starting
+// at start, and requests no page it does not need. With a limit below
+// ChunkSize the API is asked for pages of that size, so a first page costs
+// one request.
+func (h *Handler) ListPage(ctx context.Context, filters DocumentFilters, start httpclient.Cursor, limit int) (*DocumentPage, error) {
+	pageSize := filters.ChunkSize
+	if limit > 0 && pageSize > 0 && int64(limit) < pageSize {
+		pageSize = int64(limit)
+	}
+
+	pager := httpclient.KeyPager[DocumentMetadata]{
+		Params: httpclient.PaginationParams{
+			Style:         httpclient.PaginationDocumentAPI,
+			PageKeyParam:  "page-key",
+			PageSizeParam: "page-size",
+			PageSize:      pageSize,
+			Filters:       documentQueryFilters(filters),
+		},
+		Fetch: func(ctx context.Context, query url.Values) (httpclient.KeyPage[DocumentMetadata], error) {
+			var result DocumentList
+			resp, err := h.client.HTTP().R().SetContext(ctx).
+				SetQueryParamsFromValues(query).
+				Get("/platform/document/v1/documents")
+			if err != nil {
+				return httpclient.KeyPage[DocumentMetadata]{}, fmt.Errorf("failed to list documents: %w", err)
+			}
+			if err := httpclient.CheckResponse(resp); err != nil {
+				return httpclient.KeyPage[DocumentMetadata]{}, fmt.Errorf("failed to list documents: %w", err)
+			}
+			if err := json.Unmarshal(resp.Body(), &result); err != nil {
+				return httpclient.KeyPage[DocumentMetadata]{}, fmt.Errorf("list documents: parse response: %w", err)
+			}
+			total := result.TotalCount
+			return httpclient.KeyPage[DocumentMetadata]{
+				Items:       result.Documents,
+				NextPageKey: result.NextPageKey,
+				TotalCount:  &total,
+			}, nil
+		},
+	}
+
+	res, err := pager.Collect(ctx, start, limit)
+	if err != nil {
+		return nil, err
+	}
+	page := &DocumentPage{Documents: res.Items, Next: res.Next}
+	if res.TotalCount != nil {
+		page.TotalCount = *res.TotalCount
+	}
+	return page, nil
+}
+
+// documentQueryFilters builds the query parameters every page request of a
+// document list carries: the Document API drops them on later pages when
+// they are not sent again.
+func documentQueryFilters(filters DocumentFilters) map[string]string {
 	var filterStr string
 	if filters.Filter != "" {
 		filterStr = filters.Filter
@@ -205,52 +278,7 @@ func (h *Handler) List(ctx context.Context, filters DocumentFilters) (*DocumentL
 	if filters.AdminAccess {
 		queryFilters["admin-access"] = "true"
 	}
-
-	for {
-		var result DocumentList
-		req := h.client.HTTP().R().SetContext(ctx)
-
-		req.SetQueryParamsFromValues(httpclient.PaginationParams{
-			Style:         httpclient.PaginationDocumentAPI,
-			PageKeyParam:  "page-key",
-			PageSizeParam: "page-size",
-			NextPageKey:   nextPageKey,
-			PageSize:      int64(filters.ChunkSize),
-			Filters:       queryFilters,
-		}.QueryParams())
-
-		resp, err := req.Get("/platform/document/v1/documents")
-		if err != nil {
-			return nil, fmt.Errorf("failed to list documents: %w", err)
-		}
-
-		if err := httpclient.CheckResponse(resp); err != nil {
-			return nil, fmt.Errorf("failed to list documents: %w", err)
-		}
-
-		if err := json.Unmarshal(resp.Body(), &result); err != nil {
-			return nil, fmt.Errorf("list documents: parse response: %w", err)
-		}
-
-		allDocuments = append(allDocuments, result.Documents...)
-		totalCount = result.TotalCount
-
-		// If chunking is disabled (ChunkSize == 0), return first page only
-		if filters.ChunkSize == 0 {
-			return &result, nil
-		}
-
-		// Check if there are more pages
-		if result.NextPageKey == "" {
-			break
-		}
-		nextPageKey = result.NextPageKey
-	}
-
-	return &DocumentList{
-		Documents:  allDocuments,
-		TotalCount: totalCount,
-	}, nil
+	return queryFilters
 }
 
 // Get retrieves a specific document by ID

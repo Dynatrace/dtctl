@@ -271,7 +271,14 @@ type ResponseContext struct {
 	// Next is a ready-to-run command that continues at NextOffset without
 	// re-querying, when the full result was written to disk. Empty when it was
 	// not (spilling disabled); context.suggestions then says how to get the rest.
+	// On a paged list (a get list verb with --limit, or agent mode's default
+	// page) it is the command that prints the next page: the same command
+	// with --page-key NextPageKey.
 	Next string `json:"next,omitempty"`
+	// NextPageKey is the --page-key of the next page of a list, the
+	// counterpart of an API's nextPageKey. Absent on the last page, so
+	// HasMore is true exactly when it is present.
+	NextPageKey string `json:"next_page_key,omitempty"`
 	// BudgetBytes is the output budget that dropped rows, in bytes of the
 	// encoded envelope (--max-output-bytes, or --max-output-tokens × 4).
 	BudgetBytes int64 `json:"budget_bytes,omitempty"`
@@ -630,6 +637,18 @@ func (p *AgentPrinter) SetLinks(links map[string]string) {
 // SetHasMore indicates whether more results exist beyond the current page.
 func (p *AgentPrinter) SetHasMore(hasMore bool) {
 	p.ctx.HasMore = hasMore
+}
+
+// SetNextPage records the page key of the next page of a list and the command
+// that prints it, and marks the list as having more. An empty key (the last
+// page) changes nothing.
+func (p *AgentPrinter) SetNextPage(key, command string) {
+	if key == "" {
+		return
+	}
+	p.ctx.HasMore = true
+	p.ctx.NextPageKey = key
+	p.ctx.Next = command
 }
 
 // Context returns the response context for direct manipulation.

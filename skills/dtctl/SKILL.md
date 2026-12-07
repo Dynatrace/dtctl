@@ -68,7 +68,7 @@ Davis analyzers: before running one, `dtctl describe analyzer <id>` shows its re
 
 ## Output for agents
 
-`--agent`/`-A` is auto-detected in AI environments (implies `--plain`; opt out with `--no-agent`). It wraps output in `{ok, result, context}` (errors: `{ok:false, error:{code,message}}`, where `context` carries `total`, `has_more`, `suggestions`).
+`--agent`/`-A` is auto-detected in AI environments (implies `--plain`; opt out with `--no-agent`). It wraps output in `{ok, result, context}` (errors: `{ok:false, error:{code,message}}`, where `context` carries `total`, `has_more`, `suggestions`; a paged `get` list adds `next_page_key` and `next`, the command for the next page).
 
 ```bash
 -o toon          # token-efficient structured output — prefer for agents

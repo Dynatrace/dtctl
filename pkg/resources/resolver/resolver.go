@@ -174,10 +174,28 @@ func (r *Resolver) searchByName(resourceType ResourceType, name string) ([]Resou
 	}
 }
 
-// searchWorkflows searches for workflows by name
+// searchWorkflows finds the workflows whose title contains name, ignoring
+// case. The API's search narrows the list on the server, asking for the id and
+// title only: it returns the titles that contain every word of name anywhere,
+// ignoring case, which includes every title the check below accepts. So a name
+// lookup fetches its candidates, not every workflow in the environment.
+//
+// When the search finds no match, the whole list decides, so a name still
+// resolves where the API reads it differently from this check (it takes a
+// quoted name as a phrase and unescapes it, and folds case its own way).
 func (r *Resolver) searchWorkflows(name string) ([]Resource, error) {
+	matches, err := r.matchWorkflows(name, workflow.WorkflowFilters{Search: name, Fields: "id,title"})
+	if err != nil || len(matches) > 0 {
+		return matches, err
+	}
+	return r.matchWorkflows(name, workflow.WorkflowFilters{Fields: "id,title"})
+}
+
+// matchWorkflows lists the workflows filters selects, every page of them, and
+// keeps those whose title contains name, ignoring case.
+func (r *Resolver) matchWorkflows(name string, filters workflow.WorkflowFilters) ([]Resource, error) {
 	handler := workflow.NewHandler(r.client).WithAdminAccess(r.workflowAdminAccess)
-	list, err := handler.List(workflow.WorkflowFilters{}, 500, 0)
+	list, err := handler.List(filters, 500, 0)
 	if err != nil {
 		return nil, err
 	}

@@ -83,6 +83,22 @@ func (h *Handler) ListExtensions(filter string, chunkSize int64) (*HubExtensionL
 	return &HubExtensionList{Items: items, TotalCount: sdkResult.TotalCount}, nil
 }
 
+// ListExtensionsPage returns up to limit Hub catalog extensions (0 = all),
+// starting at start, and fetches no page it does not need. Next in the result
+// is where the following page starts, nil when the list ended. It does not
+// filter: a search goes through ListExtensions, which filters the whole list.
+func (h *Handler) ListExtensionsPage(ctx context.Context, chunkSize int64, start httpclient.Cursor, limit int) (httpclient.PageResult[HubExtension], error) {
+	page, err := h.sdk.ListExtensionsPage(ctx, chunkSize, start, limit)
+	if err != nil {
+		return httpclient.PageResult[HubExtension]{}, err
+	}
+	items := make([]HubExtension, len(page.Items))
+	for i := range page.Items {
+		items[i] = fromSDKExtension(&page.Items[i])
+	}
+	return httpclient.PageResult[HubExtension]{Items: items, Next: page.Next, TotalCount: page.TotalCount}, nil
+}
+
 // GetExtension gets a specific Hub extension by ID.
 func (h *Handler) GetExtension(id string) (*HubExtension, error) {
 	sdkResult, err := h.sdk.GetExtension(context.Background(), id)
@@ -104,4 +120,19 @@ func (h *Handler) ListExtensionReleases(id string, chunkSize int64) (*HubExtensi
 		items[i] = fromSDKRelease(&sdkResult.Items[i])
 	}
 	return &HubExtensionReleaseList{Items: items, TotalCount: sdkResult.TotalCount}, nil
+}
+
+// ListExtensionReleasesPage returns up to limit releases (0 = all) of the Hub
+// extension id, starting at start, and fetches no page it does not need. Next
+// in the result is where the following page starts, nil when the list ended.
+func (h *Handler) ListExtensionReleasesPage(ctx context.Context, id string, chunkSize int64, start httpclient.Cursor, limit int) (httpclient.PageResult[HubExtensionRelease], error) {
+	page, err := h.sdk.ListExtensionReleasesPage(ctx, id, chunkSize, start, limit)
+	if err != nil {
+		return httpclient.PageResult[HubExtensionRelease]{}, err
+	}
+	items := make([]HubExtensionRelease, len(page.Items))
+	for i := range page.Items {
+		items[i] = fromSDKRelease(&page.Items[i])
+	}
+	return httpclient.PageResult[HubExtensionRelease]{Items: items, Next: page.Next, TotalCount: page.TotalCount}, nil
 }

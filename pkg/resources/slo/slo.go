@@ -174,6 +174,21 @@ func (h *Handler) List(filter string, chunkSize int64) (*SLOList, error) {
 	return fromSDKSLOList(sdkResult), nil
 }
 
+// ListPage returns up to limit SLOs (0 = all) matching filter, starting at
+// start, and fetches no page it does not need. Next in the result is where the
+// following page starts, nil when the list ended.
+func (h *Handler) ListPage(ctx context.Context, filter string, chunkSize int64, start httpclient.Cursor, limit int) (httpclient.PageResult[SLO], error) {
+	page, err := h.sdk.ListPage(ctx, filter, chunkSize, start, limit)
+	if err != nil {
+		return httpclient.PageResult[SLO]{}, err
+	}
+	items := make([]SLO, len(page.Items))
+	for i := range page.Items {
+		items[i] = fromSDKSLO(&page.Items[i])
+	}
+	return httpclient.PageResult[SLO]{Items: items, Next: page.Next, TotalCount: page.TotalCount}, nil
+}
+
 // Get gets a specific SLO by ID
 func (h *Handler) Get(id string) (*SLO, error) {
 	sdkResult, err := h.sdk.Get(context.Background(), id)

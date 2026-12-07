@@ -204,6 +204,9 @@ func parseTree(root *cobra.Command, argv []string) (*ParseResult, error) {
 	var ranArgs []string
 	installParseHook(root, func(c *cobra.Command, args []string) { ran, ranArgs = c, args })
 
+	// What a --page-key records is part of the command line, as executeTree
+	// sees it: its flags count toward the scope bounds and the surface.
+	argv = expandPageKey(root, argv)
 	root.SetArgs(argv)
 	if code, err := applySurface(root, argv, devEnabled); err != nil {
 		return nil, newParseError(ctx, err, code)

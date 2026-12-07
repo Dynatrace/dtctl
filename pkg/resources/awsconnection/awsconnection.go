@@ -4,6 +4,7 @@
 package awsconnection
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -24,6 +25,10 @@ const (
 	// schemaId and scope that apply reads to tell a connection document from a
 	// custom document. See https://github.com/Dynatrace/dtctl/issues/509
 	listFields = "objectId,schemaId,schemaVersion,scope,value"
+
+	// maxSettingsPageSize is the largest pageSize the Settings objects API
+	// accepts.
+	maxSettingsPageSize = 500
 
 	// TypeRoleBased is the only auth type currently supported by dtctl.
 	TypeRoleBased = "awsRoleBasedAuthentication"
@@ -146,47 +151,85 @@ func flattenConnection(item *AWSConnection) {
 }
 
 func (h *Handler) listBySchema(schemaID string) ([]AWSConnection, error) {
-	var allItems []AWSConnection
-	nextPageKey := ""
-
-	for {
-		var result ListResponse
-		req := h.client.HTTP().R().SetResult(&result)
-
-		client.PaginationParams{
-			Style:        client.PaginationSettingsAPI,
-			PageKeyParam: "nextPageKey",
-			NextPageKey:  nextPageKey,
-			Filters:      map[string]string{"schemaIds": schemaID, "fields": listFields},
-		}.Apply(req)
-
-		resp, err := req.Get(SettingsAPI)
-		if err != nil {
-			return nil, err
-		}
-		if resp.IsError() {
-			if resp.StatusCode() == 403 {
-				return nil, diagnostic.SettingsForbidden(diagnostic.SettingsDenial{
-					Operation:  "list aws_connections",
-					Permission: "settings:objects:read",
-					SchemaID:   schemaID,
-					Body:       resp.String(),
-				})
-			}
-			return nil, fmt.Errorf("failed to list aws_connections for schema %q: %w", schemaID, httpclient.CheckResponse(resp))
-		}
-
-		for i := range result.Items {
-			flattenConnection(&result.Items[i])
-		}
-		allItems = append(allItems, result.Items...)
-
-		if result.NextPageKey == "" {
-			break
-		}
-		nextPageKey = result.NextPageKey
+	res, err := h.listPageBySchema(context.Background(), schemaID, httpclient.Cursor{}, 0)
+	if err != nil {
+		return nil, err
 	}
-	return allItems, nil
+	return res.Items, nil
+}
+
+// listPageBySchema returns up to limit connections of schemaID (0 = all),
+// starting at start, and requests no page it does not need. With a limit the
+// first request asks for a page of that size (at most maxSettingsPageSize);
+// without one no pageSize is sent and every page is walked at the API's
+// default size.
+func (h *Handler) listPageBySchema(ctx context.Context, schemaID string, start httpclient.Cursor, limit int) (httpclient.PageResult[AWSConnection], error) {
+	pager := httpclient.KeyPager[AWSConnection]{
+		Params: httpclient.PaginationParams{
+			Style:         httpclient.PaginationSettingsAPI,
+			PageKeyParam:  "nextPageKey",
+			PageSizeParam: "pageSize",
+			Filters:       map[string]string{"schemaIds": schemaID, "fields": listFields},
+		},
+		Fetch: func(ctx context.Context, query url.Values) (httpclient.KeyPage[AWSConnection], error) {
+			return h.fetchPage(ctx, schemaID, query)
+		},
+	}
+	if limit > 0 {
+		pager.Params.PageSize = int64(min(limit, maxSettingsPageSize))
+		return pager.Collect(ctx, start, limit)
+	}
+
+	// A zero PageSize is the pager's single-page mode: continue from each
+	// page's Next until the list ends.
+	var all httpclient.PageResult[AWSConnection]
+	for {
+		res, err := pager.Collect(ctx, start, 0)
+		if err != nil {
+			return httpclient.PageResult[AWSConnection]{}, err
+		}
+		all.Items = append(all.Items, res.Items...)
+		if res.TotalCount != nil {
+			all.TotalCount = res.TotalCount
+		}
+		if res.Next == nil {
+			return all, nil
+		}
+		start = *res.Next
+	}
+}
+
+// fetchPage requests one page of the Settings objects list of schemaID.
+func (h *Handler) fetchPage(ctx context.Context, schemaID string, query url.Values) (httpclient.KeyPage[AWSConnection], error) {
+	var result ListResponse
+	resp, err := h.client.HTTP().R().SetContext(ctx).
+		SetResult(&result).
+		SetQueryParamsFromValues(query).
+		Get(SettingsAPI)
+	if err != nil {
+		return httpclient.KeyPage[AWSConnection]{}, err
+	}
+	if resp.IsError() {
+		if resp.StatusCode() == 403 {
+			return httpclient.KeyPage[AWSConnection]{}, diagnostic.SettingsForbidden(diagnostic.SettingsDenial{
+				Operation:  "list aws_connections",
+				Permission: "settings:objects:read",
+				SchemaID:   schemaID,
+				Body:       resp.String(),
+			})
+		}
+		return httpclient.KeyPage[AWSConnection]{}, fmt.Errorf("failed to list aws_connections for schema %q: %w", schemaID, httpclient.CheckResponse(resp))
+	}
+
+	for i := range result.Items {
+		flattenConnection(&result.Items[i])
+	}
+	total := result.TotalCount
+	return httpclient.KeyPage[AWSConnection]{
+		Items:       result.Items,
+		NextPageKey: result.NextPageKey,
+		TotalCount:  &total,
+	}, nil
 }
 
 func (h *Handler) Get(id string) (*AWSConnection, error) {
@@ -214,6 +257,14 @@ func (h *Handler) Get(id string) (*AWSConnection, error) {
 
 func (h *Handler) List() ([]AWSConnection, error) {
 	return h.listBySchema(SchemaID)
+}
+
+// ListPage returns up to limit AWS connections (0 = all) starting at start,
+// and requests no page it does not need: with a limit, the first request asks
+// for a page of that size (at most 500, the Settings API's maximum), so a
+// first page costs one request.
+func (h *Handler) ListPage(ctx context.Context, start httpclient.Cursor, limit int) (httpclient.PageResult[AWSConnection], error) {
+	return h.listPageBySchema(ctx, SchemaID, start, limit)
 }
 
 func (h *Handler) Delete(id string) error {

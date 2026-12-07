@@ -234,6 +234,14 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 	}
 	// --- End alias resolution ---
 
+	// A --page-key stands for the flags and arguments it records: write them
+	// into the command line now, so cobra and the surface stages below see
+	// them as typed.
+	if expanded := expandPageKey(root, spanArgs); len(expanded) != len(spanArgs) {
+		root.SetArgs(expanded)
+		spanArgs = expanded
+	}
+
 	if code, err := applySurface(root, spanArgs, devEnabled); err != nil {
 		output.FprintHumanError(currentStderr(cmdContext(root)), "%s", errorText(err))
 		return code
