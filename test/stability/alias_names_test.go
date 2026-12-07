@@ -75,6 +75,10 @@ var aliasShapeExceptions = map[string]string{
 	"token revoke":                      "deleting a token is revoking it",
 	"delete-context rm-ctx":             "the Unix spelling of delete",
 	"delete-credentials rm-credentials": "the Unix spelling of delete",
+	"release-stage stage":               "Feature Management calls a release stage a stage, as its --stage flag does",
+	"release-stage stages":              "Feature Management calls a release stage a stage, as its --stage flag does",
+	"release-stages stage":              "Feature Management calls a release stage a stage, as its --stage flag does",
+	"release-stages stages":             "Feature Management calls a release stage a stage, as its --stage flag does",
 }
 
 // readsAsVerb are shortenings every command-line user already reads as a

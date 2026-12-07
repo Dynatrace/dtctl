@@ -4,9 +4,9 @@
   type: server
   modificationInfo:
     createdBy: 00000000-0000-4000-8000-0000000000a1
-    createdTime: 2026-10-01T08:00:00Z
+    createdTime: "2026-10-01T08:00:00Z"
     lastModifiedBy: 00000000-0000-4000-8000-0000000000a1
-    lastModifiedTime: 2026-10-01T08:00:00Z
+    lastModifiedTime: "2026-10-01T08:00:00Z"
   version: 1
 - kind: feature-management/sdk-key
   releaseStageKey: staging

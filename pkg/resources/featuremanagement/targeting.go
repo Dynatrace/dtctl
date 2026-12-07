@@ -275,16 +275,16 @@ func ShadowedRules(rules []TargetingRule) []string {
 // one stage, or the stage alone when it has no rules. Table and wide output
 // print TargetingStageRows and then TargetingRuleRows per stage instead.
 type TargetingRow struct {
-	Stage      string `table:"STAGE"`
-	Targeting  string `table:"TARGETING"`
-	Position   string `table:"#"`
-	ID         string `table:"ID"`
-	Name       string `table:"NAME,wide"`
-	Conditions string `table:"CONDITIONS"`
-	Variant    string `table:"VARIANT"`
-	Rollout    string `table:"ROLLOUT"`
-	Bucketing  string `table:"BUCKETING,wide"`
-	Version    int    `table:"VERSION,wide"`
+	Stage      string `json:"stage" table:"STAGE"`
+	Targeting  string `json:"targeting" table:"TARGETING"`
+	Position   string `json:"position" table:"#"`
+	ID         string `json:"id" table:"ID"`
+	Name       string `json:"name" table:"NAME,wide"`
+	Conditions string `json:"conditions" table:"CONDITIONS"`
+	Variant    string `json:"variant" table:"VARIANT"`
+	Rollout    string `json:"rollout" table:"ROLLOUT"`
+	Bucketing  string `json:"bucketing" table:"BUCKETING,wide"`
+	Version    int    `json:"version" table:"VERSION,wide"`
 }
 
 // TargetingRows flattens per-stage targeting into table rows, keeping the
@@ -322,22 +322,22 @@ func TargetingRows(items []FeatureTargeting) []TargetingRow {
 // feature-targeting` prints first: whether targeting is on and how many
 // rules the stage has.
 type TargetingStageRow struct {
-	Stage     string `table:"STAGE"`
-	Targeting string `table:"TARGETING"`
-	Rules     int    `table:"RULES"`
-	Version   int    `table:"VERSION,wide"`
+	Stage     string `json:"stage" table:"STAGE"`
+	Targeting string `json:"targeting" table:"TARGETING"`
+	Rules     int    `json:"rules" table:"RULES"`
+	Version   int    `json:"version" table:"VERSION,wide"`
 }
 
 // TargetingRuleRow is one rule in a stage's rule table. Conditions holds one
 // condition per line, the way the describe view shows them.
 type TargetingRuleRow struct {
-	Position   string `table:"#"`
-	ID         string `table:"ID"`
-	Name       string `table:"NAME,wide"`
-	Conditions string `table:"CONDITIONS"`
-	Variant    string `table:"VARIANT"`
-	Rollout    string `table:"ROLLOUT"`
-	Bucketing  string `table:"BUCKETING,wide"`
+	Position   string `json:"position" table:"#"`
+	ID         string `json:"id" table:"ID"`
+	Name       string `json:"name" table:"NAME,wide"`
+	Conditions string `json:"conditions" table:"CONDITIONS"`
+	Variant    string `json:"variant" table:"VARIANT"`
+	Rollout    string `json:"rollout" table:"ROLLOUT"`
+	Bucketing  string `json:"bucketing" table:"BUCKETING,wide"`
 }
 
 // TargetingStageRows summarizes per-stage targeting, one row per stage in

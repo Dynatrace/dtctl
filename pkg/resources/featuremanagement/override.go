@@ -36,11 +36,11 @@ type OverridesSummary struct {
 // ProjectOverrideRow is one table row of `get fm overrides`: one feature in
 // one stage.
 type ProjectOverrideRow struct {
-	Feature     string `table:"FEATURE"`
-	FeatureName string `table:"FEATURE_NAME,wide"`
-	Stage       string `table:"STAGE"`
-	Variant     string `table:"VARIANT"`
-	VariantName string `table:"VARIANT_NAME,wide"`
+	Feature     string `json:"feature" table:"FEATURE"`
+	FeatureName string `json:"featureName" table:"FEATURE_NAME,wide"`
+	Stage       string `json:"stage" table:"STAGE"`
+	Variant     string `json:"variant" table:"VARIANT"`
+	VariantName string `json:"variantName" table:"VARIANT_NAME,wide"`
 }
 
 // ProjectOverrideRows flattens a project's overrides into table rows.
@@ -60,9 +60,9 @@ func ProjectOverrideRows(items []FeatureMyOverrides) []ProjectOverrideRow {
 // FeatureOverrideRow is one table row of `get fm override <feature>`: one
 // release stage, with "-" where the caller has no override.
 type FeatureOverrideRow struct {
-	Stage        string `table:"STAGE"`
-	Variant      string `table:"VARIANT"`
-	LastModified string `table:"LAST_MODIFIED"`
+	Stage        string `json:"stage" table:"STAGE"`
+	Variant      string `json:"variant" table:"VARIANT"`
+	LastModified string `json:"lastModified" table:"LAST_MODIFIED"`
 }
 
 // FeatureOverrideRows turns a feature's per-stage overrides into table rows.

@@ -30,15 +30,15 @@ targeting:
           percentage: 50
       rollout:
         steps:
-          - effectiveTime: 2026-11-24T21:00:00Z
+          - effectiveTime: "2026-11-24T21:00:00Z"
             percentage: 10
-          - effectiveTime: 2026-11-25T21:00:00Z
+          - effectiveTime: "2026-11-25T21:00:00Z"
             percentage: 100
             transition: LINEAR
       bucketingKey: account.id
 version: 6
 modificationInfo:
   createdBy: 00000000-0000-4000-8000-0000000000a1
-  createdTime: 2026-10-01T08:00:00Z
+  createdTime: "2026-10-01T08:00:00Z"
   lastModifiedBy: 00000000-0000-4000-8000-0000000000a2
-  lastModifiedTime: 2026-11-03T14:30:00Z
+  lastModifiedTime: "2026-11-03T14:30:00Z"
