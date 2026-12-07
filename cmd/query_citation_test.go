@@ -1,13 +1,19 @@
 package cmd
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/exec"
 	"github.com/Dynatrace/dtctl/pkg/output"
 )
@@ -54,7 +60,7 @@ func TestDecorateCitation_DefaultIsOnlyTheHint(t *testing.T) {
 	ctx := &output.ResponseContext{Window: citationWindow()}
 	l := &recordingLinker{}
 
-	decorateCitation(ctx, "fetch logs | limit 1", citationSegments, false, 0, l.link)
+	decorateCitation(ctx, "fetch logs | limit 1", citationSegments, false, citedRun{}, l.link)
 
 	require.Nil(t, ctx.Citation)
 	require.Zero(t, l.calls, "no link is built without --cite")
@@ -66,7 +72,7 @@ func TestDecorateCitation_CiteBuildsThePinnedLink(t *testing.T) {
 	ctx := &output.ResponseContext{Window: citationWindow()}
 	l := &recordingLinker{}
 
-	decorateCitation(ctx, "fetch logs | limit 1", citationSegments, true, 0, l.link)
+	decorateCitation(ctx, "fetch logs | limit 1", citationSegments, true, citedRun{}, l.link)
 
 	require.Equal(t, "dynatrace.notebooks", l.app)
 	require.Equal(t, "view-query-in-modal", l.id)
@@ -102,6 +108,19 @@ func TestQueryWindowIsFixed(t *testing.T) {
 		{`fetch logs, from:"2026-01-01T08:00:00Z", to:now()`, false},
 		// not provably a literal
 		{`fetch logs, from:toTimestamp("2026-01-01T08:00:00Z"), to:"2026-01-01T10:00:00Z"`, false},
+		// each command on its own: a from: here and a to: there leave both open
+		{`fetch logs, from:"2026-01-01T08:00:00Z" | append [fetch events, to:"2026-01-01T10:00:00Z"]`, false},
+		{`timeseries a=avg(x), timeframe:"2026-01-01T08:00:00Z/2026-01-01T10:00:00Z" | append [timeseries b=avg(y), from:"2026-01-01T08:00:00Z"]`, false},
+		{`fetch logs, from:"2026-01-01T08:00:00Z", to:"2026-01-01T10:00:00Z" | append [fetch events]`, true},
+		{`fetch logs | filter id in [fetch events, from:-2h | fields id]`, false},
+		// the arguments of timeframe() are not a command's window
+		{"fetch spans | makeTimeseries count(), spread:timeframe(from:start_time, to:end_time)", true},
+		// a clock read outside a window still moves the result
+		{"fetch logs | filter timestamp > now()-15m | summarize count()", false},
+		// commented out, or text in a multi-line string
+		{"fetch logs /* , from:now()-7d */ | summarize count()", true},
+		{"fetch logs /* a\n, from:-7d */ | limit 1", true},
+		{"fetch logs | parse content, \"\"\"LD 'from:'\nLD 'to:' now()\"\"\" | limit 1", true},
 	} {
 		require.Equal(t, tc.want, queryWindowIsFixed(tc.dql), tc.dql)
 	}
@@ -111,7 +130,7 @@ func TestDecorateCitation_RelativeWindowInTheQueryIsNotPinned(t *testing.T) {
 	fixCitationClock(t)
 	ctx := &output.ResponseContext{Window: citationWindow()}
 
-	decorateCitation(ctx, "fetch logs, from:now()-2h | limit 1", nil, true, 0, (&recordingLinker{}).link)
+	decorateCitation(ctx, "fetch logs, from:now()-2h | limit 1", nil, true, citedRun{}, (&recordingLinker{}).link)
 
 	require.False(t, ctx.Citation.Pinned)
 	require.NotEmpty(t, ctx.Citation.URL, "the link is still emitted")
@@ -123,7 +142,7 @@ func TestDecorateCitation_LiteralWindowInTheQueryIsPinned(t *testing.T) {
 	fixCitationClock(t)
 	ctx := &output.ResponseContext{Window: citationWindow()}
 
-	decorateCitation(ctx, `fetch logs, from:"2026-01-01T08:00:00Z", to:"2026-01-01T10:00:00Z" | limit 1`, nil, true, 0, (&recordingLinker{}).link)
+	decorateCitation(ctx, `fetch logs, from:"2026-01-01T08:00:00Z", to:"2026-01-01T10:00:00Z" | limit 1`, nil, true, citedRun{}, (&recordingLinker{}).link)
 
 	require.True(t, ctx.Citation.Pinned)
 	require.Empty(t, ctx.Suggestions)
@@ -135,11 +154,24 @@ func TestDecorateCitation_SampledQueryWarns(t *testing.T) {
 	fixCitationClock(t)
 	ctx := &output.ResponseContext{Window: citationWindow()}
 
-	decorateCitation(ctx, "fetch logs | summarize count()", nil, true, 100, (&recordingLinker{}).link)
+	decorateCitation(ctx, "fetch logs | summarize count()", nil, true, citedRun{samplingRatio: 100}, (&recordingLinker{}).link)
 
 	require.NotEmpty(t, ctx.Citation.URL)
 	require.Len(t, ctx.Warnings, 1)
-	require.Contains(t, ctx.Warnings[0], "--default-sampling-ratio 100")
+	require.Contains(t, ctx.Warnings[0], "sampling ratio 100")
+}
+
+// Nor can it carry the timezone or the locale the query ran with.
+func TestDecorateCitation_TimezoneAndLocaleWarn(t *testing.T) {
+	fixCitationClock(t)
+	ctx := &output.ResponseContext{Window: citationWindow()}
+
+	decorateCitation(ctx, "fetch logs | summarize count(), by:{bin(timestamp, 1d)}", nil, true,
+		citedRun{timezone: "Europe/Vienna", locale: "de_AT"}, (&recordingLinker{}).link)
+
+	require.True(t, ctx.Citation.Pinned, "the window is still the cited one")
+	require.Len(t, ctx.Warnings, 1)
+	require.Contains(t, ctx.Warnings[0], "--timezone Europe/Vienna or --locale de_AT")
 }
 
 func TestDecorateCitation_NoWindowIsNotPinnedAndSendsNoTimeframe(t *testing.T) {
@@ -147,10 +179,13 @@ func TestDecorateCitation_NoWindowIsNotPinnedAndSendsNoTimeframe(t *testing.T) {
 	ctx := &output.ResponseContext{}
 	l := &recordingLinker{}
 
-	decorateCitation(ctx, "data record(a=1)", nil, true, 0, l.link)
+	decorateCitation(ctx, "data record(a=1)", nil, true, citedRun{}, l.link)
 
 	require.False(t, ctx.Citation.Pinned)
 	require.NotContains(t, l.payload, "dt.timeframe")
+	require.Len(t, ctx.Suggestions, 1)
+	require.Contains(t, ctx.Suggestions[0], "no analysis timeframe")
+	require.NotContains(t, ctx.Suggestions[0], "--default-timeframe-start", "the query's own text is not the reason")
 }
 
 func TestDecorateCitation_LongLinkIsEmittedWholeWithANote(t *testing.T) {
@@ -158,7 +193,7 @@ func TestDecorateCitation_LongLinkIsEmittedWholeWithANote(t *testing.T) {
 	ctx := &output.ResponseContext{Window: citationWindow()}
 	long := "https://example.invalid/ui/intent/x#" + strings.Repeat("a", citeLongURL)
 
-	decorateCitation(ctx, "fetch logs | limit 1", nil, true, 0, (&recordingLinker{url: long}).link)
+	decorateCitation(ctx, "fetch logs | limit 1", nil, true, citedRun{}, (&recordingLinker{url: long}).link)
 
 	require.Equal(t, long, ctx.Citation.URL)
 	require.Len(t, ctx.Suggestions, 1)
@@ -169,7 +204,7 @@ func TestDecorateCitation_LinkFailureIsAWarningNotAFailure(t *testing.T) {
 	fixCitationClock(t)
 	ctx := &output.ResponseContext{Window: citationWindow()}
 
-	decorateCitation(ctx, "fetch logs | limit 1", nil, true, 0, (&recordingLinker{err: errors.New("boom")}).link)
+	decorateCitation(ctx, "fetch logs | limit 1", nil, true, citedRun{}, (&recordingLinker{err: errors.New("boom")}).link)
 
 	require.Empty(t, ctx.Citation.URL)
 	require.Equal(t, "2026-01-01T10:05:00Z", ctx.Citation.AsOf, "the rest of the citation survives")
@@ -181,4 +216,51 @@ func TestCitationInstant(t *testing.T) {
 	require.Equal(t, "2026-01-01T08:00:00.123Z", citationInstant("2026-01-01T08:00:00.123456789Z"))
 	require.Equal(t, "2026-01-01T07:00:00.000Z", citationInstant("2026-01-01T08:00:00+01:00"))
 	require.Equal(t, "not a time", citationInstant("not a time"))
+}
+
+// runCitedQuery runs `query` in agent mode at the given stability floor against
+// a server whose response says whether the result was sampled.
+func runCitedQuery(t *testing.T, floor config.StabilityLevel, sampled bool, argv ...string) *output.ResponseContext {
+	t.Helper()
+	clearAgentEnvVars(t)
+	body := fmt.Sprintf(`{"state":"SUCCEEDED","result":{"records":[{"n":"1"}],"metadata":{"grail":{"sampled":%t,
+		"analysisTimeframe":{"start":"2026-01-01T08:00:00Z","end":"2026-01-01T10:00:00Z"}}}}}`, sampled)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	var stdout, stderr bytes.Buffer
+	code := Run(append([]string{"query", "fetch logs | summarize n = count()", "--agent"}, argv...), RunOptions{
+		Concurrent: true,
+		Session:    &Session{EnvironmentURL: srv.URL, Token: "t", MinStability: floor},
+		Stdin:      strings.NewReader(""),
+		Stdout:     &stdout,
+		Stderr:     &stderr,
+	})
+	require.Zero(t, code, "stdout:\n%s\nstderr:\n%s", stdout.String(), stderr.String())
+	var resp output.Response
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &resp))
+	require.NotNil(t, resp.Context)
+	return resp.Context
+}
+
+// A stable floor refuses --cite, so a result there must not tell the caller
+// to rerun with it.
+func TestQuery_CiteHintOnlyWhereTheFlagIsAccepted(t *testing.T) {
+	require.Contains(t, runCitedQuery(t, "experimental", false).Suggestions, citeHint)
+	require.NotContains(t, runCitedQuery(t, "stable", false).Suggestions, citeHint)
+}
+
+// The ratio asked for samples only some queries, so the warning follows what
+// the response says.
+func TestQuery_CiteSamplingWarningFollowsTheResponse(t *testing.T) {
+	sampled := runCitedQuery(t, "experimental", true, "--cite", "--default-sampling-ratio", "100")
+	require.NotEmpty(t, sampled.Citation.URL)
+	require.Len(t, sampled.Warnings, 1)
+	require.Contains(t, sampled.Warnings[0], "sampling ratio 100")
+
+	exact := runCitedQuery(t, "experimental", false, "--cite", "--default-sampling-ratio", "100")
+	require.NotEmpty(t, exact.Citation.URL)
+	require.Empty(t, exact.Warnings)
 }

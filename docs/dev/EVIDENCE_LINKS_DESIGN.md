@@ -57,7 +57,8 @@ All on a development environment, 2026-12-07.
 ### Without `--cite`: one line
 
 Every agent-mode query result carries one suggestion naming the flag. In the
-trial below that line alone made agents cite.
+trial below that line alone made agents cite. A stability floor that refuses
+`--cite` hides the flag, and the suggestion is then left out.
 
 ### With `--cite`: `context.citation`
 
@@ -81,16 +82,24 @@ trial below that line alone made agents cite.
   is also the shape an intent's `dt.segments` takes. Omitted when there were
   none.
 - `pinned` is true when opening the link later reads the same window
-  (`queryWindowIsFixed`): the query text names no window, or names both ends
-  as literals. A relative end, a computed one, or a `from:` without a `to:`
-  wins over the window the link carries and is evaluated again, so it is not
-  pinned. A suggestion then says how to pin it.
+  (`queryWindowIsFixed`): each command of the query names no window, or names
+  both ends as literals. A relative end, a computed one, or a `from:` without
+  a `to:` wins over the window the link carries and is evaluated again, so it
+  is not pinned. Commands are judged one by one (a `from:` on one fetch and a
+  `to:` on another leave both open), the arguments of `timeframe(from:, to:)`
+  are not a window, and a `now()` anywhere in the text is not pinned. A
+  suggestion then says how to pin it.
 - A link of 2,000 characters or more is emitted whole, with a suggestion to
   put the query in a notebook.
-- A query run with `--default-sampling-ratio` gets a warning: the intent has no
+- A result that was sampled by a default sampling ratio (the flag or the
+  context's query limits; the response's `sampled` decides, since a metric
+  query is exact whatever was asked) gets a warning: the intent has no
   documented way to carry the ratio, and a `querySettings` value in the payload
   was not applied when tried. A reader would see about that many times the
   cited number.
+- A query run with `--timezone` or `--locale` gets a warning for the same
+  reason: day buckets, timestamps without an offset and formatted values can
+  differ for the reader.
 - Outside agent mode `--cite` prints a warning and changes nothing.
 - The citation is on the inline, spilled and summary-only paths alike.
 
@@ -179,3 +188,10 @@ intent honors, and an error for an unknown `/ui/...` path.
 - Whether a link without `dt.segments` picks up the segments the reader last
   selected, and whether an empty list overrides them. If it does, the link
   must always carry `dt.segments`.
+- Which timezone the modal evaluates the query in when dtctl ran with the
+  API's default. If it is the reader's, a query with day buckets or
+  timestamps without an offset differs for a reader outside UTC even without
+  `--timezone`.
+- Whether `dt.timeframe` takes more than millisecond precision. The analysis
+  timeframe has nanoseconds, so the link's window is cut by up to a
+  millisecond at each end.

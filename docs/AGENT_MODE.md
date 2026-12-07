@@ -330,16 +330,19 @@ dtctl query 'fetch logs | filter loglevel == "ERROR" | summarize n = count()' \
 - `pinned` is true when opening the link later reads the same window. It is
   false when the query text names a relative or open-ended window
   (`from:now()-2h`, or a `from:` without a `to:`): that one wins over the
-  window the link carries and is evaluated again. Both ends as timestamps in
+  window the link carries and is evaluated again. Each command of the query
+  is judged on its own, and a `now()` anywhere else in the text (`filter
+  timestamp > now()-15m`) is not pinned either. Both ends as timestamps in
   the text, or the window passed by flag, are pinned.
 
-Without `--cite` the envelope carries one suggestion naming the flag and no
-citation: the link holds the whole query percent-encoded and is several times
+Without `--cite` the envelope carries one suggestion naming the flag (left
+out where a stability floor refuses the flag) and no citation: the link holds the whole query percent-encoded and is several times
 the size of a small result, while most results in an investigation are never
 cited. A link of 2,000 characters or more is still emitted whole, with a
 suggestion to put the query in a notebook, since some tools cut long links. A
-query run with `--default-sampling-ratio` gets a warning, because the link
-cannot carry the ratio. Outside agent mode `--cite` prints a warning and
+result that was sampled by a default sampling ratio gets a warning, and so
+does a query run with `--timezone` or `--locale`, because the link cannot
+carry them. Outside agent mode `--cite` prints a warning and
 changes nothing.
 
 Design: [dev/EVIDENCE_LINKS_DESIGN.md](dev/EVIDENCE_LINKS_DESIGN.md).

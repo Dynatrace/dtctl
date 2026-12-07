@@ -520,7 +520,18 @@ Examples:
 				Decorate: func(ctx *output.ResponseContext, result *exec.DQLQueryResponse, _ []map[string]interface{}) {
 					named := defaultTimeframeStart != "" || defaultTimeframeEnd != "" || queryNamesWindow(query)
 					ctx.Window = queryWindowContext(result, named)
-					decorateCitation(ctx, query, segments, cite, queryLimits.SamplingRatio, appengine.NewIntentHandler(c).GenerateIntentURL)
+					// A floor that refuses --cite hides it: do not advertise a
+					// flag this run would be blocked for using.
+					if !cite && cmd.Flags().Lookup("cite").Hidden {
+						return
+					}
+					run := citedRun{timezone: timezone, locale: locale}
+					// The ratio asked for samples only some queries (a metric
+					// query is exact), so the response decides.
+					if g := result.GetMetadata(); g != nil && g.Sampled {
+						run.samplingRatio = queryLimits.SamplingRatio
+					}
+					decorateCitation(ctx, query, segments, cite, run, appengine.NewIntentHandler(c).GenerateIntentURL)
 				},
 				// The progress bar is a user-facing affordance of the `query`
 				// command only; opt in here (subject to --no-progress) so internal

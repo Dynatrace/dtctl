@@ -304,8 +304,9 @@ type Citation struct {
 	// query API and an intent's dt.segments both take. Omitted when none.
 	Segments any `json:"segments,omitempty"`
 	// Pinned reports whether opening the link later reads the same window.
-	// It is false when the query text names a relative or open-ended window:
-	// that one wins over the window the link carries and is evaluated again.
+	// It is false when the query text names a relative or open-ended window
+	// or reads the clock: that wins over the window the link carries and is
+	// evaluated again.
 	Pinned bool `json:"pinned"`
 	// URL opens the query read-only in the environment's UI, with the window
 	// and the segments applied.

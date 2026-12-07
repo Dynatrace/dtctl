@@ -49,31 +49,89 @@ func spanString(d time.Duration) string {
 	return d.String()
 }
 
-// dqlCode is dql without comments and quoted contents, so matches see only code.
+// dqlCode is dql without comments and quoted contents, so matches see only
+// code. A string keeps its two quotes, so a caller can tell a literal value.
 func dqlCode(dql string) string {
 	var b strings.Builder
-	for _, line := range strings.Split(dql, "\n") {
-		var quote byte
-		for i := 0; i < len(line); i++ {
-			c := line[i]
-			if quote != 0 {
-				if c == '\\' && quote == '"' {
-					i++
-				} else if c == quote {
-					quote = 0
-					b.WriteByte(c)
+	for i := 0; i < len(dql); {
+		rest := dql[i:]
+		switch {
+		case strings.HasPrefix(rest, "//"):
+			i += lenUntil(rest, "\n", 0)
+		case strings.HasPrefix(rest, "/*"):
+			i += lenUntil(rest[2:], "*/", 2) + 2
+			b.WriteByte(' ')
+		case strings.HasPrefix(rest, `"""`):
+			// A multi-line string, the usual home of a parse pattern.
+			i += lenUntil(rest[3:], `"""`, 3) + 3
+			b.WriteString(`""`)
+		case rest[0] == '"' || rest[0] == '`':
+			b.WriteByte(rest[0])
+			n := 1
+			for ; n < len(rest) && rest[n] != rest[0] && rest[n] != '\n'; n++ {
+				if rest[n] == '\\' && rest[0] == '"' && n+1 < len(rest) {
+					n++
 				}
-				continue
 			}
-			if c == '/' && i+1 < len(line) && line[i+1] == '/' {
-				break
+			if n < len(rest) && rest[n] == rest[0] {
+				b.WriteByte(rest[0])
+				n++
 			}
-			if c == '"' || c == '`' {
-				quote = c
-			}
-			b.WriteByte(c)
+			i += n
+		default:
+			b.WriteByte(rest[0])
+			i++
 		}
-		b.WriteByte('\n')
 	}
 	return b.String()
+}
+
+// lenUntil is the length of s up to end plus keep bytes of it, or all of s
+// when end is missing.
+func lenUntil(s, end string, keep int) int {
+	if n := strings.Index(s, end); n >= 0 {
+		return n + keep
+	}
+	return len(s)
+}
+
+// dqlCommands splits DQL code (see dqlCode) into its commands, those of
+// subqueries included, and keeps of each only what is its own: whatever sits
+// in (...) or {...} belongs to an expression. So a command's from: is in its
+// text, and the one in timeframe(from:a, to:b) is not.
+func dqlCommands(code string) []string {
+	var (
+		cmds  []string
+		b     strings.Builder
+		depth int
+		outer []int // the depth each open subquery was entered at
+	)
+	flush := func() {
+		cmds = append(cmds, b.String())
+		b.Reset()
+	}
+	for i := 0; i < len(code); i++ {
+		switch c := code[i]; {
+		case c == '(' || c == '{':
+			depth++
+		case c == ')' || c == '}':
+			if depth > 0 {
+				depth--
+			}
+		case c == '[':
+			flush()
+			outer, depth = append(outer, depth), 0
+		case c == ']':
+			flush()
+			if n := len(outer); n > 0 {
+				outer, depth = outer[:n-1], outer[n-1]
+			}
+		case c == '|' && depth == 0:
+			flush()
+		case depth == 0:
+			b.WriteByte(c)
+		}
+	}
+	flush()
+	return cmds
 }
