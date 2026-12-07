@@ -79,6 +79,8 @@ var aliasShapeExceptions = map[string]string{
 	"release-stage stages":              "Feature Management calls a release stage a stage, as its --stage flag does",
 	"release-stages stage":              "Feature Management calls a release stage a stage, as its --stage flag does",
 	"release-stages stages":             "Feature Management calls a release stage a stage, as its --stage flag does",
+	"override self-targeting":           "the Feature Management app calls overrides self-targeting",
+	"overrides self-targeting":          "the Feature Management app calls overrides self-targeting",
 }
 
 // readsAsVerb are shortenings every command-line user already reads as a

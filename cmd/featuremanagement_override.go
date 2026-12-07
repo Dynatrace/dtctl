@@ -13,9 +13,10 @@ import (
 func newGetFMOverridesCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "overrides [feature-key]",
-		Aliases: []string{"override"},
-		Short:   "Get your own variant overrides",
-		Long: `Get your own variant overrides in a Feature Management project.
+		Aliases: []string{"override", fmSelfTargetingAlias},
+		Short:   "Get your own variant overrides (self-targeting)",
+		Long: `Get your own variant overrides in a Feature Management project. The app
+calls this self-targeting; 'self-targeting' works here as the noun too.
 
 An override serves you a chosen variant of a feature in a release stage,
 applied only to evaluations that carry one of your targeting keys, so you can
@@ -78,11 +79,12 @@ Examples:
 func newDescribeFMOverridesCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "override",
-		Aliases: []string{"overrides"},
-		Short:   "Show your targeting keys and every override",
+		Aliases: []string{"overrides", fmSelfTargetingAlias},
+		Short:   "Show your targeting keys and every override (self-targeting)",
 		Long: `Show your own override setup in a Feature Management project: the
 targeting keys your overrides apply to (your overrides profile), and every
-variant override you have, by feature and release stage.
+variant override you have, by feature and release stage. The app calls this
+self-targeting; 'self-targeting' works here as the noun too.
 
 The project comes from --project, or from the context's default project.
 
@@ -157,3 +159,7 @@ func printFMOverridesDescribe(w io.Writer, project string, s *featuremanagement.
 		}
 	}
 }
+
+// fmSelfTargetingAlias is the app's name for overrides, so a user who knows
+// the feature from the UI finds the override commands under it.
+const fmSelfTargetingAlias = "self-targeting"
