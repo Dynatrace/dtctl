@@ -10,7 +10,6 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/client"
 	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/prompt"
 	"github.com/Dynatrace/dtctl/pkg/resources/featuremanagement"
 	"github.com/Dynatrace/dtctl/pkg/safety"
 )
@@ -266,10 +265,11 @@ Examples:
 	return c
 }
 
-// fmTargetingRuleAliases are the rule noun's other spellings.
-// feature-targeting is accepted too: create, update and delete only ever
-// write one rule, so on these verbs it can mean nothing else.
-var fmTargetingRuleAliases = []string{"feature-targeting-rules", "targeting-rule", "targeting-rules", "feature-targeting", "feature-targetings"}
+// fmTargetingRuleAliases are the rule noun's other spellings. feature-targeting
+// is not one of them: an alias may not name another command anywhere in the
+// tree, so create, update and delete point it at the rule noun instead
+// (fmResourceHints).
+var fmTargetingRuleAliases = []string{"feature-targeting-rules", "targeting-rule", "targeting-rules"}
 
 // fmUpdateRuleFlags are the update flags that change something.
 var fmUpdateRuleFlags = []string{"add-condition", "remove-condition", "clear-conditions", "add-condition-values", "remove-condition-values",
@@ -432,7 +432,7 @@ Examples:
 				if plainMode(ctx) || agentMode(ctx) {
 					return fmt.Errorf("--all removes every rule in stage %s; pass -y to confirm", s)
 				}
-				if !prompt.ConfirmWith(currentStdin(ctx), currentStdout(ctx), fmt.Sprintf("Remove every targeting rule of feature %s in stage %s?", args[0], s)) {
+				if !confirm(ctx, fmt.Sprintf("Remove every targeting rule of feature %s in stage %s?", args[0], s)) {
 					output.FprintInfo(currentStderr(ctx), "Deletion cancelled")
 					return nil
 				}

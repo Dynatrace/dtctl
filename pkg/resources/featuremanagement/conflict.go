@@ -74,7 +74,7 @@ func conflictError(err error, what, expected string, read int) error {
 func rolloutsDisabledError(err error) error {
 	var apiErr *httpclient.APIError
 	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusPreconditionFailed ||
-		!strings.Contains(strings.ToLower(apiErr.Error()), "rollout") {
+		!strings.Contains(strings.ToLower(httpclient.ErrorText(apiErr)), "rollout") {
 		return err
 	}
 	return &explainedError{

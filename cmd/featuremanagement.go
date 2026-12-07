@@ -312,6 +312,13 @@ func init() {
 		fmResourceHints["get "+noun] = fmResourceTip{line: "dtctl get fm feature-targeting %[1]s", why: "a feature's targeting rules are listed with its targeting", arg: "<feature>"}
 		fmResourceHints["describe "+noun] = fmResourceTip{line: "dtctl describe fm feature-targeting %[1]s --stage <stage>", why: "a feature's targeting rules are described with its targeting", arg: "<feature>"}
 	}
+	// Targeting is written one rule at a time, so every spelling of the
+	// targeting noun points create, update and delete at the rule noun.
+	for _, noun := range []string{"feature-targeting", "feature-targetings"} {
+		fmResourceHints["create "+noun] = fmResourceTip{line: "dtctl create fm feature-targeting-rule %[1]s --stage <stage> --variant <variant>", why: "a feature's targeting is changed one rule at a time", arg: "<feature>"}
+		fmResourceHints["update "+noun] = fmResourceTip{line: "dtctl update fm feature-targeting-rule %[1]s <rule> --stage <stage>", why: "a feature's targeting is changed one rule at a time", arg: "<feature>"}
+		fmResourceHints["delete "+noun] = fmResourceTip{line: "dtctl delete fm feature-targeting-rule %[1]s <rule> --stage <stage>", why: "a feature's targeting is changed one rule at a time", arg: "<feature>"}
+	}
 }
 
 // fmResourceHint answers an unknown resource under an fm group with the
