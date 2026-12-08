@@ -355,7 +355,7 @@ A development-tier command is not registered until you opt in to its feature (se
 
 | Feature | Commands | Scopes requested at login when enabled |
 | --- | --- | --- |
-| `feature-management` | `dtctl get feature-management ...`, `dtctl describe feature-management ...` (alias `fm`) | `feature-management:projects:read`, `feature-management:release-stages:read`, `feature-management:features:read`, `feature-management:release-stage-targetings:read`, `feature-management:context-attributes:read`, `feature-management:sdk-keys:read` |
+| `feature-management` | `dtctl get feature-management`, `dtctl describe feature-management` and their subcommands (alias `fm`) | `feature-management:projects:read`, `feature-management:release-stages:read`, `feature-management:features:read`, `feature-management:release-stage-targetings:read`, `feature-management:context-attributes:read`, `feature-management:sdk-keys:read` |
 | `feature-management` | `dtctl create\|update\|delete fm feature-targeting-rule ...`, `dtctl enable\|disable fm feature-targeting ...` | `feature-management:release-stage-targetings:write`, at the `readwrite-all` and `dangerously-unrestricted` safety levels only |
 | `feature-management` | `dtctl create\|update\|delete fm feature ...` | `feature-management:features:write`, `feature-management:features:delete`, `feature-management:features.metadata:write`, at the `readwrite-all` and `dangerously-unrestricted` safety levels only |
 | `feature-management` | `dtctl create\|update fm project ...` | `feature-management:projects:write`, at the `readwrite-all` and `dangerously-unrestricted` safety levels only |

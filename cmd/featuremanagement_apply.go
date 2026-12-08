@@ -122,7 +122,7 @@ func runFMApply(cmd *cobra.Command, file string, showDiff, noHooks bool, kind st
 
 func newApplyFMFeatureCmd() *cobra.Command {
 	var (
-		file                      string
+		file              string
 		showDiff, noHooks bool
 	)
 	c := &cobra.Command{
@@ -171,7 +171,7 @@ Examples:
 
 func newApplyFMFeatureTargetingCmd() *cobra.Command {
 	var (
-		file, stage                      string
+		file, stage              string
 		showDiff, force, noHooks bool
 	)
 	c := &cobra.Command{

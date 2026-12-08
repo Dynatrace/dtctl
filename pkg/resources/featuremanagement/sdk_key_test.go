@@ -8,9 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/Dynatrace/dtctl/pkg/client"
 	sdkfm "github.com/Dynatrace/dtctl/sdk/api/featuremanagement"
-	"gopkg.in/yaml.v3"
 )
 
 const testSDKKeySecret = "0123456789abcdef0123456789abcdef_0123456789"
