@@ -12,6 +12,21 @@ import (
 	sdkfm "github.com/Dynatrace/dtctl/sdk/api/featuremanagement"
 )
 
+func TestFeatureCreateSpec_Body_FlagNameAndDescription(t *testing.T) {
+	body, err := FeatureCreateSpec{Key: "new-checkout", Name: "New checkout", FlagKey: "layout",
+		FlagName: "Checkout layout", FlagDescription: "Which layout to show", FlagValues: []string{"disabled=false", "enabled=true"}}.Body()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body.Flag != nil || len(body.Flags) != 1 {
+		t.Fatalf("want one flag in flags, got flag=%v flags=%v", body.Flag, body.Flags)
+	}
+	f := body.Flags[0]
+	if f.Key != "layout" || f.Name != "Checkout layout" || f.Description != "Which layout to show" || f.Type != "BOOLEAN" || f.Variants["enabled"] != true {
+		t.Fatalf("flag = %+v", f)
+	}
+}
+
 func TestFeatureCreateSpec_Body(t *testing.T) {
 	body, err := FeatureCreateSpec{Key: "new-checkout", Name: "New checkout"}.Body()
 	if err != nil {

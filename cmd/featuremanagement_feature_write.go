@@ -30,6 +30,7 @@ func fmEnum(flag, value string, allowed []string) (string, error) {
 func newCreateFMFeatureCmd() *cobra.Command {
 	var (
 		file, name, description, owner, featureType, flagKey, flagType string
+		flagName, flagDescription                                      string
 		maintainers, variants, flagValues                              []string
 	)
 	c := &cobra.Command{
@@ -40,8 +41,9 @@ func newCreateFMFeatureCmd() *cobra.Command {
 
 From flags, the feature gets the variants --variants names (default
 disabled,enabled), each named after its key, and one flag: a BOOLEAN keyed
-like the feature unless --flag-key and --flag-type say otherwise. Give the
-flag a value for every variant with --variant-value <variant>=<value>, or none
+like the feature unless --flag-key and --flag-type say otherwise, named
+after its key unless --flag-name names it (--flag-description describes it).
+Give the flag a value for every variant with --variant-value <variant>=<value>, or none
 for the service's defaults: the last variant gets true, "Enabled", 100 or
 {"enabled": true}, every other variant the "off" value.
 
@@ -56,7 +58,7 @@ Examples:
 
   # A STRING flag with a value per variant
   dtctl create fm feature new-checkout --name "New checkout" --variants baseline,variation-a \
-    --flag-key checkout-layout --flag-type STRING \
+    --flag-key checkout-layout --flag-type STRING --flag-name "Checkout layout" \
     --variant-value baseline=classic --variant-value variation-a=one-page
 
   # From a file
@@ -65,7 +67,7 @@ Examples:
 		Args: fmArgs(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
-			fieldFlags := []string{"name", "description", "owner", "maintainers", "type", "variants", "flag-key", "flag-type", "variant-value"}
+			fieldFlags := []string{"name", "description", "owner", "maintainers", "type", "variants", "flag-key", "flag-type", "flag-name", "flag-description", "variant-value"}
 			if file != "" && changedAny(cmd, fieldFlags...) {
 				return fmt.Errorf("-f cannot be combined with the field flags; put the fields in the file")
 			}
@@ -108,6 +110,7 @@ Examples:
 				spec := featuremanagement.FeatureCreateSpec{
 					Key: args[0], Name: name, Description: description, Owner: owner, Maintainers: maintainers,
 					Variants: variants, FlagKey: flagKey, FlagValues: flagValues,
+					FlagName: flagName, FlagDescription: flagDescription,
 				}
 				if featureType != "" {
 					t, err := fmEnum("type", featureType, fmFeatureTypes)
@@ -146,6 +149,8 @@ Examples:
 	c.Flags().StringArrayVar(&flagValues, "variant-value", nil, "the initial flag's value for one variant, as <variant>=<value> (repeatable; one per variant, or none)")
 	c.Flags().StringVar(&flagKey, "flag-key", "", "key of the initial flag (default: the feature key)")
 	c.Flags().StringVar(&flagType, "flag-type", "", "type of the initial flag: BOOLEAN|STRING|NUMBER|JSON (default BOOLEAN)")
+	c.Flags().StringVar(&flagName, "flag-name", "", "display name of the initial flag (default: its key)")
+	c.Flags().StringVar(&flagDescription, "flag-description", "", "description of the initial flag")
 	markFileFlag(c, "file", fileValuePath)
 	_ = c.RegisterFlagCompletionFunc("type", cobra.FixedCompletions(fmFeatureTypes, cobra.ShellCompDirectiveNoFileComp))
 	_ = c.RegisterFlagCompletionFunc("flag-type", cobra.FixedCompletions(fmFlagTypes, cobra.ShellCompDirectiveNoFileComp))

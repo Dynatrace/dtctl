@@ -213,7 +213,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 270 stable, 21 experimental, 63 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 1168
+- entries below (commands + flags): 1170
 
 ## Surface
 
@@ -436,7 +436,9 @@ create feature-management context-attribute       development
 create feature-management feature                 development
   --description                                   development
   --file                                          development
+  --flag-description                              development
   --flag-key                                      development
+  --flag-name                                     development
   --flag-type                                     development
   --maintainers                                   development
   --name                                          development

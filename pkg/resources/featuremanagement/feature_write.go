@@ -47,6 +47,9 @@ type FeatureCreateSpec struct {
 	// with (default: a BOOLEAN keyed like the feature).
 	FlagKey  string
 	FlagType FlagType
+	// FlagName and FlagDescription name and describe that flag. Without
+	// them the service names it after its key.
+	FlagName, FlagDescription string
 	// FlagValues are <variant>=<value> pairs: one per variant, or none for
 	// the type's defaults.
 	FlagValues []string
@@ -101,7 +104,15 @@ func (s FeatureCreateSpec) Body() (FeatureCreate, error) {
 		}
 		flag.Variants = values
 	}
-	body.Flag = flag
+	if s.FlagName == "" && s.FlagDescription == "" {
+		body.Flag = flag
+		return body, nil
+	}
+	// The single-flag shape has no name or description; the flags list has
+	// both, and takes the same key, type and values.
+	body.Flags = []FeatureFlagCreate{{
+		Key: flag.Key, Name: s.FlagName, Description: s.FlagDescription, Type: flag.Type, Variants: flag.Variants,
+	}}
 	return body, nil
 }
 
