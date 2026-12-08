@@ -342,7 +342,11 @@ cited. A link of 2,000 characters or more is still emitted whole, with a
 suggestion to put the query in a notebook, since some tools cut long links. A
 result that was sampled by a default sampling ratio gets a warning, and so
 does a query run with `--timezone` or `--locale`, because the link cannot
-carry them. Outside agent mode `--cite` prints a warning and
+carry them. The UI evaluates a query in the reader's timezone, while dtctl
+uses UTC unless `--timezone` is given: a query whose result depends on the
+timezone (`getHour`, `@d`, `formatTimestamp`, a timestamp without an offset)
+can show a reader something else, so prefer queries that do not. `bin(timestamp, 1d)`
+is not affected. Outside agent mode `--cite` prints a warning and
 changes nothing.
 
 Design: [dev/EVIDENCE_LINKS_DESIGN.md](dev/EVIDENCE_LINKS_DESIGN.md).

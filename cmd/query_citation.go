@@ -76,7 +76,8 @@ type citedRun struct {
 	// samplingRatio is the default sampling ratio the result was sampled
 	// with, 0 when the response does not say it was sampled.
 	samplingRatio float64
-	// timezone and locale are --timezone and --locale.
+	// timezone and locale are --timezone and --locale. The UI evaluates a
+	// query in the reader's timezone.
 	timezone, locale string
 }
 
@@ -131,7 +132,7 @@ func decorateCitation(ctx *output.ResponseContext, query string, segments []exec
 	}
 	if len(settings) > 0 {
 		ctx.Warnings = append(ctx.Warnings, fmt.Sprintf(
-			"--cite: the link cannot carry %s, so a reader who opens it may see a different result where it depends on that (day buckets, timestamps without an offset, formatted values)", strings.Join(settings, " or ")))
+			"--cite: the link cannot carry %s, so a reader who opens it may see a different result where it depends on that (getHour, @d, formatTimestamp, timestamps without an offset)", strings.Join(settings, " or ")))
 	}
 	switch {
 	case !fixed:

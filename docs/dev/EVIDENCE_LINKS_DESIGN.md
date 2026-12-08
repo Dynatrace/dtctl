@@ -98,8 +98,10 @@ trial below that line alone made agents cite. A stability floor that refuses
   was not applied when tried. A reader would see about that many times the
   cited number.
 - A query run with `--timezone` or `--locale` gets a warning for the same
-  reason: day buckets, timestamps without an offset and formatted values can
-  differ for the reader.
+  reason. The modal evaluates a query in the reader's timezone, so `getHour`,
+  `@d`, `formatTimestamp` and timestamps without an offset can differ for the
+  reader. `bin(timestamp, 1d)` does not: it gave the same buckets and counts
+  under `--timezone` and in the modal.
 - Outside agent mode `--cite` prints a warning and changes nothing.
 - The citation is on the inline, spilled and summary-only paths alike.
 
@@ -157,6 +159,19 @@ The trial ran on a build that put `as_of`, `segments` and `pinned` in every
 envelope and counted any window in the query text as not pinned. Both were
 changed afterwards; the changed build was checked against the link cases only.
 
+**Retest, 2026-12-08.** 23 query shapes on one environment after the review
+fixes, 10 links opened in a browser. Query text, window, segment and
+result matched for every pinned link: flag window, literal window in the text
+(the modal then shows "Set in query"), a segment with a variable, special
+characters, a multi-line string, a 3,925-character link. A relative window
+was evaluated again and showed a different number, as `pinned: false` says. A
+sampled result (ratio 1000) showed the unsampled count. A link without
+`dt.segments` showed no segment, both after a link that carried one and after
+a segment was selected by hand in the modal, so the link does not have to
+carry an empty list. One count over a minute three hours in the past changed
+between two runs a minute apart and was stable afterwards, which `as_of`
+cannot express.
+
 ## Open evaluation
 
 The trial is one run per condition. Before the skill sentences are kept or
@@ -185,13 +200,10 @@ intent honors, and an error for an unknown `/ui/...` path.
 
 - After the modal opens, the address bar shows the Launcher URL, so a reader
   cannot copy the link from the browser.
-- Whether a link without `dt.segments` picks up the segments the reader last
-  selected, and whether an empty list overrides them. If it does, the link
-  must always carry `dt.segments`.
-- Which timezone the modal evaluates the query in when dtctl ran with the
-  API's default. If it is the reader's, a query with day buckets or
-  timestamps without an offset differs for a reader outside UTC even without
-  `--timezone`.
+- A query that depends on the timezone differs for a reader outside UTC even
+  without `--timezone`: dtctl runs it in UTC and the modal in the reader's
+  timezone (checked 2026-12-08). dtctl does not detect such a query, so there
+  is no warning for it; the intent would have to carry the timezone.
 - Whether `dt.timeframe` takes more than millisecond precision. The analysis
   timeframe has nanoseconds, so the link's window is cut by up to a
   millisecond at each end.

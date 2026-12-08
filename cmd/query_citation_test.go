@@ -166,7 +166,7 @@ func TestDecorateCitation_TimezoneAndLocaleWarn(t *testing.T) {
 	fixCitationClock(t)
 	ctx := &output.ResponseContext{Window: citationWindow()}
 
-	decorateCitation(ctx, "fetch logs | summarize count(), by:{bin(timestamp, 1d)}", nil, true,
+	decorateCitation(ctx, "fetch logs | summarize count(), by:{h = getHour(timestamp)}", nil, true,
 		citedRun{timezone: "Europe/Vienna", locale: "de_AT"}, (&recordingLinker{}).link)
 
 	require.True(t, ctx.Citation.Pinned, "the window is still the cited one")
