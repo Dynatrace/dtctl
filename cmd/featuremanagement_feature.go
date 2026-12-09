@@ -223,17 +223,24 @@ func (c fmVariantColor) code() string {
 	return c.fallback
 }
 
-// fmVariantPalette colors variants by display order with the Strato
-// categorical chart colors Dynatrace apps use for series (dark theme), minus
-// the near-white and grey entries that read as plain text. Green comes last,
-// so a feature's first variants never read as success or failure.
+// fmVariantPalette colors variants by display order exactly as the Feature
+// Management app does: the Strato categorical chart colors
+// (Colors.Charts.Categorical.Color01-12) in order, the first variant Color01,
+// starting again at Color01 after the twelfth. Terminals are mostly dark, so
+// these are the dark-theme values.
 var fmVariantPalette = []fmVariantColor{
-	{0x2e, 0x5b, 0xd6, output.BrightBlue},    // categorical 01
-	{0xd3, 0x50, 0x91, output.BrightMagenta}, // categorical 04
-	{0xb6, 0x8c, 0x2b, output.BrightYellow},  // categorical 06
-	{0x8d, 0x74, 0xcd, output.Magenta},       // categorical 08
-	{0x42, 0x85, 0xa9, output.BrightCyan},    // categorical 07
-	{0x36, 0x81, 0x60, output.Green},         // categorical 03
+	{0x00, 0x72, 0xf5, output.BrightBlue},    // Color01 blue
+	{0xe0, 0xe2, 0xe3, output.BrightWhite},   // Color02 near-white
+	{0x00, 0xa4, 0x6b, output.Green},         // Color03 green
+	{0xff, 0x41, 0xaf, output.BrightMagenta}, // Color04 magenta
+	{0x86, 0x8b, 0x8f, output.BrightBlack},   // Color05 grey
+	{0xc4, 0xad, 0x00, output.Yellow},        // Color06 ochre
+	{0x00, 0xaf, 0xbe, output.Cyan},          // Color07 teal
+	{0x9f, 0x81, 0xff, output.Magenta},       // Color08 violet
+	{0x4b, 0xb7, 0x00, output.BrightGreen},   // Color09 lime green
+	{0xaa, 0x67, 0x3f, output.Red},           // Color10 brown
+	{0x95, 0xc0, 0xff, output.BrightCyan},    // Color11 light blue
+	{0xff, 0x02, 0x44, output.BrightRed},     // Color12 red
 }
 
 // fmVariantColors gives each of a feature's variants its own color, so one
