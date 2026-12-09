@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -563,5 +564,28 @@ func TestFMVariantColors(t *testing.T) {
 	})
 	if colors["disabled"] != fmVariantPalette[0] || colors["var-a"] != fmVariantPalette[1] || colors["enabled"] != fmVariantPalette[2] {
 		t.Errorf("colors = %v", colors)
+	}
+}
+
+// With color on, every declared variant gets a swatch, near-white and grey
+// included; with color off there is none.
+func TestFMVariantSwatch(t *testing.T) {
+	colors := newFMVariantColors([]featuremanagement.Variant{{Key: "a"}})
+	t.Setenv("NO_COLOR", "1")
+	output.ResetColorCache()
+	t.Cleanup(output.ResetColorCache)
+	if got := colors.swatch("a"); got != "" {
+		t.Fatalf("swatch with color off = %q", got)
+	}
+	os.Unsetenv("NO_COLOR")
+	t.Setenv("FORCE_COLOR", "1")
+	output.SetPlainMode(false)
+	t.Cleanup(func() { output.SetPlainMode(true) })
+	output.ResetColorCache()
+	if got := colors.swatch("a"); !strings.Contains(got, "●") {
+		t.Fatalf("swatch with color on = %q", got)
+	}
+	if got := colors.swatch("undeclared"); got != "" {
+		t.Fatalf("swatch of an undeclared variant = %q", got)
 	}
 }

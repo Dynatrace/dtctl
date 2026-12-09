@@ -173,10 +173,10 @@ func printFMFeatureDescribe(w io.Writer, f *featuremanagement.Feature) {
 		// A variant created from flags is named after its key; print the name
 		// only when it adds something, as for flags below.
 		if v.Name == "" || v.Name == v.Key {
-			fmt.Fprintf(w, "  %s\n", colors.paint(v.Key, 0))
+			fmt.Fprintf(w, "  %s%s\n", colors.swatch(v.Key), colors.paint(v.Key, 0))
 			continue
 		}
-		fmt.Fprintf(w, "  %s  %s\n", colors.paint(v.Key, variantWidth), v.Name)
+		fmt.Fprintf(w, "  %s%s  %s\n", colors.swatch(v.Key), colors.paint(v.Key, variantWidth), v.Name)
 	}
 
 	fmt.Fprintln(w)
@@ -203,7 +203,7 @@ func printFMFeatureDescribe(w io.Writer, f *featuremanagement.Feature) {
 			fmt.Fprintf(w, "    Schema: %s\n", t)
 		}
 		for _, key := range flagVariantOrder(f.Variants, fl) {
-			fmt.Fprintf(w, "    %s%s  %s\n", colors.paint(key, 0), ":"+strings.Repeat(" ", max(0, variantWidth-len(key))), flagValue(fl.Variants[key]))
+			fmt.Fprintf(w, "    %s%s%s  %s\n", colors.swatch(key), colors.paint(key, 0), ":"+strings.Repeat(" ", max(0, variantWidth-len(key))), flagValue(fl.Variants[key]))
 		}
 	}
 }
@@ -275,6 +275,19 @@ func (c fmVariantColors) paint(key string, width int) string {
 		return output.Colorize(color.code(), s)
 	}
 	return s
+}
+
+// swatch is a dot in the variant's color and a space, like the app's color
+// chip, so every variant shows its color even where the color itself reads
+// as plain text (Color02 near-white, Color05 grey). Without colors (color
+// off, or a variant the feature does not declare) it is "", so plain output
+// is unchanged.
+func (c fmVariantColors) swatch(key string) string {
+	color, ok := c[key]
+	if !ok || !output.ColorEnabled() {
+		return ""
+	}
+	return output.Colorize(color.code(), "●") + " "
 }
 
 // flagVariantOrder lists a flag's variant keys in the feature's variant
