@@ -145,7 +145,7 @@ func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int
 	// Set up OTLP HTTP exporter only when the endpoint is explicitly configured.
 	// All OTEL_EXPORTER_OTLP_* env vars are picked up by the SDK automatically.
 	var exportErr error
-	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" {
+	if tracesEndpointConfigured() {
 		exp, expErr := otlptracehttp.New(ctx)
 		if expErr != nil {
 			exportErr = fmt.Errorf("OTLP exporter: %w", expErr)
@@ -226,6 +226,21 @@ func (envCarrier) Get(key string) string {
 
 func (envCarrier) Set(string, string) {}
 func (envCarrier) Keys() []string     { return []string{"traceparent", "tracestate"} }
+
+// tracesEndpointConfigured reports whether an OTLP traces endpoint is
+// configured, by either the signal-specific variable or the generic one.
+//
+// Both are checked because OTEL_EXPORTER_OTLP_TRACES_ENDPOINT takes precedence
+// over the generic variable per the OTLP specification, and a setup that puts a
+// collector in front of the backend commonly sets only the signal-specific one
+// — the generic variable carries the credential, so it is unset for child
+// processes on purpose. Checking only the generic one made dtctl create no
+// exporter at all in exactly those pipelines, and silently: with no exporter
+// there is no export to fail, so not even -v reported anything.
+func tracesEndpointConfigured() bool {
+	return os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") != "" ||
+		os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != ""
+}
 
 // isContextErr returns true if err is a context.Canceled or context.DeadlineExceeded
 // error (or wraps one). These are expected during shutdown when the flush timeout
