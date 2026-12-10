@@ -165,6 +165,62 @@ func TestTracesEndpointConfigured(t *testing.T) {
 	}
 }
 
+// TestExportOTLP covers the standard exporter-selection variables: they decide
+// when set, and dtctl's own rule — an endpoint turns export on — applies only
+// when they are not.
+func TestExportOTLP(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		disabled, sel      string
+		endpointConfigured bool
+		want               bool
+	}{
+		{name: "unset, no endpoint", want: false},
+		{name: "unset, endpoint", endpointConfigured: true, want: true},
+		{name: "none wins over an endpoint", sel: "none", endpointConfigured: true, want: false},
+		{name: "none without an endpoint", sel: "none", want: false},
+		{name: "otlp without an endpoint uses the SDK default", sel: "otlp", want: true},
+		{name: "otlp with an endpoint", sel: "otlp", endpointConfigured: true, want: true},
+		{name: "case and spacing", sel: " OTLP ", want: true},
+		{name: "a list containing otlp", sel: "console,otlp", want: true},
+		{name: "a list without otlp", sel: "console,zipkin", endpointConfigured: true, want: false},
+		{name: "an exporter dtctl does not build", sel: "console", endpointConfigured: true, want: false},
+		{name: "SDK disabled beats everything", disabled: "true", sel: "otlp", endpointConfigured: true, want: false},
+		{name: "SDK disabled is only true", disabled: "1", sel: "otlp", want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("OTEL_SDK_DISABLED", tc.disabled)
+			t.Setenv("OTEL_TRACES_EXPORTER", tc.sel)
+			if got := exportOTLP("OTEL_TRACES_EXPORTER", tc.endpointConfigured); got != tc.want {
+				t.Errorf("exportOTLP(endpointConfigured=%v) = %v, want %v", tc.endpointConfigured, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestInit_ExporterNoneExportsNothing is the end of that rule on the real
+// entry point: an endpoint is configured and the signal is switched off, so no
+// exporter is built and Init still succeeds.
+func TestInit_ExporterNoneExportsNothing(t *testing.T) {
+	t.Setenv("OTEL_SDK_DISABLED", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1/v1/traces")
+	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")
+	t.Setenv("OTEL_TRACES_EXPORTER", "none")
+	t.Setenv("OTEL_SERVICE_NAME", "")
+	resetOTelGlobals(t)
+
+	ctx, shutdown, err := Init(context.Background(), "dtctl test", nil, 0)
+	if err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	defer shutdown(context.Background())
+	// The span context is still generated and still propagated; only the
+	// export is off.
+	if !trace.SpanFromContext(ctx).SpanContext().IsValid() {
+		t.Error("no valid span context, want one even with export switched off")
+	}
+}
+
 // installHostTelemetry installs a recording tracer provider, a propagator and
 // an error handler as a host program would, and restores no-op defaults after
 // the test.
