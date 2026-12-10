@@ -22,6 +22,9 @@ type Capabilities struct {
 	Editor bool
 	// BrowserOpen allows `open` to spawn the OS URL handler.
 	BrowserOpen bool
+	// HeadlessBrowser allows `get dashboards --screenshot` to spawn a locally
+	// installed Chrome/Chromium to render a dashboard and write the image.
+	HeadlessBrowser bool
 	// HostDiskSpill allows large results to spill to a file on the host disk
 	// (`--spill`, `--spill-to`, and the automatic spill in agent mode). The
 	// spilled file and the path returned to the caller are both host state, so
@@ -46,6 +49,7 @@ func AllCapabilities() Capabilities {
 		ApplyHooks:         true,
 		Editor:             true,
 		BrowserOpen:        true,
+		HeadlessBrowser:    true,
 		HostDiskSpill:      true,
 		HostUsageLedger:    true,
 		LongRunningStreams: true,

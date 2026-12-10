@@ -213,7 +213,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 270 stable, 21 experimental, 16 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 978
+- entries below (commands + flags): 982
 
 ## Surface
 
@@ -791,6 +791,10 @@ get dashboards                       stable
   --interval                         stable
   --mine                             stable
   --name                             stable
+  --screenshot                       experimental  since 0.50.0  (declared)
+  --screenshot-height                experimental  since 0.50.0  (declared)
+  --screenshot-wait                  experimental  since 0.50.0  (declared)
+  --screenshot-width                 experimental  since 0.50.0  (declared)
   --sort                             stable
   --watch                            stable
   --watch-only                       stable

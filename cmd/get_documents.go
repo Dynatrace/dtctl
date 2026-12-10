@@ -43,6 +43,15 @@ Examples:
 
   # List only my dashboards
   dtctl get dashboards --mine
+
+  # Save a screenshot of one dashboard (EXPERIMENTAL; needs Chrome/Chromium)
+  dtctl get dashboard <dashboard-id> --screenshot dashboard.png
+  dtctl get dashboard <dashboard-id> --screenshot dashboard.jpg --screenshot-width 1920
+  dtctl get dashboard <dashboard-id> --screenshot dashboard.pdf
+
+The screenshot is rendered by a local headless Chrome/Chromium (set DTCTL_CHROME
+to choose the binary), signed in with dtctl's own credentials: no separate
+browser sign-in is needed. Raise --screenshot-wait if tiles are still loading.
 `,
 		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -56,11 +65,19 @@ Examples:
 
 			handler := document.NewHandler(c)
 
+			shotPath, _ := cmd.Flags().GetString("screenshot")
+			if shotPath != "" && len(args) != 1 {
+				return fmt.Errorf("--screenshot needs exactly one dashboard ID")
+			}
+
 			// Get specific dashboard if ID provided
 			if len(args) > 0 {
 				doc, err := handler.Get(args[0])
 				if err != nil {
 					return err
+				}
+				if shotPath != "" {
+					return screenshotDashboard(cmd, c.BaseURL(), c.Token(), doc.ID, shotPath)
 				}
 				return printer.Print(doc)
 			}
@@ -96,6 +113,7 @@ Examples:
 	markResolvesUserWithFlag(c, "mine")
 	addWatchFlags(c)
 	addDocumentListFlags(c, false)
+	addScreenshotFlags(c)
 	return c
 }
 
