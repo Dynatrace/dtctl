@@ -14,6 +14,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/exec"
 	"github.com/Dynatrace/dtctl/pkg/output"
 	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/pkg/tracing"
 	"github.com/Dynatrace/dtctl/pkg/usage"
 )
 
@@ -23,27 +24,75 @@ const usageScopeNote = "Counts only DQL queries run by dtctl on this machine, no
 	"notebooks, dashboards, apps, MCP servers or other machines. For authoritative consumption, " +
 	"query the billing events (needs storage:system:read): " + usage.BillingHint
 
-// bindUsageTracking attaches the local usage ledger to c when the current
-// context opted in, so every DQL executor built on c records its scan volume.
-// It writes nothing otherwise, and never for an embedded invocation: a
-// Session's synthetic context has no opt-in, and the ledger is host state
-// behind the HostUsageLedger capability.
+// bindUsageTracking attaches the recorders of this invocation to c, so every
+// DQL executor built on c files its scan volume once to each.
+//
+// There are two, and they are independent: the local ledger when the current
+// context opted in, and telemetry when extended observability is on. Either
+// can be absent — a context with tracking off still reports to a trace, and a
+// pipeline that exports no telemetry still keeps its ledger.
 func bindUsageTracking(ctx context.Context, cfg *config.Config, c *client.Client) {
-	if cfg == nil || c == nil || currentSession(ctx) != nil || !currentCaps(ctx).HostUsageLedger {
+	if c == nil {
 		return
 	}
-	if !cfg.UsageTrackingEnabled() {
-		return
+	var recorders []exec.UsageRecorder
+
+	// Telemetry. The tracing context is what carries the invocation's span, so
+	// the samples are recorded against it rather than against ctx.
+	if tc := currentTracingCtx(ctx); tc != nil {
+		if ext := tracing.FromContext(tc); ext != nil {
+			recorders = append(recorders, &telemetryUsageRecorder{ext: ext, ctx: tc})
+		}
 	}
-	var debug io.Writer
-	if debugMode(ctx) || verbosity(ctx) > 0 {
-		debug = currentStderr(ctx)
+
+	// Local ledger. Never for an embedded invocation: a Session's synthetic
+	// context has no opt-in, and the ledger is host state behind the
+	// HostUsageLedger capability.
+	if cfg != nil && currentSession(ctx) == nil && currentCaps(ctx).HostUsageLedger && cfg.UsageTrackingEnabled() {
+		var debug io.Writer
+		if debugMode(ctx) || verbosity(ctx) > 0 {
+			debug = currentStderr(ctx)
+		}
+		recorders = append(recorders, &usage.Recorder{
+			Ledger:  usage.New(usage.DefaultPath()),
+			Context: cfg.CurrentContext,
+			Debug:   debug,
+		})
 	}
-	exec.TrackUsage(c, &usage.Recorder{
-		Ledger:  usage.New(usage.DefaultPath()),
-		Context: cfg.CurrentContext,
-		Debug:   debug,
+
+	switch len(recorders) {
+	case 0:
+	case 1:
+		exec.TrackUsage(c, recorders[0])
+	default:
+		exec.TrackUsage(c, usageRecorders(recorders))
+	}
+}
+
+// telemetryUsageRecorder reports one DQL execution's cost to the invocation's
+// metrics and span totals.
+type telemetryUsageRecorder struct {
+	ext *tracing.Extended
+	ctx context.Context
+}
+
+func (r *telemetryUsageRecorder) RecordQuery(s usage.Sample) {
+	r.ext.RecordQuery(r.ctx, tracing.QueryCost{
+		Failed:            s.Failed,
+		ScannedBytes:      s.ScannedBytes,
+		ScannedRecords:    s.ScannedRecords,
+		ScannedDataPoints: s.ScannedDataPoints,
 	})
+}
+
+// usageRecorders files every sample to each recorder in turn. A recorder must
+// not block or fail, so there is nothing to collect or return.
+type usageRecorders []exec.UsageRecorder
+
+func (rs usageRecorders) RecordQuery(s usage.Sample) {
+	for _, r := range rs {
+		r.RecordQuery(s)
+	}
 }
 
 // usageRow is one (context, window) line of `dtctl usage`.

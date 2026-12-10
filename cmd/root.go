@@ -155,7 +155,9 @@ func executeArgs(argv []string) int {
 // root is the cobra root; get is root's "get" subcommand (needed for
 // installGetListPaging). The serial path passes the package-level singletons;
 // the concurrent path passes a fresh tree from newCommandTree().
-func executeTree(root, get *cobra.Command, argv []string) int {
+// The result is named so the deferred telemetry shutdown can record the
+// invocation's exit code; nothing else reads it.
+func executeTree(root, get *cobra.Command, argv []string) (exitCode int) {
 	// --- Stage 1: development-feature registration ---
 	// Attach the development-tier commands this invocation opted into and
 	// detach the rest, before anything else walks the tree. Registration
@@ -257,6 +259,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 	// telemetry: its span joins the trace on the host's context, through the
 	// host's tracer provider, and leaves the process's OTel globals alone.
 	spanName := buildSpanName(root, spanArgs)
+	started := time.Now()
 	var (
 		tracingCtx      context.Context
 		shutdownTracing func(context.Context)
@@ -277,8 +280,14 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 		// nil.
 		walkCommands(root, func(c *cobra.Command) { c.SetContext(tracingCtx) })
 	} else {
+		// Extended observability is read from the invocation's environment, not
+		// the process's: an embedded invocation brings its own. A concurrent
+		// host owns its telemetry and never reaches this branch at all.
+		rootCtx := cmdContext(root)
+		extended := tracing.ExtendedEnabled(func(k string) string { return getenv(rootCtx, k) })
 		tracingCtx, shutdownTracing, tracingErr = tracing.Init(
-			context.Background(), spanName, commandNames(root, spanArgs), verbosity(cmdContext(root)),
+			context.Background(), spanName, commandNames(root, spanArgs), verbosity(rootCtx),
+			tracing.WithExtended(extended),
 		)
 	}
 	setCurrentTracingCtx(cmdContext(root), tracingCtx)
@@ -300,6 +309,8 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 	defer func() {
 		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+		// Before the shutdown, which is what flushes the meter provider.
+		tracing.FromContext(tracingCtx).RecordInvocation(tracingCtx, spanName, exitCode, time.Since(started))
 		shutdownTracing(flushCtx)
 	}()
 	if tracingErr != nil {
@@ -2313,8 +2324,21 @@ func newClientFromConfig(ctx context.Context, cfg *config.Config) (*client.Clien
 	}
 
 	// Propagate W3C trace context on every Dynatrace API request.
+	//
+	// Under extended observability the instrumented transport does this
+	// instead, with each request's own span rather than the invocation's, so
+	// the hook would only write a context the transport then overwrites. A
+	// session that brought its own transport keeps it: a host that passes one
+	// (engine.WithTransport) records those calls itself, and wrapping again
+	// would record every request twice.
 	if tc := currentTracingCtx(ctx); tc != nil {
-		client.InjectTraceContext(c, tc)
+		if ext := tracing.FromContext(tc); ext != nil && currentSession(ctx) == nil {
+			bindRequestSpanContext(c, tc)
+			h := c.HTTP()
+			h.SetTransport(ext.WrapTransport(h.GetClient().Transport))
+		} else {
+			client.InjectTraceContext(c, tc)
+		}
 	}
 	// Opt-in local usage tally: every DQL executor built on this client
 	// records its scan volume (see cmd/usage.go).
