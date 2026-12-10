@@ -153,7 +153,7 @@ func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int
 	// Set up OTLP HTTP exporter only when the endpoint is explicitly configured.
 	// All OTEL_EXPORTER_OTLP_* env vars are picked up by the SDK automatically.
 	var exportErr error
-	if tracesEndpointConfigured() {
+	if exportOTLP("OTEL_TRACES_EXPORTER", tracesEndpointConfigured()) {
 		exp, expErr := otlptracehttp.New(ctx)
 		if expErr != nil {
 			exportErr = fmt.Errorf("OTLP exporter: %w", expErr)
@@ -271,6 +271,45 @@ func (envCarrier) Keys() []string     { return []string{"traceparent", "tracesta
 func tracesEndpointConfigured() bool {
 	return os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") != "" ||
 		os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != ""
+}
+
+// exportOTLP reports whether dtctl should build an OTLP exporter for one
+// signal. exporterVar is that signal's OTEL_<SIGNAL>_EXPORTER variable and
+// endpointConfigured whether an endpoint is set for it.
+//
+// The standard variables decide when they are set, and dtctl's own rule — an
+// endpoint is what turns export on — applies only when they are not:
+//
+//   - OTEL_SDK_DISABLED=true turns everything off, whatever else is set. It is
+//     how a job stops its tools reporting without unpicking its configuration.
+//   - OTEL_<SIGNAL>_EXPORTER=none turns that signal off even though an endpoint
+//     is configured, which is how a job exports traces but not metrics. Ignoring
+//     it meant dtctl reported a signal its environment had switched off.
+//   - OTEL_<SIGNAL>_EXPORTER=otlp turns it on even with no endpoint set, since
+//     the SDK's default endpoint applies. The specification allows a
+//     comma-separated list, so membership is what counts, not equality.
+//   - Any other value names an exporter dtctl does not build (console, zipkin),
+//     so nothing is exported rather than OTLP being sent somewhere unasked.
+func exportOTLP(exporterVar string, endpointConfigured bool) bool {
+	if sdkDisabled() {
+		return false
+	}
+	if v := strings.TrimSpace(os.Getenv(exporterVar)); v != "" {
+		for _, name := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(name), "otlp") {
+				return true
+			}
+		}
+		return false
+	}
+	return endpointConfigured
+}
+
+// sdkDisabled reports OTEL_SDK_DISABLED=true, the specification's master
+// switch. Only "true" disables; anything else, including an empty value, leaves
+// the SDK on.
+func sdkDisabled() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("OTEL_SDK_DISABLED")), "true")
 }
 
 // isContextErr returns true if err is a context.Canceled or context.DeadlineExceeded

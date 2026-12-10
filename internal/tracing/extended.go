@@ -157,7 +157,7 @@ func newExtended(ctx context.Context, tp *sdktrace.TracerProvider, res *resource
 	e := &Extended{tracerProvider: tp, meterProvider: noop.NewMeterProvider(), shutdownMeter: func(context.Context) {}}
 
 	var exportErr error
-	if metricsEndpointConfigured() {
+	if exportOTLP("OTEL_METRICS_EXPORTER", metricsEndpointConfigured()) {
 		exp, err := otlpmetrichttp.New(ctx, metricTemporality()...)
 		if err != nil {
 			exportErr = fmt.Errorf("OTLP metric exporter: %w", err)

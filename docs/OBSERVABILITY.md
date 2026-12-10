@@ -17,6 +17,17 @@ dtctl uses the [OpenTelemetry](https://opentelemetry.io/) SDK to create and expo
 
 Either `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT` configures the export. The signal-specific one takes precedence, per the OTLP specification — a setup that puts a collector in front of the backend commonly sets only that, because the generic variable carries the credential and is deliberately kept out of child processes.
 
+The standard exporter-selection variables decide when they are set, and the endpoint rule above applies only when they are not:
+
+| Variable                                 | Effect                                                                                   |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `OTEL_SDK_DISABLED=true`                 | nothing is exported, whatever else is set                                                |
+| `OTEL_TRACES_EXPORTER=none`              | no spans are exported even with an endpoint configured                                   |
+| `OTEL_TRACES_EXPORTER=otlp`              | spans are exported; with no endpoint set, the SDK's default (`http://localhost:4318`) applies |
+| `OTEL_METRICS_EXPORTER`                  | the same, for the metrics of extended observability                                      |
+
+Trace context is generated and forwarded on API requests either way: switching export off stops dtctl reporting, not participating in a caller's trace.
+
 A span is named by the command that ran, such as `dtctl get workflows` or `dtctl query`. Arguments (a query, an id, a path) never appear in span names, since spans go wherever the traces are exported.
 
 ### Export spans to Dynatrace via OTLP
