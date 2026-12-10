@@ -127,6 +127,9 @@ func TestInit_TraceStatePropagated(t *testing.T) {
 
 func TestInit_NoOTLPEndpoint_NoError(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	// The signal-specific variable configures an exporter too, so a developer
+	// shell that carries it must not decide what this test exercises.
+	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")
 	t.Setenv("OTEL_SERVICE_NAME", "")
 	resetOTelGlobals(t)
 
@@ -134,6 +137,31 @@ func TestInit_NoOTLPEndpoint_NoError(t *testing.T) {
 	defer shutdown(context.Background())
 	if err != nil {
 		t.Errorf("unexpected error when OTLP endpoint is not set: %v", err)
+	}
+}
+
+// TestTracesEndpointConfigured pins that the signal-specific variable counts.
+// A collector-based setup sets only that one — the generic variable carries the
+// credential and is unset for child processes on purpose — and dtctl used to
+// create no exporter at all in exactly those pipelines.
+func TestTracesEndpointConfigured(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		generic, traces string
+		want            bool
+	}{
+		{"neither", "", "", false},
+		{"generic only", "http://localhost:4318", "", true},
+		{"signal-specific only", "", "http://localhost:4318/v1/traces", true},
+		{"both", "http://localhost:4318", "http://localhost:4318/v1/traces", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", tc.generic)
+			t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", tc.traces)
+			if got := tracesEndpointConfigured(); got != tc.want {
+				t.Errorf("tracesEndpointConfigured() = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

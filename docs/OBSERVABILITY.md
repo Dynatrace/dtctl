@@ -12,8 +12,10 @@ dtctl uses the [OpenTelemetry](https://opentelemetry.io/) SDK to create and expo
 | `TRACEPARENT` **is set**                  | dtctl inherits the trace-id and starts a child span — this invocation becomes part of the caller's trace |
 | `TRACESTATE` **is set**                   | forwarded as-is alongside `traceparent`                                                                  |
 | `TRACEPARENT` is **malformed**            | silently ignored per W3C spec; a new root span is created                                                |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` **is set**  | spans are exported to that OTLP endpoint via HTTP/protobuf                                               |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` **not set** | trace context is still generated and forwarded (no network export)                                       |
+| An OTLP traces endpoint **is set**        | spans are exported to it via HTTP/protobuf                                                               |
+| No OTLP traces endpoint                   | trace context is still generated and forwarded (no network export)                                       |
+
+Either `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT` configures the export. The signal-specific one takes precedence, per the OTLP specification — a setup that puts a collector in front of the backend commonly sets only that, because the generic variable carries the credential and is deliberately kept out of child processes.
 
 A span is named by the command that ran, such as `dtctl get workflows` or `dtctl query`. Arguments (a query, an id, a path) never appear in span names, since spans go wherever the traces are exported.
 
