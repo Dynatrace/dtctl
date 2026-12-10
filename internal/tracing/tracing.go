@@ -71,7 +71,15 @@ const tracerName = "dtctl"
 // (e.g. failed span exports) are silently discarded; at level 1+ they are printed
 // to stderr. This avoids noisy output in normal CLI usage when an OTLP endpoint is
 // misconfigured.
-func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int) (context.Context, func(context.Context), error) {
+//
+// WithExtended(true) adds per-request client spans, metrics and query cost; see
+// extended.go. The returned context then carries the *Extended the command layer
+// instruments its client with, reachable with FromContext.
+func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int, opts ...Option) (context.Context, func(context.Context), error) {
+	var o initOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
 	svcName := os.Getenv("OTEL_SERVICE_NAME")
 	if svcName == "" {
 		svcName = tracerName
@@ -168,12 +176,35 @@ func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int
 
 	// Root span covers the entire CLI invocation. SpanKindClient is used because
 	// dtctl is a client making outgoing HTTP calls to Dynatrace APIs.
+	//
+	// Under extended observability it is SpanKindInternal instead: the calls
+	// are their own client spans then, and a client span that parents every
+	// server span of the run describes neither one request nor the invocation.
+	kind := trace.SpanKindClient
+	if o.extended {
+		kind = trace.SpanKindInternal
+	}
 	spanCtx, span := tp.Tracer(tracerName, trace.WithInstrumentationVersion(version.Version)).Start(parentCtx, spanName,
-		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithSpanKind(kind),
 	)
 
+	var ext *Extended
+	if o.extended {
+		e, extErr := newExtended(ctx, tp, res)
+		ext = e
+		if exportErr == nil {
+			exportErr = extErr
+		}
+		spanCtx = NewContext(spanCtx, ext)
+	}
+
 	shutdown := func(ctx context.Context) {
+		// Totals go on the span while it is still recording.
+		ext.finish(span)
 		span.End()
+		if ext != nil {
+			ext.shutdownMeter(ctx)
+		}
 		if err := tp.ForceFlush(ctx); err != nil && !isContextErr(err) {
 			fmt.Fprintf(os.Stderr, "dtctl: otel: flush: %v\n", err)
 		}
