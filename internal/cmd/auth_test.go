@@ -2230,15 +2230,6 @@ func TestAuthLogin_ProjectConfigRequestsNoMoreThanTheTokensBinding(t *testing.T)
 			wantNotice: `The default level is readwrite-all; the global config allows token "prod-oauth" readonly, so the login requests readonly scopes.`,
 		},
 		{
-			// No host to check a binding against (#821): the login goes on
-			// and the token's missing binding still limits the level.
-			name:       "a token the global config does not bind, on an environment without a host",
-			project:    loginTestContext{"project", "${DTCTL_TEST_UNSET_ENV}", "mine-oauth", config.SafetyLevelDangerouslyUnrestricted},
-			args:       []string{"--context", "project"},
-			wantLevel:  config.SafetyLevelReadWriteAll,
-			wantNotice: `The context declares dangerously-unrestricted; the global config binds no context to token "mine-oauth", which limits a project config to readwrite-all, so the login requests readwrite-all scopes.`,
-		},
-		{
 			name:      "a level within the binding needs no explanation",
 			project:   loginTestContext{"project", envURL, "prod-oauth", config.SafetyLevelReadOnly},
 			args:      []string{"--context", "project"},
@@ -2247,11 +2238,10 @@ func TestAuthLogin_ProjectConfigRequestsNoMoreThanTheTokensBinding(t *testing.T)
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// A token the global config does not bind is refused before this
-			// when the environment has a host
-			// (TestAuthLogin_ProjectTokenTheGlobalConfigDoesNotBind).
+			// A token the global config does not bind to the environment's
+			// host is refused before this, and so is an environment without a
+			// host (TestAuthLogin_ProjectTokenTheGlobalConfigDoesNotBind).
 			setupLoginProject(t, global, loginConfigYAML("project", tt.project))
-			t.Setenv("DTCTL_TEST_UNSET_ENV", "")
 
 			stderr, oauthConfig, runErr := runBrowserLogin(t, tt.args...)
 			if !errors.Is(runErr, errBrowserLoginStubbed) {
