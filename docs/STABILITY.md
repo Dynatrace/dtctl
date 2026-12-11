@@ -958,6 +958,7 @@ open intent                          stable
 plugin                               stable
 plugin list                          stable
 query                                stable
+  --cite                             experimental  since 0.50.0  (declared)
   --client-context                   stable
   --compact                          experimental  since 0.40.0  (declared)
   --decode-snapshots                 experimental  since 0.39.0  (declared)

@@ -29,6 +29,7 @@ Resource commands take dtctl's **global flags** (`-o/--output`, `--context`, `--
 | `--timezone` | Query timezone (e.g. `UTC`, `Europe/Paris`) |
 | `--locale` | Query locale (e.g. `en_US`, `de_DE`) |
 | `--default-sampling-ratio` | Sampling ratio for faster approximate results (normalized to a power of 10) |
+| `--cite` | Agent mode, experimental: add `context.citation` with a link that opens the query read-only in the UI, with its window and segments ([details](../AGENT_MODE.md#citing-a-result-contextcitation)) |
 | `--enable-preview` | Return preview results if available within the timeout |
 | `--fetch-timeout-seconds` | Time limit for fetching data (seconds) |
 | `--enforce-query-consumption-limit` | Enforce the tenant query consumption limit |
