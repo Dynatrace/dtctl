@@ -9,8 +9,11 @@
 // SimpleSpanProcessor (synchronous exporter) backed by an OTLP HTTP exporter (when
 // configured). A synchronous processor is used instead of a batching one because dtctl
 // is a short-lived process that produces only a single span — the OTel documentation
-// recommends SimpleSpanProcessor for this use case. The caller MUST defer the returned
-// shutdown function so the span is ended and the provider is cleanly shut down.
+// recommends SimpleSpanProcessor for this use case. Under extended observability every
+// request is a span of its own, and a synchronous exporter would put a collector round
+// trip on the request path of each one, so a batching processor is used there instead;
+// the shutdown function flushes it. The caller MUST defer the returned shutdown
+// function so the span is ended and the provider is cleanly shut down.
 //
 // # W3C Trace Context propagation
 //
@@ -158,12 +161,23 @@ func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int
 		if expErr != nil {
 			exportErr = fmt.Errorf("OTLP exporter: %w", expErr)
 		} else {
-			// SimpleSpanProcessor (synchronous) is recommended by OTel for
-			// short-lived processes like CLIs. It exports each span immediately
-			// when End() is called, so spans are never lost if the process is
-			// killed before a deferred flush runs. Since dtctl produces only a
-			// single root span, the synchronous overhead is negligible.
-			tpOpts = append(tpOpts, sdktrace.WithSyncer(exp))
+			if o.extended {
+				// Extended observability ends a span per request. A
+				// synchronous exporter would make each of them wait for the
+				// collector, so a slow or retrying collector would delay
+				// every page or poll even when the API is healthy. Batch
+				// them instead; shutdown flushes the batch within its
+				// deadline.
+				tpOpts = append(tpOpts, sdktrace.WithBatcher(exp))
+			} else {
+				// SimpleSpanProcessor (synchronous) is recommended by OTel for
+				// short-lived processes like CLIs. It exports each span
+				// immediately when End() is called, so spans are never lost
+				// if the process is killed before a deferred flush runs.
+				// Without extended observability dtctl produces only a single
+				// root span, so the synchronous overhead is negligible.
+				tpOpts = append(tpOpts, sdktrace.WithSyncer(exp))
+			}
 		}
 	}
 
