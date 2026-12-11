@@ -213,7 +213,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 270 stable, 21 experimental, 63 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 1170
+- entries below (commands + flags): 1171
 
 ## Surface
 
@@ -864,6 +864,7 @@ find intents                                      stable
 get                                               stable
   --fields                                        experimental  since 0.40.0  (declared)
   --limit                                         experimental  since 0.40.0  (declared)
+  --page-key                                      experimental  since 0.50.0  (declared)
 get actions                                       development  (opt-in key: actions)
   --app                                           development
   --filter                                        development
