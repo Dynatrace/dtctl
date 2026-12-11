@@ -15,11 +15,11 @@ type jsonReader struct {
 	c    io.Closer
 	dec  *json.Decoder
 	path string
-	q    string
+	q    requery
 	done bool
 }
 
-func newJSONReader(rc io.ReadCloser, path, query string) (*jsonReader, error) {
+func newJSONReader(rc io.ReadCloser, path string, query requery) (*jsonReader, error) {
 	dec := json.NewDecoder(bufio.NewReaderSize(rc, 64*1024))
 	// Consume the opening '['. A JSON document that is not an array is not a
 	// shape inspect can stream as records → unreadable.
