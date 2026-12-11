@@ -282,6 +282,16 @@ Commit the file to version control without secrets -- each developer or CI syste
 > can never shadow a built-in command (e.g. `get`, `apply`, `version`)
 > regardless of where it is defined.
 
+A project config borrows its tokens: dtctl uses a project context's
+`token-ref` only when a context of the global config uses the same `token-ref`
+on the same host. Otherwise commands refuse the token. When the context's
+environment names a host the global config does not bind that `token-ref` to,
+or names no host at all, such as an unset `${VAR}`, `dtctl auth login` stops
+before it requests a token. In a project config a variable reference is
+resolved only when it is the whole value (`environment: ${DT_ENVIRONMENT_URL}`)
+and holds the bare `https://` URL of a Dynatrace environment. The same file
+named with `--config` or `DTCTL_CONFIG` is trusted and not held to this.
+
 #### Trusting a prepared workspace with `DTCTL_CONFIG`
 
 When you control the config file -- for example an automation harness that

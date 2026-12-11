@@ -798,18 +798,22 @@ func validSafetyLevelList() string {
 
 // globalContextsFor returns the contexts of the global config when cfg is an
 // auto-discovered project config, whose own list holds the project file's
-// contexts only, and nil otherwise. It is best effort, like the bindings the
-// config builds from the same file: without a readable global config there is
-// nothing to report.
-func globalContextsFor(cfg *config.Config) []config.NamedContext {
+// contexts only, and nil otherwise or when there is no global config file. A
+// global config that is there but does not load is returned as the error: the
+// bindings the config builds from it are then empty too, and a login has to
+// say why.
+func globalContextsFor(cfg *config.Config) ([]config.NamedContext, error) {
 	if !cfg.IsLocal() {
-		return nil
+		return nil, nil
 	}
 	global, err := config.LoadFrom(config.DefaultConfigPath())
-	if err != nil {
-		return nil
+	if errors.Is(err, config.ErrConfigNotFound) {
+		return nil, nil
 	}
-	return global.Contexts
+	if err != nil {
+		return nil, err
+	}
+	return global.Contexts, nil
 }
 
 // globalContextsBinding returns the contexts of global, the global config's
@@ -825,6 +829,124 @@ func globalContextsBinding(global []config.NamedContext, tokenName string) []con
 		}
 	}
 	return binding
+}
+
+// projectBindingDocs is where a refusal of projectTokenBindingError points.
+const projectBindingDocs = "A project config uses a token only on a host that a context of the global config uses it for: https://github.com/Dynatrace/dtctl/blob/main/docs/CONFIGURATION.md#per-project-configuration"
+
+// hostlessEnvironmentFix says what to do about environment, a project
+// context's value in the project file that names no host. Such a value that
+// holds a "$" is one the loader left as written: in a project config it
+// resolves a variable reference only when it is the whole value, and adopts
+// the result only when it is a bare Dynatrace origin, which has a host
+// (session.ResolveEnvironment). So a whole reference whose variable is set was
+// rejected. The value of a rejected variable is not repeated, as the loader
+// does not repeat it either.
+func hostlessEnvironmentFix(environment string) string {
+	const example = "https://abc12345.apps.dynatrace.com"
+	if !strings.Contains(environment, "$") {
+		return "Give the context an environment URL with a host, then run this login again"
+	}
+	name, ok := wholeValueEnvRef(environment)
+	switch {
+	case !ok:
+		return "A variable reference is resolved only when it is the whole value (environment: ${DT_ENVIRONMENT_URL}); give the context such a reference or a URL with a host, then run this login again"
+	case os.Getenv(name) == "":
+		return fmt.Sprintf("Set %s to the environment URL (e.g. %s), then run this login again", name, example)
+	default:
+		return fmt.Sprintf("%s is set to a value dtctl does not accept here: set it to the bare https:// URL of a Dynatrace environment (e.g. %s), then run this login again", name, example)
+	}
+}
+
+// wholeValueEnvRef returns the variable name of s when s is exactly one
+// environment-variable reference, "${VAR}" or "$VAR". It mirrors
+// isWholeValueEnvRef in sdk/session/config.go, which the loader uses and does
+// not export.
+func wholeValueEnvRef(s string) (string, bool) {
+	name, ok := strings.CutPrefix(s, "$")
+	if !ok {
+		return "", false
+	}
+	if braced, ok := strings.CutPrefix(name, "{"); ok {
+		name, ok = strings.CutSuffix(braced, "}")
+		if !ok {
+			return "", false
+		}
+	}
+	if name == "" {
+		return "", false
+	}
+	for _, r := range name {
+		if r != '_' && (r < '0' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') {
+			return "", false
+		}
+	}
+	return name, true
+}
+
+// projectTokenBindingError refuses a login in a project config whose token
+// the global config does not bind to the login's host, and returns nil when it
+// does. Config.GetToken refuses such a token for the context the login
+// activates, so the login would store a token no command can use, and one
+// bound to another host would replace the token the global contexts there use.
+//
+// The host is the one GetToken compares: that of the environment as the login
+// saves it, normalized by SetContextWithOptions. An environment without one,
+// such as a ${VAR} reference to an unset variable, is refused too: the login
+// would write the normalized value over the reference in the project file,
+// leaving a context no command can use, and store the token under its name,
+// replacing that of any global context that shares it. global holds the
+// global config's contexts and globalErr the error of one that is there but
+// does not load (globalContextsFor); the binding follows globalContextsBinding.
+// flagEnv says that environment is the --environment value, which is used as
+// written and resolved by nothing; otherwise it is the context's value in the
+// project file. It decides what a refusal for an environment without a host
+// says.
+func projectTokenBindingError(global []config.NamedContext, globalErr error, contextName, environment, tokenName, localPath string, flagEnv bool) error {
+	host := urls.Host(urls.Normalize(environment))
+	if host == "" {
+		message := fmt.Sprintf("context %q of the project config %s has the environment %q, which names no host, so dtctl cannot tell which host the token is for",
+			contextName, localPath, environment)
+		fix := hostlessEnvironmentFix(environment)
+		if flagEnv {
+			message = fmt.Sprintf("the --environment value %q names no host, so dtctl cannot tell which host the token of context %q in the project config %s is for",
+				environment, contextName, localPath)
+			fix = "Pass --environment the URL of the environment, with its host (e.g. https://abc12345.apps.dynatrace.com), then run this login again"
+		}
+		return &diagnostic.Error{
+			Operation:   "auth login",
+			Message:     message,
+			Suggestions: []string{fix, projectBindingDocs},
+		}
+	}
+	if globalErr != nil {
+		return &diagnostic.Error{
+			Operation:   "auth login",
+			Message:     fmt.Sprintf("the global config %s does not load (%v), so dtctl would refuse every token of the project config %s", config.DefaultConfigPath(), globalErr, localPath),
+			Suggestions: []string{"Repair the global config, then run this login again", projectBindingDocs},
+			Err:         globalErr,
+		}
+	}
+	var hosts []string
+	for _, nc := range globalContextsBinding(global, tokenName) {
+		h := urls.Host(nc.Context.Environment)
+		if h == host {
+			return nil
+		}
+		if !slices.Contains(hosts, h) {
+			hosts = append(hosts, h)
+		}
+	}
+	binding := "to no host"
+	if len(hosts) > 0 {
+		binding = "only to " + strings.Join(hosts, ", ")
+	}
+	return &diagnostic.Error{
+		Operation: "auth login",
+		Message: fmt.Sprintf("context %q of the project config %s uses token-ref %q on %s, and the global config binds that token-ref %s, so dtctl would refuse the token this login stores",
+			contextName, localPath, tokenName, host, binding),
+		Suggestions: []string{projectBindingDocs},
+	}
 }
 
 // tokenPeer is another context that uses the stored token a login replaces.
@@ -1038,7 +1160,10 @@ Safety level:
   scopes of that level, for a new context and with --safety-level too, and
   says so when that is less than was asked for. It leaves out any scope of
   that level the granted one does not request (readonly under a
-  readwrite-mine grant).
+  readwrite-mine grant). A login whose token the global config does not bind
+  to the context's host, or whose environment names no host (an unset ${VAR}),
+  is refused before a token is requested, since dtctl would refuse that token
+  there.
 
   A login replaces the stored token. If another context uses the same token
   and its level needs scopes this login does not request, or it is on another
@@ -1208,10 +1333,18 @@ Non-interactive login (CI/CD):
 
 			// levels.saved is what the context stores from here on;
 			// levels.requested is what the login asks the identity provider for.
-			globalContexts := globalContextsFor(cfg)
+			globalContexts, globalErr := globalContextsFor(cfg)
 			levels, err := loginSafetyLevels(cfg, globalContexts, contextName, tokenName, safetyLevel, cmd.Flags().Changed("safety-level"))
 			if err != nil {
 				return err
+			}
+			// Before the token is requested: a token the global config does
+			// not bind to this environment's host, or an environment without
+			// a host, would be stored for nothing.
+			if localFile {
+				if err := projectTokenBindingError(globalContexts, globalErr, contextName, environment, tokenName, cfg.LocalConfigPath(), cmd.Flags().Changed("environment")); err != nil {
+					return err
+				}
 			}
 			scopeLevel := levels.requested
 
