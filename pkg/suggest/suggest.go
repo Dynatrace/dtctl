@@ -205,13 +205,38 @@ func ParseFlagError(errMsg string, availableFlags []string) error {
 		return fmt.Errorf("%s", errMsg)
 	}
 
-	suggestion := FindClosest(unknownFlag, availableFlags)
+	// A shorthand is one letter, within edit distance of every short flag
+	// name, so the closest long flag is noise (-s was answered with --jq).
+	var suggestion *Suggestion
+	if !strings.Contains(errMsg, "unknown shorthand flag") {
+		suggestion = FindClosest(unknownFlag, availableFlags)
+	}
+
+	// pflag reports the whole token, so a flag and its value passed as one
+	// shell argument ("--project bluebox") parses to a name the command has.
+	// Suggesting that same name back says nothing; say what arrived instead.
+	if suggestion != nil && suggestion.Value == unknownFlag {
+		received := receivedFlagToken(errMsg)
+		msg := fmt.Sprintf("unknown flag %q", received)
+		if name, value, ok := strings.Cut(received, " "); ok {
+			msg += fmt.Sprintf(": flag and value look like one argument; separate them with a space or use %s=%s",
+				name, strings.TrimSpace(value))
+		}
+		return &FlagError{Flag: unknownFlag, Message: msg}
+	}
 
 	return &FlagError{
 		Flag:       unknownFlag,
 		Message:    fmt.Sprintf("unknown flag --%s", unknownFlag),
 		Suggestion: suggestion,
 	}
+}
+
+// receivedFlagToken returns the argument a Cobra unknown-flag error quotes,
+// as the caller typed it ("--project bluebox").
+func receivedFlagToken(errMsg string) string {
+	_, token, _ := strings.Cut(errMsg, "unknown flag: ")
+	return strings.TrimSpace(token)
 }
 
 // ParseCommandError extracts the command name from a Cobra command error

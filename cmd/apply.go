@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/apply"
+	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/stability"
 	"github.com/Dynatrace/dtctl/pkg/suggest"
 	"github.com/Dynatrace/dtctl/pkg/util/template"
@@ -163,7 +165,15 @@ Examples:
 Note: The 'create' command always creates new resources. Use 'apply' to keep
 resources in sync with their file definitions.
 `,
-		Args: noArgs,
+		// A word after apply is refused, with a pointer to 'apply fm' when
+		// it names a Feature Management resource.
+		Args: func(cmd *cobra.Command, args []string) error {
+			file, _ := cmd.Flags().GetString("file")
+			if err := applyArgsError(cmd, args, file); err != nil {
+				return err
+			}
+			return noArgs(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			file, _ := cmd.Flags().GetString("file")
 
@@ -193,6 +203,12 @@ resources in sync with their file definitions.
 			fileData, err := readFileFlag(cmdContext(cmd), "file", file)
 			if err != nil {
 				return fmt.Errorf("failed to read file: %w", err)
+			}
+
+			// A Feature Management export belongs to 'apply fm': refuse it
+			// before loading the config, so the error names the command.
+			if err := apply.DetectFeatureManagementFile(fileData, file); err != nil {
+				return &invalidInputError{err: err}
 			}
 
 			// Parse template variables
@@ -231,24 +247,17 @@ resources in sync with their file definitions.
 			}
 
 			// Configure pre-apply and post-apply hooks
-			if !noHooks {
-				// Capability gate: hooks execute arbitrary configured commands.
-				// Fail loudly when the config requests one the host forbids —
-				// silently skipping a validation hook would be worse.
-				if !currentCaps(cmdContext(cmd)).ApplyHooks && (cfg.GetPreApplyHook() != "" || cfg.GetPostApplyHook() != "") {
-					return &CapabilityError{Feature: "apply hooks"}
-				}
-				if hookCmd := cfg.GetPreApplyHook(); hookCmd != "" {
-					applier = applier.WithPreApplyHook(hookCmd).WithSourceFile(sourceName(file))
-				}
-				if hookCmd := cfg.GetPostApplyHook(); hookCmd != "" {
-					applier = applier.WithPostApplyHook(hookCmd).WithSourceFile(sourceName(file))
-				}
-				// Hook output (stdout and stderr) always goes to stderr so that
-				// stdout carries only the structured result — JSON, YAML, or table
-				// — regardless of output mode, and regardless of hook success or failure.
-				applier = applier.WithHookOutputs(currentStderr(cmdContext(cmd)), currentStderr(cmdContext(cmd)))
+			hooks, err := applyHooksFor(cmd, cfg, noHooks)
+			if err != nil {
+				return err
 			}
+			if hooks.pre != "" {
+				applier = applier.WithPreApplyHook(hooks.pre)
+			}
+			if hooks.post != "" {
+				applier = applier.WithPostApplyHook(hooks.post)
+			}
+			applier = applier.WithHookOutputs(hooks.out, hooks.out)
 
 			// Apply the resource
 			opts := apply.ApplyOptions{
@@ -338,5 +347,80 @@ func init() {
 	rootCmd.AddCommand(applyCmd)
 }
 
+// applyFMResources are the Feature Management resources a caller may name
+// after untyped apply when they meant 'apply fm', with the command that
+// applies each. %[1]s is the file, %[2]s the feature.
+var applyFMResources = map[string]string{
+	"feature":            "dtctl apply fm feature -f %[1]s",
+	"features":           "dtctl apply fm feature -f %[1]s",
+	"feature-targeting":  "dtctl apply fm feature-targeting %[2]s --stage <releaseStageKey> -f %[1]s",
+	"feature-targetings": "dtctl apply fm feature-targeting %[2]s --stage <releaseStageKey> -f %[1]s",
+	"targeting":          "dtctl apply fm feature-targeting %[2]s --stage <releaseStageKey> -f %[1]s",
+}
+
+// applyArgsError refuses a positional argument to untyped apply, which
+// detects the resource from the file and takes none. Cobra hands an apply
+// with subcommands any word it does not recognize as an argument, so
+// 'apply feature -f f.yaml' (missing 'fm') used to drop the word and apply
+// the file as whatever its fields looked like.
+func applyArgsError(cmd *cobra.Command, args []string, file string) error {
+	if len(args) == 0 {
+		return nil
+	}
+	if line, ok := applyFMResources[args[0]]; ok {
+		if file == "" {
+			file = "<file>"
+		}
+		feature := "<featureKey>"
+		if len(args) > 1 {
+			feature = quoteCommandArg(args[1])
+		}
+		line = fmt.Sprintf(line, file, feature)
+		return &suggest.CommandError{
+			Command:   args[0],
+			Message:   fmt.Sprintf("unknown resource type %q: Feature Management files are applied with 'dtctl apply fm'", args[0]),
+			UsageHint: "  " + line,
+			Runnable:  []string{line},
+		}
+	}
+	if dev := disabledDevelopmentChild(cmd, args[0]); dev != nil {
+		return requireSubcommand(cmd, args)
+	}
+	if suggestion := suggest.FindClosest(args[0], collectSubcommands(cmd)); suggestion != nil {
+		return requireSubcommand(cmd, args)
+	}
+	return &suggest.CommandError{
+		Command:   args[0],
+		Message:   fmt.Sprintf("unknown resource type %q: dtctl apply takes no arguments and detects the resource from the file", args[0]),
+		UsageHint: "  dtctl apply -f <file>",
+	}
+}
+
 // Declared stable: the invocation and output contract of this command is
 // additive-only. Stable is never implied -- see AGENTS.md "Stability Tiers".
+
+// applyHooks are the pre- and post-apply hook commands an apply runs, and
+// where their output goes.
+type applyHooks struct {
+	pre, post string
+	// out takes hook stdout and stderr alike, so stdout carries only the
+	// structured result (JSON, YAML or table) whatever the output mode, and
+	// whether the hook succeeds or fails.
+	out io.Writer
+}
+
+// applyHooksFor reads the configured apply hooks, none under --no-hooks.
+// Hooks execute arbitrary configured commands, so a host that does not grant
+// ApplyHooks refuses an apply that has one configured: silently skipping a
+// validation hook would be worse.
+func applyHooksFor(cmd *cobra.Command, cfg *config.Config, noHooks bool) (applyHooks, error) {
+	h := applyHooks{out: currentStderr(cmdContext(cmd))}
+	if noHooks {
+		return h, nil
+	}
+	h.pre, h.post = cfg.GetPreApplyHook(), cfg.GetPostApplyHook()
+	if (h.pre != "" || h.post != "") && !currentCaps(cmdContext(cmd)).ApplyHooks {
+		return applyHooks{}, &CapabilityError{Feature: "apply hooks"}
+	}
+	return h, nil
+}

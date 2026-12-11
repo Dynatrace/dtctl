@@ -238,6 +238,35 @@ var destructivePatterns = []destructivePattern{
 		why: "deleting stored records is irreversible, so it requires a " +
 			"dangerously-unrestricted context",
 	},
+	{
+		// DELETE /platform/feature-management/v0.1/projects/<key> — the
+		// endpoint behind `dtctl delete fm project`, which takes every
+		// feature, release stage, context attribute and SDK key along.
+		methods: []string{"DELETE"},
+		path:    regexp.MustCompile(`^/platform/feature-management/v[0-9.]+/projects/[^/]+$`),
+		op:      safety.OperationDeleteBucket,
+		why: "deleting a Feature Management project deletes everything in it, so it " +
+			"requires the same dangerously-unrestricted context as 'dtctl delete fm project'",
+	},
+	{
+		// DELETE .../projects/<key>/release-stages/<key> — behind `dtctl delete
+		// fm release-stage`, which revokes the stage's SDK keys and drops every
+		// feature's targeting in it.
+		methods: []string{"DELETE"},
+		path:    regexp.MustCompile(`^/platform/feature-management/v[0-9.]+/projects/[^/]+/release-stages/[^/]+$`),
+		op:      safety.OperationDeleteBucket,
+		why: "deleting a release stage revokes its SDK keys and drops its targeting, so it " +
+			"requires the same dangerously-unrestricted context as 'dtctl delete fm release-stage'",
+	},
+	{
+		// DELETE .../release-stages/<key>/sdk-keys/<key> — behind `dtctl delete
+		// fm sdk-key`: every application using the key stops receiving flags.
+		methods: []string{"DELETE"},
+		path:    regexp.MustCompile(`^/platform/feature-management/v[0-9.]+/projects/[^/]+/release-stages/[^/]+/sdk-keys/[^/]+$`),
+		op:      safety.OperationDeleteBucket,
+		why: "revoking an SDK key cuts off every application using it, so it " +
+			"requires the same dangerously-unrestricted context as 'dtctl delete fm sdk-key'",
+	},
 }
 
 // escalateDestructive raises the gate for a curated set of irreversible

@@ -8,6 +8,8 @@ How `dtctl apply -f` detects resource types from YAML/JSON files.
 
 ## Detection Rules (Priority Order)
 
+Before any of the rules below, and before `--type`, apply refuses a Feature Management file: if any document in the file (every document of a multi-document YAML file, every element of a list) has a top-level `kind` starting with `feature-management/`, it fails with a validation error naming the typed command (`dtctl apply fm feature -f <file>`, `dtctl apply fm feature-targeting <featureKey> --stage <releaseStageKey> -f <file>`), since field sniffing would otherwise read a feature's `type: RELEASE` as a document type. See `pkg/apply/fm_kind.go`.
+
 dtctl uses heuristic detection based on field presence:
 
 | Resource | Detection Fields | Example |

@@ -525,11 +525,26 @@ func newNestedNode(verbName string, cmd *cobra.Command) *Verb {
 		v.SafetyOp = op
 		v.Mutating = op != "OperationRead"
 	}
-	if scopes := auth.ScopesForCommand(verbName, cmd.Name(), auth.Access(v.Access)); len(scopes) > 0 {
+	if scopes := nestedScopes(verbName, cmd, auth.Access(v.Access)); len(scopes) > 0 {
 		v.RequiredScopes = append([]string(nil), scopes...)
 	}
 	annotateStability(v, cmd)
 	return v
+}
+
+// nestedScopes resolves the scopes of a command below a resource group. The
+// group-qualified name ("feature-management/projects", by the group's
+// canonical name whatever alias was typed) is tried first, so a group whose
+// leaves have generic names keys its entries by group rather than claiming
+// the bare name for every verb; the bare leaf name is the fallback the older
+// groups (aws, azure, gcp) rely on.
+func nestedScopes(verbName string, cmd *cobra.Command, access auth.Access) []string {
+	if p := cmd.Parent(); p != nil && p.Name() != verbName {
+		if scopes := auth.ScopesForCommand(verbName, p.Name()+"/"+cmd.Name(), access); len(scopes) > 0 {
+			return scopes
+		}
+	}
+	return auth.ScopesForCommand(verbName, cmd.Name(), access)
 }
 
 // isHelpTopic reports whether cmd is a cobra help topic (such as
