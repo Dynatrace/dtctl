@@ -21,6 +21,7 @@ import (
 type traceSink struct {
 	*httptest.Server
 	mu    sync.Mutex
+	posts int
 	spans []*tracepb.Span
 }
 
@@ -33,6 +34,7 @@ func newTraceSink(t *testing.T) *traceSink {
 			var req coltrace.ExportTraceServiceRequest
 			if err := proto.Unmarshal(body, &req); err == nil {
 				s.mu.Lock()
+				s.posts++
 				for _, rs := range req.ResourceSpans {
 					for _, ss := range rs.ScopeSpans {
 						s.spans = append(s.spans, ss.Spans...)
@@ -104,4 +106,17 @@ func TestExtendedObservability_HostTransportIsNotWrappedAgain(t *testing.T) {
 
 	require.Len(t, sink.byKind(tracepb.Span_SPAN_KIND_INTERNAL), 1, "the invocation span")
 	require.Empty(t, sink.byKind(tracepb.Span_SPAN_KIND_CLIENT), "the host's transport is left alone")
+}
+
+// TestExtendedObservability_ExportsSpansInOneBatch pins that request spans do
+// not each wait for the collector: the spans of a run leave in a single export
+// when the run ends, not one export per span on the request path.
+func TestExtendedObservability_ExportsSpansInOneBatch(t *testing.T) {
+	sink := newTraceSink(t)
+	runExtended(t, engine.New(engine.DefaultLimits()), sink)
+
+	sink.mu.Lock()
+	defer sink.mu.Unlock()
+	require.GreaterOrEqual(t, len(sink.spans), 2, "the invocation span and at least one request span")
+	require.Equal(t, 1, sink.posts, "all spans in one export")
 }
