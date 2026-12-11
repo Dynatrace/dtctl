@@ -316,8 +316,11 @@ func TestAuthLogin_ProjectTokenTheGlobalConfigDoesNotBind(t *testing.T) {
 		explicit bool   // name the project file with DTCTL_CONFIG
 		token    string // the token-ref the login writes
 		refusal  string // the refusal, %s the project file; "" when the login succeeds
-		getToken string // part of GetToken's refusal of the same token
+		getToken string // part of GetToken's refusal of the same token; "" skips that check
 		warning  string // part of a URL warning the login still prints
+		fix      string // part of the refusal's first suggestion
+		env      map[string]string
+		notShown string // a value the refusal must not repeat
 	}{
 		{name: "bound token", project: loginTestContext{"project", envURL, "prod-oauth", ""},
 			args: []string{"--context", "project"}, token: "prod-oauth"},
@@ -327,6 +330,14 @@ func TestAuthLogin_ProjectTokenTheGlobalConfigDoesNotBind(t *testing.T) {
 			warning: "Did you mean: https://abc12345.apps.dynatrace.com"},
 		{name: "DTCTL_CONFIG", project: loginTestContext{"project", envURL, "mine-oauth", ""},
 			args: []string{"--context", "project"}, explicit: true, token: "mine-oauth"},
+		// A trusted file is not checked: an environment without a host goes on
+		// as on main (#921 review).
+		{name: "DTCTL_CONFIG, environment without a host", project: loginTestContext{"project", "https://", "mine-oauth", ""},
+			args: []string{"--context", "project"}, explicit: true, token: "mine-oauth"},
+		// The usual project setup: the variable is set when the login runs.
+		{name: "${VAR} set to the bound environment", project: loginTestContext{"project", "${DTCTL_TEST_ENV}", "prod-oauth", ""},
+			args: []string{"--context", "project"}, token: "prod-oauth",
+			env: map[string]string{"DTCTL_TEST_ENV": envURL}},
 		{name: "unbound token", project: loginTestContext{"project", envURL, "mine-oauth", ""},
 			args: []string{"--context", "project"}, token: "mine-oauth",
 			refusal:  `context "project" of the project config %s uses token-ref "mine-oauth" on abc12345.apps.dynatrace.com, and the global config binds that token-ref to no host`,
@@ -354,6 +365,75 @@ func TestAuthLogin_ProjectTokenTheGlobalConfigDoesNotBind(t *testing.T) {
 			args:    []string{"--context", "project"}, token: "mine-oauth",
 			refusal:  `context "project" of the project config %s uses token-ref "mine-oauth" on abc12345.apps.dynatrace.com, and the global config binds that token-ref to no host`,
 			getToken: `uses token-ref "mine-oauth" which is not bound to any environment in the global config`},
+		// An environment without a host (#921 review): on main the login wrote
+		// "https://${VAR}" over the reference and stored the token, replacing
+		// prod's for a shared token-ref.
+		{name: "environment without a host, unset ${VAR}", project: loginTestContext{"project", "${DTCTL_TEST_UNSET_ENV}", "mine-oauth", ""},
+			args: []string{"--context", "project"}, token: "mine-oauth",
+			refusal: `context "project" of the project config %s has the environment "${DTCTL_TEST_UNSET_ENV}", which names no host`,
+			fix:     "Set DTCTL_TEST_UNSET_ENV to the environment URL (e.g. https://abc12345.apps.dynatrace.com), then run this login again"},
+		{name: "environment without a host, unset ${VAR}, token shared with prod", project: loginTestContext{"project", "${DTCTL_TEST_UNSET_ENV}", "prod-oauth", ""},
+			args: []string{"--context", "project"}, token: "prod-oauth",
+			refusal: `context "project" of the project config %s has the environment "${DTCTL_TEST_UNSET_ENV}", which names no host`,
+			fix:     "Set DTCTL_TEST_UNSET_ENV to the environment URL"},
+		{name: "environment without a host, ${VAR} set without a scheme", project: loginTestContext{"project", "${DTCTL_TEST_ENV}", "prod-oauth", ""},
+			args: []string{"--context", "project"}, token: "prod-oauth",
+			env:      map[string]string{"DTCTL_TEST_ENV": "xyz67890.apps.dynatrace.com"},
+			refusal:  `context "project" of the project config %s has the environment "${DTCTL_TEST_ENV}", which names no host`,
+			fix:      "DTCTL_TEST_ENV is set to a value dtctl does not accept here: set it to the bare https:// URL of a Dynatrace environment",
+			notShown: "xyz67890"},
+		{name: "environment without a host, ${VAR} set to http://", project: loginTestContext{"project", "${DTCTL_TEST_ENV}", "prod-oauth", ""},
+			args: []string{"--context", "project"}, token: "prod-oauth",
+			env:      map[string]string{"DTCTL_TEST_ENV": "http://xyz67890.apps.dynatrace.com"},
+			refusal:  `context "project" of the project config %s has the environment "${DTCTL_TEST_ENV}", which names no host`,
+			fix:      "DTCTL_TEST_ENV is set to a value dtctl does not accept here",
+			notShown: "xyz67890"},
+		{name: "environment without a host, ${VAR} inside the URL", project: loginTestContext{"project", "https://${DTCTL_TEST_ENV}.apps.dynatrace.com", "prod-oauth", ""},
+			args: []string{"--context", "project"}, token: "prod-oauth",
+			env:     map[string]string{"DTCTL_TEST_ENV": "abc12345"},
+			refusal: `context "project" of the project config %s has the environment "https://${DTCTL_TEST_ENV}.apps.dynatrace.com", which names no host`,
+			fix:     "A variable reference is resolved only when it is the whole value (environment: ${DT_ENVIRONMENT_URL})"},
+		// Only a whole ${VAR} is resolved (sdk/session isWholeValueEnvRef):
+		// text after the brace, or a name ending in a character a name cannot
+		// hold, is not a reference to set.
+		{name: "environment without a host, text after ${VAR}", project: loginTestContext{"project", "${DTCTL_TEST_ENV}.apps.dynatrace.com", "prod-oauth", ""},
+			args: []string{"--context", "project"}, token: "prod-oauth",
+			refusal:  `context "project" of the project config %s has the environment "${DTCTL_TEST_ENV}.apps.dynatrace.com", which names no host`,
+			fix:      "A variable reference is resolved only when it is the whole value",
+			notShown: "Set DTCTL_TEST_ENV"},
+		{name: "environment without a host, ${VAR} whose name ends in a dot", project: loginTestContext{"project", "${DTCTL_TEST_ENV.}", "prod-oauth", ""},
+			args: []string{"--context", "project"}, token: "prod-oauth",
+			refusal:  `context "project" of the project config %s has the environment "${DTCTL_TEST_ENV.}", which names no host`,
+			fix:      "A variable reference is resolved only when it is the whole value",
+			notShown: "Set DTCTL_TEST_ENV"},
+		// A value given with --environment is used as written: nothing resolves
+		// a reference in it, so there is no variable to set.
+		{name: "environment without a host, --environment '${VAR}'", project: loginTestContext{"project", envURL, "mine-oauth", ""},
+			args: []string{"--context", "project", "--environment", "${DTCTL_TEST_ENV}"}, token: "mine-oauth",
+			refusal:  `the --environment value "${DTCTL_TEST_ENV}" names no host, so dtctl cannot tell which host the token of context "project" in the project config %s is for`,
+			fix:      "Pass --environment the URL of the environment, with its host (e.g. https://abc12345.apps.dynatrace.com), then run this login again",
+			notShown: "Set DTCTL_TEST_ENV"},
+		{name: "environment without a host, --environment https://", project: loginTestContext{"project", envURL, "mine-oauth", ""},
+			args: []string{"--context", "project", "--environment", "https://"}, token: "mine-oauth",
+			refusal: `the --environment value "https://" names no host, so dtctl cannot tell which host the token of context "project" in the project config %s is for`,
+			fix:     "Pass --environment the URL of the environment, with its host (e.g. https://abc12345.apps.dynatrace.com), then run this login again"},
+		// The flag decides the wording and the advice even when the file's
+		// value is an unresolved reference.
+		{name: "environment without a host, --environment https:// over an unset ${VAR}", project: loginTestContext{"project", "${DTCTL_TEST_UNSET_ENV}", "mine-oauth", ""},
+			args: []string{"--context", "project", "--environment", "https://"}, token: "mine-oauth",
+			refusal:  `the --environment value "https://" names no host`,
+			fix:      "Pass --environment the URL of the environment, with its host (e.g. https://abc12345.apps.dynatrace.com), then run this login again",
+			notShown: "resolved only when it is the whole value"},
+		// A file value without a reference gets no advice about variables.
+		{name: "environment without a host, file value https://", project: loginTestContext{"project", "https://", "mine-oauth", ""},
+			args: []string{"--context", "project"}, token: "mine-oauth",
+			refusal:  `context "project" of the project config %s has the environment "https://", which names no host`,
+			fix:      "Give the context an environment URL with a host, then run this login again",
+			notShown: "resolved only when it is the whole value"},
+		{name: "environment without a host, --environment with spaces, token shared with prod", project: loginTestContext{"project", envURL, "prod-oauth", ""},
+			args: []string{"--context", "project", "--environment", "not a url"}, token: "prod-oauth",
+			refusal: `the --environment value "not a url" names no host`,
+			fix:     "Pass --environment the URL of the environment, with its host"},
 		{name: "a global config that does not load", global: "contexts: [\n",
 			project: loginTestContext{"project", envURL, "prod-oauth", ""},
 			args:    []string{"--context", "project"}, token: "prod-oauth",
@@ -375,6 +455,11 @@ func TestAuthLogin_ProjectTokenTheGlobalConfigDoesNotBind(t *testing.T) {
 			}
 			if tc.explicit {
 				t.Setenv(config.EnvConfig, localPath)
+			}
+			t.Setenv("DTCTL_TEST_UNSET_ENV", "")
+			t.Setenv("DTCTL_TEST_ENV", "")
+			for k, v := range tc.env {
+				t.Setenv(k, v)
 			}
 			t.Setenv(config.EnvTokenStorage, "file")
 			setXDGHome(t, "XDG_DATA_HOME", t.TempDir())
@@ -448,6 +533,12 @@ func TestAuthLogin_ProjectTokenTheGlobalConfigDoesNotBind(t *testing.T) {
 			if !strings.Contains(stderr, refusal) {
 				t.Errorf("stderr lacks %q:\n%s", refusal, stderr)
 			}
+			if !strings.Contains(stderr, tc.fix) {
+				t.Errorf("stderr lacks %q:\n%s", tc.fix, stderr)
+			}
+			if tc.notShown != "" && strings.Contains(stderr, tc.notShown) {
+				t.Errorf("stderr repeats %q:\n%s", tc.notShown, stderr)
+			}
 			if want := "https://github.com/Dynatrace/dtctl/blob/main/docs/CONFIGURATION.md#per-project-configuration"; !strings.Contains(stderr, want) {
 				t.Errorf("stderr lacks the pointer to the docs:\n%s", stderr)
 			}
@@ -479,6 +570,9 @@ func TestAuthLogin_ProjectTokenTheGlobalConfigDoesNotBind(t *testing.T) {
 				}
 			}
 
+			if tc.getToken == "" {
+				return
+			}
 			// GetToken refuses the same token: store it through the trusted
 			// path, then read it from the project directory.
 			t.Setenv(config.EnvConfig, localPath)
@@ -493,50 +587,41 @@ func TestAuthLogin_ProjectTokenTheGlobalConfigDoesNotBind(t *testing.T) {
 	}
 }
 
-// TestAuthLogin_ProjectEnvironmentWithoutAHost (#821): a project context
-// whose environment is a ${VAR} reference to an unset variable has no host to
-// check a binding against. The login goes on as before the check existed, to
-// the URL warning and the token request, whether the token is bound or not.
-func TestAuthLogin_ProjectEnvironmentWithoutAHost(t *testing.T) {
-	const envURL = "https://abc12345.apps.dynatrace.com"
-	global := loginConfigYAML("prod", loginTestContext{"prod", envURL, "prod-oauth", config.SafetyLevelReadOnly})
-	for _, token := range []string{"prod-oauth", "mine-oauth"} {
-		t.Run(token, func(t *testing.T) {
-			setupLoginProject(t, global, loginConfigYAML("project", loginTestContext{"project", "${DTCTL_TEST_UNSET_ENV}", token, ""}))
-			t.Setenv("DTCTL_TEST_UNSET_ENV", "")
-			stderr, grantScopes, runErr := runClientCredentialsGrant(t, "--context", "project")
-			if grantScopes == nil {
-				t.Fatalf("auth login stopped before the token request: %v\n%s", runErr, stderr)
-			}
-			if strings.Contains(stderr, "binds that token-ref") {
-				t.Errorf("stderr refuses a binding for an environment without a host:\n%s", stderr)
-			}
-			if want := "Did you mean: https://${DTCTL_TEST_UNSET_ENV}"; !strings.Contains(stderr, want) {
-				t.Errorf("stderr lacks the URL warning %q:\n%s", want, stderr)
-			}
-		})
-	}
-}
-
 // TestAuthLogin_BrowserLoginOfAnUnboundProjectToken (#821): the browser login
-// is refused as well, before an OAuth flow is built and the browser opens.
+// is refused as well, before an OAuth flow is built and the browser opens:
+// for a token the global config does not bind, and for an environment without
+// a host, where main sent the browser off with the unresolved reference.
 func TestAuthLogin_BrowserLoginOfAnUnboundProjectToken(t *testing.T) {
 	const envURL = "https://abc12345.apps.dynatrace.com"
 	global := loginConfigYAML("prod", loginTestContext{"prod", envURL, "prod-oauth", config.SafetyLevelReadOnly})
-	localPath := setupLoginProject(t, global, loginConfigYAML("project", loginTestContext{"project", envURL, "mine-oauth", ""}))
-	opened := false
-	built := stubBrowserLogin(t, func() { opened = true })
-	before := readConfigFile(t, localPath)
+	for _, tc := range []struct {
+		name    string
+		project loginTestContext
+		want    string
+	}{
+		{"unbound token", loginTestContext{"project", envURL, "mine-oauth", ""},
+			`uses token-ref "mine-oauth" on abc12345.apps.dynatrace.com, and the global config binds that token-ref to no host`},
+		{"environment without a host", loginTestContext{"project", "${DTCTL_TEST_UNSET_ENV}", "prod-oauth", ""},
+			`has the environment "${DTCTL_TEST_UNSET_ENV}", which names no host`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			localPath := setupLoginProject(t, global, loginConfigYAML("project", tc.project))
+			t.Setenv("DTCTL_TEST_UNSET_ENV", "")
+			opened := false
+			built := stubBrowserLogin(t, func() { opened = true })
+			before := readConfigFile(t, localPath)
 
-	code, stderr := runCommandLine(t, "auth", "login", "--context", "project")
-	if code == 0 || opened || len(*built) != 0 {
-		t.Fatalf("auth login: exit %d, browser opened %v, %d OAuth flows built; want it refused first\n%s", code, opened, len(*built), stderr)
-	}
-	if want := `uses token-ref "mine-oauth" on abc12345.apps.dynatrace.com, and the global config binds that token-ref to no host`; !strings.Contains(stderr, want) {
-		t.Errorf("stderr lacks %q:\n%s", want, stderr)
-	}
-	if got := readConfigFile(t, localPath); got != before {
-		t.Errorf("the refused login changed the project file:\n%s", got)
+			code, stderr := runCommandLine(t, "auth", "login", "--context", "project")
+			if code == 0 || opened || len(*built) != 0 {
+				t.Fatalf("auth login: exit %d, browser opened %v, %d OAuth flows built; want it refused first\n%s", code, opened, len(*built), stderr)
+			}
+			if !strings.Contains(stderr, tc.want) {
+				t.Errorf("stderr lacks %q:\n%s", tc.want, stderr)
+			}
+			if got := readConfigFile(t, localPath); got != before {
+				t.Errorf("the refused login changed the project file:\n%s", got)
+			}
+		})
 	}
 }
 
