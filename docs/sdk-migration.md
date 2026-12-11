@@ -46,6 +46,8 @@ All four conditions must be true for code to belong in `sdk/`.
 
 ## Versioning
 
-- SDK is versioned separately: tags use `sdk/vX.Y.Z` format.
-- During `v0.x`, breaking changes are allowed in minor bumps.
-- After `v1.0.0`, standard Go semver rules apply.
+- The SDK is tagged `sdk/vX.Y.Z` in lockstep with the CLI's `vX.Y.Z` (same
+  commit, same number; the release workflow's `tag-sdk` job creates it).
+- From `v1.0.0`, standard Go semver rules apply to the SDK's exported API: a
+  breaking change needs a major release of both modules (and a `/vN` module
+  path from v2). Releases before 1.0 made no stability promise.

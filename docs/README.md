@@ -44,6 +44,8 @@ Each resource type has its own page under [`resources/`](resources/), pairing ge
 - **[TOKEN_SCOPES.md](TOKEN_SCOPES.md)**: API token scopes each resource requires, by safety level
 - **[OUTPUT_FORMATS.md](OUTPUT_FORMATS.md)**: Output formats and the agent envelope
 - **[AGENT_MODE.md](AGENT_MODE.md)** and **[AGENT_SKILLS.md](AGENT_SKILLS.md)**: Use dtctl with AI agents
+- **[STABILITY.md](STABILITY.md)**: What each stability tier promises; dtctl follows SemVer from 1.0 for `stable` surface, and only the latest release is supported
+- **[MIGRATING_TO_1.0.md](MIGRATING_TO_1.0.md)**: Upgrading from a 0.4x release: renamed and removed flags and commands, changed defaults
 - **[COOKBOOK.md](COOKBOOK.md)**: Recipes, tips, and troubleshooting
 - **[OBSERVABILITY.md](OBSERVABILITY.md)**: Distributed tracing, OTLP span export, CI/CD integration
 - **[USAGE_TRACKING.md](USAGE_TRACKING.md)**: Opt-in local tally of the DQL queries dtctl runs and the data they scan (`dtctl usage`)

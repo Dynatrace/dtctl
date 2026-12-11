@@ -340,14 +340,16 @@ How it works (maintainers):
 - Merge that release PR, then **dispatch again**: release-please creates the git tag and GitHub Release (with generated notes), and GoReleaser builds and publishes the binaries and Homebrew cask.
 - **If GoReleaser fails** after the tag and release exist, never move or recreate the tag: the Go module proxy and checksum database have already recorded it. Fix the cause on `main`, then dispatch with `republish_tag` set to the tag (`gh workflow run release.yml -f republish_tag=vX.Y.Z`). That run skips release-please, builds the tag unchanged with `main`'s `.goreleaser.yaml`, and uploads into the existing release.
 
-Version impact of commit types (pre-1.0):
+Version impact of commit types (dtctl follows [SemVer](https://semver.org/) from 1.0):
 
 | Commit type | Effect |
 |-------------|--------|
-| `feat:` | minor bump (e.g. 0.30.3 → 0.31.0) |
-| `fix:` / `perf:` | patch bump (e.g. 0.30.3 → 0.30.4) |
-| `feat!:`, `fix!:`, or a `BREAKING CHANGE:` footer | minor bump pre-1.0 (major once 1.0) |
+| `feat:` | minor bump (e.g. 1.2.3 → 1.3.0) |
+| `fix:` / `perf:` | patch bump (e.g. 1.2.3 → 1.2.4) |
+| `feat!:`, `fix!:`, or a `BREAKING CHANGE:` footer | major bump (e.g. 1.2.3 → 2.0.0) |
 | `docs:` / `test:` / `chore:` / `ci:` / `refactor:` | no release on their own |
+
+Only `stable` surface is covered by SemVer: a change to `experimental` or `development` surface is not breaking and must not be marked `!` (see [Stability](docs/STABILITY.md)). Removing `stable` surface needs a shipped deprecation as well as a major bump.
 
 Because PRs are squash-merged, the **PR title must be a valid conventional commit**. To override the computed version, add a `Release-As: X.Y.Z` footer to a commit on `main`.
 
