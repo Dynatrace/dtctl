@@ -286,10 +286,11 @@ A project config borrows its tokens: dtctl uses a project context's
 `token-ref` only when a context of the global config uses the same `token-ref`
 on the same host. Otherwise commands refuse the token. When the context's
 environment names a host the global config does not bind that `token-ref` to,
-`dtctl auth login` stops before it requests a token; for an environment without
-a host, such as an unset `${VAR}`, the login goes on and the commands after it
-refuse the token. The same file named with `--config` or `DTCTL_CONFIG` is
-trusted and not held to this.
+or names no host at all, such as an unset `${VAR}`, `dtctl auth login` stops
+before it requests a token. In a project config a variable reference is
+resolved only when it is the whole value (`environment: ${DT_ENVIRONMENT_URL}`)
+and holds the bare `https://` URL of a Dynatrace environment. The same file
+named with `--config` or `DTCTL_CONFIG` is trusted and not held to this.
 
 #### Trusting a prepared workspace with `DTCTL_CONFIG`
 

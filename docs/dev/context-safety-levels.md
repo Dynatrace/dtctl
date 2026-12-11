@@ -235,8 +235,9 @@ rank, and a level that is not valid in any of them stops the login.
 
 Once the levels are worked out, and before the keyring check and the token
 request, a login in a project config whose token the global config does not
-bind to the login's host is refused (`projectTokenBindingError`):
-`Config.GetToken` would refuse that token for the context the login activates.
+bind to the login's host, or whose environment names no host, is refused
+(`projectTokenBindingError`): `Config.GetToken` would refuse that token for the
+context the login activates.
 
 The clamp is by rank, and the scope sets are not nested (`readonly` requests six
 read scopes `readwrite-mine` does not), so in a project config the login requests
