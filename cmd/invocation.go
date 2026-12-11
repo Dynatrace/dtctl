@@ -351,6 +351,29 @@ func bindClientContext(c *client.Client, ctx context.Context) {
 // context that carries it (see executeTree); setting it again changes nothing.
 // The request's own baggage, if any, is kept. Only values are added: the
 // request keeps its own deadline and cancellation.
+// bindRequestSpanContext puts the invocation's span on the context of every
+// request c sends, so the instrumented transport of extended observability
+// starts each request's span as a child of the invocation's rather than as a
+// root of its own.
+//
+// resty builds a request on context.Background() unless it is given one, and
+// the transport sees only that context, so without this the per-request spans
+// land in a trace per request. bindTraceContext does the same for a concurrent
+// invocation and runs first; a request that already carries a span keeps it.
+func bindRequestSpanContext(c *client.Client, tc context.Context) {
+	span := trace.SpanFromContext(tc)
+	if !span.SpanContext().IsValid() {
+		return
+	}
+	c.HTTP().OnBeforeRequest(func(_ *resty.Client, req *resty.Request) error {
+		if trace.SpanFromContext(req.Context()).SpanContext().IsValid() {
+			return nil
+		}
+		req.SetContext(trace.ContextWithSpan(req.Context(), span))
+		return nil
+	})
+}
+
 func bindTraceContext(c *client.Client, ctx context.Context) {
 	// The invocation is captured here, so a request never falls back to the
 	// process-wide tracing context, not even one sent after the invocation

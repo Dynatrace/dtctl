@@ -9,8 +9,11 @@
 // SimpleSpanProcessor (synchronous exporter) backed by an OTLP HTTP exporter (when
 // configured). A synchronous processor is used instead of a batching one because dtctl
 // is a short-lived process that produces only a single span — the OTel documentation
-// recommends SimpleSpanProcessor for this use case. The caller MUST defer the returned
-// shutdown function so the span is ended and the provider is cleanly shut down.
+// recommends SimpleSpanProcessor for this use case. Under extended observability every
+// request is a span of its own, and a synchronous exporter would put a collector round
+// trip on the request path of each one, so a batching processor is used there instead;
+// the shutdown function flushes it. The caller MUST defer the returned shutdown
+// function so the span is ended and the provider is cleanly shut down.
 //
 // # W3C Trace Context propagation
 //
@@ -71,7 +74,15 @@ const tracerName = "dtctl"
 // (e.g. failed span exports) are silently discarded; at level 1+ they are printed
 // to stderr. This avoids noisy output in normal CLI usage when an OTLP endpoint is
 // misconfigured.
-func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int) (context.Context, func(context.Context), error) {
+//
+// WithExtended(true) adds per-request client spans, metrics and query cost; see
+// extended.go. The returned context then carries the *Extended the command layer
+// instruments its client with, reachable with FromContext.
+func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int, opts ...Option) (context.Context, func(context.Context), error) {
+	var o initOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
 	svcName := os.Getenv("OTEL_SERVICE_NAME")
 	if svcName == "" {
 		svcName = tracerName
@@ -145,17 +156,28 @@ func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int
 	// Set up OTLP HTTP exporter only when the endpoint is explicitly configured.
 	// All OTEL_EXPORTER_OTLP_* env vars are picked up by the SDK automatically.
 	var exportErr error
-	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" {
+	if exportOTLP("OTEL_TRACES_EXPORTER", tracesEndpointConfigured()) {
 		exp, expErr := otlptracehttp.New(ctx)
 		if expErr != nil {
 			exportErr = fmt.Errorf("OTLP exporter: %w", expErr)
 		} else {
-			// SimpleSpanProcessor (synchronous) is recommended by OTel for
-			// short-lived processes like CLIs. It exports each span immediately
-			// when End() is called, so spans are never lost if the process is
-			// killed before a deferred flush runs. Since dtctl produces only a
-			// single root span, the synchronous overhead is negligible.
-			tpOpts = append(tpOpts, sdktrace.WithSyncer(exp))
+			if o.extended {
+				// Extended observability ends a span per request. A
+				// synchronous exporter would make each of them wait for the
+				// collector, so a slow or retrying collector would delay
+				// every page or poll even when the API is healthy. Batch
+				// them instead; shutdown flushes the batch within its
+				// deadline.
+				tpOpts = append(tpOpts, sdktrace.WithBatcher(exp))
+			} else {
+				// SimpleSpanProcessor (synchronous) is recommended by OTel for
+				// short-lived processes like CLIs. It exports each span
+				// immediately when End() is called, so spans are never lost
+				// if the process is killed before a deferred flush runs.
+				// Without extended observability dtctl produces only a single
+				// root span, so the synchronous overhead is negligible.
+				tpOpts = append(tpOpts, sdktrace.WithSyncer(exp))
+			}
 		}
 	}
 
@@ -168,12 +190,35 @@ func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int
 
 	// Root span covers the entire CLI invocation. SpanKindClient is used because
 	// dtctl is a client making outgoing HTTP calls to Dynatrace APIs.
+	//
+	// Under extended observability it is SpanKindInternal instead: the calls
+	// are their own client spans then, and a client span that parents every
+	// server span of the run describes neither one request nor the invocation.
+	kind := trace.SpanKindClient
+	if o.extended {
+		kind = trace.SpanKindInternal
+	}
 	spanCtx, span := tp.Tracer(tracerName, trace.WithInstrumentationVersion(version.Version)).Start(parentCtx, spanName,
-		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithSpanKind(kind),
 	)
 
+	var ext *Extended
+	if o.extended {
+		e, extErr := newExtended(ctx, tp, res)
+		ext = e
+		if exportErr == nil {
+			exportErr = extErr
+		}
+		spanCtx = NewContext(spanCtx, ext)
+	}
+
 	shutdown := func(ctx context.Context) {
+		// Totals go on the span while it is still recording.
+		ext.finish(span)
 		span.End()
+		if ext != nil {
+			ext.shutdownMeter(ctx)
+		}
 		if err := tp.ForceFlush(ctx); err != nil && !isContextErr(err) {
 			fmt.Fprintf(os.Stderr, "dtctl: otel: flush: %v\n", err)
 		}
@@ -226,6 +271,60 @@ func (envCarrier) Get(key string) string {
 
 func (envCarrier) Set(string, string) {}
 func (envCarrier) Keys() []string     { return []string{"traceparent", "tracestate"} }
+
+// tracesEndpointConfigured reports whether an OTLP traces endpoint is
+// configured, by either the signal-specific variable or the generic one.
+//
+// Both are checked because OTEL_EXPORTER_OTLP_TRACES_ENDPOINT takes precedence
+// over the generic variable per the OTLP specification, and a setup that puts a
+// collector in front of the backend commonly sets only the signal-specific one
+// — the generic variable carries the credential, so it is unset for child
+// processes on purpose. Checking only the generic one made dtctl create no
+// exporter at all in exactly those pipelines, and silently: with no exporter
+// there is no export to fail, so not even -v reported anything.
+func tracesEndpointConfigured() bool {
+	return os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") != "" ||
+		os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != ""
+}
+
+// exportOTLP reports whether dtctl should build an OTLP exporter for one
+// signal. exporterVar is that signal's OTEL_<SIGNAL>_EXPORTER variable and
+// endpointConfigured whether an endpoint is set for it.
+//
+// The standard variables decide when they are set, and dtctl's own rule — an
+// endpoint is what turns export on — applies only when they are not:
+//
+//   - OTEL_SDK_DISABLED=true turns everything off, whatever else is set. It is
+//     how a job stops its tools reporting without unpicking its configuration.
+//   - OTEL_<SIGNAL>_EXPORTER=none turns that signal off even though an endpoint
+//     is configured, which is how a job exports traces but not metrics. Ignoring
+//     it meant dtctl reported a signal its environment had switched off.
+//   - OTEL_<SIGNAL>_EXPORTER=otlp turns it on even with no endpoint set, since
+//     the SDK's default endpoint applies. The specification allows a
+//     comma-separated list, so membership is what counts, not equality.
+//   - Any other value names an exporter dtctl does not build (console, zipkin),
+//     so nothing is exported rather than OTLP being sent somewhere unasked.
+func exportOTLP(exporterVar string, endpointConfigured bool) bool {
+	if sdkDisabled() {
+		return false
+	}
+	if v := strings.TrimSpace(os.Getenv(exporterVar)); v != "" {
+		for _, name := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(name), "otlp") {
+				return true
+			}
+		}
+		return false
+	}
+	return endpointConfigured
+}
+
+// sdkDisabled reports OTEL_SDK_DISABLED=true, the specification's master
+// switch. Only "true" disables; anything else, including an empty value, leaves
+// the SDK on.
+func sdkDisabled() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("OTEL_SDK_DISABLED")), "true")
+}
 
 // isContextErr returns true if err is a context.Canceled or context.DeadlineExceeded
 // error (or wraps one). These are expected during shutdown when the flush timeout
