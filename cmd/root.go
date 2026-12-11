@@ -2287,6 +2287,15 @@ func NewClientFromConfig(cfg *config.Config) (*client.Client, error) {
 	return newClientFromConfig(context.Background(), cfg)
 }
 
+// hostBringsTransport reports whether the invocation's session carries a
+// transport of the host's own (engine.WithTransport). Every engine invocation
+// has a session, so the session alone says nothing: only a host-supplied
+// transport means the host already records the requests.
+func hostBringsTransport(ctx context.Context) bool {
+	s := currentSession(ctx)
+	return s != nil && s.Transport != nil
+}
+
 // NewClientFromConfig creates a new client from config with verbose mode configured
 func newClientFromConfig(ctx context.Context, cfg *config.Config) (*client.Client, error) {
 	if s := currentSession(ctx); s != nil && s.parseOnly {
@@ -2332,7 +2341,7 @@ func newClientFromConfig(ctx context.Context, cfg *config.Config) (*client.Clien
 	// (engine.WithTransport) records those calls itself, and wrapping again
 	// would record every request twice.
 	if tc := currentTracingCtx(ctx); tc != nil {
-		if ext := tracing.FromContext(tc); ext != nil && currentSession(ctx) == nil {
+		if ext := tracing.FromContext(tc); ext != nil && !hostBringsTransport(ctx) {
 			bindRequestSpanContext(c, tc)
 			h := c.HTTP()
 			h.SetTransport(ext.WrapTransport(h.GetClient().Transport))
