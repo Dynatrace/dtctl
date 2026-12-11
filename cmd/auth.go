@@ -798,18 +798,22 @@ func validSafetyLevelList() string {
 
 // globalContextsFor returns the contexts of the global config when cfg is an
 // auto-discovered project config, whose own list holds the project file's
-// contexts only, and nil otherwise. It is best effort, like the bindings the
-// config builds from the same file: without a readable global config there is
-// nothing to report.
-func globalContextsFor(cfg *config.Config) []config.NamedContext {
+// contexts only, and nil otherwise or when there is no global config file. A
+// global config that is there but does not load is returned as the error: the
+// bindings the config builds from it are then empty too, and a login has to
+// say why.
+func globalContextsFor(cfg *config.Config) ([]config.NamedContext, error) {
 	if !cfg.IsLocal() {
-		return nil
+		return nil, nil
 	}
 	global, err := config.LoadFrom(config.DefaultConfigPath())
-	if err != nil {
-		return nil
+	if errors.Is(err, config.ErrConfigNotFound) {
+		return nil, nil
 	}
-	return global.Contexts
+	if err != nil {
+		return nil, err
+	}
+	return global.Contexts, nil
 }
 
 // globalContextsBinding returns the contexts of global, the global config's
@@ -825,6 +829,55 @@ func globalContextsBinding(global []config.NamedContext, tokenName string) []con
 		}
 	}
 	return binding
+}
+
+// projectBindingDocs is where a refusal of projectTokenBindingError points.
+const projectBindingDocs = "A project config uses a token only on a host that a context of the global config uses it for: https://github.com/Dynatrace/dtctl/blob/main/docs/CONFIGURATION.md#per-project-configuration"
+
+// projectTokenBindingError refuses a login in a project config whose token
+// the global config does not bind to the login's host, and returns nil when it
+// does. Config.GetToken refuses such a token for the context the login
+// activates, so the login would store a token no command can use, and one
+// bound to another host would replace the token the global contexts there use.
+//
+// The host is the one GetToken compares: that of the environment as the login
+// saves it, normalized by SetContextWithOptions. An environment without a host
+// is left to the URL checks that follow, as before. global holds the global
+// config's contexts and globalErr the error of one that is there but does not
+// load (globalContextsFor); the binding follows globalContextsBinding.
+func projectTokenBindingError(global []config.NamedContext, globalErr error, contextName, environment, tokenName, localPath string) error {
+	host := urls.Host(urls.Normalize(environment))
+	if host == "" {
+		return nil
+	}
+	if globalErr != nil {
+		return &diagnostic.Error{
+			Operation:   "auth login",
+			Message:     fmt.Sprintf("the global config %s does not load (%v), so dtctl would refuse every token of the project config %s", config.DefaultConfigPath(), globalErr, localPath),
+			Suggestions: []string{"Repair the global config, then run this login again", projectBindingDocs},
+			Err:         globalErr,
+		}
+	}
+	var hosts []string
+	for _, nc := range globalContextsBinding(global, tokenName) {
+		h := urls.Host(nc.Context.Environment)
+		if h == host {
+			return nil
+		}
+		if !slices.Contains(hosts, h) {
+			hosts = append(hosts, h)
+		}
+	}
+	binding := "to no host"
+	if len(hosts) > 0 {
+		binding = "only to " + strings.Join(hosts, ", ")
+	}
+	return &diagnostic.Error{
+		Operation: "auth login",
+		Message: fmt.Sprintf("context %q of the project config %s uses token-ref %q on %s, and the global config binds that token-ref %s, so dtctl would refuse the token this login stores",
+			contextName, localPath, tokenName, host, binding),
+		Suggestions: []string{projectBindingDocs},
+	}
 }
 
 // tokenPeer is another context that uses the stored token a login replaces.
@@ -1038,7 +1091,9 @@ Safety level:
   scopes of that level, for a new context and with --safety-level too, and
   says so when that is less than was asked for. It leaves out any scope of
   that level the granted one does not request (readonly under a
-  readwrite-mine grant).
+  readwrite-mine grant). A login whose token the global config does not bind
+  to the context's host is refused before a token is requested, since dtctl
+  would refuse that token there.
 
   A login replaces the stored token. If another context uses the same token
   and its level needs scopes this login does not request, or it is on another
@@ -1208,10 +1263,17 @@ Non-interactive login (CI/CD):
 
 			// levels.saved is what the context stores from here on;
 			// levels.requested is what the login asks the identity provider for.
-			globalContexts := globalContextsFor(cfg)
+			globalContexts, globalErr := globalContextsFor(cfg)
 			levels, err := loginSafetyLevels(cfg, globalContexts, contextName, tokenName, safetyLevel, cmd.Flags().Changed("safety-level"))
 			if err != nil {
 				return err
+			}
+			// Before the token is requested: a token the global config does
+			// not bind to this environment would be stored for nothing.
+			if localFile {
+				if err := projectTokenBindingError(globalContexts, globalErr, contextName, environment, tokenName, cfg.LocalConfigPath()); err != nil {
+					return err
+				}
 			}
 			scopeLevel := levels.requested
 
