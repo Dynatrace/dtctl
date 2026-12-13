@@ -12,12 +12,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/fetch"
+	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/remote"
@@ -112,17 +115,18 @@ func captureScreenshot(ctx context.Context, opts screenshotOptions) error {
 	}
 	defer cancelB()
 
-	// The bearer token is added in memory, per request, and only to requests
-	// for the environment's own origins: it never touches disk, the command
-	// line, or a third-party host the page loads.
+	// Every request the page makes is paused here. One for the environment's
+	// own origins carries the bearer token, added in memory: it never touches
+	// disk or the command line. Any other is failed, so a dashboard cannot
+	// make the browser fetch from a host the caller did not name, such as a
+	// service on the network the browser runs in.
 	origin, err := url.Parse(opts.URL)
 	if err != nil {
 		return err
 	}
+	var blockedMu sync.Mutex
+	blocked := map[string]bool{}
 	_, err = chromedp.Run(bctx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
-		if opts.Token == "" {
-			return nil
-		}
 		err := chromedp.Listen(ctx, func(ev any) {
 			e, ok := ev.(*fetch.EventRequestPaused)
 			if !ok {
@@ -130,8 +134,20 @@ func captureScreenshot(ctx context.Context, opts screenshotOptions) error {
 			}
 			// Listeners must not run commands themselves.
 			go func() {
+				u, err := url.Parse(e.Request.URL)
+				if err != nil || !screenshotTokenHost(u.Host, origin.Host) {
+					if err == nil {
+						blockedMu.Lock()
+						blocked[u.Host] = true
+						blockedMu.Unlock()
+					}
+					_, _ = cdp.Call(ctx, t, fetch.FailRequest, fetch.FailRequestParams{
+						RequestID: e.RequestID, ErrorReason: network.ErrorReasonBlockedByClient,
+					})
+					return
+				}
 				params := fetch.ContinueRequestParams{RequestID: e.RequestID}
-				if u, err := url.Parse(e.Request.URL); err == nil && screenshotTokenHost(u.Host, origin.Host) {
+				if opts.Token != "" {
 					params.Headers = []*fetch.HeaderEntry{{Name: "Authorization", Value: "Bearer " + opts.Token}}
 					for k, v := range e.Request.Headers {
 						if !strings.EqualFold(k, "Authorization") {
@@ -180,7 +196,20 @@ func captureScreenshot(ctx context.Context, opts screenshotOptions) error {
 			return err
 		}
 	}
-	return vfsEnv(ctx).WriteFile(opts.Output, data, 0o644)
+	if err := vfsEnv(ctx).WriteFile(opts.Output, data, 0o644); err != nil {
+		return err
+	}
+	blockedMu.Lock()
+	defer blockedMu.Unlock()
+	if len(blocked) > 0 {
+		hosts := make([]string, 0, len(blocked))
+		for h := range blocked {
+			hosts = append(hosts, h)
+		}
+		sort.Strings(hosts)
+		fmt.Fprintf(currentStderr(ctx), "Blocked requests to hosts outside the environment: %s\n", strings.Join(hosts, ", "))
+	}
+	return nil
 }
 
 // newScreenshotBrowser returns a chromedp context for one capture. With

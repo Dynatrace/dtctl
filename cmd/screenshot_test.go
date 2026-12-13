@@ -135,7 +135,7 @@ func TestCaptureScreenshotAttachesToBrowserURL(t *testing.T) {
 	if got, _ := envAuth.Load().(string); got != "Bearer synthetic-token" {
 		t.Errorf("environment saw Authorization %q, want the token", got)
 	}
-	if got, _ := thirdPartyAuth.Load().(string); got != "" {
-		t.Errorf("third-party host saw Authorization %q, want none", got)
+	if got, ok := thirdPartyAuth.Load().(string); ok {
+		t.Errorf("third-party host was reached (Authorization %q); requests outside the environment must be blocked", got)
 	}
 }
