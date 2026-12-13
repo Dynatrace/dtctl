@@ -20,6 +20,7 @@ import (
 	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote"
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/resources/document"
@@ -92,7 +93,9 @@ func findChrome(ctx context.Context) (string, error) {
 // This is the HeadlessBrowser gateway: it is the only place the screenshot
 // feature spawns a subprocess or touches the host disk (Chrome's throwaway
 // profile directory, removed when the capture ends), so an embedded invocation
-// that grants no capability can never reach either.
+// that grants no capability can never reach either. An embedded invocation
+// granted one (engine.WithHeadlessBrowser) attaches to the host's browser
+// through BrowserURL and still spawns nothing.
 func captureScreenshot(ctx context.Context, opts screenshotOptions) error {
 	if !currentCaps(ctx).HeadlessBrowser {
 		return &CapabilityError{Feature: "headless browser screenshots (--screenshot)"}
@@ -101,28 +104,12 @@ func captureScreenshot(ctx context.Context, opts screenshotOptions) error {
 	if err != nil {
 		return err
 	}
-	chrome, err := findChrome(ctx)
+	runCtx, cancel := context.WithTimeout(ctx, opts.Wait+60*time.Second)
+	defer cancel()
+	bctx, cancelB, err := newScreenshotBrowser(runCtx, currentCaps(ctx).BrowserURL, opts)
 	if err != nil {
 		return err
 	}
-
-	allocOpts := append([]chromedp.ExecAllocatorOption{}, chromedp.DefaultExecAllocatorOptions[:]...)
-	allocOpts = append(allocOpts,
-		chromedp.ExecPath(chrome),
-		chromedp.WindowSize(opts.Width, opts.Height),
-		// Dynatrace apps run in a cross-site sandbox iframe. With site
-		// isolation Chrome puts it in its own process and CDP target, out of
-		// reach of the page's request interception, so it would load without
-		// the token. This browser is private to the capture and only ever
-		// shows the environment, so keeping frames in one process is safe.
-		chromedp.Flag("disable-site-isolation-trials", true),
-		chromedp.Flag("disable-features", "IsolateOrigins,site-per-process"),
-	)
-	runCtx, cancel := context.WithTimeout(ctx, opts.Wait+60*time.Second)
-	defer cancel()
-	allocCtx, cancelAlloc := chromedp.NewExecAllocator(runCtx, allocOpts...)
-	defer cancelAlloc()
-	bctx, cancelB := chromedp.NewContext(allocCtx)
 	defer cancelB()
 
 	// The bearer token is added in memory, per request, and only to requests
@@ -194,6 +181,48 @@ func captureScreenshot(ctx context.Context, opts screenshotOptions) error {
 		}
 	}
 	return vfsEnv(ctx).WriteFile(opts.Output, data, 0o644)
+}
+
+// newScreenshotBrowser returns a chromedp context for one capture. With
+// browserURL it attaches to that running browser and opens a browser context of
+// its own, disposed with the returned cancel, so nothing of the capture
+// outlives it or reaches another caller's. Otherwise it starts a local
+// Chrome/Chromium with a throwaway profile.
+func newScreenshotBrowser(ctx context.Context, browserURL string, opts screenshotOptions) (context.Context, context.CancelFunc, error) {
+	if browserURL != "" {
+		allocCtx, cancelAlloc := remote.NewAllocator(ctx, browserURL)
+		parent, cancelParent := chromedp.NewContext(allocCtx)
+		// Connect to the browser without opening a tab in its default
+		// context, which every caller of that browser shares.
+		if err := chromedp.ListenBrowser(parent, func(any) {}); err != nil {
+			cancelParent()
+			cancelAlloc()
+			return nil, nil, fmt.Errorf("connecting to the headless browser: %w", err)
+		}
+		bctx, cancelB := chromedp.NewContext(parent, chromedp.WithNewBrowserContext())
+		return bctx, func() { cancelB(); cancelParent(); cancelAlloc() }, nil
+	}
+
+	chrome, err := findChrome(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	allocOpts := append([]chromedp.ExecAllocatorOption{}, chromedp.DefaultExecAllocatorOptions[:]...)
+	allocOpts = append(allocOpts,
+		chromedp.ExecPath(chrome),
+		chromedp.WindowSize(opts.Width, opts.Height),
+		// Dynatrace apps run in a cross-site sandbox iframe. With site
+		// isolation Chrome puts it in its own process and CDP target, out of
+		// reach of the page's request interception, so it would load without
+		// the token. This browser is private to the capture and only ever
+		// shows the environment, so keeping frames in one process is safe.
+		// A browser attached to with BrowserURL must be started this way.
+		chromedp.Flag("disable-site-isolation-trials", true),
+		chromedp.Flag("disable-features", "IsolateOrigins,site-per-process"),
+	)
+	allocCtx, cancelAlloc := chromedp.NewExecAllocator(ctx, allocOpts...)
+	bctx, cancelB := chromedp.NewContext(allocCtx)
+	return bctx, func() { cancelB(); cancelAlloc() }, nil
 }
 
 // printPDF prints the page as a one-page PDF the size of the viewport, with

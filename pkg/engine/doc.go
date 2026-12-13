@@ -24,7 +24,9 @@
 //     --write-id`) resolve against the request's virtual filesystem, never
 //     the host disk (pkg/vfs).
 //   - No subprocesses: plugins, shell aliases, apply hooks, editors, and
-//     browser opens are all disabled (cmd.Capabilities zero value).
+//     browser opens are all disabled (cmd.Capabilities zero value). Dashboard
+//     screenshots run only when the host attaches a browser it already runs
+//     (WithHeadlessBrowser); the engine never starts one.
 //   - Host-only commands (config, ctx, auth, ...) are removed from the
 //     surface entirely — hidden from `dtctl commands` and help, and guarded
 //     with the stable agent-mode error code "unsupported_in_service".

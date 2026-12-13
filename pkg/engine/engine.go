@@ -234,6 +234,8 @@ type engineOptions struct {
 	// is invalid, fails every request.
 	profile    *config.Profile
 	profileErr error
+	// browserURL is set by WithHeadlessBrowser.
+	browserURL string
 }
 
 // WithConcurrentExecution opts an Engine into running up to maxConcurrent
@@ -285,6 +287,26 @@ func WithTransport(rt http.RoundTripper) Option {
 // every invocation of the Engine and must be safe for concurrent use.
 func WithHeaderPolicy(policy func(name string) string) Option {
 	return func(o *engineOptions) { o.headerPolicy = policy }
+}
+
+// WithHeadlessBrowser lets `get dashboards --screenshot` run in this Engine's
+// invocations, rendering in the already-running browser whose DevTools address
+// is url (ws://host:port/... or http://host:port). The Engine never starts a
+// browser itself: an empty url grants nothing, and without this option the
+// command fails with "capability_disabled", as before.
+//
+// Each capture gets a browser context of its own, disposed when it ends, so
+// no cookie or storage outlives the request or reaches another tenant's. The
+// browser is signed in with the request's token, injected only into requests
+// for the request's environment.
+//
+// The browser must be started with site isolation off
+// (--disable-site-isolation-trials --disable-features=IsolateOrigins,site-per-process):
+// Dynatrace apps render in a cross-site iframe, and with site isolation that
+// iframe runs where the token injection cannot reach it. Its traffic goes from
+// the browser, not through WithTransport.
+func WithHeadlessBrowser(url string) Option {
+	return func(o *engineOptions) { o.browserURL = url }
 }
 
 // WithProfileDefinition runs every Execute and Parse of the Engine under the
@@ -400,8 +422,13 @@ func executeInner(ctx context.Context, req Request, limits Limits, adm *admissio
 	started := false
 	code := cmd.Run(argv, cmd.RunOptions{
 		// Grant nothing: no plugins, shell aliases, hooks, editors, or
-		// browser opens. Everything a request needs happens in-process.
-		Capabilities: &cmd.Capabilities{},
+		// browser opens. Everything a request needs happens in-process. The
+		// one opt-in is a browser the host already runs (WithHeadlessBrowser):
+		// it is attached to, never started.
+		Capabilities: &cmd.Capabilities{
+			HeadlessBrowser: opts.browserURL != "",
+			BrowserURL:      opts.browserURL,
+		},
 		Session: &cmd.Session{
 			EnvironmentURL: req.EnvironmentURL,
 			Token:          req.Token,
