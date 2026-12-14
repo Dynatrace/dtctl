@@ -2,9 +2,10 @@ package cmd
 
 import (
 	"io"
-	"slices"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/stability"
 )
@@ -60,35 +61,15 @@ func TestValidateGetActionsInput_CountsCharactersNotBytes(t *testing.T) {
 	}
 }
 
-// The action resource is one development feature: a single opt-in must grant
-// both commands, or the stability floor keeps blocking the second one.
-func TestActionsIsOneDevelopmentFeature(t *testing.T) {
-	reg := stability.DefaultRegistry()
-	paths := reg.Paths(actionsDevelopmentFeature)
-	for _, want := range []string{"get actions", "describe action"} {
-		if !slices.Contains(paths, want) {
-			t.Errorf("feature %q does not gate %q (gates %v)", actionsDevelopmentFeature, want, paths)
+// Both commands of the action resource carry the same tier, so a caller never
+// finds `get actions` released while `describe action` is still gated.
+func TestActionCommandsShareOneTier(t *testing.T) {
+	for _, c := range []*cobra.Command{newGetActionsCmd(), newDescribeActionCmd()} {
+		if got := stability.Of(c); got != stability.Experimental {
+			t.Errorf("%s: tier = %v, want experimental", c.Name(), got)
 		}
-	}
-	granted := reg.EnabledPaths(map[string]bool{actionsDevelopmentFeature: true})
-	for _, want := range []string{"get actions", "describe action"} {
-		if !slices.Contains(granted, want) {
-			t.Errorf("enabling %q does not grant %q (grants %v)", actionsDevelopmentFeature, want, granted)
+		if got := stability.Since(c); got != actionsSince {
+			t.Errorf("%s: since = %q, want %q", c.Name(), got, actionsSince)
 		}
-	}
-}
-
-func TestDevelopmentRowsListEveryCommandOfAFeature(t *testing.T) {
-	rows := developmentRows([]string{actionsDevelopmentFeature}, map[string]bool{actionsDevelopmentFeature: true})
-	var commands []string
-	for _, r := range rows {
-		if r.Feature != actionsDevelopmentFeature || !r.Enabled {
-			t.Errorf("unexpected row %+v", r)
-		}
-		commands = append(commands, r.Command)
-	}
-	slices.Sort(commands)
-	if want := []string{"dtctl describe action", "dtctl get actions"}; !slices.Equal(commands, want) {
-		t.Errorf("commands = %v, want %v", commands, want)
 	}
 }

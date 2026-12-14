@@ -9,6 +9,7 @@ import (
 
 	"github.com/Dynatrace/dtctl/pkg/output"
 	"github.com/Dynatrace/dtctl/pkg/resources/appengine"
+	"github.com/Dynatrace/dtctl/pkg/stability"
 	"github.com/Dynatrace/dtctl/pkg/util/format"
 )
 
@@ -23,7 +24,7 @@ func newDescribeActionCmd() *cobra.Command {
 
 Actions are declared in an app's manifest. Every attribute the manifest
 declares for the action is shown, including nested ones such as
-docs.inputSchema.
+tool.inputSchema.
 
 Examples:
   # Describe an action
@@ -57,6 +58,7 @@ Examples:
 			return printer.Print(action)
 		},
 	}
+	stability.Mark(c, stability.Experimental, actionsSince)
 	return c
 }
 

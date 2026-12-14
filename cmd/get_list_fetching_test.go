@@ -37,6 +37,7 @@ var getListsFetchingTheirPage = map[string]string{
 // --page-key page what they fetched. A list that moves to fetching its page
 // moves to the map above.
 var getListsPagedInMemory = map[string]string{
+	"get actions":                        "the API returns a flat list, one response",
 	"get analyzers":                      "dtctl reads only the API's first page",
 	"get anomaly-detectors":              "sorted by title and filtered by --enabled in memory",
 	"get apis":                           "the environment's API index, one response",
