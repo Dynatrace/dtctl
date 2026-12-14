@@ -303,6 +303,54 @@ and `note` says so, because a count over 2h reads exactly like a count over
            "note": "the query names no window, so it read the default last 2h; widen it with fetch ..., from: now()-24h"}
 ```
 
+### Citing a result: `context.citation`
+
+`dtctl query --cite` (experimental) adds what a report needs to cite the
+result, so that a reader can open the same view in Dynatrace instead of taking
+a number on trust:
+
+```bash
+dtctl query 'fetch logs | filter loglevel == "ERROR" | summarize n = count()' \
+  --default-timeframe-start 2026-01-01T08:00:00Z --default-timeframe-end 2026-01-01T10:00:00Z --cite
+```
+
+```json
+"citation": {"as_of": "2026-01-01T10:05:00Z", "pinned": true,
+             "segments": [{"id": "<segment-uid>", "variables": [{"name": "ns", "values": ["shop"]}]}],
+             "url": "https://<environment>/ui/intent/dynatrace.notebooks/view-query-in-modal#..."}
+```
+
+- `url` opens the query read-only in the environment's UI, with the window and
+  the segments applied.
+- `as_of` is when dtctl received the result. A window that ends at that moment
+  is still receiving records, so the same link can show a slightly larger
+  number minutes later; end a cited window a few minutes earlier.
+- `segments` are the filter segments the query ran under, omitted when there
+  were none.
+- `pinned` is true when opening the link later reads the same window. It is
+  false when the query text names a relative or open-ended window
+  (`from:now()-2h`, or a `from:` without a `to:`): that one wins over the
+  window the link carries and is evaluated again. Each command of the query
+  is judged on its own, and a `now()` anywhere else in the text (`filter
+  timestamp > now()-15m`) is not pinned either. Both ends as timestamps in
+  the text, or the window passed by flag, are pinned.
+
+Without `--cite` the envelope carries one suggestion naming the flag (left
+out where a stability floor refuses the flag) and no citation: the link holds the whole query percent-encoded and is several times
+the size of a small result, while most results in an investigation are never
+cited. A link of 2,000 characters or more is still emitted whole, with a
+suggestion to put the query in a notebook, since some tools cut long links. A
+result that was sampled by a default sampling ratio gets a warning, and so
+does a query run with `--timezone` or `--locale`, because the link cannot
+carry them. The UI evaluates a query in the reader's timezone, while dtctl
+uses UTC unless `--timezone` is given: a query whose result depends on the
+timezone (`getHour`, `@d`, `formatTimestamp`, a timestamp without an offset)
+can show a reader something else, so prefer queries that do not. `bin(timestamp, 1d)`
+is not affected. Outside agent mode `--cite` prints a warning and
+changes nothing.
+
+Design: [dev/EVIDENCE_LINKS_DESIGN.md](dev/EVIDENCE_LINKS_DESIGN.md).
+
 ### Result notes: samples and durations
 
 Two suggestions describe what a non-empty result is *not*:

@@ -17,6 +17,7 @@ import (
 
 	"github.com/Dynatrace/dtctl/pkg/exec"
 	"github.com/Dynatrace/dtctl/pkg/output"
+	"github.com/Dynatrace/dtctl/pkg/resources/appengine"
 	"github.com/Dynatrace/dtctl/pkg/resources/resolver"
 	"github.com/Dynatrace/dtctl/pkg/stability"
 	"github.com/Dynatrace/dtctl/pkg/util/template"
@@ -345,6 +346,7 @@ Examples:
 				includeTypes = true
 			}
 			includeContributions, _ := cmd.Flags().GetBool("include-contributions")
+			cite, _ := cmd.Flags().GetBool("cite")
 
 			// Get timeframe options
 			defaultTimeframeStart, _ := cmd.Flags().GetString("default-timeframe-start")
@@ -518,11 +520,27 @@ Examples:
 				Decorate: func(ctx *output.ResponseContext, result *exec.DQLQueryResponse, _ []map[string]interface{}) {
 					named := defaultTimeframeStart != "" || defaultTimeframeEnd != "" || queryNamesWindow(query)
 					ctx.Window = queryWindowContext(result, named)
+					// A floor that refuses --cite hides it: do not advertise a
+					// flag this run would be blocked for using.
+					if !cite && cmd.Flags().Lookup("cite").Hidden {
+						return
+					}
+					run := citedRun{timezone: timezone, locale: locale}
+					// The ratio asked for samples only some queries (a metric
+					// query is exact), so the response decides.
+					if g := result.GetMetadata(); g != nil && g.Sampled {
+						run.samplingRatio = queryLimits.SamplingRatio
+					}
+					decorateCitation(ctx, query, segments, cite, run, appengine.NewIntentHandler(c).GenerateIntentURL)
 				},
 				// The progress bar is a user-facing affordance of the `query`
 				// command only; opt in here (subject to --no-progress) so internal
 				// query callers stay silent by default.
 				ShowProgress: !noProgress,
+			}
+
+			if cite && !agentMode(cmdContext(cmd)) {
+				output.FprintWarning(currentStderr(cmdContext(cmd)), "--cite is ignored outside agent mode (the link is part of the agent envelope; add --agent)")
 			}
 
 			// Handle live mode
@@ -636,6 +654,10 @@ Examples:
 	c.Flags().Bool("compact", false, `omit null values and print columns that hold one value in every row once, under "constant"
 (json/yaml/toon and the agent envelope; also collapses them in a spill summary). Default: on in agent mode`)
 	stability.MarkFlag(c, "compact", stability.Experimental, compactSince)
+	c.Flags().Bool("cite", false, `add context.citation to the agent envelope: when the result was read, the segments
+it ran under, and url, a link that opens this query read-only in the environment's UI
+with the window and the segments applied`)
+	stability.MarkFlag(c, "cite", stability.Experimental, citeSince)
 	c.Flags().String("default-timeframe-start", "", "query timeframe start (ISO-8601/RFC3339, epoch millis or now()-<dur>, e.g. 'now()-30m'; without --default-timeframe-end the window ends now)")
 	c.Flags().String("default-timeframe-end", "", "query timeframe end (ISO-8601/RFC3339, epoch millis or now()-<dur>; needs --default-timeframe-start)")
 	c.Flags().String("locale", "", "query locale (e.g., 'en_US', 'de_DE')")

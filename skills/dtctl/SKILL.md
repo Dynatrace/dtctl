@@ -118,6 +118,10 @@ dtctl inspect --list                                    # lost the path? enumera
 
 It is not a query engine — no filter/SQL/GROUP BY. For aggregates, push the work back into DQL (`… | summarize …`); for complex local analysis, hand the file to your preferred local analytics tooling. An oversized `inspect` window re-spills to a new file rather than flooding context, and refuses files from another context/tenant.
 
+### Reports: cite what you query
+
+When the task ends in a report others will read, run its queries with `--cite` and put `context.citation.url` next to each number, with the value and `context.window`. Link the query the number came from, and end the window a few minutes before now, so the reader who opens the link sees the same number.
+
 ## Log pattern analysis (token-frugal)
 
 For free-text log triage, don't dump raw `content` — extract the taxonomy server-side, then drill:
