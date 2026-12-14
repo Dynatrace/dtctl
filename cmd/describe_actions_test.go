@@ -64,7 +64,7 @@ func TestDescribeActionTable(t *testing.T) {
 			FullName:    "example.connector:create-thing",
 			Extra: map[string]json.RawMessage{
 				"widget": json.RawMessage(`"/actions/create-thing"`),
-				"docs":   json.RawMessage(`{"inputSchema":{"type":"object"}}`),
+				"tool":   json.RawMessage(`{"inputSchema":{"type":"object"}}`),
 			},
 		}
 
@@ -82,7 +82,7 @@ func TestDescribeActionTable(t *testing.T) {
 			"Description:  Creates a thing",
 			"Stateful:     yes",
 			"Approval:     yes",
-			"\ndocs:\n  inputSchema:\n    type: object\n",
+			"\ntool:\n  inputSchema:\n    type: object\n",
 			"\nwidget: /actions/create-thing\n",
 		} {
 			if !strings.Contains(got, want) {

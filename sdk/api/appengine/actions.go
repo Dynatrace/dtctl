@@ -78,7 +78,7 @@ type ListActionsOptions struct {
 
 	// Filter is a platform filter expression on app.id and the action's
 	// fields, nested paths included, e.g.
-	// "not (action.docs.inputSchema is-empty)". It is sent as is; combined
+	// "not (action.tool.inputSchema is-empty)". It is sent as is; combined
 	// with Query, an action must match both.
 	Filter string
 }

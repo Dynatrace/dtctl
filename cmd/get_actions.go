@@ -7,11 +7,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/pkg/resources/appengine"
+	"github.com/Dynatrace/dtctl/pkg/stability"
 )
 
-// actionsDevelopmentFeature is the opt-in key for the action resource: it gates
-// both `get actions` and `describe action`.
-const actionsDevelopmentFeature = "actions"
+// actionsSince is the release that moved the action resource out of the
+// development tier, once the registry's /actions API was released.
+const actionsSince = "0.50.0"
 
 var getActionsCmd = newGetActionsCmd()
 
@@ -50,14 +51,14 @@ Examples:
   dtctl get actions --name 'jira create'
 
   # Filter on action fields, nested ones included
-  dtctl get actions --filter "not (action.docs.inputSchema is-empty)"
+  dtctl get actions --filter "not (action.tool.inputSchema is-empty)"
   dtctl get actions --filter "action.name starts-with 'jira-'"
 
   # Action fields are JSON-typed: quote the value, even for a boolean
   dtctl get actions --filter "action.stateful = 'true'"
 
   # Search and filter together
-  dtctl get actions --name jira --filter "not (action.docs.inputSchema is-empty)"
+  dtctl get actions --name jira --filter "not (action.tool.inputSchema is-empty)"
 
   # Get a specific action
   dtctl get action dynatrace.automations:execute-dql-query
@@ -103,7 +104,8 @@ Examples:
 	}
 	c.Flags().StringVar(&getActionsAppFilter, "app", "", "filter by app ID")
 	c.Flags().StringVar(&getActionsName, "name", "", "search terms, matched against action name, title, description and app id and name")
-	c.Flags().StringVar(&getActionsFilter, "filter", "", "raw AppRegistry filter expression, e.g. \"not (action.docs.inputSchema is-empty)\"")
+	c.Flags().StringVar(&getActionsFilter, "filter", "", "raw AppRegistry filter expression, e.g. \"not (action.tool.inputSchema is-empty)\"")
+	stability.Mark(c, stability.Experimental, actionsSince)
 	return c
 }
 

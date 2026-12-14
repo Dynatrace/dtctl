@@ -411,6 +411,7 @@ Generated reference of the API token scopes each resource requires, grouped by s
 
 | Resource | Scope |
 | --- | --- |
+| action | `app-engine:apps:run` |
 | analyzer | `davis:analyzers:read` |
 | anomaly-detector | `settings:objects:read` |
 | app | `app-engine:apps:run` |

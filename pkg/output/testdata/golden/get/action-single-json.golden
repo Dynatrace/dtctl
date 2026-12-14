@@ -5,17 +5,17 @@
   "description": "Creates a thing",
   "approval": true,
   "fullName": "example.connector:create-thing",
-  "docs": {
+  "expressionValidation": {
+    "owner": {
+      "pattern": "^[A-Za-z0-9-]+$"
+    }
+  },
+  "tool": {
     "inputSchema": {
       "type": "object",
       "required": [
         "owner"
       ]
-    }
-  },
-  "expressionValidation": {
-    "owner": {
-      "pattern": "^[A-Za-z0-9-]+$"
     }
   },
   "widget": "/actions/create-thing"
