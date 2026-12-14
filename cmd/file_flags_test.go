@@ -316,6 +316,7 @@ func TestVFSEnvCallSitesAreKnown(t *testing.T) {
 		"translate_lql_to_dql.go:newTranslateLqlToDqlCmd":      "translate lql-to-dql --file; probed",
 		"invocation.go:newDQLExecutor":                         "the executor's ExecuteFromFile is never called from cmd/",
 		"invocation.go:newFunctionExecutor":                    "exec function --file and --data; probed",
+		"screenshot.go:captureScreenshot":                      "get dashboards --screenshot only writes the image; it reads no user file",
 		"invocation.go:newApplier":                             "apply --write-id writes back to --file",
 	}
 	files, err := filepath.Glob("*.go")

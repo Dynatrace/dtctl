@@ -68,6 +68,7 @@ func TestSubprocessSpawnsConfinedToGateways(t *testing.T) {
 		"exec_forward_unix.go":    "PluginDispatch (only called from tryPluginDispatch)",
 		"exec_forward_windows.go": "PluginDispatch (only called from tryPluginDispatch)",
 		"open_intent.go":          "BrowserOpen (gated in openBrowser)",
+		"screenshot.go":           "HeadlessBrowser (gated in captureScreenshot)",
 	}
 
 	entries, err := os.ReadDir(".")

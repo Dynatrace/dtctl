@@ -22,6 +22,15 @@ type Capabilities struct {
 	Editor bool
 	// BrowserOpen allows `open` to spawn the OS URL handler.
 	BrowserOpen bool
+	// HeadlessBrowser allows `get dashboards --screenshot` to render a
+	// dashboard in a headless Chrome/Chromium and write the image. Without
+	// BrowserURL it starts a locally installed browser.
+	HeadlessBrowser bool
+	// BrowserURL, when set, makes the screenshot attach to the browser at this
+	// DevTools address (ws:// or http://host:port) instead of starting one.
+	// An embedded caller can grant HeadlessBrowser only together with it
+	// (engine.WithHeadlessBrowser), so a service never spawns a browser.
+	BrowserURL string
 	// HostDiskSpill allows large results to spill to a file on the host disk
 	// (`--spill`, `--spill-to`, and the automatic spill in agent mode). The
 	// spilled file and the path returned to the caller are both host state, so
@@ -46,6 +55,7 @@ func AllCapabilities() Capabilities {
 		ApplyHooks:         true,
 		Editor:             true,
 		BrowserOpen:        true,
+		HeadlessBrowser:    true,
 		HostDiskSpill:      true,
 		HostUsageLedger:    true,
 		LongRunningStreams: true,
