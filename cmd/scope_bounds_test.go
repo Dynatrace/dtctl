@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Dynatrace/dtctl/pkg/auth"
+	"github.com/Dynatrace/dtctl/pkg/config"
 )
 
 // localCommands are the runnable commands declared, or inheriting the
@@ -211,6 +212,7 @@ var dqlSites = map[string][]string{
 	"describe_aws.go:printAWSMonitoringConfigStatus":                 {"describe aws monitoring"},
 	"describe_gcp.go:printGCPMonitoringConfigStatus":                 {"describe gcp monitoring"},
 	"describe.go:printAzureMonitoringConfigStatus":                   {"describe azure monitoring"},
+	"featuremanagement_history.go:runFMHistory":                      {"history feature-management project", "history feature-management feature"},
 	"get_snapshots.go:newGetSnapshotsCmd":                            {"get snapshots"},
 	"inventory.go:newInventoryRunner":                                {"inventory", "inventory arrivals"},
 	"query.go:newQueryCmd":                                           {"query"},
@@ -375,14 +377,25 @@ func TestDQLRunnersAreDeclared(t *testing.T) {
 		}
 	}
 	root := newCommandTree(withInvocation(context.Background(), &invocation{concurrent: true})).root
+	// A fresh tree leaves development-tier commands out, so they are looked
+	// up on the singleton with every development feature registered.
+	applyDevelopmentRegistration(map[string]bool{config.DevelopmentAll: true})
+	t.Cleanup(func() { applyDevelopmentRegistration(nil) })
+	find := func(path string) *cobra.Command {
+		for _, r := range []*cobra.Command{root, rootCmd} {
+			if c, _, err := r.Find(strings.Fields(path)); err == nil && commandPathRelative(c, r) == path {
+				return c
+			}
+		}
+		return nil
+	}
 	for site, paths := range dqlSites {
 		if _, ok := found[site]; !ok {
 			t.Errorf("%s no longer builds a DQL executor: remove its entry", site)
 		}
 		for _, path := range paths {
-			c, _, err := root.Find(strings.Fields(path))
-			require.NoError(t, err, path)
-			require.Equal(t, path, commandPathRelative(c, root))
+			c := find(path)
+			require.NotNil(t, c, path)
 			if c.Annotations[annotationScopes] != scopesDQL && c.Annotations[annotationRunsDQL] != "true" {
 				t.Errorf("%s runs DQL; declare it with markScopesDQL or markRunsDQL", path)
 			}

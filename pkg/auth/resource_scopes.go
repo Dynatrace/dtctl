@@ -256,6 +256,68 @@ var ResourceScopes = map[string]AccessScopes{
 	"environment":      platformManagementRead,
 	"license":          platformManagementRead,
 	"license-settings": platformManagementRead,
+
+	// Feature Management (/platform/feature-management/v0.1). Development
+	// tier: these entries feed the catalog and --check-scopes, but login asks
+	// for them only when the feature is opted into (developmentResources).
+	// Keys are group-qualified by the group's canonical name
+	// ("feature-management/project", the same as the objects' kind), since
+	// the leaf names are generic enough to collide with other resources.
+	"feature-management/project": {
+		Read:   []string{"feature-management:projects:read"},
+		Write:  []string{"feature-management:projects:write"},
+		Delete: []string{"feature-management:projects:delete"},
+	},
+	"feature-management/release-stage": {
+		Read:   []string{"feature-management:release-stages:read"},
+		Write:  []string{"feature-management:release-stages:write"},
+		Delete: []string{"feature-management:release-stages:delete"},
+	},
+	"feature-management/feature": {
+		Read:   []string{"feature-management:features:read"},
+		Write:  []string{"feature-management:features:write"},
+		Delete: []string{"feature-management:features:delete"},
+	},
+	// A targeting rule is part of its stage's targeting, so the rule noun
+	// shares the targeting's scopes.
+	"feature-management/feature-targeting":      fmTargetingScopes,
+	"feature-management/feature-targeting-rule": fmTargetingScopes,
+	"feature-management/context-attribute": {
+		Read:   []string{"feature-management:context-attributes:read"},
+		Write:  []string{"feature-management:context-attributes:write"},
+		Delete: []string{"feature-management:context-attributes:delete"},
+	},
+	// Without --stage, get lists every stage's keys, which reads the stages.
+	"feature-management/sdk-key": {
+		Read:   []string{"feature-management:sdk-keys:read", "feature-management:release-stages:read"},
+		Write:  []string{"feature-management:sdk-keys:write"},
+		Delete: []string{"feature-management:sdk-keys:delete"},
+	},
+	// The caller's own overrides: the API requires all three read scopes. It
+	// gates writes by who is signed in, not by a write scope, so they are
+	// written with read scopes too.
+	"feature-management/override": {
+		Read: []string{
+			"feature-management:projects:read",
+			"feature-management:features:read",
+			"feature-management:release-stages:read",
+		},
+		Write: []string{
+			"feature-management:projects:read",
+			"feature-management:features:read",
+			"feature-management:release-stages:read",
+		},
+		Delete: []string{"feature-management:projects:read", "feature-management:features:read"},
+	},
+}
+
+// fmTargetingScopes are the scopes of a feature's per-stage targeting, which
+// its rules share. A rule delete is a targeting update, so delete needs the
+// write scope.
+var fmTargetingScopes = AccessScopes{
+	Read:   []string{"feature-management:release-stage-targetings:read"},
+	Write:  []string{"feature-management:release-stage-targetings:write"},
+	Delete: []string{"feature-management:release-stage-targetings:write"},
 }
 
 // sharing reads the document's metadata for the ownership check, then works
@@ -291,6 +353,9 @@ var CommandScopes = map[string][]string{
 // lookupCommandScopes finds the CommandScopes entry of verb on resource, by
 // the resource's singular or plural name.
 func lookupCommandScopes(verb, resource string) ([]string, bool) {
+	if scopes, ok := developmentCommandScopes[verb+" "+resource]; ok {
+		return scopes, true
+	}
 	if scopes, ok := CommandScopes[verb+" "+resource]; ok {
 		return scopes, true
 	}

@@ -730,7 +730,9 @@ func projectLoginScopes(cfg *config.Config, tokenName string, scopes []string) (
 	}
 	// The most permissive level, clamped: what is left is the binding's.
 	bound = cfg.EffectiveSafetyLevelFor(&config.Context{TokenRef: tokenName, SafetyLevel: config.SafetyLevelDangerouslyUnrestricted})
-	boundScopes := auth.GetScopesForSafetyLevel(bound)
+	// The binding's login set includes the read scopes of the development
+	// features this config opts into, as the login itself requests them.
+	boundScopes := auth.LoginScopes(bound, cfg.EnabledDevelopmentFeatures())
 	for _, s := range scopes {
 		if slices.Contains(boundScopes, s) {
 			kept = append(kept, s)
@@ -1255,7 +1257,9 @@ Non-interactive login (CI/CD):
 			}
 
 			// Detect environment and create appropriate OAuth config with safety level
-			oauthConfig := auth.OAuthConfigFromEnvironmentURLWithSafety(environment, scopeLevel)
+			// Development features this invocation opted into add their own
+			// read scopes; with none enabled this is the safety level's set.
+			oauthConfig := auth.OAuthConfigFromEnvironmentURLForLogin(environment, scopeLevel, cfg.EnabledDevelopmentFeatures())
 			// Only the browser flow requests these scopes; the client
 			// credentials grant sends --scopes or none.
 			var scopesLeftOut []string
