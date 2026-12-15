@@ -3,9 +3,12 @@ package featuremanagement
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	sdkfm "github.com/Dynatrace/dtctl/sdk/api/featuremanagement"
 )
 
 // KindAuditEvent names a Feature Management audit event in the agent envelope.
@@ -180,4 +183,69 @@ func recordString(rec map[string]any, key string) string {
 	default:
 		return fmt.Sprint(v)
 	}
+}
+
+// auditSDKKeyPattern finds an SDK key with its secret,
+// {token}.{platform}_{geo}_{publicRandom}.{secret}, inside any text.
+var auditSDKKeyPattern = regexp.MustCompile(`\bdt0[0-9]\.[A-Za-z0-9_]+\.[A-Za-z0-9_-]+`)
+
+// RedactAuditRecords masks SDK key secrets in raw audit records in place, so
+// history fm never shows more of a key than get fm sdk-keys does.
+// details.entity is the written object as JSON, which for an SDK key write
+// may be the key itself. Members named sdkKey or sdk_key are masked whatever
+// their shape, and any value that looks like a key is masked wherever it is.
+func RedactAuditRecords(records []map[string]any) {
+	for _, rec := range records {
+		for k, v := range rec {
+			rec[k] = redactAuditValue(k, v)
+		}
+	}
+}
+
+func redactAuditValue(name string, v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, e := range t {
+			t[k] = redactAuditValue(k, e)
+		}
+		return t
+	case []any:
+		for i, e := range t {
+			t[i] = redactAuditValue("", e)
+		}
+		return t
+	case string:
+		if isSDKKeyMember(name) {
+			if m := sdkfm.MaskSDKKey(t); m != "" {
+				return m
+			}
+			if t == "" || (strings.Count(t, ".") == 1 && sdkfm.SDKKeyPublicID(t+".x") == t) {
+				return t // a public identifier alone carries no secret
+			}
+			return redactedSDKKey
+		}
+		// A JSON document in a string, such as details.entity.
+		if s := strings.TrimSpace(t); strings.HasPrefix(s, "{") || strings.HasPrefix(s, "[") {
+			var doc any
+			if json.Unmarshal([]byte(s), &doc) == nil {
+				before, _ := json.Marshal(doc)
+				after, err := json.Marshal(redactAuditValue("", doc))
+				if err == nil && string(after) != string(before) {
+					return string(after)
+				}
+			}
+		}
+		return auditSDKKeyPattern.ReplaceAllStringFunc(t, func(k string) string {
+			if m := sdkfm.MaskSDKKey(k); m != "" {
+				return m
+			}
+			return redactedSDKKey
+		})
+	}
+	return v
+}
+
+func isSDKKeyMember(name string) bool {
+	n := strings.ToLower(name)
+	return n == "sdkkey" || n == "sdk_key" || strings.HasSuffix(n, ".sdk_key") || strings.HasSuffix(n, ".sdkkey")
 }

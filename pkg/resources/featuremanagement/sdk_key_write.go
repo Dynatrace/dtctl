@@ -49,11 +49,16 @@ func (h *Handler) DeleteSDKKey(projectKey, releaseStageKeyOrName, sdkKey string)
 		return "", err
 	}
 	want := strings.TrimSpace(sdkKey)
+	if want == "" {
+		return "", fmt.Errorf("no SDK key given; list them with 'dtctl get fm sdk-keys --stage %s'", stage.Key)
+	}
 	id := sdkfm.SDKKeyPublicID(want)
 	if id == "" {
 		id = want // a public identifier alone
 	}
 	for _, k := range keys {
+		// id is never empty here, so a listed key whose shape gives no
+		// public identifier matches only when given whole.
 		if k.SDKKey == want || sdkfm.SDKKeyPublicID(k.SDKKey) == id {
 			masked := sdkfm.MaskSDKKey(k.SDKKey)
 			return masked, h.sdk.DeleteSDKKey(context.Background(), projectKey, stage.Key, k.SDKKey)

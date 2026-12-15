@@ -129,3 +129,56 @@ func TestUpdateReleaseStage_PositionRenumbers(t *testing.T) {
 		t.Errorf("reorder = %s", writes[0])
 	}
 }
+
+// When the stage's own write fails after the others moved to make room,
+// the others are moved back, so a failed update leaves the order as it was.
+func TestUpdateReleaseStage_FailedWriteMovesOthersBack(t *testing.T) {
+	stages := []sdkfm.ReleaseStageDetails{
+		{Key: "a", Name: "A", Type: "PRODUCTION", Version: 1},
+		{Key: "b", Name: "B", Type: "PRODUCTION", Version: 2},
+		{Key: "c", Name: "C", Type: "PRODUCTION", Version: 3},
+	}
+	base := sdkfm.BasePath + "/projects/checkout/release-stages"
+	var writes []string
+	mux := http.NewServeMux()
+	mux.HandleFunc(base, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(sdkfm.ReleaseStageList{Items: stages})
+	})
+	mux.HandleFunc(base+"/", func(w http.ResponseWriter, r *http.Request) {
+		key := strings.TrimPrefix(r.URL.Path, base+"/")
+		if r.Method != http.MethodGet {
+			b, _ := io.ReadAll(r.Body)
+			writes = append(writes, r.Method+" "+key+" "+string(b))
+			if key == "c" {
+				w.WriteHeader(http.StatusConflict)
+				_, _ = w.Write([]byte(`{"error":{"code":409,"message":"version mismatch"}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
+		for _, s := range stages {
+			if s.Key == key {
+				_ = json.NewEncoder(w).Encode(s)
+				return
+			}
+		}
+		w.WriteHeader(http.StatusNotFound)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	c, err := client.NewForTesting(srv.URL, "test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	one, name := 1, "C2"
+	if _, err := NewHandler(c).UpdateReleaseStage("checkout", "c", ReleaseStageChange{Position: &one, Name: &name}, WriteOptions{}); err == nil {
+		t.Fatal("expected the conflict")
+	}
+	if len(writes) != 3 || !strings.HasPrefix(writes[0], "PUT reorder ") || !strings.HasPrefix(writes[1], "PUT c ") || !strings.HasPrefix(writes[2], "PUT reorder ") {
+		t.Fatalf("writes = %v", writes)
+	}
+	if !strings.Contains(writes[2], `{"key":"a","displayOrder":0,"version":1}`) || !strings.Contains(writes[2], `{"key":"b","displayOrder":0,"version":2}`) {
+		t.Errorf("move back = %s", writes[2])
+	}
+}

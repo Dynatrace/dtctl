@@ -295,6 +295,11 @@ func (h *Handler) ApplyFeature(projectKey string, data []byte, opts ApplyOptions
 	if desired, err = withLiveMembers(current, doc); err != nil {
 		return nil, err
 	}
+	// get -o yaml lists variants in display order and the API may return
+	// them in another: compare both in display order, so applying an
+	// unchanged export is no change rather than a write that reorders.
+	sortVariants(current.Variants)
+	sortVariants(desired.Variants)
 	live, body := sdkfm.NewFeatureUpdate(current), sdkfm.NewFeatureUpdate(&desired)
 	d, err := unifiedDiff(live, body, "feature "+key)
 	if err != nil {

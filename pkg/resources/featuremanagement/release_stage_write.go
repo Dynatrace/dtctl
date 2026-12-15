@@ -42,6 +42,9 @@ type ReleaseStageWriteResult struct {
 type stagePlacement struct {
 	displayOrder int
 	moves        []sdkfm.ReleaseStageOrder
+	// undo holds the moved stages' display orders before the move, to put
+	// them back when the write that follows the move fails.
+	undo []sdkfm.ReleaseStageOrder
 }
 
 // The API's displayOrder ranges over 0 to 100.
@@ -115,6 +118,7 @@ func placeStage(stages []ReleaseStage, target ReleaseStage, n int, projectKey st
 			p.displayOrder = i
 		} else if s.DisplayOrder != i {
 			p.moves = append(p.moves, sdkfm.ReleaseStageOrder{Key: s.Key, DisplayOrder: i, Version: s.Version})
+			p.undo = append(p.undo, sdkfm.ReleaseStageOrder{Key: s.Key, DisplayOrder: s.DisplayOrder})
 		}
 	}
 	return p, nil
@@ -135,17 +139,58 @@ func (h *Handler) moveStages(projectKey string, p stagePlacement) ([]string, err
 	return keys, nil
 }
 
+// unmoveStages puts the stages a placement moved back where they were, after
+// the write that followed the move failed with writeErr. The reorder and the
+// write are two requests, so without this a failed write would leave the
+// other stages moved. It reads the stages again for their current versions.
+// It returns writeErr, saying so when the stages could not be put back.
+func (h *Handler) unmoveStages(projectKey string, p stagePlacement, writeErr error) error {
+	if len(p.undo) == 0 {
+		return writeErr
+	}
+	keys := make([]string, len(p.undo))
+	for i, u := range p.undo {
+		keys[i] = u.Key
+	}
+	restore := func() error {
+		stages, err := h.ListReleaseStages(projectKey)
+		if err != nil {
+			return err
+		}
+		version := map[string]int{}
+		for _, s := range stages {
+			version[s.Key] = s.Version
+		}
+		items := make([]sdkfm.ReleaseStageOrder, len(p.undo))
+		for i, u := range p.undo {
+			v, ok := version[u.Key]
+			if !ok {
+				return fmt.Errorf("release stage %s no longer exists", u.Key)
+			}
+			items[i] = sdkfm.ReleaseStageOrder{Key: u.Key, DisplayOrder: u.DisplayOrder, Version: v}
+		}
+		_, err = h.sdk.ReorderReleaseStages(context.Background(), projectKey, sdkfm.ReleaseStageReorder{Items: items})
+		return err
+	}
+	if err := restore(); err != nil {
+		return fmt.Errorf("%w; release stages %s of project %s were already moved to make room and could not be moved back (%v): check the order with 'dtctl get fm release-stages -o wide'",
+			writeErr, strings.Join(keys, ", "), projectKey, err)
+	}
+	return writeErr
+}
+
 // CreateReleaseStage creates a release stage. position, when not zero, puts
 // it there among the stages of its type, counting from 1, and takes
 // precedence over body.DisplayOrder.
 func (h *Handler) CreateReleaseStage(projectKey string, body ReleaseStageCreate, position int) (*ReleaseStageWriteResult, error) {
 	var moved []string
+	var p stagePlacement
 	if position > 0 {
 		stages, err := h.ListReleaseStages(projectKey)
 		if err != nil {
 			return nil, err
 		}
-		p, err := placeStage(stages, ReleaseStage{Key: body.Key, Name: body.Name, Type: body.Type}, position, projectKey)
+		p, err = placeStage(stages, ReleaseStage{Key: body.Key, Name: body.Name, Type: body.Type}, position, projectKey)
 		if err != nil {
 			return nil, err
 		}
@@ -156,7 +201,7 @@ func (h *Handler) CreateReleaseStage(projectKey string, body ReleaseStageCreate,
 	}
 	d, err := h.sdk.CreateReleaseStage(context.Background(), projectKey, body)
 	if err != nil {
-		return nil, err
+		return nil, h.unmoveStages(projectKey, p, err)
 	}
 	r := fromSDKReleaseStage(d)
 	r.OrderDisplay = position
@@ -233,7 +278,7 @@ func (h *Handler) UpdateReleaseStage(projectKey, keyOrName string, c ReleaseStag
 	}
 	updated, err := h.sdk.UpdateReleaseStage(context.Background(), projectKey, d.Key, body, opts.version(d.Version))
 	if err != nil {
-		return nil, opts.conflict(err, fmt.Sprintf("release stage %q", d.Key), d.Version)
+		return nil, h.unmoveStages(projectKey, placement, opts.conflict(err, fmt.Sprintf("release stage %q", d.Key), d.Version))
 	}
 	s := fromSDKReleaseStage(updated)
 	if c.Position != nil {

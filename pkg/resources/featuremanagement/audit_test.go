@@ -1,6 +1,8 @@
 package featuremanagement
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -127,5 +129,36 @@ func TestAuditEventFromRecord(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			require.Equal(t, tt.want, AuditEventFromRecord(tt.rec))
 		})
+	}
+}
+
+// Raw audit events never carry an SDK key's secret out: not in
+// details.entity, not in details.sdk_key, not in free text.
+func TestRedactAuditRecords(t *testing.T) {
+	full := "dt01.server_us_AbCd123456." + testSDKKeySecret
+	rec := map[string]any{
+		"event.type":      "CREATE_SDK_KEY",
+		"details.sdk_key": full,
+		"details.entity":  `{"sdkKey":"` + full + `","type":"server","version":1}`,
+		"details.note":    "rotated " + full + " today",
+		"details.other":   map[string]any{"sdkKey": "weird-" + testSDKKeySecret},
+	}
+	pub := map[string]any{"details.sdk_key": "dt01.server_us_AbCd123456"}
+	RedactAuditRecords([]map[string]any{rec, pub})
+
+	b, _ := json.Marshal(rec)
+	if strings.Contains(string(b), testSDKKeySecret) {
+		t.Fatalf("secret left in %s", b)
+	}
+	masked := "dt01.server_us_AbCd123456.********"
+	if rec["details.sdk_key"] != masked || !strings.Contains(rec["details.entity"].(string), masked) ||
+		rec["details.note"] != "rotated "+masked+" today" {
+		t.Errorf("redacted = %s", b)
+	}
+	if AuditEventFromRecord(rec).Version != "1" {
+		t.Errorf("version lost: %+v", AuditEventFromRecord(rec))
+	}
+	if pub["details.sdk_key"] != "dt01.server_us_AbCd123456" {
+		t.Errorf("public identifier changed: %v", pub)
 	}
 }

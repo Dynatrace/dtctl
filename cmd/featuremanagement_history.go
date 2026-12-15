@@ -196,6 +196,8 @@ func runFMHistory(cmd *cobra.Command, feature string, opts *fmHistoryOptions) er
 		return err
 	}
 	records := exec.ExtractQueryRecords(result)
+	// -o json|yaml prints the raw events: mask SDK key secrets first.
+	featuremanagement.RedactAuditRecords(records)
 	truncated := q.Limit > 0 && len(records) >= q.Limit
 
 	if ap := enrichAgent(printer, "history", featuremanagement.KindAuditEvent); ap != nil {

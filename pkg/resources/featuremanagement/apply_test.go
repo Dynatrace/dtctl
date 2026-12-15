@@ -88,6 +88,13 @@ func TestApplyFeature(t *testing.T) {
 	if res, err = h.ApplyFeature("checkout", []byte(same), ApplyOptions{}); err != nil || res.Action != ApplyUnchanged || len(fa.writes) != 0 {
 		t.Errorf("unchanged: %+v, %v, %v", res, err, fa.writes)
 	}
+	// Variants listed in another order than the live feature's, with the
+	// same display orders, are no change either.
+	swapped := strings.Replace(same, "[{key: off, name: Off, displayOrder: 0}, {key: on, name: On, displayOrder: 1}]",
+		"[{key: on, name: On, displayOrder: 1}, {key: off, name: Off, displayOrder: 0}]", 1)
+	if res, err = h.ApplyFeature("checkout", []byte(swapped), ApplyOptions{}); err != nil || res.Action != ApplyUnchanged || len(fa.writes) != 0 {
+		t.Errorf("reordered variants: %+v, %v, %v", res, err, fa.writes)
+	}
 
 	// A flag missing a variant's value is refused before anything is sent.
 	partial := strings.Replace(file, "{off: false, on: true}", "{on: true}", 1)
