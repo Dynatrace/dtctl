@@ -136,7 +136,8 @@ func (h *Handler) CreateTargetingRule(projectKey, featureKeyOrName, stage string
 		}
 		out := append([]TargetingRule{}, rules[:at]...)
 		out = append(out, rule)
-		ft.Targeting.Rules = append(out, rules[at:]...)
+		out = append(out, rules[at:]...)
+		ft.Targeting.Rules = out
 		return at, "", nil
 	})
 }
@@ -177,7 +178,8 @@ func (h *Handler) UpdateTargetingRule(projectKey, featureKeyOrName, stage string
 			rest := append(append([]TargetingRule{}, rules[:i]...), rules[i+1:]...)
 			out := append([]TargetingRule{}, rest[:target]...)
 			out = append(out, moved)
-			ft.Targeting.Rules = append(out, rest[target:]...)
+			out = append(out, rest[target:]...)
+			ft.Targeting.Rules = out
 			return target, "", nil
 		}
 		return i, "", nil
