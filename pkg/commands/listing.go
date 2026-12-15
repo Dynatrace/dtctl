@@ -182,6 +182,11 @@ var ResourceAliases = map[string]string{
 	"fn":   "functions",
 	"func": "functions",
 	"ad":   "anomaly-detectors",
+	"seg":  "segments",
+	"doc":  "documents",
+
+	"service-level-objective":  "slos",
+	"service-level-objectives": "slos",
 }
 
 // hiddenCommands are commands excluded from the listing (internal, utility).

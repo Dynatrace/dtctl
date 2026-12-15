@@ -1,0 +1,37 @@
+requires a resource type
+
+Available resources:
+  analyzer (analyzers)
+  anomaly-detector (ad)
+  api (apis)
+  app (apps)
+  aws
+  azure
+  breakpoint (breakpoints)
+  bucket (bkt)
+  dashboard (dash)
+  document (doc)
+  edgeconnect (ec)
+  environment (env)
+  extension (ext)
+  extension-config (ext-config)
+  function (fn)
+  gcp
+  group (groups)
+  hub-extension
+  intent
+  license
+  lookup (lookups)
+  notebook (nb)
+  scheduling-rule (sr)
+  segment (seg)
+  settings (setting)
+  settings-schema (schema)
+  slo (slos)
+  trash (deleted)
+  user (users)
+  workflow (wf)
+  workflow-execution (wfe)
+
+Usage:
+  dtctl describe <resource> [id] [flags]

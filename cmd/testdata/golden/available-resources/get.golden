@@ -1,0 +1,46 @@
+requires a resource type
+
+Available resources:
+  analyzers (analyzer)
+  anomaly-detectors (ad)
+  apis (api)
+  apps (app)
+  aws
+  azure
+  breakpoints
+  buckets (bkt)
+  copilot-skills (copilot-skill)
+  dashboards (dash)
+  documents (doc)
+  edgeconnects (edgeconnect)
+  environment (env)
+  extension-configs (extension-config)
+  extensions (extension)
+  functions (function)
+  gcp
+  groups (group)
+  hub-extension-releases (hub-extension-release)
+  hub-extensions (hub-extension)
+  intents (intent)
+  license
+  license-settings (license-setting)
+  lookups (lookup)
+  notebooks (nb)
+  notifications (notification)
+  runtime-type-definitions (runtime-type-definition)
+  scheduling-rules (scheduling-rule)
+  sdk-versions (sdk-version)
+  segments (seg)
+  settings (setting)
+  settings-schemas (settings-schema)
+  slo-templates (slo-template)
+  slos (slo)
+  snapshots
+  trash (deleted)
+  users (user)
+  workflow-execution-task-result
+  workflow-executions (workflow-execution)
+  workflows (wf)
+
+Usage:
+  dtctl get <resource> [id] [flags]

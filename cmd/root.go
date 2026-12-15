@@ -1784,6 +1784,11 @@ func requireSubcommand(cmd *cobra.Command, args []string) error {
 	suggestion := suggest.FindClosest(args[0], subcommands)
 
 	if suggestion != nil {
+		// The closest spelling may be an alias (`dashboards` for `describe
+		// dashbords`); suggest the command's own name, which always runs.
+		if sub, _, err := cmd.Find([]string{suggestion.Value}); err == nil && sub != cmd {
+			suggestion.Value = sub.Name()
+		}
 		corrected := append([]string{cmd.CommandPath(), suggestion.Value}, quoteCommandArgs(args[1:])...)
 		return &suggest.CommandError{
 			Command:    args[0],

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/spf13/cobra"
 )
@@ -28,6 +29,9 @@ type resourceAliasSet struct {
 // withResourceAliases, so `create dashboard` and `describe dashboard` cannot
 // drift apart again.
 //
+// The catalog's commands.ResourceAliases must name every abbreviation and long
+// spelling here, so `dtctl commands <alias>` finds what the alias runs.
+//
 // These are stable commands: an alias may be added here, never removed or
 // renamed. Each one must still pass the 1.0 alias rule
 // (test/stability/alias_names_test.go): a shortening or a singular/plural
@@ -47,7 +51,7 @@ var resourceAliasTable = map[string]resourceAliasSet{
 }
 
 // resourceAliases returns the aliases of the command called name for
-// resource: its other forms, the abbreviations, and the long spelling in the
+// resource: the abbreviations, its other forms, and the long spelling in the
 // command's own number.
 func resourceAliases(resource, name string) []string {
 	set, ok := resourceAliasTable[resource]
@@ -63,13 +67,15 @@ func resourceAliases(resource, name string) []string {
 	if own < 0 {
 		panic(fmt.Sprintf("resourceAliases: command %q is not a form of %q", name, resource))
 	}
-	var aliases []string
+	// The abbreviations come first: requireSubcommand's "Available resources"
+	// hint shows a command's first alias, and the shortcut is the one worth
+	// showing there (`dashboard (dash)`, not `dashboard (dashboards)`).
+	aliases := slices.Clone(set.short)
 	for _, f := range set.forms {
 		if f != name {
 			aliases = append(aliases, f)
 		}
 	}
-	aliases = append(aliases, set.short...)
 	if set.long != "" {
 		if own == 0 {
 			aliases = append(aliases, set.long)

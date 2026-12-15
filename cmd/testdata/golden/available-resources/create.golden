@@ -1,0 +1,23 @@
+requires a resource type
+
+Available resources:
+  anomaly-detector (ad)
+  aws
+  azure
+  breakpoint (breakpoints)
+  bucket (bkt)
+  dashboard (dash)
+  document (doc)
+  edgeconnect (ec)
+  extension (ext)
+  gcp
+  lookup (lkup)
+  notebook (nb)
+  scheduling-rule (scheduling-rules)
+  segment (seg)
+  settings (setting)
+  slo (slos)
+  workflow (wf)
+
+Usage:
+  dtctl create <resource> [id] [flags]
