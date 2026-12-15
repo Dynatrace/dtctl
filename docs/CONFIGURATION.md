@@ -157,6 +157,32 @@ DT_API_TOKEN=dt0s16.XXXXXXXX.YYYYYYYY
 Allow `*.dynatrace.com` in the network settings. `install.sh` does not work here:
 its GitHub API lookup hits the sandbox's shared rate limit (HTTP 403).
 
+### Claude Code sandbox on macOS
+
+With `/sandbox` enabled, a dtctl run by Claude Code can fail at the keychain or at the TLS handshake (`dtctl doctor` shows it). The macOS sandbox blocks two things dtctl needs:
+
+- Reading and rotating the saved OAuth token, which lives in the macOS Keychain.
+- Certificate verification for TLS connections, which goes through the system trust service.
+
+Allow both in the sandbox settings, along with your environment's domains:
+
+```json
+{
+  "sandbox": {
+    "network": {
+      "allowedDomains": ["*.apps.dynatrace.com", "token.dynatrace.com"],
+      "allowMachLookup": ["com.apple.trustd.agent", "com.apple.SecurityServer"]
+    }
+  }
+}
+```
+
+Also allow read and write access to `~/Library/Keychains`. Adjust the domains to match your environment URL.
+
+Adding `dtctl` to `excludedCommands` does not replace this. The command runs outside the sandbox, but the system helpers that the Go runtime starts for certificate and keychain access are sandboxed again, so the settings above are still needed.
+
+If you would rather not open the Keychain to the sandbox, store a `${DT_API_TOKEN}` reference instead of an OAuth login, as in the [cloud agent sandbox setup](#cloud-agent-sandboxes-claude-code-on-the-web): dtctl then resolves the token from the environment at runtime.
+
 ## Multiple Environments
 
 ### Create Contexts
