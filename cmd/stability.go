@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -787,8 +788,45 @@ func developmentHint(errStr string, signpost bool) error {
 		return nil
 	}
 	feature, ok := stability.DefaultRegistry().FeatureForCommand(name)
-	if !ok {
-		return nil
+	if ok {
+		return &DevelopmentError{Command: name, Feature: feature}
 	}
-	return &DevelopmentError{Command: name, Feature: feature}
+	// A development group nested under a verb, typed as a command of its own
+	// (`dtctl feature-management`, `dtctl fm`): name it under its first verb.
+	for _, dc := range developmentCommands {
+		if dc.cmd.Name() == name || slices.Contains(dc.cmd.Aliases, name) {
+			return &DevelopmentError{Command: strings.TrimSpace(commandPathRelative(dc.parent, rootCmd) + " " + dc.cmd.Name()), Feature: dc.feature}
+		}
+	}
+	return nil
+}
+
+// developmentResourceError is a group's unknown-resource error for a name a
+// disabled development command has (`dtctl get fm` without the opt-in). Like
+// developmentHint, it explains itself only to a caller who earned it:
+// classifyCommandLineError returns dev or err by the same signposting rule.
+type developmentResourceError struct {
+	err error
+	dev *DevelopmentError
+}
+
+func (e *developmentResourceError) Error() string { return e.err.Error() }
+
+func (e *developmentResourceError) Unwrap() error { return e.err }
+
+// disabledDevelopmentChild returns the DevelopmentError for name when it
+// names a development command declared under parent that this invocation did
+// not attach, or nil. Parents compare by path, so a tree of its own matches
+// the singleton's declarations.
+func disabledDevelopmentChild(parent *cobra.Command, name string) *DevelopmentError {
+	for _, dc := range developmentCommands {
+		if dc.parent.CommandPath() != parent.CommandPath() || (dc.cmd.Name() != name && !slices.Contains(dc.cmd.Aliases, name)) {
+			continue
+		}
+		if hasSubcommand(parent, dc.cmd) {
+			return nil
+		}
+		return &DevelopmentError{Command: strings.TrimSpace(commandPathRelative(parent, parent.Root()) + " " + dc.cmd.Name()), Feature: dc.feature}
+	}
+	return nil
 }
