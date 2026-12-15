@@ -713,7 +713,7 @@ func checkExplicitResource(resourceType ResourceType, data []byte, isArray bool,
 			if !isArray && opts.OverrideID != "" {
 				continue
 			}
-			if name, _ := rawField(doc, "bucketName"); name == nil || name == "" {
+			if bucketNameOf(item) == "" {
 				return fmt.Errorf("%sbucketName is required: it names the bucket to create or update", where)
 			}
 		case ResourceDocument:
@@ -1234,7 +1234,7 @@ func (a *Applier) dryRun(resourceType ResourceType, data []byte, det detected, o
 		case ResourceSegment:
 			return a.dryRunSegment(doc)
 		case ResourceBucket:
-			return a.dryRunBucket(doc)
+			return a.dryRunBucket(data)
 		}
 	}
 

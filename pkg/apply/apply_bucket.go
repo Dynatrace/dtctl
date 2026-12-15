@@ -70,11 +70,20 @@ func (a *Applier) applyBucket(data []byte, opts ApplyOptions) (ApplyResult, erro
 	}, nil
 }
 
+// bucketNameOf reads the bucket name the way applyBucket does: by decoding
+// into the bucket struct, whose field matches "bucketName" in any case.
+func bucketNameOf(data []byte) string {
+	var b bucket.BucketCreate
+	if err := json.Unmarshal(data, &b); err != nil {
+		return ""
+	}
+	return b.BucketName
+}
+
 // dryRunBucket resolves create vs update as applyBucket does: by the
 // bucketName, looked up on the server.
-func (a *Applier) dryRunBucket(doc map[string]interface{}) (ApplyResult, error) {
-	v, _ := rawField(doc, "bucketName")
-	name, _ := v.(string)
+func (a *Applier) dryRunBucket(data []byte) (ApplyResult, error) {
+	name := bucketNameOf(data)
 	result := &DryRunResult{ApplyResultBase: ApplyResultBase{Action: ActionCreated, ResourceType: string(ResourceBucket), Name: name}}
 	if _, err := bucket.NewHandler(a.client).Get(name); err != nil {
 		if lookupErr := lookupError("bucket", name, err); lookupErr != nil {

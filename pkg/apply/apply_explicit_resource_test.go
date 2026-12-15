@@ -542,6 +542,7 @@ func TestApply_ExplicitResource_DryRunMatchesRealRunForSegmentAndBucket(t *testi
 		{"segment no uid", ResourceSegment, `{"name":"S","includes":[]}`, "", ActionCreated},
 		{"bucket existing", ResourceBucket, `{"bucketName":"existing_bucket","table":"logs","retentionDays":35}`, "", ActionUpdated},
 		{"bucket --id existing", ResourceBucket, `{"table":"logs","retentionDays":35}`, "existing_bucket", ActionUpdated},
+		{"bucket BucketName existing", ResourceBucket, `{"BucketName":"existing_bucket","table":"logs","retentionDays":35}`, "", ActionUpdated},
 		{"bucket missing", ResourceBucket, `{"bucketName":"new_bucket","table":"logs","retentionDays":35}`, "", ActionCreated},
 	}
 	for _, tc := range cases {
