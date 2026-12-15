@@ -14,6 +14,7 @@ import (
 
 	"github.com/Dynatrace/dtctl/pkg/auth"
 	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/pkg/exec"
 )
 
 // fmAuditRecords is a synthetic query result: one targeting update and one
@@ -141,4 +142,37 @@ func TestFMHistory_Scopes(t *testing.T) {
 		got := auth.ScopesForCommand("history", fmGroupName+"/"+leaf, auth.AccessRead)
 		require.Equal(t, []string{"storage:buckets:read", "storage:system:read"}, slices.Sorted(slices.Values(got)), leaf)
 	}
+}
+
+// --limit is passed on as the result cap, so a limit above Grail's default
+// cap is not cut back to it; --limit 0 leaves the server default.
+func TestFMHistory_LimitIsTheResultCap(t *testing.T) {
+	for _, tc := range []struct {
+		limit string
+		want  any
+	}{{"5000", float64(5000)}, {"0", nil}} {
+		var maxRecords any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			maxRecords = req["maxResultRecords"]
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"state":"SUCCEEDED","result":{"records":[]}}`))
+		}))
+		t.Cleanup(srv.Close)
+		_, err := runFMHistoryCmd(t, srv, "json", "project", "--limit", tc.limit)
+		require.NoError(t, err)
+		require.Equal(t, tc.want, maxRecords, "--limit %s", tc.limit)
+	}
+}
+
+func TestFMHistoryPartialWarning(t *testing.T) {
+	withNotice := func(n exec.QueryNotification) *exec.DQLQueryResponse {
+		return &exec.DQLQueryResponse{Metadata: &exec.DQLMetadata{Grail: &exec.GrailMetadata{Notifications: []exec.QueryNotification{n}}}}
+	}
+	require.Empty(t, fmHistoryPartialWarning(nil))
+	require.Empty(t, fmHistoryPartialWarning(&exec.DQLQueryResponse{}))
+	require.Contains(t, fmHistoryPartialWarning(withNotice(exec.QueryNotification{Severity: "WARNING", NotificationType: "RESULT_LIMIT_RECORDS"})), "--limit <n>")
+	require.Contains(t, fmHistoryPartialWarning(withNotice(exec.QueryNotification{Severity: "WARNING", NotificationType: "SCAN_LIMIT_GBYTES"})), "stopped early")
+	require.Empty(t, fmHistoryPartialWarning(withNotice(exec.QueryNotification{Severity: "INFO", NotificationType: "SAMPLING_APPLIED"})))
 }

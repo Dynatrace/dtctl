@@ -191,7 +191,13 @@ func runFMHistory(cmd *cobra.Command, feature string, opts *fmHistoryOptions) er
 	dql := q.DQL()
 	refine := "dtctl query " + quoteCommandArg(dql)
 
-	result, err := newDQLExecutorFromConfig(ctx, cfg, c).ExecuteQueryWithContext(ctx, dql, exec.DQLExecuteOptions{})
+	// Grail caps a result at its default record count unless asked for
+	// more, so a --limit above that cap is passed on as the result cap too.
+	var execOpts exec.DQLExecuteOptions
+	if q.Limit > 0 {
+		execOpts.MaxResultRecords = int64(q.Limit)
+	}
+	result, err := newDQLExecutorFromConfig(ctx, cfg, c).ExecuteQueryWithContext(ctx, dql, execOpts)
 	if err != nil {
 		return err
 	}
@@ -199,11 +205,20 @@ func runFMHistory(cmd *cobra.Command, feature string, opts *fmHistoryOptions) er
 	// -o json|yaml prints the raw events: mask SDK key secrets first.
 	featuremanagement.RedactAuditRecords(records)
 	truncated := q.Limit > 0 && len(records) >= q.Limit
+	// A cut the query itself reports (the result cap with --limit 0, a scan
+	// limit, a timeout): without it the trail would look complete.
+	partial := ""
+	if !truncated {
+		partial = fmHistoryPartialWarning(result)
+	}
 
 	if ap := enrichAgent(printer, "history", featuremanagement.KindAuditEvent); ap != nil {
 		suggestions := []string{"Run " + refine + " to filter or aggregate the events further"}
 		if truncated {
 			suggestions = append(suggestions, fmt.Sprintf("Showing the newest %d events; raise --limit or narrow --since/--until for older ones", q.Limit))
+		}
+		if partial != "" {
+			suggestions = append(suggestions, partial)
 		}
 		if len(records) == 0 {
 			suggestions = append(suggestions, "No events: widen --since; audit events appear a few seconds after a write")
@@ -245,7 +260,29 @@ func runFMHistory(cmd *cobra.Command, feature string, opts *fmHistoryOptions) er
 		if truncated {
 			output.FprintWarning(stderr, "Showing the newest %d events; raise --limit or narrow --since/--until for older ones.", q.Limit)
 		}
+		if partial != "" {
+			output.FprintWarning(stderr, "%s.", partial)
+		}
 		fmt.Fprintln(stderr, "Query: "+refine)
 	}
 	return nil
+}
+
+// fmHistoryPartialWarning says why the audit query's result is incomplete,
+// or returns "" when it is complete.
+func fmHistoryPartialWarning(result *exec.DQLQueryResponse) string {
+	if result == nil {
+		return ""
+	}
+	for _, n := range result.GetNotifications() {
+		switch exec.PartialCause(n) {
+		case exec.PartialResultLimit:
+			return "The result was cut at the query's record cap, so older events are missing; pass --limit <n> for more, or narrow --since/--until"
+		case "":
+			continue
+		default:
+			return "The audit query stopped early, so events may be missing; narrow --since/--until"
+		}
+	}
+	return ""
 }
