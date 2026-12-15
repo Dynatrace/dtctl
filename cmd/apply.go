@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"io"
 
@@ -208,7 +209,7 @@ resources in sync with their file definitions.
 			// A Feature Management export belongs to 'apply fm': refuse it
 			// before loading the config, so the error names the command.
 			if err := apply.DetectFeatureManagementFile(fileData, file); err != nil {
-				return &invalidInputError{err: err}
+				return fmFileRefusal(cmd, err)
 			}
 
 			// Parse template variables
@@ -423,4 +424,16 @@ func applyHooksFor(cmd *cobra.Command, cfg *config.Config, noHooks bool) (applyH
 		return applyHooks{}, &CapabilityError{Feature: "apply hooks"}
 	}
 	return h, nil
+}
+
+// fmFileRefusal is untyped apply's answer to a Feature Management file. With
+// the opt-in it names the typed command; without it 'apply fm' does not
+// exist, so it refuses the file without pointing at a command this build
+// hides.
+func fmFileRefusal(applyGroup *cobra.Command, err error) error {
+	var fmErr *apply.FeatureManagementFileError
+	if errors.As(err, &fmErr) && disabledDevelopmentChild(applyGroup, fmGroupName) != nil {
+		return &invalidInputError{err: fmt.Errorf("unsupported resource kind %q: dtctl apply cannot apply this file", fmErr.Kind)}
+	}
+	return &invalidInputError{err: err}
 }

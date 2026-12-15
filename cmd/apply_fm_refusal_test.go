@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/Dynatrace/dtctl/pkg/apply"
+	"github.com/Dynatrace/dtctl/pkg/config"
 	"github.com/Dynatrace/dtctl/pkg/suggest"
 )
 
@@ -67,4 +69,20 @@ func TestApply_RefusesFeatureManagementFiles(t *testing.T) {
 
 	require.ErrorContains(t, run("bogus", "-f", feature), `unknown resource type "bogus"`)
 	require.Zero(t, requests.Load(), "a refused file must not reach the API")
+}
+
+// Without the opt-in 'apply fm' does not exist, so the refusal names no
+// command; with it, it names the typed apply.
+func TestApply_FMFileRefusalFollowsTheOptIn(t *testing.T) {
+	fileErr := &apply.FeatureManagementFileError{Kind: "feature-management/feature", File: "f.yaml"}
+	t.Cleanup(func() { applyDevelopmentRegistration(nil) })
+
+	applyDevelopmentRegistration(nil)
+	err := fmFileRefusal(applyCmd, fileErr)
+	require.EqualError(t, err, `unsupported resource kind "feature-management/feature": dtctl apply cannot apply this file`)
+	var invalid *invalidInputError
+	require.True(t, errors.As(err, &invalid))
+
+	applyDevelopmentRegistration(map[string]bool{config.DevelopmentAll: true})
+	require.ErrorContains(t, fmFileRefusal(applyCmd, fileErr), "apply it with: dtctl apply fm feature -f f.yaml")
 }
