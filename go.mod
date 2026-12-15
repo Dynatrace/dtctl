@@ -1,6 +1,6 @@
 module github.com/Dynatrace/dtctl
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/Dynatrace/dtctl/sdk v0.49.0 // x-release-please-version
@@ -20,7 +20,7 @@ require (
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.47.0
 	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
