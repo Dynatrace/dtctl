@@ -85,13 +85,13 @@ func TestParseFlagValueAndDefaults(t *testing.T) {
 }
 
 func TestParseNumber(t *testing.T) {
-	for raw, want := range map[string]string{
-		"2.5": "2.5", " 10 ": "10", "1e3": "1e3", "1.50": "1.50", "-0.25": "-0.25",
-		"+5": "5", ".5": "0.5", "9007199254740991": "9007199254740991", "-9007199254740991": "-9007199254740991",
+	for _, tt := range []struct{ raw, want string }{
+		{"2.5", "2.5"}, {" 10 ", "10"}, {"1e3", "1e3"}, {"1.50", "1.50"}, {"-0.25", "-0.25"},
+		{"+5", "5"}, {".5", "0.5"}, {"9007199254740991", "9007199254740991"}, {"-9007199254740991", "-9007199254740991"},
 	} {
-		got, err := ParseNumber(raw)
-		if err != nil || string(got) != want {
-			t.Errorf("ParseNumber(%q) = %q, %v; want %q", raw, got, err, want)
+		got, err := ParseNumber(tt.raw)
+		if err != nil || string(got) != tt.want {
+			t.Errorf("ParseNumber(%q) = %q, %v; want %q", tt.raw, got, err, tt.want)
 		}
 	}
 	for raw, wantErr := range map[string]string{
