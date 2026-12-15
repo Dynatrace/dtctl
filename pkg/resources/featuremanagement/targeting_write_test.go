@@ -30,6 +30,11 @@ func TestParseTimeSpec(t *testing.T) {
 		{in: "+1mo", want: "2026-12-24T21:00:00Z"},
 		{in: "+1y", want: "2027-11-24T21:00:00Z"},
 		{in: "+1x", wantErr: "invalid time"},
+		{in: "+100y", want: "2126-11-24T21:00:00Z"},
+		{in: "+101y", wantErr: "more than 100 years"},
+		{in: "+1201mo", wantErr: "more than 100 years"},
+		{in: "+9999999999999w", wantErr: "more than 100 years"},
+		{in: "+106752d", wantErr: "more than 100 years"},
 		{in: "2026-12-01T09:00Z", want: "2026-12-01T09:00:00Z"},
 		{in: "2026-12-01T10:00+01:00", want: "2026-12-01T09:00:00Z"},
 		{in: "2026-12-01T09:00:30Z", want: "2026-12-01T09:00:30Z"},
@@ -48,6 +53,29 @@ func TestParseTimeSpec(t *testing.T) {
 		}
 		if err != nil || got.Format(time.RFC3339) != tt.want {
 			t.Errorf("ParseTimeSpec(%q) = %v, %v; want %s", tt.in, got, err, tt.want)
+		}
+	}
+}
+
+// A month offset keeps the day of the month, or takes the last day of a
+// shorter month instead of running into the next one.
+func TestParseTimeSpecCalendarClamp(t *testing.T) {
+	tests := []struct {
+		now      time.Time
+		in, want string
+	}{
+		{time.Date(2026, 1, 31, 10, 0, 0, 0, time.UTC), "+1mo", "2026-02-28T10:00:00Z"},
+		{time.Date(2028, 1, 31, 10, 0, 0, 0, time.UTC), "+1mo", "2028-02-29T10:00:00Z"},
+		{time.Date(2026, 3, 31, 10, 0, 0, 0, time.UTC), "+1mo", "2026-04-30T10:00:00Z"},
+		{time.Date(2026, 1, 31, 10, 0, 0, 0, time.UTC), "+2mo", "2026-03-31T10:00:00Z"},
+		{time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC), "+3mo", "2027-02-28T10:00:00Z"},
+		{time.Date(2028, 2, 29, 10, 0, 0, 0, time.UTC), "+1y", "2029-02-28T10:00:00Z"},
+		{time.Date(2028, 2, 29, 10, 0, 0, 0, time.UTC), "+4y", "2032-02-29T10:00:00Z"},
+	}
+	for _, tt := range tests {
+		got, err := ParseTimeSpec(tt.in, tt.now)
+		if err != nil || got.Format(time.RFC3339) != tt.want {
+			t.Errorf("ParseTimeSpec(%q) at %s = %v, %v; want %s", tt.in, tt.now.Format(time.RFC3339), got, err, tt.want)
 		}
 	}
 }
@@ -115,6 +143,7 @@ func TestFormatConditionRoundTrips(t *testing.T) {
 	for _, values := range [][]any{
 		{"plain", "two words"},
 		{"Paris, TX", `say "hi"`, ` padded `, "", `back\slash`},
+		{"\u00a0x", "x\v", "\u2003pad"},
 	} {
 		c := TargetingCondition{ValueType: "STRING", ContextKey: "city", Operator: "IS", Values: values}
 		text := FormatCondition(c)

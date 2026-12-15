@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	sdkfm "github.com/Dynatrace/dtctl/sdk/api/featuremanagement"
 )
@@ -298,7 +299,9 @@ func andInValueError(s string) error {
 // back: bare when it can be, quoted when it is empty, holds a comma, a quote
 // or whitespace, so "us and ca" shows as one value and reads back as one.
 func QuoteConditionValue(v string) string {
-	if v != "" && !strings.ContainsAny(v, ",\" \t\n\r") {
+	// Any Unicode space counts, not just ASCII: a bare value is trimmed with
+	// strings.TrimSpace on the way back in, which strips NBSP and friends.
+	if v != "" && !strings.ContainsAny(v, ",\"") && !strings.ContainsFunc(v, unicode.IsSpace) {
 		return v
 	}
 	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`)
@@ -421,6 +424,26 @@ var timestampLayouts = []string{"2006-01-02T15:04Z07:00", time.RFC3339, time.RFC
 // zonelessLayouts are recognized only to explain that a zone is required.
 var zonelessLayouts = []string{"2006-01-02T15:04", "2006-01-02T15:04:05", "2006-01-02"}
 
+// maxOffsetYears bounds a +N offset: a rollout step or a time condition
+// further ahead than this is a typo.
+const maxOffsetYears = 100
+
+func offsetTooFarError(s string) error {
+	return fmt.Errorf("invalid offset %q: more than %d years ahead", s, maxOffsetYears)
+}
+
+// addMonths adds calendar months, keeping the day of the month when the
+// target month has it and taking its last day when it does not: Jan 31 plus a
+// month is Feb 28 (or 29), not Mar 3 as time.AddDate would make it.
+func addMonths(t time.Time, n int) time.Time {
+	y, m, d := t.Date()
+	first := time.Date(y, m+time.Month(n), 1, t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), t.Location())
+	if last := first.AddDate(0, 1, -1).Day(); d > last {
+		d = last
+	}
+	return first.AddDate(0, 0, d-1)
+}
+
 // ParseTimeSpec reads a point in time: a timestamp with an explicit zone,
 // Unix seconds, `now`, or an offset from now (+30m, +2h, +1d, +2w, +1mo,
 // +1y; a day is 24 hours, m is minutes, and mo and y are calendar months
@@ -439,11 +462,22 @@ func ParseTimeSpec(s string, now time.Time) (time.Time, error) {
 		}
 		switch m[2] {
 		case "mo":
-			return now.UTC().AddDate(0, n, 0), nil
+			if n > maxOffsetYears*12 {
+				return time.Time{}, offsetTooFarError(s)
+			}
+			return addMonths(now.UTC(), n), nil
 		case "y":
-			return now.UTC().AddDate(n, 0, 0), nil
+			if n > maxOffsetYears {
+				return time.Time{}, offsetTooFarError(s)
+			}
+			return addMonths(now.UTC(), 12*n), nil
 		}
 		unit := map[string]time.Duration{"s": time.Second, "m": time.Minute, "h": time.Hour, "d": 24 * time.Hour, "w": 7 * 24 * time.Hour}[m[2]]
+		// Checked before multiplying: a Duration wraps past ~292 years,
+		// which would turn a typo into a time in the past.
+		if int64(n) > int64(maxOffsetYears*366*24*time.Hour/unit) {
+			return time.Time{}, offsetTooFarError(s)
+		}
 		return now.UTC().Add(time.Duration(n) * unit), nil
 	}
 	if isDigits(s) {
