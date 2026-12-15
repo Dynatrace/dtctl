@@ -787,3 +787,23 @@ func TestCreateTargetingRule_DefaultsAboveTheCatchAll(t *testing.T) {
 		t.Errorf("position %d, warnings %v, rules %v: want the new rule above the catch-all", res.Position, res.Warnings, rules)
 	}
 }
+
+// A NUMBER value is kept as typed, but matches the live value the API
+// returns as a double whatever its spelling: --remove-condition 'age = 18.0'
+// names the condition 'age = 18'.
+func TestConditionNumberValuesMatchAcrossSpellings(t *testing.T) {
+	for _, tc := range []struct {
+		typed string
+		live  float64
+	}{{"18", 18}, {"18.0", 18}, {"1e2", 100}, {"-0", 0}, {"0.50", 0.5}} {
+		n, err := ParseNumber(tc.typed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := TargetingCondition{ValueType: sdkfm.ConditionValueTypeNumber, Values: []any{tc.live}}
+		b := TargetingCondition{ValueType: sdkfm.ConditionValueTypeNumber, Values: []any{n}}
+		if !sameConditionValues(a, b) {
+			t.Errorf("%s does not match the live %v", tc.typed, tc.live)
+		}
+	}
+}

@@ -2,6 +2,7 @@ package featuremanagement
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -112,10 +113,25 @@ func formatConditionValue(t sdkfm.ConditionValueType, v any) string {
 	case string:
 		return x
 	case float64:
-		return strconv.FormatFloat(x, 'f', -1, 64)
+		return formatNumber(x)
+	case json.Number:
+		// A value as typed (18.0, 1e2) prints the way the API returns it
+		// (18, 100), so it matches the live value it names.
+		if f, err := x.Float64(); err == nil {
+			return formatNumber(f)
+		}
+		return x.String()
 	default:
 		return fmt.Sprint(x)
 	}
+}
+
+// formatNumber prints a NUMBER value the shortest way, with -0 as 0.
+func formatNumber(f float64) string {
+	if f == 0 {
+		f = 0 // -0 compares equal to 0; print it the same
+	}
+	return strconv.FormatFloat(f, 'f', -1, 64)
 }
 
 // formatInstant prints a UTC instant to the minute when it falls on one, the
