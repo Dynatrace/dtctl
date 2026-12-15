@@ -213,7 +213,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 270 stable, 21 experimental, 63 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 1171
+- entries below (commands + flags): 1172
 
 ## Surface
 
@@ -1089,6 +1089,7 @@ open intent                                       stable
 plugin                                            stable
 plugin list                                       stable
 query                                             stable
+  --cite                                          experimental  since 0.50.0  (declared)
   --client-context                                stable
   --compact                                       experimental  since 0.40.0  (declared)
   --decode-snapshots                              experimental  since 0.39.0  (declared)
