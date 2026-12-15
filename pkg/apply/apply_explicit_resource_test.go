@@ -27,6 +27,25 @@ func newExplicitResourceApplier(t *testing.T) *Applier {
 	return NewApplier(c)
 }
 
+// newLookupOnlyApplier returns an applier whose server answers every lookup
+// with 404 and fails the test on any write: a dry run may look a resource up,
+// as the segment and bucket dry runs do, but never change one.
+func newLookupOnlyApplier(t *testing.T) *Applier {
+	t.Helper()
+	srv, c := newApplyTestServer(t, map[string]http.HandlerFunc{
+		"/": func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet {
+				t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte(`{"error":{"code":404,"message":"not found"}}`))
+		},
+	})
+	t.Cleanup(srv.Close)
+	return NewApplier(c)
+}
+
 func dryRunResourceTypes(t *testing.T, results []ApplyResult) []string {
 	t.Helper()
 	var types []string
@@ -90,7 +109,7 @@ func TestApply_ExplicitResource_OverridesDetection(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			a := newExplicitResourceApplier(t)
+			a := newLookupOnlyApplier(t)
 			results, err := a.Apply([]byte(tc.payload), ApplyOptions{DryRun: true, Resource: tc.resource})
 			if err != nil {
 				t.Fatalf("Apply: %v", err)
@@ -455,5 +474,112 @@ func TestApply_ExplicitResource_RawDocumentRefusesYAMLListFile(t *testing.T) {
 	_, err := a.Apply([]byte(payload), ApplyOptions{Resource: ResourceDocument, Type: "markdown", OverrideID: "md-1"})
 	if err == nil || !strings.Contains(err.Error(), "the file is a list of documents") {
 		t.Errorf("err = %v, want the list refusal", err)
+	}
+}
+
+// applyBase is the action and id an apply or dry-run result reports.
+func applyBase(t *testing.T, r ApplyResult) ApplyResultBase {
+	t.Helper()
+	switch v := r.(type) {
+	case *DryRunResult:
+		return v.ApplyResultBase
+	case *SegmentApplyResult:
+		return v.ApplyResultBase
+	case *BucketApplyResult:
+		return v.ApplyResultBase
+	}
+	t.Fatalf("unexpected result %T", r)
+	return ApplyResultBase{}
+}
+
+// `apply segment` and `apply bucket` put --id into uid and bucketName, so the
+// dry run must resolve create vs update from those fields, as the real run
+// does, rather than guess from "id".
+func TestApply_ExplicitResource_DryRunMatchesRealRunForSegmentAndBucket(t *testing.T) {
+	notFound := func(w http.ResponseWriter) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte(`{"error":{"code":404,"message":"not found"}}`))
+	}
+	srv, c := newApplyTestServer(t, map[string]http.HandlerFunc{
+		"/platform/storage/filter-segments/v1/filter-segments/seg-1": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"uid":"seg-1","name":"Existing segment","version":3,"owner":"someone"}`))
+		},
+		"/platform/storage/filter-segments/v1/filter-segments": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte(`{"uid":"seg-new","name":"New segment","version":1}`))
+		},
+		"/platform/storage/management/v1/bucket-definitions/existing_bucket": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"bucketName":"existing_bucket","table":"logs","status":"active","version":2}`))
+		},
+		"/platform/storage/management/v1/bucket-definitions": func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte(`{"bucketName":"new_bucket","table":"logs","status":"creating","version":1}`))
+		},
+		"/": func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet {
+				t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			}
+			notFound(w)
+		},
+	})
+	t.Cleanup(srv.Close)
+
+	cases := []struct {
+		name     string
+		resource ResourceType
+		payload  string
+		id       string
+		want     string
+	}{
+		{"segment --id existing", ResourceSegment, `{"name":"S","includes":[]}`, "seg-1", ActionUpdated},
+		{"segment uid existing", ResourceSegment, `{"uid":"seg-1","name":"S","includes":[]}`, "", ActionUpdated},
+		{"segment uid missing", ResourceSegment, `{"uid":"seg-gone","name":"S","includes":[]}`, "", ActionCreated},
+		{"segment no uid", ResourceSegment, `{"name":"S","includes":[]}`, "", ActionCreated},
+		{"bucket existing", ResourceBucket, `{"bucketName":"existing_bucket","table":"logs","retentionDays":35}`, "", ActionUpdated},
+		{"bucket --id existing", ResourceBucket, `{"table":"logs","retentionDays":35}`, "existing_bucket", ActionUpdated},
+		{"bucket missing", ResourceBucket, `{"bucketName":"new_bucket","table":"logs","retentionDays":35}`, "", ActionCreated},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got [2]ApplyResultBase
+			for i, dryRun := range []bool{true, false} {
+				a := NewApplier(c)
+				a.resolveUser = func() string { return "someone" }
+				results, err := a.Apply([]byte(tc.payload), ApplyOptions{DryRun: dryRun, Resource: tc.resource, OverrideID: tc.id})
+				if err != nil {
+					t.Fatalf("dryRun=%v: %v", dryRun, err)
+				}
+				got[i] = applyBase(t, results[0])
+			}
+			if got[0].Action != tc.want || got[1].Action != tc.want {
+				t.Errorf("dry run %q, real run %q, want %q for both", got[0].Action, got[1].Action, tc.want)
+			}
+			if tc.want == ActionUpdated && got[0].ID != got[1].ID {
+				t.Errorf("dry run names %q, real run updated %q", got[0].ID, got[1].ID)
+			}
+		})
+	}
+}
+
+// `apply bucket` skips the detection that guaranteed a bucketName, so a file
+// without one is refused in words about the file, before any request.
+func TestApply_ExplicitResource_BucketRequiresBucketName(t *testing.T) {
+	a := newExplicitResourceApplier(t)
+	for _, payload := range []string{
+		`{"table":"logs","retentionDays":35}`,
+		`{"bucketName":"","table":"logs"}`,
+		`[{"bucketName":"a","table":"logs"},{"table":"logs"}]`,
+	} {
+		for _, dryRun := range []bool{true, false} {
+			_, err := a.Apply([]byte(payload), ApplyOptions{DryRun: dryRun, Resource: ResourceBucket})
+			if err == nil || !strings.Contains(err.Error(), "bucketName is required") {
+				t.Errorf("%s (dryRun=%v): err = %v, want bucketName is required", payload, dryRun, err)
+			}
+		}
 	}
 }

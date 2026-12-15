@@ -88,3 +88,27 @@ func (a *Applier) applySegment(data []byte) (ApplyResult, error) {
 		},
 	}, nil
 }
+
+// dryRunSegment resolves create vs update as applySegment does: by the uid,
+// looked up on the server.
+func (a *Applier) dryRunSegment(doc map[string]interface{}) (ApplyResult, error) {
+	uid, _ := doc["uid"].(string)
+	name, _ := doc["name"].(string)
+	result := &DryRunResult{ApplyResultBase: ApplyResultBase{Action: ActionCreated, ResourceType: string(ResourceSegment), Name: name}}
+	if uid == "" {
+		return result, nil
+	}
+	existing, err := segment.NewHandler(a.client).Get(uid)
+	if err != nil {
+		if !segment.IsNotFound(err) {
+			return nil, nameLookupError("segment", uid, err)
+		}
+		return result, nil
+	}
+	result.Action = ActionUpdated
+	result.ID = uid
+	if result.Name == "" {
+		result.Name = existing.Name
+	}
+	return result, nil
+}

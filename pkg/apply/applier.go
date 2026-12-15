@@ -706,6 +706,16 @@ func checkExplicitResource(resourceType ResourceType, data []byte, isArray bool,
 			where = fmt.Sprintf("item %d: ", i+1)
 		}
 		switch resourceType {
+		case ResourceBucket:
+			// A bucket has no create-vs-update by id: its handler looks the
+			// name up, and `apply -f` only called a file a bucket when it
+			// had one. --id supplies it for a single bucket.
+			if !isArray && opts.OverrideID != "" {
+				continue
+			}
+			if name, _ := rawField(doc, "bucketName"); name == nil || name == "" {
+				return fmt.Errorf("%sbucketName is required: it names the bucket to create or update", where)
+			}
 		case ResourceDocument:
 			if isArray && document.IsRawType(docType) {
 				return fmt.Errorf("%sa %q document is uploaded from a file of its own: apply it with 'dtctl apply document -f <file>'", where, docType)
@@ -1214,6 +1224,18 @@ func (a *Applier) dryRun(resourceType ResourceType, data []byte, det detected, o
 		// a create that needs schemaId and scope. See
 		// https://github.com/Dynatrace/dtctl/issues/521
 		return a.dryRunSettings(doc, data, opts)
+	}
+
+	// `apply <type>` puts --id into the type's own identity field, which the
+	// guess below does not read for segments and buckets: look them up the
+	// way their apply does, so the preview names the same action.
+	if opts.Resource != "" {
+		switch resourceType {
+		case ResourceSegment:
+			return a.dryRunSegment(doc)
+		case ResourceBucket:
+			return a.dryRunBucket(doc)
+		}
 	}
 
 	// For other resources, return basic info

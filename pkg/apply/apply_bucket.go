@@ -69,3 +69,20 @@ func (a *Applier) applyBucket(data []byte, opts ApplyOptions) (ApplyResult, erro
 		Status: existing.Status,
 	}, nil
 }
+
+// dryRunBucket resolves create vs update as applyBucket does: by the
+// bucketName, looked up on the server.
+func (a *Applier) dryRunBucket(doc map[string]interface{}) (ApplyResult, error) {
+	v, _ := rawField(doc, "bucketName")
+	name, _ := v.(string)
+	result := &DryRunResult{ApplyResultBase: ApplyResultBase{Action: ActionCreated, ResourceType: string(ResourceBucket), Name: name}}
+	if _, err := bucket.NewHandler(a.client).Get(name); err != nil {
+		if lookupErr := lookupError("bucket", name, err); lookupErr != nil {
+			return nil, lookupErr
+		}
+		return result, nil
+	}
+	result.Action = ActionUpdated
+	result.ID = name
+	return result, nil
+}
