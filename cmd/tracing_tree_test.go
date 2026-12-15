@@ -13,9 +13,9 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 
-	"github.com/Dynatrace/dtctl/pkg/config"
-	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/config"
+	"github.com/Dynatrace/dtctl/internal/output"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // TestConcurrentCommandRunsUnderItsSpan: a concurrent invocation's command

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/Dynatrace/dtctl/cmd/testutil"
-	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/internal/client"
 )
 
 const matcherVerifyPath = "/platform/openpipeline/v1/matcher/verify"

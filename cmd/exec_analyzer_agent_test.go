@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/internal/client"
 )
 
 // analyzerServer answers every :execute with the given completed result body.

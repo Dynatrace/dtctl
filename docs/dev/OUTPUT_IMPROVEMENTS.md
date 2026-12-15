@@ -21,7 +21,7 @@ All changes respect the existing color control system (`NO_COLOR`, `FORCE_COLOR`
 
 **Change:** Render table headers in **bold** when color is enabled.
 
-**Files:** `pkg/output/table.go`
+**Files:** `internal/output/table.go`
 
 ### 2. Status-Aware Value Coloring
 
@@ -34,7 +34,7 @@ All changes respect the existing color control system (`NO_COLOR`, `FORCE_COLOR`
 
 Applied only to table cell values, only when color is enabled.
 
-**Files:** `pkg/output/table.go`
+**Files:** `internal/output/table.go`
 
 ### 3. Dim UUIDs
 
@@ -42,7 +42,7 @@ Applied only to table cell values, only when color is enabled.
 
 **Change:** Render UUID-format values in **dim** text. The information is still present but the eye is drawn to human-readable columns.
 
-**Files:** `pkg/output/table.go`
+**Files:** `internal/output/table.go`
 
 ### 4. Colored Error Output
 
@@ -60,7 +60,7 @@ Applied only to table cell values, only when color is enabled.
 
 **Change:** Display `No resources found.` in **dim** text to indicate it's an informational state rather than an error.
 
-**Files:** `pkg/output/table.go`
+**Files:** `internal/output/table.go`
 
 ### 6. Describe Key-Value Layout
 
@@ -77,29 +77,29 @@ Description:  Deploys latest build to prod environment
 
 Keys are **bold**, values are normal. Sub-objects render as indented YAML. The `PrintList` method delegates to the existing table printer for list output.
 
-**Files:** `pkg/output/describe.go` (new), `pkg/output/printer.go`
+**Files:** `internal/output/describe.go` (new), `internal/output/printer.go`
 
 ### 7. Mutation Confirmation Messages
 
 **Problem:** Mutation commands (create, delete, edit) use inconsistent `fmt.Printf` patterns for success messages -- different formats, no color, no structure.
 
-**Change:** Add `PrintSuccess` and `PrintWarning` helper functions in `pkg/output/` that format messages consistently:
+**Change:** Add `PrintSuccess` and `PrintWarning` helper functions in `internal/output/` that format messages consistently:
 - Success: green checkmark prefix
 - Warning: yellow warning prefix
 
-**Files:** `pkg/output/messages.go` (new)
+**Files:** `internal/output/messages.go` (new)
 
 ## Test Strategy
 
-- Golden tests in `pkg/output/` use `stripANSI()` before comparison, so color changes do not break existing golden files
+- Golden tests in `internal/output/` use `stripANSI()` before comparison, so color changes do not break existing golden files
 - Run `make test-update-golden` after changes, review diffs
 
 ## Files Changed
 
 | File | Change |
 |------|--------|
-| `pkg/output/table.go` | Bold headers, status coloring, dim UUIDs, dim empty state |
-| `pkg/output/messages.go` | New `PrintSuccess`/`PrintWarning` helpers |
-| `pkg/output/printer.go` | Format routing |
+| `internal/output/table.go` | Bold headers, status coloring, dim UUIDs, dim empty state |
+| `internal/output/messages.go` | New `PrintSuccess`/`PrintWarning` helpers |
+| `internal/output/printer.go` | Format routing |
 | `cmd/root.go` | Colored error prefix |
 | Golden files | Updated via `-update` flag |

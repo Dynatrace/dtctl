@@ -3,9 +3,9 @@ package cmd
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/commands"
-	"github.com/Dynatrace/dtctl/pkg/safety"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/commands"
+	"github.com/Dynatrace/dtctl/internal/safety"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // execCmd represents the exec command

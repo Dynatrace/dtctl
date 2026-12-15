@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/Dynatrace/dtctl/cmd"
-	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/internal/config"
 )
 
 // ParseRequest is one command line to analyse. Each field means what it means

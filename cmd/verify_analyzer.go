@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/analyzer"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/resources/analyzer"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // verifyAnalyzerCmd validates an analyzer input without executing the analyzer.

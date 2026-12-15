@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/resources/analyzer"
+	"github.com/Dynatrace/dtctl/internal/output"
+	"github.com/Dynatrace/dtctl/internal/resources/analyzer"
 )
 
 func TestUseAnalyzerDescribeTextView(t *testing.T) {

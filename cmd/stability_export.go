@@ -4,8 +4,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/Dynatrace/dtctl/pkg/config"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/config"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // StabilityManifest renders the stability manifest for the complete command

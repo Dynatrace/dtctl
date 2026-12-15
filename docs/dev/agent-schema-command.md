@@ -232,7 +232,7 @@ The following shows the exhaustive `--full` output, which describes dtctl's verb
 - **`access`** — per verb, the access level (`read`/`write`/`delete`/`run`) derived from the verb and its safety operation. Combined with the top-level `resource_scopes` table, an agent can compute any command's required scopes.
 - **`required_scopes_by_resource`** — per verb, a map of resource name → the OAuth/IAM scopes that verb needs for that resource (full mode only). Lets an agent determine the scopes a command needs **before** running it, avoiding mid-task 403s.
 - **`required_scopes`** — per verb, a flat scope list for verbs whose scopes are not per-resource (`query`/`verify`/`wait`, which read Grail via DQL).
-- **`resource_scopes`** — top-level canonical `(resource → {read, write, delete, run})` table. Single source of truth: `pkg/auth.GetScopesForSafetyLevel` (what login requests) is composed from the same table, and a test enforces that every per-command scope is grantable by a safety level.
+- **`resource_scopes`** — top-level canonical `(resource → {read, write, delete, run})` table. Single source of truth: `internal/auth.GetScopesForSafetyLevel` (what login requests) is composed from the same table, and a test enforces that every per-command scope is grantable by a safety level.
 - **`stability`** — per verb and per flag, the stability tier (`experimental` or `development`; omitted for `stable`, the default). Tells an agent whether a command's shape is promised to hold across releases before it writes an automation around it. See [STABILITY.md](../STABILITY.md).
 - **`deprecated`** — per verb, the deprecation note (since-version, planned removal, replacement) when one is declared.
 - **`min_stability`** / **`stability_exceptions`** — top-level. The stability floor this invocation is subject to, plus the individual commands and flags admitted below it. Present in every detail tier, so an agent can distinguish "this command does not exist" from "this command is below the contract this deployment accepts".
@@ -305,7 +305,7 @@ dtctl delete workflow my-wf --check-scopes -o json  # { "status": "insufficient_
 - Exit code is `5` (`ExitPermissionError`) when scopes are missing, `0` otherwise.
 - In **agent mode**, the verdict uses the standard envelope contract: an `ok`/`unknown` verdict is wrapped in an `{ "ok": true, "result": { "status": ..., ... }, "context": {...} }` envelope, and an `insufficient_scope` verdict is returned as the `{ "ok": false, "error": { "code": "insufficient_scope", "required_scopes": [...], "granted_scopes": [...], "missing_scopes": [...] } }` error envelope (exit 5) — never a bare object.
 - Also in **agent mode**, mutating commands are auto-preflighted *without* `--check-scopes`: a missing scope is returned as the same `insufficient_scope` error envelope before any API call, instead of a raw 403. The preflight makes no network call and degrades to "proceed" on any error.
-- `dtctl query` (every mode, not only agent mode) prechecks the DQL text itself: `fetch <data object>`, `timeseries`, `smartscapeNodes`/`smartscapeEdges` and `getNodeName()`/`getNodeField()` map to the storage scope they read (`pkg/exec/dql_scopes.go`). A provably missing scope is returned as the `insufficient_scope` envelope (exit 5) with a `message` naming the part of the query that needs it. The analysis is a lower bound — it ignores strings and comments, knows only certain mappings, and abstains for opaque tokens, pattern grants, and scope lists read back from the access token's claim — so it can miss a denial but never invent one. A runtime `NOT_AUTHORIZED_FOR_TABLE` maps to the same code.
+- `dtctl query` (every mode, not only agent mode) prechecks the DQL text itself: `fetch <data object>`, `timeseries`, `smartscapeNodes`/`smartscapeEdges` and `getNodeName()`/`getNodeField()` map to the storage scope they read (`internal/exec/dql_scopes.go`). A provably missing scope is returned as the `insufficient_scope` envelope (exit 5) with a `message` naming the part of the query that needs it. The analysis is a lower bound — it ignores strings and comments, knows only certain mappings, and abstains for opaque tokens, pattern grants, and scope lists read back from the access token's claim — so it can miss a denial but never invent one. A runtime `NOT_AUTHORIZED_FOR_TABLE` maps to the same code.
 
 When a positional arg matches both a verb and a resource, verb takes priority (consistent with dtctl's command resolution).
 
@@ -380,7 +380,7 @@ All steps completed in PR #62.
 
 ### Step 2: Build command listing generator (1 day) -- Done
 
-1. Create `pkg/commands/listing.go`
+1. Create `internal/commands/listing.go`
 2. Walk the Cobra command tree (`rootCmd.Commands()`) to extract:
    - Command names, aliases, descriptions
    - Flags with types, defaults, required status
@@ -394,7 +394,7 @@ All steps completed in PR #62.
 
 ### Step 3: Build howto generator (0.5 day) -- Done
 
-1. Create `pkg/commands/howto.go`
+1. Create `internal/commands/howto.go`
 2. Static markdown template with dynamic sections (version, resource list, safety levels)
 3. Include workflows, time formats, output formats, patterns
 
@@ -436,5 +436,5 @@ All steps completed in PR #62.
 - Inspiration: pup's agent schema command — dtctl's design diverges with `commands` top-level command, `howto` subcommand, positional resource filtering, `mutating`/`safety_operation` annotations, and verb-noun listing structure
 - Heroku CLI: `heroku commands --json` pattern
 - dtctl's command tree: `dtctl/cmd/root.go` (root command), `dtctl/cmd/get.go` (registers resources)
-- dtctl's safety system: `dtctl/pkg/safety/` (operation types, 4-tier levels)
-- dtctl's AI detection: `dtctl/pkg/aidetect/detect.go`
+- dtctl's safety system: `dtctl/internal/safety/` (operation types, 4-tier levels)
+- dtctl's AI detection: `dtctl/internal/aidetect/detect.go`

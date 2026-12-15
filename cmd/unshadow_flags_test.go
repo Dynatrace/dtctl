@@ -11,8 +11,8 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/Dynatrace/dtctl/cmd/testutil"
-	"github.com/Dynatrace/dtctl/pkg/auth"
-	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/internal/auth"
+	"github.com/Dynatrace/dtctl/internal/config"
 )
 
 func resetGlobalOutputFlag(t *testing.T) {

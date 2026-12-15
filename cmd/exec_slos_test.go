@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
-	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/resources/slo"
+	"github.com/Dynatrace/dtctl/internal/client"
+	"github.com/Dynatrace/dtctl/internal/output"
+	"github.com/Dynatrace/dtctl/internal/resources/slo"
 )
 
 // floatPtr returns a pointer to a float64

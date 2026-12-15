@@ -10,8 +10,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/Dynatrace/dtctl/pkg/config"
-	"github.com/Dynatrace/dtctl/pkg/suggest"
+	"github.com/Dynatrace/dtctl/internal/config"
+	"github.com/Dynatrace/dtctl/internal/suggest"
 )
 
 // newTestTree builds a small command tree mirroring dtctl's shape for filter tests.

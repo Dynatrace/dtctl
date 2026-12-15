@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Dynatrace/dtctl/pkg/exec"
-	"github.com/Dynatrace/dtctl/pkg/output"
+	"github.com/Dynatrace/dtctl/internal/exec"
+	"github.com/Dynatrace/dtctl/internal/output"
 )
 
 // windowArg finds a query that names its own window.

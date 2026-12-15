@@ -14,10 +14,10 @@ import (
 
 	"golang.org/x/net/http/httpguts"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
-	"github.com/Dynatrace/dtctl/pkg/config"
-	"github.com/Dynatrace/dtctl/pkg/stability"
-	"github.com/Dynatrace/dtctl/pkg/vfs"
+	"github.com/Dynatrace/dtctl/internal/client"
+	"github.com/Dynatrace/dtctl/internal/config"
+	"github.com/Dynatrace/dtctl/internal/stability"
+	"github.com/Dynatrace/dtctl/internal/vfs"
 )
 
 // Session is a per-invocation target + credential override for embedded

@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/exec"
-	"github.com/Dynatrace/dtctl/pkg/safety"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/exec"
+	"github.com/Dynatrace/dtctl/internal/safety"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // execFunctionCmd executes an app function or ad-hoc code

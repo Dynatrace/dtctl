@@ -14,7 +14,7 @@ import (
 	"github.com/adrg/xdg"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/usage"
+	"github.com/Dynatrace/dtctl/internal/usage"
 )
 
 // usageStateDir points the XDG state directory (where the usage ledger lives)

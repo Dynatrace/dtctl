@@ -14,9 +14,9 @@ import (
 	"github.com/spf13/cobra"
 
 	cmdtestutil "github.com/Dynatrace/dtctl/cmd/testutil"
-	"github.com/Dynatrace/dtctl/pkg/client"
-	"github.com/Dynatrace/dtctl/pkg/exec"
-	"github.com/Dynatrace/dtctl/pkg/output"
+	"github.com/Dynatrace/dtctl/internal/client"
+	"github.com/Dynatrace/dtctl/internal/exec"
+	"github.com/Dynatrace/dtctl/internal/output"
 	"github.com/Dynatrace/dtctl/sdk/inventory"
 )
 

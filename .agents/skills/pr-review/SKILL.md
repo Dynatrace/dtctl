@@ -66,7 +66,7 @@ Is the code clean, idiomatic, and maintainable?
 - **Imports**: Standard library first, then third-party, then internal (`github.com/Dynatrace/dtctl`)
 - **Duplication**: Look for copy-pasted code that should be extracted into helpers
 - **Comments**: Exported functions/types documented. Comments explain "why" not "what".
-- **Consistent patterns**: New code should follow existing patterns in the codebase. Check similar resources in `pkg/resources/` for reference implementations.
+- **Consistent patterns**: New code should follow existing patterns in the codebase. Check similar resources in `internal/resources/` for reference implementations.
 
 Run the linter to catch issues the eye might miss:
 
@@ -105,14 +105,14 @@ dtctl <command> -A
 Are the changes well-tested?
 
 - **Unit tests**: New functions have tests. Table-driven tests preferred.
-- **Coverage targets**: 70% minimum overall, 80% for new packages, 90% for critical packages (`pkg/client`, `pkg/config`).
+- **Coverage targets**: 70% minimum overall, 80% for new packages, 90% for critical packages (`internal/client`, `internal/config`).
 - **Edge case tests**: Not just happy paths -- test error conditions, empty inputs, boundary values.
 - **Mock server guards**: Paginated mock servers must reject invalid parameter combinations (e.g., `page-size` + `page-key`). Settings API mocks must also reject `schemaIds`/`scopes` with `nextPageKey`.
 - **Golden tests**: If output formatting changed or a new resource was added, golden files must be updated. Check:
   ```bash
-  go test ./pkg/output/ -run TestGolden
+  go test ./internal/output/ -run TestGolden
   ```
-  Golden tests use real production structs from `pkg/resources/*` -- never test-only duplicates.
+  Golden tests use real production structs from `internal/resources/*` -- never test-only duplicates.
 - **E2E tests**: Integration scenarios in `test/e2e/` for new resources or complex workflows.
 
 ```bash

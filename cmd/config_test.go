@@ -13,7 +13,7 @@ import (
 	"github.com/adrg/xdg"
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/internal/config"
 )
 
 // isolateConfigHome points the global config at dir and moves the working

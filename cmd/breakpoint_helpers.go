@@ -12,11 +12,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
-	"github.com/Dynatrace/dtctl/pkg/config"
-	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/resources/livedebugger"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/client"
+	"github.com/Dynatrace/dtctl/internal/config"
+	"github.com/Dynatrace/dtctl/internal/output"
+	"github.com/Dynatrace/dtctl/internal/resources/livedebugger"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // liveDebuggerSince is the dtctl version at which the Live Debugger surface
@@ -29,7 +29,7 @@ const liveDebuggerSince = "0.39.0"
 //
 // The surface is driven by the Live Debugger API, whose breakpoint and
 // snapshot payload shapes are still moving, and dtctl's own decoding of those
-// payloads (pkg/proto/livedebugger) is derived from them — so the CLI cannot
+// payloads (internal/proto/livedebugger) is derived from them — so the CLI cannot
 // promise a shape it does not control. `query --decode-snapshots` is marked as
 // a flag rather than a command for the same reason: `query` itself is stable,
 // only the decoding is not.

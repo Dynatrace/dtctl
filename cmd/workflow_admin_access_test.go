@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/auth"
+	"github.com/Dynatrace/dtctl/internal/auth"
 	sdkworkflow "github.com/Dynatrace/dtctl/sdk/api/workflow"
 )
 
@@ -121,7 +121,7 @@ func TestGetWorkflow_OtherForbiddenWithAdminAccessIsUnchanged(t *testing.T) {
 }
 
 // The login scope and the scope the SDK documents for adminAccess are the
-// same string, declared twice only because pkg/auth does not import the SDK's
+// same string, declared twice only because internal/auth does not import the SDK's
 // API packages.
 func TestWorkflowAdminScopeMatchesSDK(t *testing.T) {
 	require.Equal(t, sdkworkflow.AdminAccessScope, auth.WorkflowAdminScope)

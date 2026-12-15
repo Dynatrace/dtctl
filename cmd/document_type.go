@@ -3,7 +3,7 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/document"
+	"github.com/Dynatrace/dtctl/internal/resources/document"
 )
 
 // requireDocumentType refuses a document whose type is not the one the command

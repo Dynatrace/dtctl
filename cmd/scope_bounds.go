@@ -5,14 +5,14 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/auth"
-	"github.com/Dynatrace/dtctl/pkg/commands"
+	"github.com/Dynatrace/dtctl/internal/auth"
+	"github.com/Dynatrace/dtctl/internal/commands"
 )
 
 // annotationLocal marks a command that never reaches the platform: it works
 // on the host (config, contexts, credentials, installed tools) or on dtctl
 // itself (version, the commands catalog). Parse reports maximum scopes [] for
-// it and for every command below it. Namespaced like pkg/stability's keys; its
+// it and for every command below it. Namespaced like internal/stability's keys; its
 // value is "true".
 //
 // TestLocalCommandsArePinned lists every command it covers, so a subcommand

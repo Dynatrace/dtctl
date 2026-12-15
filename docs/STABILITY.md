@@ -132,6 +132,15 @@ and `DTCTL_DEVELOPMENT` are scrubbed, because which commands exist is the
 request's decision and not the host process's. See
 `docs/dev/SERVICE_ENGINE_DESIGN.md`.
 
+## Supported Go surface
+
+Importable, and bound by Go's compatibility rules from `v1.0.0`: the
+`sdk` module and `pkg/engine` (embedding), plus `pkg/serve`
+(reference servers over the engine; development tier, see above). Everything
+else lives under `internal/` and may change in any release. The `cmd`
+package is the CLI's own wiring and is not a supported import path either,
+except for what `pkg/engine` documents.
+
 ## What `stable` promises before 1.0
 
 dtctl is pre-1.0, and `release-please-config.json` sets

@@ -11,7 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/internal/config"
 )
 
 // envShareServer mocks the Document API endpoints share/unshare --environment

@@ -180,7 +180,7 @@ func init() {
 ### Core Diff Engine
 
 ```go
-// pkg/diff/differ.go
+// internal/diff/differ.go
 package diff
 
 type Differ struct {
@@ -250,7 +250,7 @@ func (d *Differ) CompareFiles(leftPath, rightPath string) (*DiffResult, error)
 ### Comparison Strategies
 
 ```go
-// pkg/diff/strategies.go
+// internal/diff/strategies.go
 
 // Strategy interface for different comparison approaches
 type ComparisonStrategy interface {
@@ -303,7 +303,7 @@ func compareDashboards(left, right interface{}) ([]Change, error) {
 ### Normalization
 
 ```go
-// pkg/diff/normalize.go
+// internal/diff/normalize.go
 
 func normalize(data interface{}, ignoreMetadata, ignoreOrder bool) interface{} {
     normalized := deepCopy(data)
@@ -347,7 +347,7 @@ func sortArrays(data interface{}) {
 ### Output Formatters
 
 ```go
-// pkg/diff/formatters.go
+// internal/diff/formatters.go
 
 type Formatter interface {
     Format(result *DiffResult) (string, error)
@@ -658,7 +658,7 @@ func compareBulk(pairs []ResourcePair) ([]*DiffResult, error) {
 ### Unit Tests
 
 ```go
-// pkg/diff/differ_test.go
+// internal/diff/differ_test.go
 func TestDiffer_Compare(t *testing.T) {
     tests := []struct {
         name     string

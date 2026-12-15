@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/apply"
-	"github.com/Dynatrace/dtctl/pkg/output"
+	"github.com/Dynatrace/dtctl/internal/apply"
+	"github.com/Dynatrace/dtctl/internal/output"
 )
 
 func TestExtractApplyBase_PointerTypes(t *testing.T) {

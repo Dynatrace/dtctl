@@ -10,8 +10,8 @@ import (
 
 	"github.com/adrg/xdg"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
-	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/internal/client"
+	"github.com/Dynatrace/dtctl/internal/config"
 )
 
 // setupCtxTestConfig creates a temp config with contexts for testing.

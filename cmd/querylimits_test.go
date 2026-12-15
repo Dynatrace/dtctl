@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/internal/config"
 )
 
 // newQueryLimitsTestCmd builds a command carrying the same limit flags as
@@ -166,7 +166,7 @@ func TestQueryLimitFlagsRegistered(t *testing.T) {
 	}
 }
 
-// A negative limit never reaches the server (pkg/exec only forwards positive
+// A negative limit never reaches the server (internal/exec only forwards positive
 // values), so accepting one would report a ceiling that is not in force.
 func TestResolveQueryLimits_NegativeConfigIsRejected(t *testing.T) {
 	for _, tc := range []struct {

@@ -6,9 +6,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/output"
-	resapi "github.com/Dynatrace/dtctl/pkg/resources/api"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/output"
+	resapi "github.com/Dynatrace/dtctl/internal/resources/api"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // getAPIsCmd lists the APIs the environment publishes specifications for.

@@ -74,7 +74,7 @@ func AssertGolden(t *testing.T, name string, actual string) {
 	actualStr := normalizeLineEndings(actual)
 
 	if expectedStr != actualStr {
-		t.Errorf("output does not match golden file %s\n\n--- expected ---\n%s\n--- actual ---\n%s\n--- diff hint ---\nRun with -update to accept the new output:\n  go test ./pkg/output/ -update",
+		t.Errorf("output does not match golden file %s\n\n--- expected ---\n%s\n--- actual ---\n%s\n--- diff hint ---\nRun with -update to accept the new output:\n  go test ./internal/output/ -update",
 			goldenPath, expectedStr, actualStr)
 	}
 }

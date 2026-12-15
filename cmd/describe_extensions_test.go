@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/Dynatrace/dtctl/cmd/testutil"
-	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/resources/extension"
+	"github.com/Dynatrace/dtctl/internal/output"
+	"github.com/Dynatrace/dtctl/internal/resources/extension"
 )
 
 func TestStripSchemaFluff_RemovesTopLevelKeys(t *testing.T) {

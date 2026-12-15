@@ -61,7 +61,7 @@ func resolveQueryInput(ctx context.Context, queryFile string, args []string, std
 		return readAllQuery(stdin.r)
 	case queryFile != "":
 		// A user-named path goes through the vfs seam: under an embedded
-		// invocation the file exists only in the request (see pkg/vfs).
+		// invocation the file exists only in the request (see internal/vfs).
 		content, err := vfsEnv(ctx).ReadFile(queryFile)
 		if err != nil {
 			return "", fmt.Errorf("failed to read query file: %w", err)

@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/profiling"
+	"github.com/Dynatrace/dtctl/internal/resources/profiling"
 )
 
 // profilingTree is a methodHotspots result with cumulative counts, the way the

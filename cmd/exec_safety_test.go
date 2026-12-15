@@ -12,7 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/aidetect"
+	"github.com/Dynatrace/dtctl/internal/aidetect"
 )
 
 // safetyLevelConfig points dtctl at env with the given safety level.
@@ -100,7 +100,7 @@ func errorCode(t *testing.T, env map[string]any) string {
 }
 
 // TestExecFunctionAdHocCodeBlockedInReadonly closes the hole that made the
-// generic-API work necessary: `pkg/commands/listing.go` declares
+// generic-API work necessary: `internal/commands/listing.go` declares
 // `exec: OperationCreate`, but every exec subcommand used to call SetupClient()
 // instead of SetupWithSafety(), so a readonly context did not block ad-hoc
 // JavaScript that can POST or DELETE against any platform API the token reaches.

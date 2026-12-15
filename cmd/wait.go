@@ -7,11 +7,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/exec"
-	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/stability"
-	"github.com/Dynatrace/dtctl/pkg/util/template"
-	"github.com/Dynatrace/dtctl/pkg/wait"
+	"github.com/Dynatrace/dtctl/internal/exec"
+	"github.com/Dynatrace/dtctl/internal/output"
+	"github.com/Dynatrace/dtctl/internal/stability"
+	"github.com/Dynatrace/dtctl/internal/util/template"
+	"github.com/Dynatrace/dtctl/internal/wait"
 )
 
 // waitCmd represents the wait command

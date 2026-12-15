@@ -12,10 +12,10 @@ import (
 
 	"github.com/adrg/xdg"
 
-	"github.com/Dynatrace/dtctl/pkg/aidetect"
-	"github.com/Dynatrace/dtctl/pkg/auth"
-	"github.com/Dynatrace/dtctl/pkg/client"
-	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/internal/aidetect"
+	"github.com/Dynatrace/dtctl/internal/auth"
+	"github.com/Dynatrace/dtctl/internal/client"
+	"github.com/Dynatrace/dtctl/internal/config"
 )
 
 // TestMain keeps the cmd test binary away from the real OS keyring.

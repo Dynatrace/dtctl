@@ -5,9 +5,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
-	"github.com/Dynatrace/dtctl/pkg/resources/dqlprocessorverify"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/client"
+	"github.com/Dynatrace/dtctl/internal/resources/dqlprocessorverify"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // verifyOpenPipelineDQLProcessorCmd validates a DQL processor script against

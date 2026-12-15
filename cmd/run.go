@@ -13,9 +13,9 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
-	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/vfs"
+	"github.com/Dynatrace/dtctl/internal/client"
+	"github.com/Dynatrace/dtctl/internal/output"
+	"github.com/Dynatrace/dtctl/internal/vfs"
 )
 
 // RunOptions configures a single embedded invocation. The zero value is the
@@ -43,7 +43,7 @@ type RunOptions struct {
 	// FS resolves user-supplied file paths (-f and friends) for this
 	// invocation, including writebacks like `apply --write-id`. nil reads and
 	// writes the host filesystem (the CLI default); embedded callers pass a
-	// vfs.MapFS built from the request's virtual files. See pkg/vfs.
+	// vfs.MapFS built from the request's virtual files. See internal/vfs.
 	FS vfs.FS
 
 	// Stdout and Stderr receive the invocation's output; Stdin feeds commands
@@ -239,7 +239,7 @@ func Run(argv []string, opts RunOptions) (code int) {
 	defer restoreStdio()
 
 	if opts.Concurrent {
-		// Colour is decided once per process from the host (pkg/output: its
+		// Colour is decided once per process from the host (internal/output: its
 		// NO_COLOR and FORCE_COLOR, and whether its stdout is a terminal), and
 		// this invocation prints to none of that: its stdout is the caller's
 		// writer. Pin colour off, so a host started from a terminal or with

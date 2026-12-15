@@ -8,12 +8,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
-	"github.com/Dynatrace/dtctl/pkg/exec"
-	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/resources/azureconnection"
-	"github.com/Dynatrace/dtctl/pkg/resources/azuremonitoringconfig"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/client"
+	"github.com/Dynatrace/dtctl/internal/exec"
+	"github.com/Dynatrace/dtctl/internal/output"
+	"github.com/Dynatrace/dtctl/internal/resources/azureconnection"
+	"github.com/Dynatrace/dtctl/internal/resources/azuremonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // describeCmd represents the describe command

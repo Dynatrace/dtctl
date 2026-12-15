@@ -5,9 +5,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/config"
-	"github.com/Dynatrace/dtctl/pkg/inspect"
-	"github.com/Dynatrace/dtctl/pkg/output"
+	"github.com/Dynatrace/dtctl/internal/config"
+	"github.com/Dynatrace/dtctl/internal/inspect"
+	"github.com/Dynatrace/dtctl/internal/output"
 )
 
 // emitInspectResult renders an inspect result. Row access (kind:records) and the

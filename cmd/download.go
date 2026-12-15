@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/extension"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/resources/extension"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 var downloadCmd = newDownloadCmd()

@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/awsconnection"
+	"github.com/Dynatrace/dtctl/internal/resources/awsconnection"
 )
 
 // The cloud-integration dry runs resolve the object they would change before

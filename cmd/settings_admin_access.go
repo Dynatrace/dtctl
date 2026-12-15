@@ -3,8 +3,8 @@ package cmd
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/auth"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/auth"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // settingsAdminAccessSince is the release that introduced the settings

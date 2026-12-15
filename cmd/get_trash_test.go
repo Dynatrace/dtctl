@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // TestGetTrashDeletedTimeFlags runs `get trash` against a mock document

@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/workflow"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/resources/workflow"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // getWfeTaskResultCmd retrieves the structured return value of a workflow execution task

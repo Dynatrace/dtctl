@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
-	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/internal/client"
+	"github.com/Dynatrace/dtctl/internal/config"
 )
 
 func TestRunConcurrentRequiresSession(t *testing.T) {

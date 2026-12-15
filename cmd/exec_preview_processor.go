@@ -5,9 +5,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/previewprocessor"
-	"github.com/Dynatrace/dtctl/pkg/safety"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/resources/previewprocessor"
+	"github.com/Dynatrace/dtctl/internal/safety"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // execPreviewProcessorCmd executes a processor definition against sample

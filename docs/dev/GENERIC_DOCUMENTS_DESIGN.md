@@ -155,11 +155,11 @@ This issues a single unfiltered `List` call and aggregates types client-side. Us
 
 Or, preferably, **extend the existing `cmd/get_documents.go`** etc. with a new subcommand alongside the existing dashboard/notebook commands.
 
-#### 2. Handler changes (`pkg/resources/document/`)
+#### 2. Handler changes (`internal/resources/document/`)
 
 **Minimal.** The `Handler` and `DocumentFilters` already support arbitrary `Type` strings. The only change needed is allowing `Type` to be empty (list all) or any arbitrary value -- which it already does. No handler changes required.
 
-#### 3. Resolver changes (`pkg/resources/resolver/`)
+#### 3. Resolver changes (`internal/resources/resolver/`)
 
 Add `TypeDocument` to the resolver:
 
@@ -174,7 +174,7 @@ const (
 
 When resolving a generic document by name, search without type filter. This may return mixed types -- the disambiguation prompt should show the type to help the user pick.
 
-#### 4. Apply changes (`pkg/apply/applier.go`)
+#### 4. Apply changes (`internal/apply/applier.go`)
 
 The applier currently hard-codes `ResourceDashboard` and `ResourceNotebook`. Add a `ResourceDocument` type that:
 - Detects type from the `"type"` field in the YAML/JSON payload
@@ -304,6 +304,6 @@ dtctl create document -f raw.json
 ## References
 
 - Dynatrace Documents API: `/platform/document/v1/documents`
-- Implementation: `pkg/resources/document/document.go`, `cmd/get_documents.go`, `cmd/create_documents.go`, `cmd/edit_documents.go`, `cmd/describe_documents.go`, `cmd/history.go`, `cmd/restore.go`
-- Resolver: `pkg/resources/resolver/resolver.go` (`TypeDocument`)
+- Implementation: `internal/resources/document/document.go`, `cmd/get_documents.go`, `cmd/create_documents.go`, `cmd/edit_documents.go`, `cmd/describe_documents.go`, `cmd/history.go`, `cmd/restore.go`
+- Resolver: `internal/resources/resolver/resolver.go` (`TypeDocument`)
 - API design principles: `docs/dev/API_DESIGN.md` (see § 1. Documents (Generic))

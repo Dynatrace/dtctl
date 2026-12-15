@@ -70,7 +70,7 @@ type OAuthConfig struct {
 	// Scopes are requested during the interactive login flow only; token
 	// refresh re-issues the original grant's scopes, so refresh-only
 	// consumers (the 401-retry path, TokenManager auto-refresh) may leave
-	// them empty. The scope-composition tables live in dtctl's pkg/auth —
+	// them empty. The scope-composition tables live in dtctl's internal/auth —
 	// callers running a login flow pass the composed set in.
 	Scopes         []string
 	Port           int
@@ -102,7 +102,7 @@ func DefaultOAuthConfig() *OAuthConfig {
 
 // OAuthConfigForEnvironment creates an OAuth configuration for the specified
 // environment. scopes may be nil for refresh-only use; login flows pass the
-// scope set composed for the safety level (dtctl's pkg/auth owns that
+// scope set composed for the safety level (dtctl's internal/auth owns that
 // composition).
 func OAuthConfigForEnvironment(env Environment, safetyLevel SafetyLevel, scopes []string) *OAuthConfig {
 	var authURL, tokenURL, userInfoURL, clientID string

@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/internal/config"
 )
 
 // setupDocumentCmdTest points the command tree at srv through a temporary

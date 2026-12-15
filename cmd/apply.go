@@ -5,10 +5,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/apply"
-	"github.com/Dynatrace/dtctl/pkg/stability"
-	"github.com/Dynatrace/dtctl/pkg/suggest"
-	"github.com/Dynatrace/dtctl/pkg/util/template"
+	"github.com/Dynatrace/dtctl/internal/apply"
+	"github.com/Dynatrace/dtctl/internal/stability"
+	"github.com/Dynatrace/dtctl/internal/suggest"
+	"github.com/Dynatrace/dtctl/internal/util/template"
 )
 
 // applyCmd represents the apply command

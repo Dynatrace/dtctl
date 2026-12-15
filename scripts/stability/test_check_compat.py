@@ -377,7 +377,7 @@ class SinceTest(unittest.TestCase):
             self.assertEqual(findings(self.RELEASED, head, "0.40.0", "0.40.0"), [], since)
 
     def test_new_declaration_naming_a_shipped_release_is_refused(self):
-        # 0.40.0 is pkg/version on main, i.e. it already shipped without it.
+        # 0.40.0 is internal/version on main, i.e. it already shipped without it.
         for since in ("0.39.0", "0.40.0"):
             head = self.RELEASED + ["get gadgets                   experimental  since " + since]
             out = findings(self.RELEASED, head, "0.40.0", "0.40.0")

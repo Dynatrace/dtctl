@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/diagnostic"
-	"github.com/Dynatrace/dtctl/pkg/resources/workflow"
+	"github.com/Dynatrace/dtctl/internal/diagnostic"
+	"github.com/Dynatrace/dtctl/internal/resources/workflow"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 

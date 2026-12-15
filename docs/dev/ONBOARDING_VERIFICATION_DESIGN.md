@@ -244,7 +244,7 @@ evidence line made it worse by listing three possible causes and two remedies:
 
 On that tenant, narrowing `--since` does not work at any practical window, so the first
 remedy offered is the one that cannot help. The three causes are therefore kept distinct
-(`TruncationCause`, threaded from `pkg/exec`'s existing notification classification through
+(`TruncationCause`, threaded from `internal/exec`'s existing notification classification through
 `RunResult` to the evidence) and each gets the remedy that applies to it:
 
 > not evaluated: spans scans more than the 25 GB scan cap over the last 15m, so the probe
@@ -446,7 +446,7 @@ dtctl inventory arrivals --since 15m --scope 'k8s.namespace.name == "payments"' 
 }
 ```
 
-The envelope is the existing `output.Response` shape (`pkg/output/agent.go:37`) — agents that
+The envelope is the existing `output.Response` shape (`internal/output/agent.go:37`) — agents that
 already consume `inventory` need no changes beyond the new `arrivals` block.
 
 ### 5. Closing the ingest loop
@@ -694,9 +694,9 @@ must also treat "returned exactly as many rows as the limit" as truncation, whic
 `metricCatalogLimit` in `sdk/inventory/discover.go` now does.
 
 **Recommendation — fix `classifyNotification` first, as a standalone bug fix.**
-`pkg/exec/dql.go:481` handles `FETCH_TIMEOUT` but **not** `FETCH_EXEC_TIME_LIMIT`, and neither
+`internal/exec/dql.go:481` handles `FETCH_TIMEOUT` but **not** `FETCH_EXEC_TIME_LIMIT`, and neither
 message fallback matches this wording. It therefore returns `""`, so `ResultIsPartial`
-(`pkg/exec/dql.go:509`) reports **false** and a truncated result is treated as complete.
+(`internal/exec/dql.go:509`) reports **false** and a truncated result is treated as complete.
 
 That is a live fabricated-absence bug in `inventory` today, independent of this proposal: a
 metric catalog cut short at 100k keys is read as complete, and every metric family below the
@@ -725,7 +725,7 @@ between 30m and 60m depending on how selective the scope is.
 **Recommendation:** default `--since 15m`. Do **not** make the scan cap window-aware — the
 cap is a global safety net and silently raising it for this command would defeat its purpose.
 Instead warn at parse time when `--since` exceeds 1h that probes are likely to truncate to
-`unknown`, and let the existing scan-limit hint (`pkg/exec/dql.go:524`) carry the remedy. The
+`unknown`, and let the existing scan-limit hint (`internal/exec/dql.go:524`) carry the remedy. The
 honest-degradation path already exists; it just needs to be reachable and explained.
 
 ### 4. Filter validity — recommend *not* validating fields, and adding a tripwire instead
@@ -820,7 +820,7 @@ is evidence the walk has and does not use, a case it reads conservatively, or a 
 
 | Area | Change |
 |---|---|
-| `pkg/exec/dql.go` | **Prerequisite bug fix** (open question 2): `classifyNotification` must map `FETCH_EXEC_TIME_LIMIT` → `notifTimeout`, else truncated probes are read as complete |
+| `internal/exec/dql.go` | **Prerequisite bug fix** (open question 2): `classifyNotification` must map `FETCH_EXEC_TIME_LIMIT` → `notifTimeout`, else truncated probes are read as complete |
 | `sdk/inventory/inventory.go` | `SignalState` enum + `Signal` type; `Signals []Signal`, `Summary`, `Window` on `Inventory`; `TimeField` on `CapabilityDef` |
 | `sdk/inventory/discover.go` | `DiscoverOptions.Since` / `.Scope` / `.StaleAfter`; windowed branch in `evaluateCapabilities` emitting filter-first probes; state derivation from windowed count + `facts.streamRows` |
 | `sdk/inventory/definitions.go` | `timeField` parse + `spans: start_time` in `BuiltinDefinitions` |
@@ -842,7 +842,7 @@ is evidence the walk has and does not use, a case it reads conservatively, or a 
 
 | Area | What landed |
 |---|---|
-| `pkg/exec/dql.go` | Prerequisite fix: `FETCH_EXEC_TIME_LIMIT` → `notifTimeout`, plus an `"internal time limit"` message fallback. Re-exports `ColumnTypes`/`ColumnType` so result type metadata reaches the SDK; `PartialCause` exposes *which* limit truncated a result, where `ResultIsPartial` only said *that* one did |
+| `internal/exec/dql.go` | Prerequisite fix: `FETCH_EXEC_TIME_LIMIT` → `notifTimeout`, plus an `"internal time limit"` message fallback. Re-exports `ColumnTypes`/`ColumnType` so result type metadata reaches the SDK; `PartialCause` exposes *which* limit truncated a result, where `ResultIsPartial` only said *that* one did |
 | `sdk/inventory/inventory.go` | `SignalState` (7 states), `Signal`, `ArrivalWindow`, `StateSummary`; `TimeField` and `BackingBuckets` on `CapabilityDef` |
 | `sdk/inventory/scope.go` | Scope-field lexing, `isNotNull` predicate assembly, metric-dimension applicability from result types, the two `n/a` evidence variants |
 | `sdk/inventory/arrivals.go` | Windowed probing, state derivation, metric-family sampling, retention coverage through views, the applicability probes, scope-syntax-error detection, the all-zero tripwire |
@@ -852,7 +852,7 @@ is evidence the walk has and does not use, a case it reads conservatively, or a 
 | `sdk/inventory/runner.go` | The Runner author's half of the contract: `ColumnTypesOf`, `TruncationCauseOf`, `FirstTruncationCause`, `SampledOf`, `NormalizeSince`, `DefaultStaleAfter` |
 | `sdk/inventory/require.go` | `CheckRequired`/`RequireVerdict`, `ValidateSignalNames`, and the exit-code contract |
 | `cmd/inventory_signals.go` | The `arrivals` subcommand: flags, the signal table, rendering, result-specific agent suggestions — all decisions delegated to the SDK |
-| `pkg/auth/resource_scopes.go` | `arrivals` → query scopes |
+| `internal/auth/resource_scopes.go` | `arrivals` → query scopes |
 
 **Deferred:** `-S/--segment` composition (open question 5).
 
@@ -942,7 +942,7 @@ existed. So the SDK now performs the translation instead of documenting it:
 suggestions.
 
 This also dissolved a seam the scan-cap work had to guard by hand: the cause
-classification used to take a `pkg/exec` notification class and map it onto the
+classification used to take a `internal/exec` notification class and map it onto the
 SDK enum by matching string values **across two Go modules**, with a test as the
 only thing holding them together. `TruncationCauseOf` takes `query.Notification`
 directly — the types now live in the same module, so there is nothing left to

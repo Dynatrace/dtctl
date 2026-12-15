@@ -14,12 +14,12 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/awsconnection"
-	"github.com/Dynatrace/dtctl/pkg/resources/awsmonitoringconfig"
-	"github.com/Dynatrace/dtctl/pkg/resources/azureconnection"
-	"github.com/Dynatrace/dtctl/pkg/resources/azuremonitoringconfig"
-	"github.com/Dynatrace/dtctl/pkg/resources/gcpconnection"
-	"github.com/Dynatrace/dtctl/pkg/resources/gcpmonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/resources/awsconnection"
+	"github.com/Dynatrace/dtctl/internal/resources/awsmonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/resources/azureconnection"
+	"github.com/Dynatrace/dtctl/internal/resources/azuremonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/resources/gcpconnection"
+	"github.com/Dynatrace/dtctl/internal/resources/gcpmonitoringconfig"
 )
 
 // Synthetic fixture identities served by the mock environment. Names and IDs

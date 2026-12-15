@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/internal/client"
 )
 
 // Every flag named "timeout" in the command tree is a duration.

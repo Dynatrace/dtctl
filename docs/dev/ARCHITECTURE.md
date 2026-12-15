@@ -72,7 +72,7 @@ viper.BindPFlag("context", cmd.Flags().Lookup("context"))
 
 ### Watch Mode: Real-time Resource Monitoring
 
-**Package**: `pkg/watch`
+**Package**: `internal/watch`
 
 **Architecture:**
 - **Watcher**: Core polling engine with configurable intervals (minimum 1s, default 2s)
@@ -180,7 +180,7 @@ table.Render()
 Color enabled = NOT (NO_COLOR is set) AND NOT (--plain flag) AND (stdout is a TTY OR FORCE_COLOR=1)
 ```
 
-**Implementation** (`pkg/output/styles.go`):
+**Implementation** (`internal/output/styles.go`):
 - `ColorEnabled()` — returns whether ANSI color output is enabled (cached with `sync.Once`)
 - `Colorize(text, colorCode)` — wraps text in ANSI escape codes only when color is enabled
 - `ColorCode(code)` — returns the ANSI code string or empty string when color is disabled
@@ -272,7 +272,7 @@ defer server.Close()
 #### Additional Tools:
 - **testify**: Assertions and mocking - https://github.com/stretchr/testify
 - **gomock**: Mock generation - https://github.com/golang/mock
-- **Golden (snapshot) tests**: Output formatters are covered by golden-file tests in `pkg/output/golden_test.go` — uses real production structs from `pkg/resources/*` to capture exact output across all formats (table, wide, JSON, YAML, CSV, agent, watch, chart). Update with `make test-update-golden` or `go test ./pkg/output/ -run TestGolden -update`.
+- **Golden (snapshot) tests**: Output formatters are covered by golden-file tests in `internal/output/golden_test.go` — uses real production structs from `internal/resources/*` to capture exact output across all formats (table, wide, JSON, YAML, CSV, agent, watch, chart). Update with `make test-update-golden` or `go test ./internal/output/ -run TestGolden -update`.
 
 ### Error Handling: cockroachdb/errors
 
@@ -724,7 +724,7 @@ package cmd
 
 import (
     "github.com/spf13/cobra"
-    "github.com/yourorg/dtctl/pkg/resources"
+    "github.com/yourorg/dtctl/internal/resources"
 )
 
 var getCmd = &cobra.Command{
@@ -771,16 +771,16 @@ func init() {
 
 ### 2. Resource Handler Pattern
 
-> **Note**: Resource handlers in `pkg/resources/` now delegate HTTP calls to typed API wrappers in `sdk/api/`. The SDK module contains no file I/O or display logic — those remain in the CLI layer. See `sdk/README.md` for SDK design principles.
+> **Note**: Resource handlers in `internal/resources/` now delegate HTTP calls to typed API wrappers in `sdk/api/`. The SDK module contains no file I/O or display logic — those remain in the CLI layer. See `sdk/README.md` for SDK design principles.
 
 ```go
-// pkg/resources/document/handler.go
+// internal/resources/document/handler.go
 package document
 
 import (
     "context"
     "github.com/yourorg/dtctl/pkg/api/document"
-    "github.com/yourorg/dtctl/pkg/output"
+    "github.com/yourorg/dtctl/internal/output"
 )
 
 type Handler struct {
@@ -824,7 +824,7 @@ func (h *Handler) List(opts ListOptions) error {
 ### 3. Output Formatting Pattern
 
 ```go
-// pkg/output/printer.go
+// internal/output/printer.go
 package output
 
 import (
@@ -864,12 +864,12 @@ func (p *JSONPrinter) Print(obj interface{}) error {
 ### 4. Client Configuration Pattern
 
 ```go
-// pkg/client/client.go
+// internal/client/client.go
 package client
 
 import (
     "github.com/go-resty/resty/v2"
-    "github.com/yourorg/dtctl/pkg/config"
+    "github.com/yourorg/dtctl/internal/config"
 )
 
 type Client struct {
@@ -941,7 +941,7 @@ Each invocation is bracketed by setup/restore of process-wide state:
 2. **Capabilities** applied, then restored.
 3. **Session** installed behind `LoadConfig()` as a synthetic single-context
    config, with host credential/config environment variables scrubbed.
-4. **Filesystem** installed for user-supplied paths (`pkg/vfs`).
+4. **Filesystem** installed for user-supplied paths (`internal/vfs`).
 5. **Streams** redirected (`os.Stdout`/`os.Stderr`/`os.Stdin` swapped), then
    drained and restored.
 

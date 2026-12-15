@@ -56,7 +56,7 @@ func PathSegment(v string) string {
 //
 // It deliberately does not reject '?'. `dtctl exec api` passes a caller-written
 // path through to the environment, where a query string is legitimate, and
-// pkg/resources/api.CanonicalRequestPath vets that spelling on its own terms. An
+// internal/resources/api.CanonicalRequestPath vets that spelling on its own terms. An
 // unescaped '?' arriving from a resource id is caught by the escape at the call
 // site, not here.
 func CheckRequestPath(reqPath string) error {

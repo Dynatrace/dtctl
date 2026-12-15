@@ -94,7 +94,7 @@ func TestPromptCallSitesAreKnown(t *testing.T) {
 }
 
 // isConfirmCall reports whether call asks for confirmation: one of the cmd/
-// helpers in confirm.go, or pkg/prompt directly (which
+// helpers in confirm.go, or internal/prompt directly (which
 // TestConfirmPromptsUseSharedHelpers refuses outside confirm.go).
 func isConfirmCall(call *ast.CallExpr) bool {
 	if isConfirmHelper(call.Fun) {

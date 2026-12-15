@@ -158,8 +158,8 @@ Create this file to automatically request reviews from code owners:
 * @maintainer-username
 
 # Specific areas
-/pkg/client/ @network-expert-username
-/pkg/resources/ @api-expert-username
+/internal/client/ @network-expert-username
+/internal/resources/ @api-expert-username
 /docs/ @documentation-lead-username
 ```
 

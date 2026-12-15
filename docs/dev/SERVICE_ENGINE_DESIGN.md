@@ -10,7 +10,7 @@ only when opted in (see [Maturity](#maturity))
 > see [CONCURRENT_EXECUTION.md](CONCURRENT_EXECUTION.md)),
 > `cmd/capabilities.go` (subprocess gate), `cmd/session.go` (per-request tenant),
 > `cmd/stdio.go` (stream redirection), `cmd/blocked.go` (surface mask),
-> `pkg/vfs/` (file seam), `pkg/engine/` (the embedding surface),
+> `internal/vfs/` (file seam), `pkg/engine/` (the embedding surface),
 > `pkg/serve/` (`dtctl serve http`, reference server).
 
 ## Overview
@@ -299,9 +299,9 @@ Do not conflate these; each answers a different question.
 
 | Axis | Question | Mechanism | Agent error code |
 |---|---|---|---|
-| Safety level | What may this command *do* to the tenant? | `pkg/safety` checks | `safety_blocked` |
+| Safety level | What may this command *do* to the tenant? | `internal/safety` checks | `safety_blocked` |
 | Profile | Which commands *exist* for this caller? | `applyProfile` mask | `profile_blocked` |
-| Stability floor | Which commands *carry a contract* here? | `pkg/stability` mask | `stability_blocked` |
+| Stability floor | Which commands *carry a contract* here? | `internal/stability` mask | `stability_blocked` |
 | Environment | Which commands *make sense* here at all? | `BlockedCommands` mask | `unsupported_in_service` |
 | Capability | Which *host abilities* may this process use? | `cmd.Capabilities` gates | `capability_disabled` |
 
@@ -350,7 +350,7 @@ These are the invariants the design rests on. Each has a guard test, because
 each was violated at least once during development — including twice in the
 implementing PR itself.
 
-### 1. User-supplied file paths go through `pkg/vfs`
+### 1. User-supplied file paths go through `internal/vfs`
 
 ```go
 // NO — reads the server's disk on a service request
@@ -368,7 +368,7 @@ reads the *server's* filesystem instead — a broken feature and a traversal int
 host state in one line.
 
 The rule follows the path, not the package. `cmd/diff.go` read its `-f` flags
-through the seam while the `pkg/diff` helper one call deeper used `os.ReadFile`,
+through the seam while the `internal/diff` helper one call deeper used `os.ReadFile`,
 which is the same hole with an extra stack frame — and `dtctl inspect` took a
 path argument straight to `os.Open`. Both survived a `cmd/`-only guard; both are
 why the guard now scans `pkg/` too.
@@ -422,7 +422,7 @@ tenant's request the host's (or another tenant's) credentials.
 
 ### 5. Output goes to the process streams, and stays byte-identical
 
-Print via `pkg/output`, `fmt.Print*`, or cobra — all of which resolve
+Print via `internal/output`, `fmt.Print*`, or cobra — all of which resolve
 `os.Stdout`/`os.Stderr` dynamically, so the stream seam catches them. Do not
 cache a writer across invocations, and do not add host-environment-dependent
 output (TTY probes are fine; they already resolve to "not a TTY" for a service).
@@ -482,7 +482,7 @@ The service is not a perfect mirror, and the differences are intentional:
 
 `pkg/engine` lives in the **root** module, `github.com/Dynatrace/dtctl` — not
 in `sdk/`, and it cannot move there: `engine.Execute` runs the real command tree,
-so it depends on `cmd/`, which depends on every `pkg/resources/*`, which depends
+so it depends on `cmd/`, which depends on every `internal/resources/*`, which depends
 back on `sdk/api/*`. The SDK is deliberately the opposite kind of artifact (a few
 typed API wrappers, 8 direct dependencies, no CLI concerns); the engine pulls in
 601 packages. A service embeds the CLI or it uses the SDK — those are different
@@ -510,14 +510,14 @@ Three pieces keep it honest, and all three are load-bearing:
 
 - The require carries `// x-release-please-version`, so release-please rewrites it
   on every release — the same generic-updater mechanism as
-  `pkg/version/version.go`. The sdk require and the CLI version are therefore
+  `internal/version/version.go`. The sdk require and the CLI version are therefore
   equal by construction.
 - The `tag-sdk` job in `.github/workflows/release.yml` mirrors each release tag
   `vX.Y.Z` into `sdk/vX.Y.Z` at the same commit, which is the tag that require
   now names. `verify-consumable` then does the real thing from a scratch module
   outside the repo — `go get` the freshly tagged root module and build a program
   that imports `pkg/engine`.
-- `TestSDKRequireIsResolvable` (`pkg/version/`) rejects a pseudo-version, a
+- `TestSDKRequireIsResolvable` (`internal/version/`) rejects a pseudo-version, a
   missing annotation, a missing replace, and drift between the require and
   `version.Version`.
 

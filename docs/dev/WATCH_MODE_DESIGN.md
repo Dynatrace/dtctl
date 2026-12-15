@@ -94,7 +94,7 @@ error-handler     RUNNING   2m ago
 ### Implementation Architecture
 
 ```go
-// pkg/watch/watcher.go
+// internal/watch/watcher.go
 package watch
 
 type Watcher struct {
@@ -132,7 +132,7 @@ func (w *Watcher) Stop()
 ### Change Detection Algorithm
 
 ```go
-// pkg/watch/differ.go
+// internal/watch/differ.go
 type Differ struct {
     previous map[string]interface{}
 }
@@ -240,7 +240,7 @@ func executeQueryWithLive(query string, opts QueryOptions) error {
 ### Output Formatting
 
 ```go
-// pkg/output/watch.go
+// internal/output/watch.go
 type WatchPrinter struct {
     basePrinter Printer
     colorize    bool
@@ -343,7 +343,7 @@ if err := fetcher(); err != nil {
 ### Unit Tests
 
 ```go
-// pkg/watch/watcher_test.go
+// internal/watch/watcher_test.go
 func TestWatcher_DetectChanges(t *testing.T) {
     tests := []struct {
         name     string

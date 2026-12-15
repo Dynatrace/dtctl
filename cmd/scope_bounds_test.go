@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/auth"
+	"github.com/Dynatrace/dtctl/internal/auth"
 )
 
 // localCommands are the runnable commands declared, or inheriting the
@@ -219,18 +219,18 @@ var dqlSites = map[string][]string{
 	"get_lookups.go:printLookupNotifications":                        nil, // prints the notifications of a finished query, runs none
 }
 
-// dqlPackages maps every file below pkg/ (outside pkg/exec) that builds or
+// dqlPackages maps every file below internal/ and pkg/ (outside internal/exec) that builds or
 // holds a DQL executor, or a handler of the query API, to the commands that
 // reach it.
 var dqlPackages = map[string][]string{
-	"pkg/resources/lookup/lookup.go": {"get lookups", "describe lookup", "delete lookup"},
-	"pkg/wait/query_waiter.go":       {"wait query"},
+	"internal/resources/lookup/lookup.go": {"get lookups", "describe lookup", "delete lookup"},
+	"internal/wait/query_waiter.go":       {"wait query"},
 }
 
 // dqlRunners are the identifiers through which code runs DQL, keyed by the
 // import path of their package.
 var dqlRunners = map[string][]string{
-	"github.com/Dynatrace/dtctl/pkg/exec":      {"DQLExecutor", "NewDQLExecutor"},
+	"github.com/Dynatrace/dtctl/internal/exec": {"DQLExecutor", "NewDQLExecutor"},
 	"github.com/Dynatrace/dtctl/sdk/api/query": {"Handler", "NewHandler"},
 }
 
@@ -264,20 +264,20 @@ func referencesDQLRunner(f *ast.File) bool {
 }
 
 // TestPackageDQLRunnersAreDeclared is TestDQLRunnersAreDeclared for DQL run
-// below pkg/, which the cmd/ scan does not see: a file that builds or holds a
-// DQL executor or a query API handler (dqlRunners). It skips pkg/exec, the
+// below internal/ and pkg/, which the cmd/ scan does not see: a file that builds or holds a
+// DQL executor or a query API handler (dqlRunners). It skips internal/exec, the
 // executor itself. sdk/ is not scanned: it cannot import
 // the executor, and runs DQL only through a runner cmd/ gives it
 // (sdk/inventory), which the cmd/ scan sees.
 func TestPackageDQLRunnersAreDeclared(t *testing.T) {
 	found := map[string]bool{}
-	err := filepath.WalkDir("../pkg", func(path string, d fs.DirEntry, err error) error {
+	err := walkLibraryDirs(func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		rel := repoRelative(path)
 		if d.IsDir() {
-			if rel == "pkg/exec" || skipDir(d.Name()) {
+			if rel == "internal/exec" || skipDir(d.Name()) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -357,7 +357,7 @@ func TestPinnedBounds(t *testing.T) {
 // the Grail read scopes: it is declared with markScopesDQL (it runs DQL only)
 // or markRunsDQL (it adds a Grail section), so its maximum holds
 // storage:*:read. A command without would get a token that cannot read what
-// it queries. DQL run below pkg/ is TestPackageDQLRunnersAreDeclared's.
+// it queries. DQL run below internal/ and pkg/ is TestPackageDQLRunnersAreDeclared's.
 func TestDQLRunnersAreDeclared(t *testing.T) {
 	wrappers := map[string]bool{"newDQLExecutor": true, "newDQLExecutorFromConfig": true, "NewDQLExecutorFromConfig": true}
 	found := callSites(t, wrappers, func(call *ast.CallExpr) bool {
@@ -453,17 +453,17 @@ var userSites = map[string][]string{
 	"share.go:runUnshareDocument":                        {"unshare dashboard", "unshare document", "unshare notebook"},
 }
 
-// userPackages maps every file below pkg/ that finds the current user to the
+// userPackages maps every file below internal/ and pkg/ that finds the current user to the
 // commands that reach it.
 var userPackages = map[string][]string{
-	"pkg/apply/applier.go": {"apply", "update document"}, // NewApplier
+	"internal/apply/applier.go": {"apply", "update document"}, // NewApplier
 }
 
 // TestUserResolversAreDeclared holds that every command that finds the
 // current user can use auth.CurrentUserScope. A platform token cannot be
 // decoded instead, so without the scope an ownership check sees an unknown
 // owner and --mine fails. Declare such a command with markResolvesUser. It
-// scans the non-test files of cmd/ (userSites) and below pkg/ (userPackages).
+// scans the non-test files of cmd/ (userSites) and below internal/ and pkg/ (userPackages).
 func TestUserResolversAreDeclared(t *testing.T) {
 	found := callSites(t, nil, func(call *ast.CallExpr) bool {
 		sel, ok := call.Fun.(*ast.SelectorExpr)
@@ -480,7 +480,7 @@ func TestUserResolversAreDeclared(t *testing.T) {
 		}
 	}
 	foundPackages := map[string]bool{}
-	err := filepath.WalkDir("../pkg", func(path string, d fs.DirEntry, err error) error {
+	err := walkLibraryDirs(func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -529,4 +529,15 @@ func TestUserResolversAreDeclared(t *testing.T) {
 			}
 		}
 	}
+}
+
+// walkLibraryDirs walks every library root of the module: internal/ and the
+// public pkg/engine and pkg/serve.
+func walkLibraryDirs(fn fs.WalkDirFunc) error {
+	for _, root := range []string{"../internal", "../pkg"} {
+		if err := filepath.WalkDir(root, fn); err != nil {
+			return err
+		}
+	}
+	return nil
 }

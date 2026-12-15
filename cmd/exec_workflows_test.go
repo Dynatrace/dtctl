@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/cmd/testutil"
-	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/internal/client"
 )
 
 func newExecWorkflowRunCmdForTest() *cobra.Command {

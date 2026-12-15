@@ -7,13 +7,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
-	"github.com/Dynatrace/dtctl/pkg/diff"
-	"github.com/Dynatrace/dtctl/pkg/resources/document"
-	"github.com/Dynatrace/dtctl/pkg/resources/workflow"
-	"github.com/Dynatrace/dtctl/pkg/stability"
-	"github.com/Dynatrace/dtctl/pkg/suggest"
-	"github.com/Dynatrace/dtctl/pkg/util/format"
+	"github.com/Dynatrace/dtctl/internal/client"
+	"github.com/Dynatrace/dtctl/internal/diff"
+	"github.com/Dynatrace/dtctl/internal/resources/document"
+	"github.com/Dynatrace/dtctl/internal/resources/workflow"
+	"github.com/Dynatrace/dtctl/internal/stability"
+	"github.com/Dynatrace/dtctl/internal/suggest"
+	"github.com/Dynatrace/dtctl/internal/util/format"
 )
 
 var diffCmd = newDiffCmd()

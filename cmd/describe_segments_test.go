@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	cmdtestutil "github.com/Dynatrace/dtctl/cmd/testutil"
-	"github.com/Dynatrace/dtctl/pkg/resources/segment"
+	"github.com/Dynatrace/dtctl/internal/resources/segment"
 )
 
 func TestDescribeSegmentTableGolden(t *testing.T) {

@@ -6,10 +6,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/resources/extension"
-	"github.com/Dynatrace/dtctl/pkg/safety"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/output"
+	"github.com/Dynatrace/dtctl/internal/resources/extension"
+	"github.com/Dynatrace/dtctl/internal/safety"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // createExtensionCmd installs an extension — either a custom zip upload or a Hub extension.

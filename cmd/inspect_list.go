@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/inspect"
-	"github.com/Dynatrace/dtctl/pkg/output"
+	"github.com/Dynatrace/dtctl/internal/inspect"
+	"github.com/Dynatrace/dtctl/internal/output"
 )
 
 // inspectListIncompatibleFlags are the file-primitive flags that cannot be

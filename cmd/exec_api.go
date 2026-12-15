@@ -13,12 +13,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/config"
-	"github.com/Dynatrace/dtctl/pkg/diagnostic"
-	"github.com/Dynatrace/dtctl/pkg/output"
-	resapi "github.com/Dynatrace/dtctl/pkg/resources/api"
-	"github.com/Dynatrace/dtctl/pkg/safety"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/config"
+	"github.com/Dynatrace/dtctl/internal/diagnostic"
+	"github.com/Dynatrace/dtctl/internal/output"
+	resapi "github.com/Dynatrace/dtctl/internal/resources/api"
+	"github.com/Dynatrace/dtctl/internal/safety"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // execAPICmd sends a request to an arbitrary platform API endpoint.
@@ -26,7 +26,7 @@ import (
 // It is an escape hatch, and it is deliberately unadvertised: it exists for the
 // APIs dtctl does not wrap natively, not as an alternative to the ones it does.
 // Hidden keeps it out of --help, completion, and the compact command catalogs an
-// agent bootstraps from; pkg/commands surfaces it under `dtctl commands --full`
+// agent bootstraps from; internal/commands surfaces it under `dtctl commands --full`
 // for a caller who goes looking.
 //
 // It is also the *governed* replacement for what callers do today. Reaching an
@@ -246,7 +246,7 @@ func atFileName(flag, value string) (name string, isPath bool, err error) {
 // the curl idiom, because that is what a caller reaching for a raw HTTP call
 // already knows.
 //
-// A user-named path goes through pkg/vfs, never os: under the service engine the
+// A user-named path goes through internal/vfs, never os: under the service engine the
 // path names a file in the *request*, and reading it from the host disk would
 // read the server's filesystem on a caller's behalf.
 func readRequestBody(ctx context.Context, data string) ([]byte, error) {

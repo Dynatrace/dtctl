@@ -7,7 +7,7 @@ name: Release
 #
 #   1. If there are releasable commits since the last release and no release PR is
 #      merged yet → release-please opens/updates the release PR (version bump in
-#      the manifest + pkg/version/version.go, plus generated notes). Review it.
+#      the manifest + internal/version/version.go, plus generated notes). Review it.
 #   2. After you merge that release PR → run this workflow AGAIN; release-please
 #      detects the merged release PR, creates the git tag and GitHub Release, and
 #      the gated build, sign and GoReleaser jobs below build, sign, and publish the

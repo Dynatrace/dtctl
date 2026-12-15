@@ -13,18 +13,18 @@ import (
 // hostFileAccessRoots are the trees the guard scans, relative to this package's
 // directory. cmd/ holds the flag plumbing and pkg/ the code it delegates to —
 // a user-named path is just as request-bound one call deeper, which is exactly
-// how `dtctl diff -f a.yaml -f b.yaml` (pkg/diff) and `dtctl inspect <file>`
-// (pkg/inspect) escaped the seam while a cmd/-only scan stayed green.
+// how `dtctl diff -f a.yaml -f b.yaml` (internal/diff) and `dtctl inspect <file>`
+// (internal/inspect) escaped the seam while a cmd/-only scan stayed green.
 //
 // sdk/ is deliberately out of scope: it is a separate module with no notion of
 // a dtctl invocation, and sdk/session owns the config file and credential
 // stores by contract (see docs/dev/CONFIG_CONTRACT.md).
-var hostFileAccessRoots = []string{"..", "../pkg"}
+var hostFileAccessRoots = []string{"..", "../internal", "../pkg"}
 
 // hostFileAccessAllowlist records every file permitted to touch the host
 // filesystem directly, keyed by slash-separated path from the repository root,
 // with the reason it is not request state. A file not listed here must read and
-// write user-supplied paths through pkg/vfs.
+// write user-supplied paths through internal/vfs.
 //
 // The distinction is *whose* file it is:
 //
@@ -63,26 +63,26 @@ var hostFileAccessAllowlist = map[string]string{
 	// dtctl chooses. It requires the HostDiskSpill capability, which embedded
 	// callers do not grant: a spilled file would outlive the request on the
 	// server's disk and the path returned would be unreadable by the caller.
-	"pkg/output/spill.go":      "writes/prunes dtctl's own spill directory (HostDiskSpill capability, never granted embedded)",
-	"pkg/output/spill_list.go": "enumerates dtctl's own spill directory (HostDiskSpill capability, never granted embedded)",
-	"pkg/inspect/reader.go":    "streams a spilled result file from the host disk; `inspect` is blocked in a service and nothing spills there",
+	"internal/output/spill.go":      "writes/prunes dtctl's own spill directory (HostDiskSpill capability, never granted embedded)",
+	"internal/output/spill_list.go": "enumerates dtctl's own spill directory (HostDiskSpill capability, never granted embedded)",
+	"internal/inspect/reader.go":    "streams a spilled result file from the host disk; `inspect` is blocked in a service and nothing spills there",
 
 	// The usage ledger is a counter file dtctl keeps in its own XDG state
 	// directory for a context that opted in. Recording needs the
 	// HostUsageLedger capability (never granted embedded) and `usage` itself
 	// is blocked in a service.
-	"pkg/usage/usage.go":        "reads/writes dtctl's own usage ledger (HostUsageLedger capability; `usage` is blocked in a service)",
-	"pkg/usage/lock_unix.go":    "locks dtctl's own usage ledger (HostUsageLedger capability; `usage` is blocked in a service)",
-	"pkg/usage/lock_windows.go": "locks dtctl's own usage ledger (HostUsageLedger capability; `usage` is blocked in a service)",
+	"internal/usage/usage.go":        "reads/writes dtctl's own usage ledger (HostUsageLedger capability; `usage` is blocked in a service)",
+	"internal/usage/lock_unix.go":    "locks dtctl's own usage ledger (HostUsageLedger capability; `usage` is blocked in a service)",
+	"internal/usage/lock_windows.go": "locks dtctl's own usage ledger (HostUsageLedger capability; `usage` is blocked in a service)",
 
 	// Plugin discovery stats candidate executables on PATH; skills installation
 	// writes files into locally installed AI assistants' directories. Both are
 	// host state, gated by the PluginDispatch capability and the `skills` block.
-	"pkg/plugin/plugin.go":    "stats plugin executables on the host PATH (PluginDispatch capability, never granted embedded)",
-	"pkg/skills/installer.go": "installs skill files for locally installed assistants — host state, and `skills` is blocked in a service",
+	"internal/plugin/plugin.go":    "stats plugin executables on the host PATH (PluginDispatch capability, never granted embedded)",
+	"internal/skills/installer.go": "installs skill files for locally installed assistants — host state, and `skills` is blocked in a service",
 
 	// The seam itself: osFS is what "the host filesystem" means.
-	"pkg/vfs/vfs.go": "the vfs seam's own host-filesystem implementation",
+	"internal/vfs/vfs.go": "the vfs seam's own host-filesystem implementation",
 }
 
 // hostFileAccessCalls are the direct host-filesystem entry points that bypass
@@ -101,7 +101,7 @@ var hostFileAccessCalls = []string{
 }
 
 // TestUserFilePathsGoThroughVFS is the E6 guard: user-supplied file paths must
-// resolve through pkg/vfs, never through os directly. A service request's
+// resolve through internal/vfs, never through os directly. A service request's
 // files exist only in the request — a direct os.ReadFile in a command (or in
 // the package it delegates to) silently reads the *server's* disk instead,
 // which is both a broken feature and a path traversal into host state.
@@ -145,7 +145,7 @@ func TestUserFilePathsGoThroughVFS(t *testing.T) {
 				}
 				reason, allowed := hostFileAccessAllowlist[rel]
 				require.True(t, allowed,
-					"%s calls %s directly — user-supplied paths must go through pkg/vfs "+
+					"%s calls %s directly — user-supplied paths must go through internal/vfs "+
 						"(vfs.ReadFile / vfs.WriteFile / vfs.ReadFileOrStdin) so embedded "+
 						"invocations resolve them against the request's virtual files. If this "+
 						"path is dtctl's own scratch or host state, add %s to "+

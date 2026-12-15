@@ -7,12 +7,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/resources/document"
-	"github.com/Dynatrace/dtctl/pkg/resources/resolver"
-	"github.com/Dynatrace/dtctl/pkg/resources/workflow"
-	"github.com/Dynatrace/dtctl/pkg/safety"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/output"
+	"github.com/Dynatrace/dtctl/internal/resources/document"
+	"github.com/Dynatrace/dtctl/internal/resources/resolver"
+	"github.com/Dynatrace/dtctl/internal/resources/workflow"
+	"github.com/Dynatrace/dtctl/internal/safety"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // restoreCmd represents the restore command

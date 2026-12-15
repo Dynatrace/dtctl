@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Dynatrace/dtctl/pkg/auth"
-	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/internal/auth"
+	"github.com/Dynatrace/dtctl/internal/config"
 )
 
 // runCommandLine runs one dtctl invocation on a fresh command tree.

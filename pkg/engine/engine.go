@@ -13,9 +13,9 @@ import (
 	"github.com/google/shlex"
 
 	"github.com/Dynatrace/dtctl/cmd"
-	"github.com/Dynatrace/dtctl/pkg/config"
-	"github.com/Dynatrace/dtctl/pkg/stability"
-	"github.com/Dynatrace/dtctl/pkg/vfs"
+	"github.com/Dynatrace/dtctl/internal/config"
+	"github.com/Dynatrace/dtctl/internal/stability"
+	"github.com/Dynatrace/dtctl/internal/vfs"
 )
 
 // defaultAdmission is the admission state behind the package-level Execute
@@ -179,7 +179,7 @@ func (p ProfileDefinition) sessionProfile() *config.Profile {
 // and files — including --agent envelopes, table layouts, and error messages.
 type Result struct {
 	// ExitCode is the CLI process exit code: 0 success, 1 error, 2 usage,
-	// 3 not authenticated, 4 not found, 5 permission (pkg/client/errors.go).
+	// 3 not authenticated, 4 not found, 5 permission (internal/client/errors.go).
 	ExitCode int
 	Stdout   []byte
 	Stderr   []byte

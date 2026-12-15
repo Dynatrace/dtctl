@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/internal/client"
 )
 
 // TestEmptyFlagValueIsAUsageError covers the whole invocation: a live run

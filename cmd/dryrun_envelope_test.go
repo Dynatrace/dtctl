@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/anomalydetector"
+	"github.com/Dynatrace/dtctl/internal/resources/anomalydetector"
 )
 
 // These tests cover the dry runs issue #514 left without a plan in agent mode:

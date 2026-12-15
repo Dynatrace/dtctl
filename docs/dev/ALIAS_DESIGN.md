@@ -160,7 +160,7 @@ Project-local `.dtctl.yaml` files can define project-specific aliases.
 ### Config Struct Change
 
 ```go
-// pkg/config/config.go
+// internal/config/config.go
 
 type Config struct {
     APIVersion     string            `yaml:"apiVersion"`
@@ -176,7 +176,7 @@ type Config struct {
 ### Alias Package
 
 ```go
-// pkg/config/alias.go
+// internal/config/alias.go
 package config
 
 import (
@@ -334,7 +334,7 @@ import (
     "strconv"
     "strings"
 
-    "github.com/Dynatrace/dtctl/pkg/config"
+    "github.com/Dynatrace/dtctl/internal/config"
 )
 
 // resolveAlias checks if the first argument is an alias and expands it.
@@ -709,7 +709,7 @@ When dtctl receives a command, resolution follows this order:
    config, alias, ctx, doctor, etc.). Built-ins always win.
 3. **Aliases** -- If no built-in matches, check the alias map. Expand and re-parse.
 4. **Unknown command** -- If no alias matches either, fall through to Cobra's error
-   handling (which already provides "did you mean?" suggestions via `pkg/suggest`).
+   handling (which already provides "did you mean?" suggestions via `internal/suggest`).
 
 This means aliases can never accidentally override built-in commands, even if a
 future dtctl release adds a command with the same name as an existing alias. In
@@ -795,7 +795,7 @@ aliases:
 
 ## Testing Strategy
 
-### Unit Tests (`pkg/config/alias_test.go`)
+### Unit Tests (`internal/config/alias_test.go`)
 
 ```go
 func TestSetAlias(t *testing.T) {
@@ -1013,10 +1013,10 @@ added later if there is demand:
 
 ## Implementation Checklist
 
-1. Add `Aliases map[string]string` to `Config` struct in `pkg/config/config.go`
-2. Create `pkg/config/alias.go` with `SetAlias`, `DeleteAlias`, `GetAlias`,
+1. Add `Aliases map[string]string` to `Config` struct in `internal/config/config.go`
+2. Create `internal/config/alias.go` with `SetAlias`, `DeleteAlias`, `GetAlias`,
    `ListAliases`, `ImportAliases`, `ExportAliases`, `ValidateAliasName`
-3. Create `pkg/config/alias_test.go` with table-driven tests
+3. Create `internal/config/alias_test.go` with table-driven tests
 4. Create `cmd/alias.go` with `alias set/list/delete/import/export` commands
 5. Create `cmd/alias_resolve.go` with `resolveAlias`, `splitCommand`, `substituteParams`
 6. Create `cmd/alias_resolve_test.go` with resolution and quote-parsing tests

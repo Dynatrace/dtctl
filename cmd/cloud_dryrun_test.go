@@ -12,7 +12,7 @@ import (
 
 // cloudMutatingFiles are the hyperscaler command files whose RunE bodies call a
 // handler's Create/Update directly from flags, rather than going through
-// pkg/apply (which has its own dry-run path).
+// internal/apply (which has its own dry-run path).
 var cloudMutatingFiles = []string{
 	"create_aws.go", "create_azure.go", "create_gcp.go",
 	"update_aws.go", "update_azure.go", "update_gcp.go",

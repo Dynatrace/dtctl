@@ -45,11 +45,11 @@ The deprecated-in version of a deprecation record ("deprecated 0.48.0 →
 remove 0.50.0") is held to the same rules, so a record that is new against the
 base must name the upcoming release and cannot backdate the window it opens.
 
-"Shipped at the base" means at or below the base's pkg/version.Version, which
+"Shipped at the base" means at or below the base's internal/version.Version, which
 release-please bumps only in the release commit itself.
 
 The upcoming release is known exactly in two cases: on release-please's PR,
-where the head's pkg/version has moved past the base's, and when
+where the head's internal/version has moved past the base's, and when
 release-please-config.json pins `release-as` above the base (how a major such
 as 1.0.0 is cut). Otherwise release-please picks it from commit types when the
 release is cut: the next patch for fixes only, the next minor for features --
@@ -84,7 +84,8 @@ import subprocess
 import sys
 
 MANIFEST = "docs/STABILITY.md"
-VERSION_FILE = "pkg/version/version.go"
+VERSION_FILE = "internal/version/version.go"
+LEGACY_VERSION_FILE = "pkg/version/version.go"
 RELEASE_PLEASE_CONFIG = "release-please-config.json"
 VERSION_LINE = re.compile(r'^var Version = "(?P<v>[^"]+)"', re.M)
 ROW = re.compile(
@@ -92,9 +93,9 @@ ROW = re.compile(
     r"(?P<level>stable|experimental|development)\b(?P<rest>.*)$"
 )
 SINCE = re.compile(r"\bsince (?P<v>\S+)")
-# Must match entry.render in pkg/stability/manifest.go.
+# Must match entry.render in internal/stability/manifest.go.
 SCHEDULE = re.compile(r"\bdeprecated (?P<since>[^\s,]+) → remove (?P<remove>[^\s,]+)")
-# Must match declaredMarker in pkg/stability/manifest.go.
+# Must match declaredMarker in internal/stability/manifest.go.
 DECLARED = "(declared)"
 FLAG_SEP = " --"
 
@@ -228,7 +229,7 @@ def premature_removals(base, head, base_version, releases):
         via = "" if owner == key else " (via %s)" % owner
         if since > base_version:
             out.append((key, "removed, but its deprecation%s in %s has not shipped yet "
-                             "(base pkg/version %s): no release has warned about it"
+                             "(base internal/version %s): no release has warned about it"
                              % (via, show(since), show(base_version))))
         elif remove > shipping:
             out.append((key, "removed in %s, but its deprecation%s schedules the removal "
@@ -252,7 +253,7 @@ def show(v):
 def next_releases(base_version, head_version, release_as=None):
     """The releases this change can ship in, earliest first.
 
-    One when it is decided: the head's pkg/version on release-please's PR, or a
+    One when it is decided: the head's internal/version on release-please's PR, or a
     `release-as` above the base. Otherwise the next patch or the next minor
     after the base, whichever release-please picks from the commit types.
     """
@@ -364,12 +365,15 @@ def git_show(ref, path):
 
 
 def version_of(ref):
-    """pkg/version.Version at a git ref, or in the working tree for None."""
+    """internal/version.Version at a git ref, or in the working tree for None."""
     if ref is None:
         with open(VERSION_FILE, encoding="utf-8") as fh:
             text = fh.read()
     else:
         text, err = git_show(ref, VERSION_FILE)
+        if text is None:
+            # a base that predates the move of pkg/version to internal/version
+            text, _ = git_show(ref, LEGACY_VERSION_FILE)
         if text is None:
             sys.exit("cannot read %s at %r: %s (pass --base-version)" % (VERSION_FILE, ref, err))
     m = VERSION_LINE.search(text)
@@ -405,10 +409,10 @@ def main():
                     help="git ref or file to compare against (default: origin/main)")
     ap.add_argument("--head", default=MANIFEST, help="manifest to check")
     ap.add_argument("--base-version",
-                    help="pkg/version.Version on the base (default: read at --base; "
+                    help="internal/version.Version on the base (default: read at --base; "
                          "required when --base is a file)")
     ap.add_argument("--head-version",
-                    help="pkg/version.Version on the head (default: the working tree's)")
+                    help="internal/version.Version on the head (default: the working tree's)")
     ap.add_argument("--release-please-config", default=RELEASE_PLEASE_CONFIG,
                     help="config whose release-as pins the upcoming release "
                          "(default: the working tree's)")
@@ -419,7 +423,7 @@ def main():
     if args.base_version:
         base_version = parse_version(args.base_version)
     elif read_file(args.base) is not None:
-        sys.exit("--base is a file, so its pkg/version is unknown: pass --base-version")
+        sys.exit("--base is a file, so its internal/version is unknown: pass --base-version")
     else:
         base_version = version_of(args.base)
     head_version = (parse_version(args.head_version) if args.head_version
@@ -465,7 +469,7 @@ def main():
             print()
         sections += 1
         print("Deprecated surface removed ahead of its schedule relative to %s "
-              "(base pkg/version %s, head %s):\n"
+              "(base internal/version %s, head %s):\n"
               % (args.base, show(base_version), show(head_version)))
         for key, msg in premature:
             print("  %s: %s" % (key, msg))
@@ -481,7 +485,7 @@ def main():
             print()
         sections += 1
         print("Since- or deprecated-in versions that misdate their change relative to %s "
-              "(base pkg/version %s, head %s):\n"
+              "(base internal/version %s, head %s):\n"
               % (args.base, show(base_version), show(head_version)))
         for key, msg in misdated:
             print("  %s: %s" % (key, msg))

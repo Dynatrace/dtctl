@@ -1,14 +1,14 @@
 package cmd
 
 import (
-	"github.com/Dynatrace/dtctl/pkg/dqlhint"
-	"github.com/Dynatrace/dtctl/pkg/output"
+	"github.com/Dynatrace/dtctl/internal/dqlhint"
+	"github.com/Dynatrace/dtctl/internal/output"
 	sdkquery "github.com/Dynatrace/dtctl/sdk/api/query"
 )
 
 // addQueryErrorHints fills the repair fields of a DQL error envelope: the
 // position Grail reported with a caret-marked snippet, the known-trap
-// rewrites (pkg/dqlhint) and then the broader mistake-class advice.
+// rewrites (internal/dqlhint) and then the broader mistake-class advice.
 func addQueryErrorHints(detail *output.ErrorDetail, e *sdkquery.QueryError) {
 	var span *dqlhint.Span
 	if p := e.Position; p != nil && p.Start != nil {

@@ -29,7 +29,7 @@ type Capabilities struct {
 	HostDiskSpill bool
 	// HostUsageLedger allows a context that opted into usage tracking to tally
 	// its DQL scan volume in the local usage ledger under the host's XDG state
-	// directory (pkg/usage). The ledger is host state that outlives the
+	// directory (internal/usage). The ledger is host state that outlives the
 	// request, so an embedded invocation records nothing.
 	HostUsageLedger bool
 	// LongRunningStreams allows commands that can run indefinitely: --watch on

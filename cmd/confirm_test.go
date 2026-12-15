@@ -13,12 +13,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/livedebugger"
+	"github.com/Dynatrace/dtctl/internal/resources/livedebugger"
 )
 
 // TestConfirmPromptsUseSharedHelpers guards #813: every confirmation prompt in
 // cmd/ goes through confirm, confirmDeletion or confirmDataDeletion, which
-// write the question to stderr. A direct pkg/prompt call is where a caller
+// write the question to stderr. A direct internal/prompt call is where a caller
 // passed stdout and put the question in front of the -o json result.
 func TestConfirmPromptsUseSharedHelpers(t *testing.T) {
 	entries, err := os.ReadDir(".")

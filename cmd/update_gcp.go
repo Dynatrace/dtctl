@@ -7,11 +7,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/resources/gcpconnection"
-	"github.com/Dynatrace/dtctl/pkg/resources/gcpmonitoringconfig"
-	"github.com/Dynatrace/dtctl/pkg/safety"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/output"
+	"github.com/Dynatrace/dtctl/internal/resources/gcpconnection"
+	"github.com/Dynatrace/dtctl/internal/resources/gcpmonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/safety"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 var updateGCPConnectionCmd = newUpdateGCPConnectionCmd()

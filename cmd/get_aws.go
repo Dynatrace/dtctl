@@ -7,9 +7,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/awsconnection"
-	"github.com/Dynatrace/dtctl/pkg/resources/awsmonitoringconfig"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/resources/awsconnection"
+	"github.com/Dynatrace/dtctl/internal/resources/awsmonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 type awsConnectionTableRow struct {

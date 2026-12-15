@@ -4,7 +4,7 @@ How `dtctl apply -f` detects resource types from YAML/JSON files.
 
 ## Overview
 
-**Key Point**: Type detection happens **entirely client-side** in `pkg/apply/applier.go:108-208`. The Dynatrace API does not provide a unified apply endpoint - dtctl must route to the correct API based on resource type.
+**Key Point**: Type detection happens **entirely client-side** in `internal/apply/applier.go:108-208`. The Dynatrace API does not provide a unified apply endpoint - dtctl must route to the correct API based on resource type.
 
 ## Detection Rules (Priority Order)
 
@@ -49,12 +49,12 @@ Each resource type requires:
 
 ## Implementation
 
-See `pkg/apply/applier.go:108-208` for the detection logic.
+See `internal/apply/applier.go:108-208` for the detection logic.
 
 When adding new resources:
 1. Add detection heuristic to `detectResourceType()`
 2. Add handler in `Apply()` switch statement
-3. Add test cases to `pkg/apply/applier_test.go`
+3. Add test cases to `internal/apply/applier_test.go`
 
 ## Limitations
 
@@ -77,4 +77,4 @@ The `--id` flag is rejected for array input (ambiguous: which element gets the I
 
 ---
 
-**Implementation**: `pkg/apply/applier.go:108-208` | **Tests**: `pkg/apply/applier_test.go`
+**Implementation**: `internal/apply/applier.go:108-208` | **Tests**: `internal/apply/applier_test.go`

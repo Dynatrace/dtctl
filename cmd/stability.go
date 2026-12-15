@@ -9,13 +9,13 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/Dynatrace/dtctl/pkg/config"
-	"github.com/Dynatrace/dtctl/pkg/stability"
-	"github.com/Dynatrace/dtctl/pkg/suggest"
+	"github.com/Dynatrace/dtctl/internal/config"
+	"github.com/Dynatrace/dtctl/internal/stability"
+	"github.com/Dynatrace/dtctl/internal/suggest"
 	"github.com/Dynatrace/dtctl/sdk/session"
 )
 
-// This file is the enforcement half of the stability axis; pkg/stability holds
+// This file is the enforcement half of the stability axis; internal/stability holds
 // the declaration and resolution half. Together with the command profile
 // (surface) and the safety level (permission) it forms a four-stage pipeline
 // that can only ever *narrow* what an invocation can reach:
@@ -23,7 +23,7 @@ import (
 //  1. registration      development opt-in     applyDevelopmentRegistration
 //  2. profile mask       topical allowlist      applyProfile
 //  3. stability floor    contract filter        applyStabilityFloor
-//  4. safety level       permission check       pkg/safety, at runtime
+//  4. safety level       permission check       internal/safety, at runtime
 //
 // No later stage can re-add what an earlier one removed. In particular a
 // stability exception cannot resurrect a development command that was never

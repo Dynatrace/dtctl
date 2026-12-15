@@ -10,8 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/appengine"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/resources/appengine"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // openIntentCmd generates and optionally opens an intent URL

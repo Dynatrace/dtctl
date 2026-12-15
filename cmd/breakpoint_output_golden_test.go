@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	cmdtestutil "github.com/Dynatrace/dtctl/cmd/testutil"
-	"github.com/Dynatrace/dtctl/pkg/output"
+	"github.com/Dynatrace/dtctl/internal/output"
 )
 
 func TestBreakpointMessageOutputGolden(t *testing.T) {

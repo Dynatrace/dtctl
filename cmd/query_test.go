@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/exec"
+	"github.com/Dynatrace/dtctl/internal/exec"
 )
 
 func TestIsSupportedQueryOutputFormat(t *testing.T) {

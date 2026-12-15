@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
-	"github.com/Dynatrace/dtctl/pkg/auth"
-	"github.com/Dynatrace/dtctl/pkg/commands"
+	"github.com/Dynatrace/dtctl/internal/auth"
+	"github.com/Dynatrace/dtctl/internal/commands"
 )
 
 // runCommandsCLI drives `dtctl commands ...` through the real root command and
@@ -140,7 +140,7 @@ func TestEveryResourceHasScopeMapping(t *testing.T) {
 			return
 		}
 		t.Errorf("resource %q has no auth.ResourceScopes entry and is not marked local; "+
-			"add it to ResourceScopes (or localResources) in pkg/auth/resource_scopes.go", resource)
+			"add it to ResourceScopes (or localResources) in internal/auth/resource_scopes.go", resource)
 	}
 
 	for _, verb := range listing.Verbs {

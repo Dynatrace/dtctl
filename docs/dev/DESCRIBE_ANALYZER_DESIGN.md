@@ -25,7 +25,7 @@ Today, discovering how to invoke a Davis analyzer is awkward:
 Meanwhile, the analyzer API exposes three endpoints that dtctl already wraps but
 never surfaces. `grep` confirms `GetInputSchema`, `GetResultSchema`, and
 `GetDocumentation` are called **nowhere** in `cmd/` or `test/` — they are dead
-code in both `sdk/api/analyzer/analyzer.go` and `pkg/resources/analyzer/analyzer.go`:
+code in both `sdk/api/analyzer/analyzer.go` and `internal/resources/analyzer/analyzer.go`:
 
 | Endpoint | Handler method | Returns |
 |---|---|---|
@@ -304,7 +304,7 @@ No SDK work — all four endpoints (`Get`, `GetInputSchema`, `GetResultSchema`,
 
 ### Step 2: Schema flattener helper (≈0.25 day)
 
-1. Small helper in `cmd/describe_analyzers.go` (or `pkg/resources/analyzer/`) that
+1. Small helper in `cmd/describe_analyzers.go` (or `internal/resources/analyzer/`) that
    turns a `map[string]interface{}` JSON Schema into ordered `(name, type,
    required, description)` rows, with the composite/`$ref` fallback.
 
@@ -321,7 +321,7 @@ No SDK work — all four endpoints (`Get`, `GetInputSchema`, `GetResultSchema`,
 
 ### Step 4: Tests (≈0.25–0.5 day)
 
-1. Golden tests for `describe` table + JSON output (`pkg/output/testdata/golden/describe/`),
+1. Golden tests for `describe` table + JSON output (`internal/output/testdata/golden/describe/`),
    using a real `AnalyzerDefinition` struct plus representative schemas.
 2. Unit test for the flattener: required vs optional, a composite property
    fallback, and an empty/missing `properties` schema.
@@ -371,11 +371,11 @@ No SDK work — all four endpoints (`Get`, `GetInputSchema`, `GetResultSchema`,
 ## References
 
 - Existing describe patterns: `cmd/describe_slos.go`, `cmd/describe_anomalydetector.go`
-- Analyzer handler (endpoints already implemented): `pkg/resources/analyzer/analyzer.go`,
+- Analyzer handler (endpoints already implemented): `internal/resources/analyzer/analyzer.go`,
   `sdk/api/analyzer/analyzer.go`
 - Get/exec analyzer commands: `cmd/get_analyzers.go`, `cmd/exec_analyzers.go`
   (note `--validate` already calls `handler.Validate`)
 - Verify verb + exit-code contract: `cmd/verify.go`, `cmd/verify_query.go`,
   `cmd/verify_query_test.go`
-- Agent envelope + enrichment: `pkg/output/agent.go`, `enrichAgent` in `cmd/root.go`
-- Describe output helpers: `pkg/output/messages.go` (`DescribeKV`, `DescribeSection`)
+- Agent envelope + enrichment: `internal/output/agent.go`, `enrichAgent` in `cmd/root.go`
+- Describe output helpers: `internal/output/messages.go` (`DescribeKV`, `DescribeSection`)

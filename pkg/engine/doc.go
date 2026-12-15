@@ -22,7 +22,7 @@
 //     for the duration of the run (cmd.Session).
 //   - File arguments (-f and friends, including writebacks like `apply
 //     --write-id`) resolve against the request's virtual filesystem, never
-//     the host disk (pkg/vfs).
+//     the host disk (internal/vfs).
 //   - No subprocesses: plugins, shell aliases, apply hooks, editors, and
 //     browser opens are all disabled (cmd.Capabilities zero value).
 //   - Host-only commands (config, ctx, auth, ...) are removed from the

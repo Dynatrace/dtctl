@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/auth"
+	"github.com/Dynatrace/dtctl/internal/auth"
 	sdksettings "github.com/Dynatrace/dtctl/sdk/api/settings"
 )
 

@@ -25,7 +25,7 @@
   release exists, in-repo builds are green only because of the `replace`; the
   release-please version bump supplies the real tag. `.github/workflows/release.yml`
   keeps mirroring each `vX.Y.Z` into `sdk/vX.Y.Z`. Guard:
-  `go test ./pkg/version/ -run TestSDKRequireIsResolvable`.
+  `go test ./internal/version/ -run TestSDKRequireIsResolvable`.
 - Embedders update their imports from `dynatrace-oss` to `Dynatrace` (case matters).
 - `dynatrace-oss/tap`, `dynatrace-oss/homebrew-tap` and other sibling
   repositories are separate repositories and are unchanged.

@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/output"
+	"github.com/Dynatrace/dtctl/internal/output"
 )
 
 func newOutputBoundsTestCmd(args ...string) *cobra.Command {

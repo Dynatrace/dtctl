@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/version"
+	"github.com/Dynatrace/dtctl/internal/version"
 )
 
 func TestSplitPluginArgs(t *testing.T) {

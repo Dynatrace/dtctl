@@ -292,7 +292,7 @@ The `sdk/api/featuremanagement` Go API stays stable across releases even while t
 
 Tracked in [AI-1674](https://dt-rnd.atlassian.net/browse/AI-1674).
 
-`pkg/auth/resource_scopes.go` gets one entry per resource, keyed by the canonical group-qualified name (`feature-management/project`, `feature-management/feature`, ...), the same as `kind`, mapping to the matching `feature-management:<resource>:read|write|delete` scopes. A targeting rule delete is a targeting update, so it needs `release-stage-targetings:write` (`feature-management/feature-targeting-rule` shares the `feature-management/feature-targeting` scopes), and overrides need only `projects:read`, `features:read` and `release-stages:read`.
+`internal/auth/resource_scopes.go` gets one entry per resource, keyed by the canonical group-qualified name (`feature-management/project`, `feature-management/feature`, ...), the same as `kind`, mapping to the matching `feature-management:<resource>:read|write|delete` scopes. A targeting rule delete is a targeting update, so it needs `release-stage-targetings:write` (`feature-management/feature-targeting-rule` shares the `feature-management/feature-targeting` scopes), and overrides need only `projects:read`, `features:read` and `release-stages:read`.
 
 The scope catalog, `--check-scopes`, the agent-mode preflight and `engine.Parse` look up the group-qualified name for leaves under the `fm` group, since today they use the leaf name alone; tests cover nested FM commands in each.
 
@@ -311,7 +311,7 @@ Jira: [AI-1675](https://dt-rnd.atlassian.net/browse/AI-1675)
 **Goal**: `get` and `describe` for every resource.
 
 - `sdk/api/featuremanagement`, one package for the whole surface, types generated from the public OpenAPI document.
-- `pkg/resources/featuremanagement` handlers, `get` / `describe` for project, release-stage, feature (with `flags[]`), feature-targeting (with its rules), context-attribute, sdk-key (secret masked unless `--reveal`) and override.
+- `internal/resources/featuremanagement` handlers, `get` / `describe` for project, release-stage, feature (with `flags[]`), feature-targeting (with its rules), context-attribute, sdk-key (secret masked unless `--reveal`) and override.
 - `--project` and the context default (decision 1).
 - The `kind` marker on `get -o yaml` / `-o json` output (decision 4).
 - Scopes, resolver, golden tests with synthetic data, docs.

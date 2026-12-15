@@ -8,7 +8,7 @@ kubectl-inspired CLI for Dynatrace (dashboards, workflows, SLOs, etc). Go + Cobr
 
 1. Read [docs/dev/API_DESIGN.md](docs/dev/API_DESIGN.md) Design Principles (lines 17-110)
 2. Check [IMPLEMENTATION_STATUS.md](docs/dev/IMPLEMENTATION_STATUS.md) for feature matrix
-3. Copy patterns from `pkg/resources/slo/` or `pkg/resources/workflow/`
+3. Copy patterns from `internal/resources/slo/` or `internal/resources/workflow/`
 
 ## Architecture
 
@@ -16,7 +16,10 @@ kubectl-inspired CLI for Dynatrace (dashboards, workflows, SLOs, etc). Go + Cobr
 cmd/          # Cobra commands (get, describe, create, delete, apply, exec, ctx, doctor, commands, plugin)
               # plus the embedding entrypoint: run.go (cmd.Run + per-invocation isolation),
               # session.go, capabilities.go, stdio.go, blocked.go (docs/dev/SERVICE_ENGINE_DESIGN.md)
-pkg/
+pkg/            # The public Go API (with sdk/): only engine and serve. Everything else is internal/
+  ├── engine/    # Embeddable service engine: one dtctl command line per request — multi-tenant session, virtual files, CLI-identical output
+  └── serve/     # `dtctl serve <protocol>` — reference servers over pkg/engine, one subcommand per protocol (`serve http` today; wired in main, outside the invocation lock). Development-tier: registered only when opted in (`dtctl config set development.serve on`)
+internal/       # CLI wiring, not importable from outside the module
   ├── client/    # Shim over sdk/session's client; keeps CLI-only extras (typed errors, pagination, OTel injection) and pins the dtctl/<version> User-Agent
   ├── config/    # Shim over sdk/session — the config model/keyring implementation lives in the sdk
   ├── auth/      # Shim over sdk/session's OAuth machinery + CLI-owned scope-composition tables
@@ -26,8 +29,6 @@ pkg/
   ├── output/    # Formatters (table, JSON, YAML, charts, agent envelope, color control)
   ├── exec/      # DQL query execution
   ├── vfs/       # Virtual-filesystem seam: user-supplied file paths resolve against the host disk (CLI) or per-request virtual files (engine)
-  ├── engine/    # Embeddable service engine: one dtctl command line per request — multi-tenant session, virtual files, CLI-identical output
-  └── serve/     # `dtctl serve <protocol>` — reference servers over pkg/engine, one subcommand per protocol (`serve http` today; wired in main, outside the invocation lock). Development-tier: registered only when opted in (`dtctl config set development.serve on`)
 sdk/            # Separate Go module (github.com/Dynatrace/dtctl/sdk)
   ├── session/     # The session layer (docs/dev/CONFIG_CONTRACT.md): config model + load/save, credential stores, OAuth flow/refresh + cross-process lock, client-from-context with parameterized User-Agent, safety semantics
   ├── api/         # Typed API wrappers (one package per Dynatrace API surface)
@@ -40,9 +41,9 @@ sdk/            # Separate Go module (github.com/Dynatrace/dtctl/sdk)
   └── inventory/   # Environment data-inventory discovery over a caller-supplied DQL Runner
 ```
 
-**SDK delegation pattern**: CLI resource handlers in `pkg/resources/` import types from `sdk/api/` (often via type aliases) and delegate HTTP calls to SDK functions. The `sdk/api/*` packages contain **no file I/O, no CLI concerns, no display logic**. File reading (e.g., `ReadFileOrStdin`, `ParseInputFromFile`) stays in `pkg/resources/`. (`sdk/session` is the deliberate exception on file I/O: it owns the config file and credential stores — that's its job.)
+**SDK delegation pattern**: CLI resource handlers in `internal/resources/` import types from `sdk/api/` (often via type aliases) and delegate HTTP calls to SDK functions. The `sdk/api/*` packages contain **no file I/O, no CLI concerns, no display logic**. File reading (e.g., `ReadFileOrStdin`, `ParseInputFromFile`) stays in `internal/resources/`. (`sdk/session` is the deliberate exception on file I/O: it owns the config file and credential stores — that's its job.)
 
-**Two modules, one release**: the root `go.mod` requires `dtctl/sdk` *and* `replace`s it with `./sdk`. Go ignores that `replace` downstream, so the `require` must always name a real `sdk/vX.Y.Z` tag — otherwise the root module cannot be imported at all (e.g. a service embedding `pkg/engine`), while every in-repo build stays green because the replace covers it. The require carries `// x-release-please-version` so release-please keeps it equal to the CLI version, and `.github/workflows/release.yml` mirrors each `vX.Y.Z` into `sdk/vX.Y.Z`. Never hand-edit that version or drop the annotation. *Guard*: `go test ./pkg/version/ -run TestSDKRequireIsResolvable`
+**Two modules, one release**: the root `go.mod` requires `dtctl/sdk` *and* `replace`s it with `./sdk`. Go ignores that `replace` downstream, so the `require` must always name a real `sdk/vX.Y.Z` tag — otherwise the root module cannot be imported at all (e.g. a service embedding `pkg/engine`), while every in-repo build stays green because the replace covers it. The require carries `// x-release-please-version` so release-please keeps it equal to the CLI version, and `.github/workflows/release.yml` mirrors each `vX.Y.Z` into `sdk/vX.Y.Z`. Never hand-edit that version or drop the annotation. *Guard*: `go test ./internal/version/ -run TestSDKRequireIsResolvable`
 
 **Plugins**: dtctl dispatches unknown commands to `dtctl-<name>` executables on PATH (kubectl semantics; built-ins always win). See [docs/dev/PLUGIN_CONVENTIONS.md](docs/dev/PLUGIN_CONVENTIONS.md) for the env contract (`DTCTL_CONTEXT`, `DTCTL_CONFIG`, `DTCTL_AGENT`, `DTCTL_PLAIN`, `DTCTL_CALLER_VERSION` — never tokens).
 
@@ -57,7 +58,7 @@ dtctl supports `--agent` / `-A` to wrap all output in a structured JSON envelope
 - **Auto-detected** in AI agent environments (opt out with `--no-agent`)
 - Implies `--plain` (no colors, no interactive prompts)
 - Errors are also structured: `{"ok": false, "error": {"code": "not_found", "message": "..."}}`
-- Implementation: `pkg/output/agent.go` (`AgentPrinter`, `Response`, `PrintError`)
+- Implementation: `internal/output/agent.go` (`AgentPrinter`, `Response`, `PrintError`)
 - Per-command context enrichment via `enrichAgent()` helper in `cmd/root.go`
 - **Command catalog**: `dtctl commands` gives a compact minimal overview (verbs, resources, subcommands only; defaults to TOON) — ideal for agent bootstrap. `--brief` adds mutating status, access levels, flag types, and scopes; `--full` emits the exhaustive catalog (descriptions, flag defaults, global flags, materialized scopes). Override the format with `-o json`/`-o yaml`
 
@@ -73,15 +74,15 @@ Color enabled = NOT (NO_COLOR is set) AND NOT (--plain flag) AND (stdout is a TT
 - **`FORCE_COLOR=1`** env var: overrides TTY detection to force color on (e.g., in CI with color-capable terminals)
 - **`--plain`** flag: disables color (and interactive prompts)
 - **Non-TTY** (piped output): color is disabled automatically
-- Implementation: `pkg/output/styles.go` (`ColorEnabled()`, `Colorize()`, `ColorCode()`)
+- Implementation: `internal/output/styles.go` (`ColorEnabled()`, `Colorize()`, `ColorCode()`)
 - Result is cached with `sync.Once`; use `ResetColorCache()` in tests
 
 ## Adding a Supported Agent
 
 When adding a new AI agent to the skills system, update **all** of the following:
 
-1. **Code**: `sdk/agentmode/detect.go` (env var, in check order — only a variable the agent sets on commands *it* runs, never one every IDE terminal carries), `pkg/skills/installer.go` (agent entry + format), `cmd/skills.go` (help text, `--for` flag)
-2. **Tests**: `sdk/agentmode/detect_test.go`, `pkg/skills/installer_test.go`, `cmd/skills_test.go`
+1. **Code**: `sdk/agentmode/detect.go` (env var, in check order — only a variable the agent sets on commands *it* runs, never one every IDE terminal carries), `internal/skills/installer.go` (agent entry + format), `cmd/skills.go` (help text, `--for` flag)
+2. **Tests**: `sdk/agentmode/detect_test.go`, `internal/skills/installer_test.go`, `cmd/skills_test.go`
 3. **Docs**: `README.md`, `docs/AGENT_MODE.md` (auto-detection table), `docs/dev/IMPLEMENTATION_STATUS.md` (skills feature line)
 
 > Releases are automated by release-please from conventional commits — do not hand-edit a changelog. Just make sure the commit/PR title is a proper conventional commit (e.g. `feat: detect <agent> sessions`).
@@ -144,7 +145,7 @@ on the flag *and* calls cobra's `MarkDeprecated` (the warning, the hiding,
 `DTCTL_NO_DEPRECATED`); a bare `MarkDeprecated` leaves no record, so Lint
 rejects it.
 The policy is user-facing in the manifest header ("What `stable` promises before
-1.0"); `pkg/stability/manifest.go` is where you edit it.
+1.0"); `internal/stability/manifest.go` is where you edit it.
 
 **Agent-mode output is the one exception to additive-only.** In agent mode the
 reader is a model that reads every response afresh and adapts to it, so what the
@@ -235,7 +236,7 @@ Enforcement is a five-stage pipeline that only ever *narrows* the surface, so
 2. profile mask — topical allowlist (`applyProfile`)
 3. stability floor — contract filter (`applyStabilityFloor`)
 4. deprecated surface — removal preview (`applyNoDeprecated`, opt-in)
-5. safety level — permission check (`pkg/safety`, per operation)
+5. safety level — permission check (`internal/safety`, per operation)
 
 Stage 4 is `DTCTL_NO_DEPRECATED=1`: dtctl behaves as if every deprecated command
 and flag had already been removed, so a CI job finds out it still depends on one
@@ -283,7 +284,7 @@ an unreleased one must still be the upcoming release, so a differently-numbered
 release fails on release-please's own version-bump PR rather than after the tag
 exists. A new deprecation's `deprecated X.Y.Z` is held to the same rules, so it
 cannot backdate its window. The upcoming release is exact on the release PR
-(the head's `pkg/version`) or when `release-please-config.json` pins
+(the head's `internal/version`) or when `release-please-config.json` pins
 `release-as`; otherwise it is the next patch or minor, and a removal is judged
 by the earlier — it lands once its scheduled release has shipped. (The first
 version of the test only allowed this release or the next one, and so broke main on the first
@@ -315,10 +316,10 @@ on every flag underneath it.
 ## Adding a Resource
 
 1. **SDK layer** (`sdk/api/<name>/`): Create typed API wrapper with CRUD functions using `httpclient.Client`. No file I/O, no display logic.
-2. **CLI layer** (`pkg/resources/<name>/`): Create resource handler that delegates to SDK. Handle file reading, display fields, name resolution here. Read user-supplied paths through `pkg/vfs`, never `os` directly (see [Embedding Invariants](#-critical-embedding-invariants-)).
+2. **CLI layer** (`internal/resources/<name>/`): Create resource handler that delegates to SDK. Handle file reading, display fields, name resolution here. Read user-supplied paths through `internal/vfs`, never `os` directly (see [Embedding Invariants](#-critical-embedding-invariants-)).
 3. **Commands**: Add to `cmd/get.go`, `cmd/describe.go`, etc. Mutating verbs need a safety check; `-f`/`--file` flags go through `vfs` and are declared with `markFileFlag` (rule 1); no `os.Exit`, no ungated subprocess. Build each command in a `newXCmd()` constructor (flags bound to variables local to it, stability tier declared inside), attach it in `init()` as usual **and** list it in `newCommandTree` in `cmd/root_factory.go`; read the run's state through `cmdContext(cmd)` (see [Embedding Invariants](#-critical-embedding-invariants-) rule 7).
 3b. **Scopes**: `engine.Parse` reports a command's scope bounds from its
-   `auth.ResourceScopes` entry (`pkg/auth/resource_scopes.go`): the entry
+   `auth.ResourceScopes` entry (`internal/auth/resource_scopes.go`): the entry
    at the verb's access level is the minimum (without a list that has
    alternatives); that entry, its alternatives and the read scopes are the
    maximum. For a nested command, see the scope bounds section of
@@ -336,7 +337,7 @@ on every flag underneath it.
 5b. **Declare the stability tier** — every command, stable ones included; the
    build fails on an undeclared one. Then run `make stability-manifest` (see
    [Stability Tiers](#stability-tiers)).
-6. **Claim the coverage**: add the API's base path to `nativeCoverage` in `pkg/resources/api/coverage.go`, so `dtctl get apis` stops listing it as uncovered and `dtctl exec api` points callers at the new command. `Command` must be what a user would actually type (`dtctl query`, not `dtctl get query`). *Guard*: `go test ./cmd/ -run TestNativeCoverageNamesRealCommands`
+6. **Claim the coverage**: add the API's base path to `nativeCoverage` in `internal/resources/api/coverage.go`, so `dtctl get apis` stops listing it as uncovered and `dtctl exec api` points callers at the new command. `Command` must be what a user would actually type (`dtctl query`, not `dtctl get query`). *Guard*: `go test ./cmd/ -run TestNativeCoverageNamesRealCommands`
 
 **SDK handler signature** (in `sdk/api/<name>/`):
 ```go
@@ -374,7 +375,7 @@ escapes it part by part with an unexported `escapeFunctionName`. A second such
 case is added to the `escapers` list in `test/requestpath`, next to the reason —
 never exempted by file.
 
-**CLI handler** (in `pkg/resources/<name>/`): imports SDK types (often via type alias) and wraps with file I/O, display fields, etc.
+**CLI handler** (in `internal/resources/<name>/`): imports SDK types (often via type alias) and wraps with file I/O, display fields, etc.
 
 ## Generic API Access
 
@@ -382,7 +383,7 @@ never exempted by file.
 
 1. **dtctl mirrors the environment's API index and filters nothing.** A dtctl-side filter would have to hard-code which APIs to conceal, and in an open-source tool that list *is* the disclosure. Resolution consults only what the index returned — never synthesize a candidate path from a name and retry it, which would turn a name lookup into an existence oracle.
 2. **The HTTP method never decides the safety gate.** `resapi.Classify` takes the stricter of the method floor and the specification's declared scope; POST's floor is `OperationRead`, because plenty of read-only endpoints are POSTs. Unresolvable → `OperationDelete`. There is deliberately no flag to assert an operation.
-3. **`exec api` should not end up as the integration target.** That is advice about where an integration belongs (a native command, with `dtctl get apis --uncovered` as the backlog), not a statement about its stability contract: `exec api` is `stable`, so the command's shape is additive-only like any other stable command, and what it reaches is whatever the environment's APIs offer (#544). The constraints that back the advice are real: it stays `Hidden` (present in `dtctl commands --full` via `unadvertisedResources` in `pkg/commands/listing.go`, absent from `--help` and the compact catalogs), it names the native command whenever one covers the path, and no command profile grants it.
+3. **`exec api` should not end up as the integration target.** That is advice about where an integration belongs (a native command, with `dtctl get apis --uncovered` as the backlog), not a statement about its stability contract: `exec api` is `stable`, so the command's shape is additive-only like any other stable command, and what it reaches is whatever the environment's APIs offer (#544). The constraints that back the advice are real: it stays `Hidden` (present in `dtctl commands --full` via `unadvertisedResources` in `internal/commands/listing.go`, absent from `--help` and the compact catalogs), it names the native command whenever one covers the path, and no command profile grants it.
 4. **No committed artifact names a non-public API.** Help text, examples, golden files, and E2E fixtures are synthetic; live tests assert invariants of the mechanism, never a list of expected APIs.
 
 ## Design Principles
@@ -397,14 +398,14 @@ never exempted by file.
 
 | Task | Files | Pattern |
 |------|-------|---------|
-| Add GET | `cmd/get.go`, `pkg/resources/<name>/` | Copy `pkg/resources/slo/` |
-| Add EXEC | `cmd/exec.go`, `pkg/exec/<type>.go` | See `pkg/exec/workflow.go` polling |
-| Add DQL template | `pkg/exec/dql.go`, `pkg/util/template/` | Use `text/template`, `--set` flag |
-| Fix output | `pkg/output/<format>.go` | Test: `dtctl get <resource> -o <format>` |
-| Read a user file | `pkg/vfs/` | `vfs.ReadFile` / `vfs.ReadFileOrStdin` — never `os.ReadFile` |
+| Add GET | `cmd/get.go`, `internal/resources/<name>/` | Copy `internal/resources/slo/` |
+| Add EXEC | `cmd/exec.go`, `internal/exec/<type>.go` | See `internal/exec/workflow.go` polling |
+| Add DQL template | `internal/exec/dql.go`, `internal/util/template/` | Use `text/template`, `--set` flag |
+| Fix output | `internal/output/<format>.go` | Test: `dtctl get <resource> -o <format>` |
+| Read a user file | `internal/vfs/` | `vfs.ReadFile` / `vfs.ReadFileOrStdin` — never `os.ReadFile` |
 | Add a serve protocol | `pkg/serve/<proto>.go` | Copy `pkg/serve/http.go`; register in `NewCommand()` |
-| Wrap a new API natively | `pkg/resources/api/coverage.go` | Add the base path with the *runnable* command (see below) |
-| Gate an irreversible endpoint | `pkg/resources/api/classify.go` | Add a `destructivePatterns` entry (docs/dev/GENERIC_API_ACCESS.md) |
+| Wrap a new API natively | `internal/resources/api/coverage.go` | Add the base path with the *runnable* command (see below) |
+| Gate an irreversible endpoint | `internal/resources/api/classify.go` | Add a `destructivePatterns` entry (docs/dev/GENERIC_API_ACCESS.md) |
 
 **Tests**: `make test` or `go test ./...` • E2E: `test/e2e/` • Integration: `test/integration/`
 
@@ -414,18 +415,18 @@ Output formatting is covered by golden-file tests that capture the exact output 
 
 ### When to run
 
-- **After modifying** anything in `pkg/output/` or resource structs in `pkg/resources/*/` — run golden tests to check for regressions
-- **After adding a new resource** — add test cases to `pkg/output/golden_test.go` using the real production struct
+- **After modifying** anything in `internal/output/` or resource structs in `internal/resources/*/` — run golden tests to check for regressions
+- **After adding a new resource** — add test cases to `internal/output/golden_test.go` using the real production struct
 
 ### Commands
 
 ```bash
 # Run golden tests (will FAIL if output changed — this is intentional)
-go test ./pkg/output/ -run TestGolden
+go test ./internal/output/ -run TestGolden
 
 # Update golden files after intentional changes (review the diff!)
 make test-update-golden
-# or: go test ./pkg/output/ -run TestGolden -update
+# or: go test ./internal/output/ -run TestGolden -update
 
 # Run full suite (golden tests are included automatically)
 make test
@@ -435,14 +436,14 @@ make test
 
 | File | Purpose |
 |------|---------|
-| `pkg/output/golden_test.go` | Test cases — uses **real production structs** from `pkg/resources/*` |
-| `pkg/output/testdata/golden/` | Golden files across get/, describe/, query/, errors/, empty/ |
+| `internal/output/golden_test.go` | Test cases — uses **real production structs** from `internal/resources/*` |
+| `internal/output/testdata/golden/` | Golden files across get/, describe/, query/, errors/, empty/ |
 | `cmd/testutil/golden.go` | `AssertGolden` / `AssertGoldenStripped` helpers, `-update` flag |
-| `pkg/output/testdata/README.md` | Workflow documentation |
+| `internal/output/testdata/README.md` | Workflow documentation |
 
 ### Important rules
 
-1. **Use real structs** — Import from `pkg/resources/*`, never create test-only duplicates. This ensures golden files automatically catch when fields are added/removed.
+1. **Use real structs** — Import from `internal/resources/*`, never create test-only duplicates. This ensures golden files automatically catch when fields are added/removed.
 2. **Review diffs** — After `make test-update-golden`, always `git diff` the golden files to verify changes are intentional.
 3. **Privacy** — All test data must be synthetic. No real names, env IDs, tokens, or emails. Use `@example.invalid` for emails (RFC 2606).
 4. **CI** — Golden tests run automatically in GitHub Actions via `go test ./...` on every PR. No separate workflow needed.
@@ -508,7 +509,7 @@ its preview *reports* the verdict ("Safety: BLOCKED in this context"), which is
 the opposite of acting on it.
 
 **Verification**:
-- [ ] Import `github.com/Dynatrace/dtctl/pkg/safety`
+- [ ] Import `github.com/Dynatrace/dtctl/internal/safety`
 - [ ] Check after `LoadConfig()`, before operations
 - [ ] Correct operation type
 - [ ] Test with `readonly` context (should block)
@@ -527,7 +528,7 @@ Every rule below has a guard test, because every one of them was violated at
 least once — including twice inside the PR that introduced the model. Full
 rationale: [docs/dev/SERVICE_ENGINE_DESIGN.md](docs/dev/SERVICE_ENGINE_DESIGN.md).
 
-### 1. User-supplied file paths go through `pkg/vfs` — never `os` directly
+### 1. User-supplied file paths go through `internal/vfs` — never `os` directly
 
 ```go
 content, err := os.ReadFile(pathFromFlag)          // ❌ reads the SERVER's disk
@@ -560,7 +561,7 @@ that skip the prompt: `markPrompts(c, "yes", "dry-run")` (`"force"`,
 `"confirm"`). List `"dry-run"` only when the dry run returns *before* the
 question; `delete scheduling-rule` asks first, so it is not listed there. Ask
 through `confirm`/`confirmDeletion`/`confirmDataDeletion` (`cmd/confirm.go`),
-never `pkg/prompt` directly: they put the question on stderr, so stdout stays
+never `internal/prompt` directly: they put the question on stderr, so stdout stays
 the result. A command that asks only for a single argument (`restore trash`)
 uses `markPromptsOneArgument`. Without an answer the command cancels itself and
 exits 0, so Parse reports it as reading input unless a skip flag, `--plain` or
@@ -612,7 +613,7 @@ them precisely so that cannot happen.
 
 ### 5. Output stays byte-identical to the CLI
 
-Print via `pkg/output`, the invocation's streams (`currentStdout(ctx)` /
+Print via `internal/output`, the invocation's streams (`currentStdout(ctx)` /
 `currentStderr(ctx)` in `cmd/`), or the command's own cobra writers. A `pkg/`
 type takes its writers from its caller (`WithStreams`, `PrinterOptions.Writer`,
 the `...To` / `...With` variants) and keeps the process streams only as its
@@ -701,9 +702,9 @@ Never put customer names, employee names, usernames, or specific Dynatrace envir
 
 Dynatrace APIs **reject** requests that combine `page-size` with `next-page-key`/`page-key` (HTTP 400). However, **page tokens do NOT always preserve filter parameters** — the Document API is a confirmed example where the `filter` param is dropped on page 2+ if not resent. To be safe, **always resend filter/search params on every page request**, and only exclude `page-size` when a page key is present.
 
-**Exception — Document API**: The Document API (`/platform/document/v1/documents`) does **not** reject `page-size` + `page-key`. It also does **not** embed the page size in the page token (defaulting to 20/page if `page-size` is omitted). For Document API endpoints, send `page-size` on every request alongside `page-key`. See `pkg/resources/document/document.go` for the reference implementation.
+**Exception — Document API**: The Document API (`/platform/document/v1/documents`) does **not** reject `page-size` + `page-key`. It also does **not** embed the page size in the page token (defaulting to 20/page if `page-size` is omitted). For Document API endpoints, send `page-size` on every request alongside `page-key`. See `internal/resources/document/document.go` for the reference implementation.
 
-**Exception — Settings API**: The Settings API (`/platform/classic/environment-api/v2/settings/objects`) rejects ALL other query params when `nextPageKey` is present — not just `pageSize`, but also `schemaIds`, `scopes`, and `fields` (HTTP 400: "must not be used in combination with nextPageKey query parameter"). The page token embeds everything. For Settings API endpoints, send ONLY `nextPageKey` on page 2+. See `pkg/resources/settings/settings.go` for the reference implementation.
+**Exception — Settings API**: The Settings API (`/platform/classic/environment-api/v2/settings/objects`) rejects ALL other query params when `nextPageKey` is present — not just `pageSize`, but also `schemaIds`, `scopes`, and `fields` (HTTP 400: "must not be used in combination with nextPageKey query parameter"). The page token embeds everything. For Settings API endpoints, send ONLY `nextPageKey` on page 2+. See `internal/resources/settings/settings.go` for the reference implementation.
 
 ### Correct pattern (default — most APIs)
 
@@ -847,14 +848,14 @@ if r.URL.Query().Get("nextPageKey") != "" {
 }
 ```
 
-**Reference implementations**: `pkg/resources/document/document.go` (Document API pattern), `pkg/resources/settings/settings.go` (Settings API pattern), `pkg/resources/extension/extension.go` (default pattern)
+**Reference implementations**: `internal/resources/document/document.go` (Document API pattern), `internal/resources/settings/settings.go` (Settings API pattern), `internal/resources/extension/extension.go` (default pattern)
 
 ## Code Examples
 
-- Simple CRUD: `pkg/resources/bucket/`
-- Complex with subresources: `pkg/resources/workflow/`
-- Execution pattern: `pkg/exec/workflow.go`
-- History/versioning: `pkg/resources/document/`
+- Simple CRUD: `internal/resources/bucket/`
+- Complex with subresources: `internal/resources/workflow/`
+- Execution pattern: `internal/exec/workflow.go`
+- History/versioning: `internal/resources/document/`
 
 ## Resources
 

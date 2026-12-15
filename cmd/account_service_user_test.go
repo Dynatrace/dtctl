@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/safety"
+	"github.com/Dynatrace/dtctl/internal/safety"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 

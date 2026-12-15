@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/lookup"
+	"github.com/Dynatrace/dtctl/internal/resources/lookup"
 	"github.com/Dynatrace/dtctl/test/integration"
 )
 

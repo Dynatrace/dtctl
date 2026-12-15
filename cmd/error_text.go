@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Dynatrace/dtctl/pkg/diagnostic"
-	"github.com/Dynatrace/dtctl/pkg/resources/workflow"
+	"github.com/Dynatrace/dtctl/internal/diagnostic"
+	"github.com/Dynatrace/dtctl/internal/resources/workflow"
 	sdkquery "github.com/Dynatrace/dtctl/sdk/api/query"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )

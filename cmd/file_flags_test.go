@@ -18,8 +18,8 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/commands"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/commands"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // fileFlagProbeHints are flags a command needs before it reaches its file
@@ -148,7 +148,7 @@ func TestFileFlagsAreDeclared(t *testing.T) {
 	}
 }
 
-// stabilityAnnotationKeys are pkg/stability's keys, the other dtctl.io/
+// stabilityAnnotationKeys are internal/stability's keys, the other dtctl.io/
 // annotations a command or flag may carry.
 var stabilityAnnotationKeys = []string{
 	stability.AnnotationLevel,

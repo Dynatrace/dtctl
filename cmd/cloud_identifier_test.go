@@ -13,9 +13,9 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
-	"github.com/Dynatrace/dtctl/pkg/resources/gcpconnection"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/client"
+	"github.com/Dynatrace/dtctl/internal/resources/gcpconnection"
+	"github.com/Dynatrace/dtctl/internal/stability"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 

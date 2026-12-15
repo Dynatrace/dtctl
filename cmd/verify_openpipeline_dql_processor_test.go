@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/Dynatrace/dtctl/cmd/testutil"
-	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/internal/client"
 )
 
 const dqlProcessorVerifyPath = "/platform/openpipeline/v1/dqlProcessor/verify"

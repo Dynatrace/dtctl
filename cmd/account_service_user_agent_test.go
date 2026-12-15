@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/safety"
+	"github.com/Dynatrace/dtctl/internal/safety"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 

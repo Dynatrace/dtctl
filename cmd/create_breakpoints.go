@@ -6,8 +6,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/livedebugger"
-	"github.com/Dynatrace/dtctl/pkg/safety"
+	"github.com/Dynatrace/dtctl/internal/resources/livedebugger"
+	"github.com/Dynatrace/dtctl/internal/safety"
 )
 
 var createBreakpointCmd = newCreateBreakpointCmd()

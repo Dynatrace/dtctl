@@ -5,8 +5,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/plugin"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/plugin"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // pluginCmd groups plugin management. dtctl follows the kubectl exec

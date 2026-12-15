@@ -3,11 +3,11 @@ package cmd
 import (
 	"context"
 
-	"github.com/Dynatrace/dtctl/pkg/prompt"
+	"github.com/Dynatrace/dtctl/internal/prompt"
 )
 
 // The confirmation prompts of cmd/ go through these helpers, never through
-// pkg/prompt directly. They read the answer from the invocation's stdin and
+// internal/prompt directly. They read the answer from the invocation's stdin and
 // write the question to its stderr: stdout carries only the command's result,
 // so `-o json` or an agent envelope stays a parseable document even when a
 // prompt was shown first (#813). Guard: TestConfirmPromptsUseSharedHelpers.

@@ -16,12 +16,12 @@ import (
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 
-	"github.com/Dynatrace/dtctl/pkg/apply"
-	"github.com/Dynatrace/dtctl/pkg/client"
-	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/resources/awsmonitoringconfig"
-	"github.com/Dynatrace/dtctl/pkg/resources/azuremonitoringconfig"
-	"github.com/Dynatrace/dtctl/pkg/resources/gcpmonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/apply"
+	"github.com/Dynatrace/dtctl/internal/client"
+	"github.com/Dynatrace/dtctl/internal/output"
+	"github.com/Dynatrace/dtctl/internal/resources/awsmonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/resources/azuremonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/resources/gcpmonitoringconfig"
 )
 
 // unmodelledCloudFixtures are monitoring configurations that carry every

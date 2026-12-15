@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Dynatrace/dtctl/pkg/auth"
-	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/internal/auth"
+	"github.com/Dynatrace/dtctl/internal/config"
 )
 
 // runDoctorWithOAuthStorage runs the doctor checks with the keyring probe

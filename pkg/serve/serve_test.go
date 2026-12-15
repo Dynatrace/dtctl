@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Dynatrace/dtctl/cmd"
-	"github.com/Dynatrace/dtctl/pkg/aidetect"
+	"github.com/Dynatrace/dtctl/internal/aidetect"
 	"github.com/Dynatrace/dtctl/pkg/engine"
 	"github.com/Dynatrace/dtctl/sdk/session"
 )

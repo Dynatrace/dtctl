@@ -3,8 +3,8 @@ package cmd
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/platform"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/resources/platform"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 // getEnvironmentCmd retrieves environment information

@@ -7,9 +7,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/awsmonitoringconfig"
-	"github.com/Dynatrace/dtctl/pkg/resources/azuremonitoringconfig"
-	"github.com/Dynatrace/dtctl/pkg/resources/gcpmonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/resources/awsmonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/resources/azuremonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/resources/gcpmonitoringconfig"
 )
 
 func TestCloudMonitoringCentralEnrichmentFlagsAreVisibleAndEnabledByDefault(t *testing.T) {

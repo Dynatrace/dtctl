@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/awsconnection"
-	"github.com/Dynatrace/dtctl/pkg/resources/azureconnection"
-	"github.com/Dynatrace/dtctl/pkg/resources/gcpconnection"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/resources/awsconnection"
+	"github.com/Dynatrace/dtctl/internal/resources/azureconnection"
+	"github.com/Dynatrace/dtctl/internal/resources/gcpconnection"
+	"github.com/Dynatrace/dtctl/internal/stability"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
@@ -22,7 +22,7 @@ import (
 // after an unexplained failure could select a different object whose name
 // happens to equal the ID. Names are not unique, so more than one match is an
 // error that lists the candidates and asks for an ID, in the same shape as
-// pkg/resources/resolver's ambiguity error. kind names the resource in errors
+// internal/resources/resolver's ambiguity error. kind names the resource in errors
 // ("GCP connection").
 //
 // Two cases skip the ID lookup or discard its answer and go to the name:

@@ -19,24 +19,24 @@ var processStreamWrite = regexp.MustCompile(`\bos\.(Stdout|Stderr)\b(?:[^.]|$)|\
 // processStreamAllowed lists the files that may name the process streams,
 // each with the reason it is not a request's output.
 var processStreamAllowed = map[string]string{
-	"cmd/stdio.go":           "the serialized path's stream swap itself",
-	"cmd/invocation.go":      "the fallback when a context carries no invocation (the plain CLI)",
-	"pkg/tracing/tracing.go": "OpenTelemetry export diagnostics: host configuration, not request output",
+	"cmd/stdio.go":                "the serialized path's stream swap itself",
+	"cmd/invocation.go":           "the fallback when a context carries no invocation (the plain CLI)",
+	"internal/tracing/tracing.go": "OpenTelemetry export diagnostics: host configuration, not request output",
 
 	// The pkg/ files below name the process streams only as the default for a
 	// caller that did not hand them its own: every one has an explicit form that
 	// cmd/ uses (see TestRequestPathsInjectTheirStreams), so a request never
 	// reaches the default.
-	"pkg/apply/applier.go":     "default of Applier.WithStderr and the hook writers",
-	"pkg/exec/dql.go":          "default of DQLExecutor.WithStreams",
-	"pkg/output/auto.go":       "default of PrinterOptions.Notice",
-	"pkg/output/live.go":       "default writer of NewLivePrinter",
-	"pkg/output/messages.go":   "the Print*/Describe* forms that write to the process; Fprint* take a writer",
-	"pkg/output/printer.go":    "default writer of NewPrinter and PrinterOptions.Writer",
-	"pkg/output/progress.go":   "default of NewProgressReporter; NewProgressReporterTo takes a writer",
-	"pkg/output/watch.go":      "default writer of NewWatchPrinter",
-	"pkg/prompt/confirm.go":    "the Confirm* forms that use the process; Confirm*With take streams",
-	"pkg/wait/query_waiter.go": "default of WaitConfig.ProgressOut",
+	"internal/apply/applier.go":     "default of Applier.WithStderr and the hook writers",
+	"internal/exec/dql.go":          "default of DQLExecutor.WithStreams",
+	"internal/output/auto.go":       "default of PrinterOptions.Notice",
+	"internal/output/live.go":       "default writer of NewLivePrinter",
+	"internal/output/messages.go":   "the Print*/Describe* forms that write to the process; Fprint* take a writer",
+	"internal/output/printer.go":    "default writer of NewPrinter and PrinterOptions.Writer",
+	"internal/output/progress.go":   "default of NewProgressReporter; NewProgressReporterTo takes a writer",
+	"internal/output/watch.go":      "default writer of NewWatchPrinter",
+	"internal/prompt/confirm.go":    "the Confirm* forms that use the process; Confirm*With take streams",
+	"internal/wait/query_waiter.go": "default of WaitConfig.ProgressOut",
 }
 
 // TestNoProcessStreamWritesOnRequestPaths keeps output on the invocation's
@@ -48,7 +48,7 @@ var processStreamAllowed = map[string]string{
 // TestConcurrentEqualsSerialized (pkg/engine) checks the same at run time for
 // its corpus; this checks every line.
 func TestNoProcessStreamWritesOnRequestPaths(t *testing.T) {
-	for _, dir := range []string{".", "../pkg"} {
+	for _, dir := range []string{".", "../internal", "../pkg"} {
 		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err

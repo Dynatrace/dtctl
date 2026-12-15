@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/appengine"
+	"github.com/Dynatrace/dtctl/internal/resources/appengine"
 )
 
 // TestDescribeIntentProperty pins the table view of one property (#517): an

@@ -10,7 +10,7 @@ import (
 
 // Annotation keys that declare which flags name files, so a caller can learn
 // what a command line reads and writes without running it. Namespaced like
-// pkg/stability's keys. They stay unexported: only this package reads them,
+// internal/stability's keys. They stay unexported: only this package reads them,
 // and the commands catalog does not expose them.
 //
 // TestFileFlagsAreDeclared runs every command with each string flag set to a

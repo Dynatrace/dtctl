@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/document"
+	"github.com/Dynatrace/dtctl/internal/resources/document"
 	"github.com/Dynatrace/dtctl/test/integration"
 )
 

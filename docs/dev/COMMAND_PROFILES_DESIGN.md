@@ -5,10 +5,10 @@
 **Author:** dtctl team
 
 > **Implementation:** profile type, resolution, presets, and matching live in
-> `pkg/config/profile.go`; the tree-walk filter, `ProfileError`, and pre-dispatch
+> `internal/config/profile.go`; the tree-walk filter, `ProfileError`, and pre-dispatch
 > resolution live in `cmd/profile.go` (wired into `execute()` in `cmd/root.go`).
 > Context binding is in `cmd/ctx.go` / `cmd/config.go`; catalog metadata in
-> `pkg/commands/listing.go` + `cmd/commands.go`. User docs:
+> `internal/commands/listing.go` + `cmd/commands.go`. User docs:
 > `docs/CONFIGURATION.md` (Command Profiles). Telemetry (open question 1) is deferred.
 
 ## Overview
@@ -287,7 +287,7 @@ The key enabling fact: **every discovery surface we care about already honors
   the command's own flags and argument completion, and dtctl creates cobra's
   `help` command before the masks run, with a `PreRunE` that refuses
   `help <masked>` like `<masked> --help` (`prepareHelpCommand`).
-- `pkg/commands/listing.go` (which backs `dtctl commands` and `commands howto`)
+- `internal/commands/listing.go` (which backs `dtctl commands` and `commands howto`)
   already skips hidden commands -- e.g. `listing.go:196`
   (`if hiddenCommands[name] || cmd.Hidden { continue }`) and the analogous checks
   for nested subcommands and flags.
@@ -394,7 +394,7 @@ with `dtctl commands --full -o json` run under the profile.
 
 ### Config schema changes
 
-`pkg/config/config.go`:
+`internal/config/config.go`:
 
 ```go
 type Config struct {
@@ -443,7 +443,7 @@ subcommands are never suggested.
 
 Prefix matching is segment-aware: `get` matches `get workflows` but a bare `get`
 entry does not accidentally match an unrelated `getterm`-style command. Reusing the
-existing catalog vocabulary matters: `pkg/commands` already models verbs and
+existing catalog vocabulary matters: `internal/commands` already models verbs and
 resources (`FilterByResource`, `RequiredScopesForResource`), so matching can share
 that command-path model rather than inventing a new one.
 

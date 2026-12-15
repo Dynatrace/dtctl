@@ -3,7 +3,7 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/Dynatrace/dtctl/pkg/apply"
+	"github.com/Dynatrace/dtctl/internal/apply"
 )
 
 // extractApplyBase extracts the embedded ApplyResultBase from any ApplyResult

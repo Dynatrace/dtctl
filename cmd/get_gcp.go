@@ -7,9 +7,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/gcpconnection"
-	"github.com/Dynatrace/dtctl/pkg/resources/gcpmonitoringconfig"
-	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/internal/resources/gcpconnection"
+	"github.com/Dynatrace/dtctl/internal/resources/gcpmonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/stability"
 )
 
 type gcpConnectionTableRow struct {

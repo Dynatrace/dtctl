@@ -21,7 +21,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/vfs"
+	"github.com/Dynatrace/dtctl/internal/vfs"
 )
 
 // envelopeGuardSkipped are the leaf commands the catalog-wide guard does not
@@ -231,7 +231,7 @@ func TestGuardArgv(t *testing.T) {
 // EncodeEnvelope recorded it; `--check-scopes -A` once built its own indented
 // encoder and got both wrong.
 func TestEnvelopesGoThroughEncodeEnvelope(t *testing.T) {
-	for _, dir := range []string{".", "../pkg"} {
+	for _, dir := range []string{".", "../internal", "../pkg"} {
 		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err

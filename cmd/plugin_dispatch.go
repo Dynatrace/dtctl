@@ -12,11 +12,11 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/Dynatrace/dtctl/pkg/aidetect"
-	"github.com/Dynatrace/dtctl/pkg/config"
-	"github.com/Dynatrace/dtctl/pkg/output"
-	"github.com/Dynatrace/dtctl/pkg/plugin"
-	"github.com/Dynatrace/dtctl/pkg/version"
+	"github.com/Dynatrace/dtctl/internal/aidetect"
+	"github.com/Dynatrace/dtctl/internal/config"
+	"github.com/Dynatrace/dtctl/internal/output"
+	"github.com/Dynatrace/dtctl/internal/plugin"
+	"github.com/Dynatrace/dtctl/internal/version"
 )
 
 // tryPluginDispatch gives an unknown top-level command one shot at plugin

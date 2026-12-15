@@ -14,7 +14,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/aidetect"
+	"github.com/Dynatrace/dtctl/internal/aidetect"
 )
 
 // Everything the mock environment serves is synthetic. It has to be: a recording

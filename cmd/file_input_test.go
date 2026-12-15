@@ -16,7 +16,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/internal/client"
 )
 
 // TestFileFlagsReadThroughReadFileFlag guards #563: `-f -` used to read stdin
@@ -38,10 +38,10 @@ func TestFileFlagsReadThroughReadFileFlag(t *testing.T) {
 	// pkg/ helpers that read a path argument with vfs.ReadFile, so "-" is a
 	// file name there.
 	pathReaders := map[string]bool{
-		"ExecuteFromFile":        true, // pkg/exec DQLExecutor
-		"ParseInputFromFile":     true, // pkg/resources/analyzer
+		"ExecuteFromFile":        true, // internal/exec DQLExecutor
+		"ParseInputFromFile":     true, // internal/resources/analyzer
 		"ParseInputFromFileWith": true,
-		"CompareFiles":           true, // pkg/diff Differ
+		"CompareFiles":           true, // internal/diff Differ
 	}
 
 	files, err := filepath.Glob("*.go")

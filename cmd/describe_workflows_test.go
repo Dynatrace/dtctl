@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/Dynatrace/dtctl/cmd/testutil"
-	"github.com/Dynatrace/dtctl/pkg/resources/workflow"
+	"github.com/Dynatrace/dtctl/internal/resources/workflow"
 )
 
 func TestPrintWorkflowDescribeTableGolden(t *testing.T) {

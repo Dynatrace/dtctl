@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	cmdtestutil "github.com/Dynatrace/dtctl/cmd/testutil"
-	"github.com/Dynatrace/dtctl/pkg/resources/schedulingrule"
+	"github.com/Dynatrace/dtctl/internal/resources/schedulingrule"
 )
 
 func TestDescribeSchedulingRuleTableGolden(t *testing.T) {

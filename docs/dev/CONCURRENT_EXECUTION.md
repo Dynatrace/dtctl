@@ -207,10 +207,10 @@ mock environment, with `get workflows`:
 1. **The tree is wired twice.** The CLI's tree is attached in `init()` and the
    fresh tree in `newCommandTree`. `TestNewCommandTreeMatchesSingleton` holds them
    together, but one factory both use would remove the duplication.
-2. **Colour resolution is process-wide.** `pkg/output` decides colour once per
+2. **Colour resolution is process-wide.** `internal/output` decides colour once per
    process from the host's `NO_COLOR`, `FORCE_COLOR` and terminal, none of which
    a concurrent invocation prints to, and the session's scrub of those variables
-   lives in the invocation's overlay, which `pkg/output` does not read. A
+   lives in the invocation's overlay, which `internal/output` does not read. A
    concurrent `Run` therefore pins colour off for the process
    (`output.PinColorOff`); a serialized run resets the cache for itself. Agent
    mode is plain regardless.

@@ -21,7 +21,7 @@ We'll implement in this order (simple to complex):
 
 ## 1. Platform Management ✅ IMPLEMENTED
 
-> **Status**: Implemented — see `sdk/api/platform/`, `pkg/resources/platform/`, `cmd/get_platform.go`, `cmd/describe_platform.go`
+> **Status**: Implemented — see `sdk/api/platform/`, `internal/resources/platform/`, `cmd/get_platform.go`, `cmd/describe_platform.go`
 
 ### Endpoints Implemented
 
@@ -95,7 +95,7 @@ dtctl delete user-app-states <app-id> --self
 
 ### Files to Create/Modify
 
-- `pkg/resources/statemanagement/statemanagement.go` - Handler implementation
+- `internal/resources/statemanagement/statemanagement.go` - Handler implementation
 - `cmd/get.go` - No get commands (delete only)
 - `cmd/delete.go` - Add delete commands
 
@@ -139,7 +139,7 @@ dtctl delete fieldset <fieldset-name>
 
 ### Files to Create/Modify
 
-- `pkg/resources/grail/fieldsets.go` - Handler implementation
+- `internal/resources/grail/fieldsets.go` - Handler implementation
 - `cmd/get.go` - Add getFieldsetsCmd
 - `cmd/describe.go` - Add describeFieldsetCmd
 - `cmd/create.go` - Add createFieldsetCmd
@@ -167,7 +167,7 @@ type Fieldset struct {
 
 ## 4. Grail Filter Segments ✅ IMPLEMENTED
 
-> **Status**: Implemented — see `pkg/resources/segment/`, `cmd/get_segments.go`, `cmd/describe_segments.go`, `cmd/create_segments.go`, `cmd/edit_segments.go`, and query-time `--segment`/`--segments-file` flags in `cmd/query.go`. Full design in [SEGMENTS_DESIGN.md](SEGMENTS_DESIGN.md).
+> **Status**: Implemented — see `internal/resources/segment/`, `cmd/get_segments.go`, `cmd/describe_segments.go`, `cmd/create_segments.go`, `cmd/edit_segments.go`, and query-time `--segment`/`--segments-file` flags in `cmd/query.go`. Full design in [SEGMENTS_DESIGN.md](SEGMENTS_DESIGN.md).
 
 ### Endpoints to Implement
 
@@ -200,7 +200,7 @@ dtctl delete segment <segment-name>
 
 ### Files to Create/Modify
 
-- `pkg/resources/grail/segments.go` - Handler implementation
+- `internal/resources/grail/segments.go` - Handler implementation
 - `cmd/get.go` - Add getSegmentsCmd
 - `cmd/describe.go` - Add describeSegmentCmd
 - `cmd/create.go` - Add createSegmentCmd
@@ -260,7 +260,7 @@ dtctl delete resource <resource-name>
 
 ### Files to Create/Modify
 
-- `pkg/resources/grail/resourcestore.go` - Handler implementation
+- `internal/resources/grail/resourcestore.go` - Handler implementation
 - `cmd/get.go` - Add getResourcesCmd
 - `cmd/describe.go` - Add describeResourceCmd
 - `cmd/create.go` - Add createResourceCmd
@@ -297,11 +297,11 @@ For each feature:
 
 ### Test Files to Create
 
-- `pkg/resources/platform/platform_test.go`
-- `pkg/resources/statemanagement/statemanagement_test.go`
-- `pkg/resources/grail/fieldsets_test.go`
-- `pkg/resources/grail/segments_test.go`
-- `pkg/resources/grail/resourcestore_test.go`
+- `internal/resources/platform/platform_test.go`
+- `internal/resources/statemanagement/statemanagement_test.go`
+- `internal/resources/grail/fieldsets_test.go`
+- `internal/resources/grail/segments_test.go`
+- `internal/resources/grail/resourcestore_test.go`
 
 ---
 
@@ -390,7 +390,7 @@ func (h *Handler) Delete(id string) error { ... }
 
 ### Error Handling
 
-Use the existing error patterns from `pkg/client/errors.go`
+Use the existing error patterns from `internal/client/errors.go`
 
 ### Output Formatting
 

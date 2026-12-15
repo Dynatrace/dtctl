@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/Dynatrace/dtctl/pkg/apply"
-	"github.com/Dynatrace/dtctl/pkg/suggest"
+	"github.com/Dynatrace/dtctl/internal/apply"
+	"github.com/Dynatrace/dtctl/internal/suggest"
 )
 
 // stdinSourceName is how input read from `-f -` is named wherever a command

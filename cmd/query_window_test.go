@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/exec"
+	"github.com/Dynatrace/dtctl/internal/exec"
 )
 
 // TestQueryWindowContext pins the window note, flagged when it is the default.

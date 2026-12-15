@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/output"
+	"github.com/Dynatrace/dtctl/internal/output"
 	sdkquery "github.com/Dynatrace/dtctl/sdk/api/query"
 )
 

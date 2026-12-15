@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/inspect"
-	"github.com/Dynatrace/dtctl/pkg/output"
+	"github.com/Dynatrace/dtctl/internal/inspect"
+	"github.com/Dynatrace/dtctl/internal/output"
 )
 
 func TestRunInspectList_RejectsFileArg(t *testing.T) {

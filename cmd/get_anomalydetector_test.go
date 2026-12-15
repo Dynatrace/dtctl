@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
-	"github.com/Dynatrace/dtctl/pkg/diagnostic"
-	"github.com/Dynatrace/dtctl/pkg/resources/anomalydetector"
+	"github.com/Dynatrace/dtctl/internal/client"
+	"github.com/Dynatrace/dtctl/internal/diagnostic"
+	"github.com/Dynatrace/dtctl/internal/resources/anomalydetector"
 )
 
 func newAnomalyDetectorHandler(t *testing.T, fn http.HandlerFunc) (*anomalydetector.Handler, func()) {
