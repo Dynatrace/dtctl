@@ -536,6 +536,16 @@ func TestFMResourceHints(t *testing.T) {
 	if !strings.Contains(err.Error(), "dtctl get fm feature-targeting new-checkout") {
 		t.Errorf("a wrong resource with a -s flag: %v", err)
 	}
+
+	// Outside the fm groups a command that also has subcommands reads its
+	// positionals as arguments: a mistyped flag stays a flag error.
+	conn, _, _ := rootCmd.Find([]string{"get", "gcp", "connections"})
+	flagErr = conn.ParseFlags([]string{"my-conn", "--outptu", "json"})
+	err = enhanceFlagError(conn, flagErr)
+	var fe *suggest.FlagError
+	if !errors.As(err, &fe) || !strings.Contains(err.Error(), "--outptu") {
+		t.Errorf("a mistyped flag after a positional outside fm: %v", err)
+	}
 }
 
 // Without the opt-in, `get fm` is a disabled development command: explained

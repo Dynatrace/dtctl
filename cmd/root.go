@@ -482,7 +482,11 @@ func enhanceFlagError(cmd *cobra.Command, err error) error {
 		// dev` is a wrong resource name, not a wrong flag. pflag has already
 		// collected the positionals before the flag, so the resource the
 		// group could not find is the better answer.
-		if cmd.HasParent() && cmd.HasAvailableSubCommands() && len(cmd.Flags().Args()) > 0 {
+		// Only the fm groups take this path: elsewhere a command that runs on
+		// its own and also has subcommands (`get gcp connections [id]`,
+		// `logs`) reads its positionals as arguments, so a mistyped flag there
+		// stays a flag error with its did-you-mean.
+		if cmd.Name() == fmGroupName && cmd.HasParent() && cmd.HasAvailableSubCommands() && len(cmd.Flags().Args()) > 0 {
 			return requireSubcommand(cmd, cmd.Flags().Args())
 		}
 		if fe := adviseFlag(cmd, unknown.GetSpecifiedName()); fe != nil {
