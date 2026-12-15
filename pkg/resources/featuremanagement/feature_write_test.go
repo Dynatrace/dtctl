@@ -84,6 +84,47 @@ func TestParseFlagValueAndDefaults(t *testing.T) {
 	}
 }
 
+func TestParseNumber(t *testing.T) {
+	for raw, want := range map[string]string{
+		"2.5": "2.5", " 10 ": "10", "1e3": "1e3", "1.50": "1.50", "-0.25": "-0.25",
+		"+5": "5", ".5": "0.5", "9007199254740991": "9007199254740991", "-9007199254740991": "-9007199254740991",
+	} {
+		got, err := ParseNumber(raw)
+		if err != nil || string(got) != want {
+			t.Errorf("ParseNumber(%q) = %q, %v; want %q", raw, got, err, want)
+		}
+	}
+	for raw, wantErr := range map[string]string{
+		"x": "is not a number", "NaN": "is not a number", "Inf": "is not a number", "1e400": "is not a number",
+		"9007199254740992": "outside the range", "-9007199254740993": "outside the range", "1e20": "outside the range",
+	} {
+		if _, err := ParseNumber(raw); err == nil || !strings.Contains(err.Error(), wantErr) {
+			t.Errorf("ParseNumber(%q) err = %v, want %q", raw, err, wantErr)
+		}
+	}
+}
+
+func TestCheckNumberRange(t *testing.T) {
+	for _, v := range []any{1.5, float64(MaxSafeNumber), json.Number("-9007199254740991"), "not a number", true} {
+		if err := checkNumberRange(v); err != nil {
+			t.Errorf("checkNumberRange(%v) = %v", v, err)
+		}
+	}
+	for _, v := range []any{1e16, json.Number("9007199254740993")} {
+		if err := checkNumberRange(v); err == nil || !strings.Contains(err.Error(), "outside the range") {
+			t.Errorf("checkNumberRange(%v) = %v, want a range error", v, err)
+		}
+	}
+	flags := []FeatureFlag{{Key: "limit", Type: "NUMBER", Variants: map[string]any{"on": 1e17}}}
+	if err := checkFlagValues([]Variant{{Key: "on"}}, flags); err == nil || !strings.Contains(err.Error(), "flag limit, variant on") {
+		t.Errorf("checkFlagValues = %v, want a range error naming the flag", err)
+	}
+	create := FeatureCreate{Flag: &sdkfm.InitialFlagCreate{Key: "limit", Type: "NUMBER", Variants: map[string]any{"on": 1e17}}}
+	if err := checkCreateNumbers(create); err == nil || !strings.Contains(err.Error(), "flag limit, variant on") {
+		t.Errorf("checkCreateNumbers = %v, want a range error naming the flag", err)
+	}
+}
+
 func TestFeatureFile_Decode(t *testing.T) {
 	var body FeatureCreate
 	yaml := "kind: feature-management/feature\nprojectKey: checkout\nkey: f\nname: F\nstatus: ACTIVE\nversion: 3\nlinks: [{url: x}]\nvariants: [{key: a, name: A}]\n"

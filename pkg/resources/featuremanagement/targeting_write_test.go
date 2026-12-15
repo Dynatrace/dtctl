@@ -196,6 +196,8 @@ func TestTypedCondition(t *testing.T) {
 		{expr: "n contains 1", wantErr: "operator contains does not apply to n (a NUMBER)"},
 		{expr: "b = maybe", wantErr: `"maybe" is not true or false`},
 		{expr: "n = x", wantErr: `"x" is not a number`},
+		{expr: "n = 9007199254740991", want: `{"valueType":"NUMBER","contextKey":"n","operator":"IS","values":[9007199254740991]}`},
+		{expr: "n = 9007199254740993", wantErr: "outside the range a feature flag number can hold exactly"},
 		{expr: "nope = x", wantErr: `context key "nope" is not a context attribute of project "checkout"`},
 	}
 	for _, tt := range tests {

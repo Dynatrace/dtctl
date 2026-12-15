@@ -387,11 +387,7 @@ func operatorSupported(vt sdkfm.ConditionValueType, op string) bool {
 func typedValue(vt sdkfm.ConditionValueType, raw string, now time.Time) (any, error) {
 	switch vt {
 	case sdkfm.ConditionValueTypeNumber:
-		f, err := strconv.ParseFloat(raw, 64)
-		if err != nil || math.IsInf(f, 0) || math.IsNaN(f) {
-			return nil, fmt.Errorf("%q is not a number", raw)
-		}
-		return f, nil
+		return ParseNumber(raw)
 	case sdkfm.ConditionValueTypeBoolean:
 		b, err := strconv.ParseBool(raw)
 		if err != nil {

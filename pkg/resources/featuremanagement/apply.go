@@ -206,6 +206,27 @@ func unifiedDiff(live, file any, what string) (string, error) {
 	return res.Patch, nil
 }
 
+// checkNumberRange refuses a NUMBER value from a file whose magnitude is
+// above MaxSafeNumber; see ParseNumber.
+func checkNumberRange(v any) error {
+	var f float64
+	switch n := v.(type) {
+	case float64:
+		f = n
+	case json.Number:
+		var err error
+		if f, err = n.Float64(); err != nil {
+			return fmt.Errorf("%s is not a number", n)
+		}
+	default:
+		return nil // not a number: the type check is the server's
+	}
+	if math.Abs(f) > MaxSafeNumber {
+		return fmt.Errorf("%s is outside the range a feature flag number can hold exactly (±%d)", strconv.FormatFloat(f, 'g', -1, 64), int64(MaxSafeNumber))
+	}
+	return nil
+}
+
 // checkFlagValues holds every flag to a value for every variant, and
 // variant and flag keys to be unique.
 func checkFlagValues(variants []Variant, flags []FeatureFlag) error {
@@ -231,9 +252,14 @@ func checkFlagValues(variants []Variant, flags []FeatureFlag) error {
 		if len(missing) > 0 {
 			return fmt.Errorf("flag %s has no value for variant(s) %s; every flag needs a value for every variant", f.Key, strings.Join(missing, ", "))
 		}
-		for k := range f.Variants {
+		for k, v := range f.Variants {
 			if !seen[k] {
 				return fmt.Errorf("flag %s has a value for %q, which is not a variant of the feature", f.Key, k)
+			}
+			if f.Type == sdkfm.FlagTypeNumber {
+				if err := checkNumberRange(v); err != nil {
+					return fmt.Errorf("flag %s, variant %s: %w", f.Key, k, err)
+				}
 			}
 		}
 	}
@@ -471,6 +497,13 @@ func (h *Handler) checkTargeting(projectKey, featureKey string, t Targeting) err
 			}
 			if syntax, known := operatorSyntax[c.Operator]; known && !operatorSupported(vt, syntax) {
 				return fmt.Errorf("%s: operator %s does not apply to %s context key %s", rule, c.Operator, vt, c.ContextKey)
+			}
+			if vt == sdkfm.ConditionValueTypeNumber {
+				for _, v := range c.Values {
+					if err := checkNumberRange(v); err != nil {
+						return fmt.Errorf("%s: condition on %s: %w", rule, c.ContextKey, err)
+					}
+				}
 			}
 		}
 		if r.BucketingKey != "" {

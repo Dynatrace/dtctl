@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
 	"regexp"
 	"sort"
@@ -127,11 +128,7 @@ func ParseFlagValue(t FlagType, raw string) (any, error) {
 		}
 		return b, nil
 	case sdkfm.FlagTypeNumber:
-		f, err := strconv.ParseFloat(raw, 64)
-		if err != nil {
-			return nil, fmt.Errorf("%q is not a number", raw)
-		}
-		return f, nil
+		return ParseNumber(raw)
 	case sdkfm.FlagTypeJSON:
 		var v any
 		if err := json.Unmarshal([]byte(raw), &v); err != nil {
@@ -141,6 +138,32 @@ func ParseFlagValue(t FlagType, raw string) (any, error) {
 	default:
 		return raw, nil
 	}
+}
+
+// MaxSafeNumber is the largest magnitude a NUMBER value may have: 2^53-1,
+// the largest integer a double holds exactly. The flagd evaluators compare
+// numbers as doubles, so a larger value would be stored as typed but matched
+// against a rounded one; flagd caps numeric values at the same bound.
+const MaxSafeNumber = 1<<53 - 1
+
+var jsonNumberRE = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
+
+// ParseNumber reads a NUMBER value given on the command line. It keeps the
+// digits as typed when they are already a JSON number, so the value sent is
+// the value written, and refuses one outside ±MaxSafeNumber.
+func ParseNumber(raw string) (json.Number, error) {
+	s := strings.TrimSpace(raw)
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsInf(f, 0) || math.IsNaN(f) {
+		return "", fmt.Errorf("%q is not a number", raw)
+	}
+	if math.Abs(f) > MaxSafeNumber {
+		return "", fmt.Errorf("%q is outside the range a feature flag number can hold exactly (±%d)", raw, int64(MaxSafeNumber))
+	}
+	if jsonNumberRE.MatchString(s) {
+		return json.Number(s), nil
+	}
+	return json.Number(strconv.FormatFloat(f, 'f', -1, 64)), nil
 }
 
 // ParseFlagValues reads <variant>=<value> pairs for one flag. It needs one
@@ -223,12 +246,42 @@ type FeatureWriteResult struct {
 
 // CreateFeature creates a feature.
 func (h *Handler) CreateFeature(projectKey string, body FeatureCreate) (*FeatureWriteResult, error) {
+	if err := checkCreateNumbers(body); err != nil {
+		return nil, err
+	}
 	created, err := h.sdk.CreateFeature(context.Background(), projectKey, body)
 	if err != nil {
 		return nil, err
 	}
 	f := fromSDKFeature(created)
 	return &FeatureWriteResult{Feature: &f, Changed: true}, nil
+}
+
+// checkCreateNumbers holds the NUMBER values of a feature to create, as a
+// file can give them, to checkNumberRange.
+func checkCreateNumbers(body FeatureCreate) error {
+	check := func(key string, t FlagType, values map[string]any) error {
+		if t != sdkfm.FlagTypeNumber {
+			return nil
+		}
+		for k, v := range values {
+			if err := checkNumberRange(v); err != nil {
+				return fmt.Errorf("flag %s, variant %s: %w", key, k, err)
+			}
+		}
+		return nil
+	}
+	if f := body.Flag; f != nil {
+		if err := check(f.Key, f.Type, f.Variants); err != nil {
+			return err
+		}
+	}
+	for _, f := range body.Flags {
+		if err := check(f.Key, f.Type, f.Variants); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // readFeature reads a feature by key or name with every member the API
