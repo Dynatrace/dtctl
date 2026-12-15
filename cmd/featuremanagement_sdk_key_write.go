@@ -98,12 +98,12 @@ Examples:
 			if err != nil {
 				return err
 			}
-			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("SDK key %s of release stage %s; applications using it stop receiving flags", featuremanagement.MaskSDKKeyArg(args[0]), s))
-			if err != nil || !ok {
-				return err
-			}
 			_, project, h, printer, err := setupFMWrite(cmd, safety.OperationDeleteBucket)
 			if err != nil {
+				return err
+			}
+			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("SDK key %s of release stage %s in project %s; applications using it stop receiving flags", featuremanagement.MaskSDKKeyArg(args[0]), s, project))
+			if err != nil || !ok {
 				return err
 			}
 			masked, err := h.DeleteSDKKey(project, s, args[0])

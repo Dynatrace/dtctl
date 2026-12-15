@@ -178,12 +178,12 @@ Examples:
 			case someKeys:
 				what = append(what, fmt.Sprintf("your targeting keys %s in the project", strings.Join(rmKeys, ", ")))
 			}
-			ok, err := confirmFMDelete(ctx, yes, strings.Join(what, " and "))
-			if err != nil || !ok {
-				return err
-			}
 			_, project, h, printer, err := setupFMWriteAs(cmd, safety.OperationDelete, safety.OwnershipOwn)
 			if err != nil {
+				return err
+			}
+			ok, err := confirmFMDelete(ctx, yes, strings.Join(what, " and ")+" (project "+project+")")
+			if err != nil || !ok {
 				return err
 			}
 			deleted := map[string]string{"projectKey": project}
@@ -191,6 +191,9 @@ Examples:
 				res, err := h.ClearOverrides(project, args[0])
 				if err != nil {
 					return err
+				}
+				if !res.Changed {
+					return printFMWrite(ctx, printer, "delete", featuremanagement.KindOverride, fmNothingToChange("you have no overrides of feature %s in project %s", res.Overrides.FeatureKey, project), false, nil, res.Overrides)
 				}
 				deleted["featureKey"] = res.Overrides.FeatureKey
 				return printFMDeleted(ctx, printer, featuremanagement.KindOverride, fmt.Sprintf("Deleted your overrides of feature %s", res.Overrides.FeatureKey), deleted)

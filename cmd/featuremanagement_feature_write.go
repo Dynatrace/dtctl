@@ -378,12 +378,12 @@ Examples:
 		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
-			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("feature %s with its flags and targeting", args[0]))
-			if err != nil || !ok {
-				return err
-			}
 			_, project, h, printer, err := setupFMWrite(cmd, safety.OperationDelete)
 			if err != nil {
+				return err
+			}
+			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("feature %s in project %s with its flags and targeting", args[0], project))
+			if err != nil || !ok {
 				return err
 			}
 			key, err := h.DeleteFeature(project, args[0])

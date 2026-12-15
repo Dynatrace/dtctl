@@ -40,6 +40,16 @@ func newFMOverridesServer(t *testing.T) *fmWriteServer {
 		}
 		_, _ = w.Write([]byte(`{"overrides":[{"releaseStageKey":"development","variantKey":null},{"releaseStageKey":"staging","variantKey":"on"}]}`))
 	})
+	// quiet-checkout: a feature the caller overrides in no stage.
+	mux.HandleFunc(project+"/features/quiet-checkout", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"key":"quiet-checkout","name":"Quiet checkout","variants":[{"key":"off","name":"Off"},{"key":"on","name":"On"}],"flags":[],"version":1}`))
+	})
+	mux.HandleFunc(project+"/features/quiet-checkout/my-overrides", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			record(r)
+		}
+		_, _ = w.Write([]byte(`{"overrides":[{"releaseStageKey":"development","variantKey":null}]}`))
+	})
 	mux.HandleFunc(project+"/overrides-profile", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
@@ -166,6 +176,14 @@ func TestFMDeleteOverrides(t *testing.T) {
 		require.Len(t, srv.puts, 1, flag)
 		require.Equal(t, []any{}, srv.puts[0]["targetingKeys"], flag)
 	}
+
+	// A feature with no overrides: nothing is sent and nothing is reported
+	// as deleted.
+	srv = newFMOverridesServer(t)
+	out, err := runFMWrite(t, srv, config.SafetyLevelReadWriteMine, newDeleteFMCmd(), "override", "quiet-checkout", "-y")
+	require.NoError(t, err)
+	require.Empty(t, srv.puts, "quiet-checkout had no overrides")
+	require.NotContains(t, out, `"deleted"`)
 
 	srv = newFMOverridesServer(t)
 	_, err = runFMWrite(t, srv, config.SafetyLevelReadWriteMine, newDeleteFMCmd(), "overrides", "--targeting-key", "absent", "-y")

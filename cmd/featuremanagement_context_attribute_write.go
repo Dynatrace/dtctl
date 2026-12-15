@@ -176,12 +176,12 @@ Examples:
 		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
-			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("context attribute %s", args[0]))
-			if err != nil || !ok {
-				return err
-			}
 			_, project, h, printer, err := setupFMWrite(cmd, safety.OperationDelete)
 			if err != nil {
+				return err
+			}
+			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("context attribute %s in project %s", args[0], project))
+			if err != nil || !ok {
 				return err
 			}
 			key, err := h.DeleteContextAttribute(project, args[0])

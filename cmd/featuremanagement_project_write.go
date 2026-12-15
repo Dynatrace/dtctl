@@ -187,12 +187,12 @@ Examples:
 		Args: fmArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmdContext(cmd)
-			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("project %s with every feature, release stage, context attribute and SDK key in it", args[0]))
-			if err != nil || !ok {
-				return err
-			}
 			h, printer, err := setupFMProjectWrite(cmd, safety.OperationDeleteBucket)
 			if err != nil {
+				return err
+			}
+			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("project %s with every feature, release stage, context attribute and SDK key in it", args[0]))
+			if err != nil || !ok {
 				return err
 			}
 			key, err := h.DeleteProject(args[0])
