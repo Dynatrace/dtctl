@@ -213,7 +213,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 270 stable, 21 experimental, 16 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 978
+- entries below (commands + flags): 979
 
 ## Surface
 
