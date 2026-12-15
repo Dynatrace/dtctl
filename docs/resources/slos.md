@@ -13,6 +13,7 @@ Service Level Objectives (SLOs) define reliability targets for your services. dt
 
 | Operation | Resource | Command syntax | Description | Mutating | Access |
 | --- | --- | --- | --- | --- | --- |
+| apply | slo | `dtctl apply slo` | Apply a configuration to create or update resources | yes | write |
 | create | slo | `dtctl create slo` | Create resources from files | yes | write |
 | delete | slo | `dtctl delete slo` | Delete resources | yes | delete |
 | describe | slo | `dtctl describe slo` | Show details of a specific resource | no | read |

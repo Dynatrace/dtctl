@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -190,6 +192,17 @@ func (a *Applier) hookStderrWriter() io.Writer {
 	return a.hookStderr
 }
 
+// checkSafetyIfNamed runs the safety check for a handler that does not run one
+// of its own (SLOs, buckets), when the command line named the resource type
+// (`apply <type>`). `apply -f` keeps its behavior for those types; whether it
+// should check too is a separate decision.
+func (a *Applier) checkSafetyIfNamed(opts ApplyOptions, op safety.Operation) error {
+	if opts.Resource == "" {
+		return nil
+	}
+	return a.checkSafety(op, safety.OwnershipUnknown)
+}
+
 // checkSafety performs a safety check if a checker is configured
 func (a *Applier) checkSafety(op safety.Operation, ownership safety.ResourceOwnership) error {
 	if a.safetyChecker == nil {
@@ -229,6 +242,31 @@ type ApplyOptions struct {
 	// a workflow or settings object the caller does not own. Workflows and
 	// settings objects only.
 	AdminAccess bool
+
+	// Resource is the resource type the caller named (`apply <type> -f`). When
+	// set, it replaces content-based detection: the caller has declared what
+	// the file is, so a heuristic must not override it. Empty keeps detection
+	// (`apply -f`). Only the types in ExplicitResourceTypes are accepted.
+	Resource ResourceType
+}
+
+// ExplicitResourceTypes are the resource types `apply <type> -f` accepts, in
+// the order they are listed to the user.
+var ExplicitResourceTypes = []ResourceType{
+	ResourceAnomalyDetector,
+	ResourceBucket,
+	ResourceDashboard,
+	ResourceDocument,
+	ResourceNotebook,
+	ResourceSegment,
+	ResourceSettings,
+	ResourceSLO,
+	ResourceWorkflow,
+}
+
+// isExplicitResourceType reports whether t may be named with `apply <type>`.
+func isExplicitResourceType(t ResourceType) bool {
+	return slices.Contains(ExplicitResourceTypes, t)
 }
 
 // documentInput reports whether the input must be one document: --type, or
@@ -264,14 +302,27 @@ const (
 // Returns a slice of results (most resource types return a single-element slice;
 // connection resources may return multiple results when applying a list).
 func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, error) {
+	if opts.Resource != "" {
+		if !isExplicitResourceType(opts.Resource) {
+			return nil, fmt.Errorf("unsupported resource type: %s", opts.Resource)
+		}
+		// --type names a document type, so it fits only `apply document`.
+		if opts.Type != "" && opts.Resource != ResourceDocument {
+			return nil, fmt.Errorf("--type cannot be used with apply %s: it names a document type; use 'dtctl apply document --type %s'", opts.Resource, opts.Type)
+		}
+	}
+
 	// Plain-text document types (markdown) are uploaded as written, so skip the
 	// JSON/YAML conversion below. A file can also name the type itself (an
 	// export from 'get document -o yaml', or a {"type":"markdown","content":...}
 	// wrapper): the generic document path would upload that object as the body.
-	if opts.Type == "" && !document.HasMarkdownExtension(a.sourceFile) {
+	// A named resource other than document has said what the file is, so it
+	// is never read as a raw document.
+	rawDocumentAllowed := opts.Resource == "" || opts.Resource == ResourceDocument
+	if rawDocumentAllowed && opts.Type == "" && !document.HasMarkdownExtension(a.sourceFile) {
 		opts.Type = document.RawTypeOf(fileData)
 	}
-	if document.IsRawType(opts.Type) {
+	if rawDocumentAllowed && document.IsRawType(opts.Type) {
 		return a.applyRawDocument(fileData, opts)
 	}
 
@@ -323,9 +374,18 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 	var resourceType ResourceType
 	var isArray bool
 	var det detected
-	if opts.Type != "" {
+	switch {
+	case opts.Type != "":
 		resourceType = ResourceDocument
-	} else {
+	case opts.Resource != "":
+		// The caller named the type: no detection, only the shape check
+		// detection would otherwise have done.
+		resourceType = opts.Resource
+		isArray = bytes.HasPrefix(bytes.TrimSpace(jsonData), []byte("["))
+		if err := checkExplicitResource(resourceType, jsonData, isArray, opts); err != nil {
+			return nil, err
+		}
+	default:
 		var doc map[string]interface{}
 		resourceType, isArray, doc, err = detectResourceTypeDecoded(jsonData)
 		if err != nil {
@@ -350,7 +410,13 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 	// This merges the ID into the JSON before any resource handler sees it,
 	// so all resource types benefit uniformly.
 	if opts.OverrideID != "" {
-		jsonData, err = injectID(jsonData, opts.OverrideID)
+		if opts.Resource != "" {
+			// A named type knows its identity field, so --id goes where its
+			// handler reads the identity, ahead of one the file carries.
+			jsonData, err = injectIdentity(jsonData, identityField(resourceType), opts.OverrideID)
+		} else {
+			jsonData, err = injectID(jsonData, opts.OverrideID)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("failed to inject --id into resource: %w", err)
 		}
@@ -512,9 +578,9 @@ func (a *Applier) applySingle(resourceType ResourceType, jsonData []byte, det de
 		// otherwise applyDocument resolves the type from the payload's "type" field.
 		result, err = a.applyDocument(jsonData, opts.Type, det, opts)
 	case ResourceSLO:
-		result, err = a.applySLO(jsonData)
+		result, err = a.applySLO(jsonData, opts)
 	case ResourceBucket:
-		result, err = a.applyBucket(jsonData)
+		result, err = a.applyBucket(jsonData, opts)
 	case ResourceSettings:
 		result, err = a.applySettings(jsonData, opts)
 	case ResourceAWSMonitoringConfig:
@@ -618,6 +684,210 @@ func (a *Applier) applyList(resourceType ResourceType, data []byte, opts ApplyOp
 	}
 
 	return results, nil
+}
+
+// checkExplicitResource refuses input that `apply <type>` cannot apply as the
+// resourceType the caller named, before any hook runs or any element is sent.
+// It does not second-guess the content: the point of naming the type is that
+// detection may get it wrong. It refuses:
+//   - an empty array, which has nothing to apply;
+//   - --write-id with an array, since the write-back stamps one id into the
+//     file and an array has no single place for it;
+//   - for `apply document`, an array holding a raw (markdown) document, which
+//     is uploaded only from a file of its own;
+//   - for `apply dashboard`/`apply notebook`, a document whose own "type" names
+//     another kind, which would otherwise be stored as the wrong kind.
+func checkExplicitResource(resourceType ResourceType, data []byte, isArray bool, opts ApplyOptions) error {
+	var items []json.RawMessage
+	if isArray {
+		if err := json.Unmarshal(data, &items); err != nil {
+			return fmt.Errorf("failed to parse JSON array: %w", err)
+		}
+		if len(items) == 0 {
+			return fmt.Errorf("empty array: nothing to apply")
+		}
+		if opts.WriteID {
+			return fmt.Errorf("--write-id cannot be used with array input: there is no single place to write the IDs of %d resources back to", len(items))
+		}
+	} else {
+		items = []json.RawMessage{data}
+	}
+	for i, item := range items {
+		var doc map[string]interface{}
+		if err := json.Unmarshal(item, &doc); err != nil {
+			// Not an object: the handler reports it in its own words.
+			continue
+		}
+		docType, _ := doc["type"].(string)
+		where := ""
+		if isArray {
+			where = fmt.Sprintf("item %d: ", i+1)
+		}
+		switch resourceType {
+		case ResourceDocument:
+			if isArray && document.IsRawType(docType) {
+				return fmt.Errorf("%sa %q document is uploaded from a file of its own: apply it with 'dtctl apply document -f <file>'", where, docType)
+			}
+		case ResourceDashboard, ResourceNotebook:
+			if docType == "" || docType == string(resourceType) {
+				continue
+			}
+			return fmt.Errorf("%sthe file is a %q document, not a %s; use '%s' instead, or 'dtctl apply -f' to detect the type", where, docType, resourceType, documentCommandFor(docType))
+		}
+	}
+	return nil
+}
+
+// checkRawDocumentInput refuses, for `apply document`, a raw (markdown) input
+// that is a list of document envelopes: the raw path uploads its input as one
+// body, so `--type markdown --id <id>` would overwrite the target with the
+// whole list. data is the input as it will be uploaded, after template
+// rendering; an element with a "content" key marks a list of documents.
+//
+// Which lists count depends on what the input says it is:
+//   - a .md or .markdown file is markdown text: never refused;
+//   - a .yaml, .yml or .json file is structured data: a YAML or JSON list of
+//     envelopes is refused;
+//   - anything else (stdin, .txt): only a JSON array is refused. A YAML block
+//     list (`- type: bug`, `  content: crash`) is also how markdown writes a
+//     bullet list, and no field test tells the two apart, so it uploads as
+//     markdown, as every list did before. Markdown text is not a JSON array
+//     of objects.
+func checkRawDocumentInput(data []byte, sourceFile string) error {
+	if document.HasMarkdownExtension(sourceFile) {
+		return nil
+	}
+	trimmed := bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
+	var jsonData []byte
+	switch {
+	case hasStructuredExtension(sourceFile):
+		converted, err := format.ValidateAndConvert(trimmed)
+		if err != nil {
+			return nil
+		}
+		jsonData = converted
+	case bytes.HasPrefix(trimmed, []byte("[")) && json.Valid(trimmed):
+		jsonData = trimmed
+	default:
+		return nil
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(jsonData, &items); err != nil {
+		return nil // not a list
+	}
+	for i, item := range items {
+		var obj map[string]interface{}
+		if json.Unmarshal(item, &obj) != nil {
+			continue
+		}
+		if _, ok := obj["content"]; ok {
+			return fmt.Errorf("item %d: the file is a list of documents; a markdown document is uploaded from a file of its own: apply each with 'dtctl apply document -f <file>'", i+1)
+		}
+	}
+	return nil
+}
+
+// hasStructuredExtension reports whether path names a YAML or JSON file.
+func hasStructuredExtension(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".yaml", ".yml", ".json":
+		return true
+	}
+	return false
+}
+
+// documentCommandFor names the `apply <type>` command for a document of
+// docType.
+func documentCommandFor(docType string) string {
+	if docType == string(ResourceDashboard) || docType == string(ResourceNotebook) {
+		return "dtctl apply " + docType
+	}
+	return "dtctl apply document"
+}
+
+// checkStoredDocumentKind refuses an update through `apply dashboard` or
+// `apply notebook` of a stored document of another kind: --id, or an id in the
+// file, can name any document, and the update would replace a notebook's
+// content with a dashboard's.
+func checkStoredDocumentKind(opts ApplyOptions, id, storedType string) error {
+	if opts.Resource != ResourceDashboard && opts.Resource != ResourceNotebook {
+		return nil
+	}
+	if storedType == string(opts.Resource) {
+		return nil
+	}
+	if storedType == "" {
+		// The kind cannot be checked, so the update cannot be shown to be safe.
+		return fmt.Errorf("cannot verify that document %q is a %s: its metadata names no type; use 'dtctl apply document' to update it regardless", id, opts.Resource)
+	}
+	return fmt.Errorf("document %q is a %q, not a %s; use '%s' to update it", id, storedType, opts.Resource, documentCommandFor(storedType))
+}
+
+// identityField is the field whose value identifies an existing resource of
+// type t to its apply handler: where --id must go for `apply <type>`.
+func identityField(t ResourceType) string {
+	switch t {
+	case ResourceSettings, ResourceAnomalyDetector:
+		return "objectId"
+	case ResourceSegment:
+		return "uid"
+	case ResourceBucket:
+		return "bucketName"
+	default:
+		return "id"
+	}
+}
+
+// injectIdentity returns data with key set to id, ahead of every other field,
+// keeping the order of the rest. For "id" it is injectID. For any other key it
+// also drops every spelling of key that differs only in case (objectid,
+// bucketname from YAML saved before 1.0): handlers read those too, and Go's
+// JSON decoding matches field names regardless of case.
+func injectIdentity(data []byte, key, id string) ([]byte, error) {
+	if key == "id" {
+		return injectID(data, id)
+	}
+	if err := format.RequireObject(data); err != nil {
+		return nil, err
+	}
+	rawKey, err := json.Marshal(key)
+	if err != nil {
+		return nil, err
+	}
+	rawID, err := json.Marshal(id)
+	if err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if _, err := dec.Token(); err != nil { // the opening brace
+		return nil, err
+	}
+	var out bytes.Buffer
+	out.WriteByte('{')
+	out.Write(rawKey)
+	out.WriteByte(':')
+	out.Write(rawID)
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return nil, err
+		}
+		name, _ := tok.(string)
+		if strings.EqualFold(name, key) {
+			continue
+		}
+		rawName, _ := json.Marshal(name)
+		out.WriteByte(',')
+		out.Write(rawName)
+		out.WriteByte(':')
+		out.Write(value)
+	}
+	out.WriteByte('}')
+	return out.Bytes(), nil
 }
 
 // isDocument reports whether resources of type t are applied as documents.
@@ -929,7 +1199,7 @@ func (a *Applier) dryRun(resourceType ResourceType, data []byte, det detected, o
 				docType, _ = doc["type"].(string)
 			}
 		}
-		return a.dryRunDocument(docType, data, doc, isDocumentExport(doc))
+		return a.dryRunDocument(docType, data, doc, isDocumentExport(doc), opts)
 	}
 
 	// Extension monitoring configs have specific fields

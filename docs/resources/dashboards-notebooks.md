@@ -13,6 +13,7 @@ Dynatrace dashboards and notebooks are managed as documents. dtctl supports the 
 
 | Operation | Resource | Command syntax | Description | Mutating | Access |
 | --- | --- | --- | --- | --- | --- |
+| apply | dashboard | `dtctl apply dashboard` | Apply a configuration to create or update resources | yes | write |
 | create | dashboard | `dtctl create dashboard` | Create resources from files | yes | write |
 | delete | dashboard | `dtctl delete dashboard` | Delete resources | yes | delete |
 | describe | dashboard | `dtctl describe dashboard` | Show details of a specific resource | no | read |
@@ -22,6 +23,7 @@ Dynatrace dashboards and notebooks are managed as documents. dtctl supports the 
 | restore | dashboard | `dtctl restore dashboard` | Restore resources to a previous version | yes | write |
 | share | dashboard | `dtctl share dashboard` | Share documents with users, groups, or the environment | yes | write |
 | unshare | dashboard | `dtctl unshare dashboard` | Remove sharing from documents | yes | write |
+| apply | notebook | `dtctl apply notebook` | Apply a configuration to create or update resources | yes | write |
 | create | notebook | `dtctl create notebook` | Create resources from files | yes | write |
 | delete | notebook | `dtctl delete notebook` | Delete resources | yes | delete |
 | describe | notebook | `dtctl describe notebook` | Show details of a specific resource | no | read |

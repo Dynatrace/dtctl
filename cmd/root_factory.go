@@ -397,6 +397,9 @@ SLOs, queries, and other Dynatrace platform capabilities.`,
 	// --- apply ---
 	apply := newApplyCmd()
 	apply.AddCommand(newApplyExtensionConfigCmd())
+	for _, c := range newApplyTypedCmds() {
+		apply.AddCommand(c)
+	}
 
 	// --- download ---
 	download := newDownloadCmd()

@@ -13,6 +13,7 @@ Dashboards and notebooks (see [Dashboards & Notebooks](dashboards-notebooks.md))
 
 | Operation | Resource | Command syntax | Description | Mutating | Access |
 | --- | --- | --- | --- | --- | --- |
+| apply | document | `dtctl apply document` | Apply a configuration to create or update resources | yes | write |
 | create | document | `dtctl create document` | Create resources from files | yes | write |
 | delete | document | `dtctl delete document` | Delete resources | yes | delete |
 | describe | document | `dtctl describe document` | Show details of a specific resource | no | read |

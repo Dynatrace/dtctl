@@ -5,10 +5,11 @@ import (
 	"fmt"
 
 	"github.com/Dynatrace/dtctl/pkg/resources/bucket"
+	"github.com/Dynatrace/dtctl/pkg/safety"
 )
 
 // applyBucket applies a bucket resource
-func (a *Applier) applyBucket(data []byte) (ApplyResult, error) {
+func (a *Applier) applyBucket(data []byte, opts ApplyOptions) (ApplyResult, error) {
 	var b bucket.BucketCreate
 	if err := json.Unmarshal(data, &b); err != nil {
 		return nil, fmt.Errorf("failed to parse bucket JSON: %w", err)
@@ -24,6 +25,9 @@ func (a *Applier) applyBucket(data []byte) (ApplyResult, error) {
 		}
 
 		// Bucket doesn't exist, create it
+		if err := a.checkSafetyIfNamed(opts, safety.OperationCreate); err != nil {
+			return nil, err
+		}
 		result, err := handler.Create(b)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create bucket: %w", err)
@@ -43,6 +47,9 @@ func (a *Applier) applyBucket(data []byte) (ApplyResult, error) {
 	}
 
 	// Update existing bucket
+	if err := a.checkSafetyIfNamed(opts, safety.OperationUpdate); err != nil {
+		return nil, err
+	}
 	update := bucket.BucketUpdate{
 		DisplayName:   b.DisplayName,
 		RetentionDays: b.RetentionDays,

@@ -43,7 +43,11 @@ var fileFlagProbeFlagHints = map[string][]string{
 // does not reach, each with the reason. The list can only shrink: an entry
 // the probe reaches fails the test until it is removed.
 var fileFlagUnreached = map[string]string{
-	"apply --write-id": "it writes only after a successful apply, which needs a server",
+	"apply --write-id":           "it writes only after a successful apply, which needs a server",
+	"apply dashboard --write-id": "it writes only after a successful apply, which needs a server",
+	"apply document --write-id":  "it writes only after a successful apply, which needs a server",
+	"apply notebook --write-id":  "it writes only after a successful apply, which needs a server",
+	"apply workflow --write-id":  "it writes only after a successful apply, which needs a server",
 }
 
 // TestFileFlagsAreDeclared holds that every flag naming a file a command reads

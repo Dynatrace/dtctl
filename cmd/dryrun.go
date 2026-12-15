@@ -262,7 +262,7 @@ func deleteDryRun(cmd *cobra.Command, kind, name, id string) error {
 // query is deliberately absent: it has no dry run, only a warning that the flag
 // is meaningless in live mode. `dtctl verify query` is the check-without-running
 // command for DQL.
-var dryRunCommands = []*cobra.Command{
+var dryRunCommands = append([]*cobra.Command{
 	applyCmd,
 	updateDocumentCmd,
 	accountCreateTokenCmd,
@@ -343,7 +343,7 @@ var dryRunCommands = []*cobra.Command{
 	updateExtensionsCmd,
 	updateGCPConnectionCmd,
 	updateGCPMonitoringConfigCmd,
-}
+}, applyTypedCmds...) // apply <type> shares runApply, and its dry run, with apply
 
 // dryRunUsage is the --dry-run help text, shared by every declaration.
 const dryRunUsage = "print what would be done without doing it"

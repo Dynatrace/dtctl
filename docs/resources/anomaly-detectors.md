@@ -13,6 +13,7 @@ Custom anomaly detectors are Davis AI configurations that continuously monitor t
 
 | Operation | Resource | Command syntax | Description | Mutating | Access |
 | --- | --- | --- | --- | --- | --- |
+| apply | anomaly-detector | `dtctl apply anomaly-detector` | Apply a configuration to create or update resources | yes | write |
 | create | anomaly-detector | `dtctl create anomaly-detector` | Create resources from files | yes | write |
 | delete | anomaly-detector | `dtctl delete anomaly-detector` | Delete resources | yes | delete |
 | describe | anomaly-detector | `dtctl describe anomaly-detector` | Show details of a specific resource | no | read |
