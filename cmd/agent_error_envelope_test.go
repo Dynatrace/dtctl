@@ -123,9 +123,11 @@ func TestUnknownResourceTypeEnvelope(t *testing.T) {
 			wantMessage:     `unknown resource type "dashbords"`,
 		},
 		{
-			name:            "positional args carried over and quoted",
-			args:            []string{"-A", "describe", "dashbords", "my board"},
-			wantSuggestions: []string{"dtctl describe dashboard 'my board'"},
+			name: "positional args carried over and quoted",
+			args: []string{"-A", "describe", "dashbords", "my board"},
+			// `dashboards` is an alias of `describe dashboard` (resourceAliasTable)
+			// and the closest spelling, so the correction runs as-is.
+			wantSuggestions: []string{"dtctl describe dashboards 'my board'"},
 			wantMessage:     `unknown resource type "dashbords"`,
 		},
 		{

@@ -16,9 +16,8 @@ var getAnomalyDetectorsCmd = newGetAnomalyDetectorsCmd()
 
 func newGetAnomalyDetectorsCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "anomaly-detectors [id]",
-		Aliases: []string{"anomaly-detector", "ad"},
-		Short:   "Get custom anomaly detectors",
+		Use:   "anomaly-detectors [id]",
+		Short: "Get custom anomaly detectors",
 		Long: `Get custom anomaly detectors (builtin:davis.anomaly-detectors).
 
 Examples:
@@ -96,6 +95,7 @@ Examples:
 			return printer.PrintList(detectors)
 		},
 	}
+	withResourceAliases(c, "anomaly-detector")
 	c.Flags().Bool("enabled", true, "Filter by enabled state (--enabled for enabled only, --enabled=false for disabled only)")
 	_ = c.Flags().SetAnnotation("enabled", "cobra_annotation_bash_completion_custom", []string{})
 	stability.MarkStable(c)
@@ -108,9 +108,8 @@ var deleteAnomalyDetectorCmd = newDeleteAnomalyDetectorCmd()
 func newDeleteAnomalyDetectorCmd() *cobra.Command {
 	var forceDelete bool
 	c := &cobra.Command{
-		Use:     "anomaly-detector <id-or-title>",
-		Aliases: []string{"ad"},
-		Short:   "Delete a custom anomaly detector",
+		Use:   "anomaly-detector <id-or-title>",
+		Short: "Delete a custom anomaly detector",
 		Long: `Delete a custom anomaly detector by object ID or title.
 
 Examples:
@@ -176,6 +175,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "anomaly-detector")
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
 	stability.MarkStable(c)

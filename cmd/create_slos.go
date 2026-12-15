@@ -94,6 +94,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "slo")
 	c.Flags().StringP("file", "f", "", "file containing SLO definition, or - for stdin (required)")
 	markFileFlag(c, "file", fileValuePath)
 	c.Flags().StringArray("set", []string{}, "set template variable (key=value)")

@@ -30,9 +30,8 @@ var historyWorkflowCmd = newHistoryWorkflowCmd()
 
 func newHistoryWorkflowCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "workflow <workflow-id-or-name>",
-		Aliases: []string{"workflows", "wf"},
-		Short:   "Show version history of a workflow",
+		Use:   "workflow <workflow-id-or-name>",
+		Short: "Show version history of a workflow",
 		Long: `Show the version history of a workflow.
 
 Workflow history is automatically tracked when workflows are modified.
@@ -78,6 +77,7 @@ Examples:
 			return printer.PrintList(history.Results)
 		},
 	}
+	withResourceAliases(c, "workflow")
 	addWorkflowAdminAccessFlag(c)
 	stability.MarkStable(c)
 	return c
@@ -88,9 +88,8 @@ var historyDashboardCmd = newHistoryDashboardCmd()
 
 func newHistoryDashboardCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "dashboard <dashboard-id-or-name>",
-		Aliases: []string{"dashboards", "dash", "db"},
-		Short:   "Show version history of a dashboard",
+		Use:   "dashboard <dashboard-id-or-name>",
+		Short: "Show version history of a dashboard",
 		Long: `Show the version history (snapshots) of a dashboard.
 
 Snapshots are not kept automatically: pass --create-snapshot when updating a
@@ -142,6 +141,7 @@ Examples:
 			return printer.PrintList(snapshots.Snapshots)
 		},
 	}
+	withResourceAliases(c, "dashboard")
 	stability.MarkStable(c)
 	return c
 }
@@ -151,9 +151,8 @@ var historyNotebookCmd = newHistoryNotebookCmd()
 
 func newHistoryNotebookCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "notebook <notebook-id-or-name>",
-		Aliases: []string{"notebooks", "nb"},
-		Short:   "Show version history of a notebook",
+		Use:   "notebook <notebook-id-or-name>",
+		Short: "Show version history of a notebook",
 		Long: `Show the version history (snapshots) of a notebook.
 
 Snapshots are not kept automatically: pass --create-snapshot when updating a
@@ -205,6 +204,7 @@ Examples:
 			return printer.PrintList(snapshots.Snapshots)
 		},
 	}
+	withResourceAliases(c, "notebook")
 	stability.MarkStable(c)
 	return c
 }
@@ -214,9 +214,8 @@ var historyDocumentCmd = newHistoryDocumentCmd()
 
 func newHistoryDocumentCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "document <document-id-or-name>",
-		Aliases: []string{"documents", "doc"},
-		Short:   "Show version history of a document",
+		Use:   "document <document-id-or-name>",
+		Short: "Show version history of a document",
 		Long: `Show the version history (snapshots) of a document of any type.
 
 Works for any document type (dashboard, notebook, launchpad, custom app documents, etc.).
@@ -270,6 +269,7 @@ Examples:
 			return printer.PrintList(snapshots.Snapshots)
 		},
 	}
+	withResourceAliases(c, "document")
 	stability.MarkStable(c)
 	return c
 }

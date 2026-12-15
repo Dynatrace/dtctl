@@ -20,9 +20,8 @@ var editAnomalyDetectorCmd = newEditAnomalyDetectorCmd()
 
 func newEditAnomalyDetectorCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "anomaly-detector <id-or-title>",
-		Aliases: []string{"ad"},
-		Short:   "Edit a custom anomaly detector",
+		Use:   "anomaly-detector <id-or-title>",
+		Short: "Edit a custom anomaly detector",
 		Long: `Edit a custom anomaly detector by opening it in your default editor.
 
 The detector configuration will be fetched, converted to the flattened YAML
@@ -121,6 +120,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "anomaly-detector")
 	stability.MarkStable(c)
 	markScopesAny(c)
 	return c

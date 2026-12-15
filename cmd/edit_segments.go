@@ -20,9 +20,8 @@ var editSegmentCmd = newEditSegmentCmd()
 
 func newEditSegmentCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "segment <uid>",
-		Aliases: []string{"seg"},
-		Short:   "Edit a filter segment",
+		Use:   "segment <uid>",
+		Short: "Edit a filter segment",
 		Long: `Edit a filter segment by opening it in your default editor.
 
 The segment will be fetched, opened in your editor (defined by EDITOR env var,
@@ -147,6 +146,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "segment")
 	c.Flags().StringP("format", "", "yaml", "edit format (yaml|json)")
 	stability.MarkStable(c)
 	markResolvesUser(c)

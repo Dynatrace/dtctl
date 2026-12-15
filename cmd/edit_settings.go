@@ -158,6 +158,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "settings")
 	c.Flags().StringP("format", "", "yaml", "edit format (yaml|json)")
 	c.Flags().Bool("validate-only", false, "validate the edited value against the API without saving")
 	addSettingsAdminAccessFlag(c)

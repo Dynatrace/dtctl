@@ -52,9 +52,8 @@ var describeDashboardCmd = newDescribeDashboardCmd()
 
 func newDescribeDashboardCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "dashboard <dashboard-id-or-name>",
-		Aliases: []string{"dash", "db"},
-		Short:   "Show details of a dashboard",
+		Use:   "dashboard <dashboard-id-or-name>",
+		Short: "Show details of a dashboard",
 		Long: `Show detailed information about a dashboard including metadata and sharing info.
 
 Examples:
@@ -96,6 +95,7 @@ Examples:
 			return printDocumentOrFormat(cmdContext(cmd), metadata, "dashboard")
 		},
 	}
+	withResourceAliases(c, "dashboard")
 	stability.MarkStable(c)
 	return c
 }
@@ -105,9 +105,8 @@ var describeNotebookCmd = newDescribeNotebookCmd()
 
 func newDescribeNotebookCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "notebook <notebook-id-or-name>",
-		Aliases: []string{"nb"},
-		Short:   "Show details of a notebook",
+		Use:   "notebook <notebook-id-or-name>",
+		Short: "Show details of a notebook",
 		Long: `Show detailed information about a notebook including metadata and sharing info.
 
 Examples:
@@ -149,6 +148,7 @@ Examples:
 			return printDocumentOrFormat(cmdContext(cmd), metadata, "notebook")
 		},
 	}
+	withResourceAliases(c, "notebook")
 	stability.MarkStable(c)
 	return c
 }
@@ -158,9 +158,8 @@ var describeDocumentCmd = newDescribeDocumentCmd()
 
 func newDescribeDocumentCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "document <document-id-or-name>",
-		Aliases: []string{"doc"},
-		Short:   "Show details of a document",
+		Use:   "document <document-id-or-name>",
+		Short: "Show details of a document",
 		Long: `Show detailed information about a document of any type.
 
 Works for any document type (dashboard, notebook, launchpad, custom app documents, etc.).
@@ -199,6 +198,7 @@ Examples:
 			return printDocumentOrFormat(cmdContext(cmd), metadata, "document")
 		},
 	}
+	withResourceAliases(c, "document")
 	stability.MarkStable(c)
 	return c
 }

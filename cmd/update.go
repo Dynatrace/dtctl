@@ -61,10 +61,9 @@ var updateSettingsHintCmd = newUpdateSettingsHintCmd()
 
 func newUpdateSettingsHintCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "settings",
-		Aliases: []string{"setting"},
-		Short:   "Update a settings object (use 'apply' instead)",
-		Hidden:  true,
+		Use:    "settings",
+		Short:  "Update a settings object (use 'apply' instead)",
+		Hidden: true,
 		// Accept any args/flags so the command doesn't fail before RunE.
 		Args:               cobra.ArbitraryArgs,
 		DisableFlagParsing: true,
@@ -77,6 +76,7 @@ func newUpdateSettingsHintCmd() *cobra.Command {
 				"  dtctl apply -f settings.yaml --dry-run")
 		},
 	}
+	withResourceAliases(c, "settings")
 	stability.MarkStable(c)
 	markLocal(c)
 	return c

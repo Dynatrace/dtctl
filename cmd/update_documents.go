@@ -85,10 +85,10 @@ See also:
   dtctl create document --help   # create a new document of any type
   dtctl apply --help             # create-or-update semantics
 `,
-		Aliases: []string{"doc"},
-		Args:    noArgs,
-		RunE:    updateDocumentRunE,
+		Args: noArgs,
+		RunE: updateDocumentRunE,
 	}
+	withResourceAliases(c, "document")
 	c.Flags().StringP("file", "f", "", "file containing the document definition, or - for stdin (required)")
 	markFileFlag(c, "file", fileValuePath)
 	c.Flags().String("type", "", "document type (e.g. launchpad, acme:config); read from payload if not provided")

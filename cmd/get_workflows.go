@@ -42,9 +42,8 @@ var getWorkflowsCmd = newGetWorkflowsCmd()
 
 func newGetWorkflowsCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "workflows [id]",
-		Aliases: []string{"workflow", "wf"},
-		Short:   "Get workflows",
+		Use:   "workflows [id]",
+		Short: "Get workflows",
 		Long: `Get one or more workflows.
 
 Examples:
@@ -164,6 +163,7 @@ Examples:
 			return printer.PrintList(list.Results)
 		},
 	}
+	withResourceAliases(c, "workflow")
 	c.Flags().Bool("mine", false, "Show only workflows owned by current user")
 	c.Flags().String("search", "", "Show only workflows whose title contains this text")
 	c.Flags().String("type", "", "Filter by workflow type: "+strings.ToLower(strings.Join(workflowTypes, " or ")))
@@ -300,9 +300,8 @@ var deleteWorkflowCmd = newDeleteWorkflowCmd()
 func newDeleteWorkflowCmd() *cobra.Command {
 	var forceDelete bool
 	c := &cobra.Command{
-		Use:     "workflow <workflow-id-or-name>",
-		Aliases: []string{"workflows", "wf"},
-		Short:   "Delete a workflow",
+		Use:   "workflow <workflow-id-or-name>",
+		Short: "Delete a workflow",
 		Long: `Delete a workflow by ID or name.
 
 Examples:
@@ -387,6 +386,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "workflow")
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
 	addWorkflowAdminAccessFlag(c)

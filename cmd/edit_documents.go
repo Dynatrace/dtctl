@@ -35,9 +35,8 @@ var editDashboardCmd = newEditDashboardCmd()
 
 func newEditDashboardCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "dashboard <dashboard-id-or-name>",
-		Aliases: []string{"dashboards", "dash", "db"},
-		Short:   "Edit a dashboard",
+		Use:   "dashboard <dashboard-id-or-name>",
+		Short: "Edit a dashboard",
 		Long: `Edit a dashboard by opening it in your default editor.
 
 The dashboard will be fetched, opened in your editor (defined by EDITOR env var,
@@ -190,6 +189,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "dashboard")
 	stability.MarkStable(c)
 	markResolvesUser(c)
 	addEditDocumentFlags(c)
@@ -201,9 +201,8 @@ var editNotebookCmd = newEditNotebookCmd()
 
 func newEditNotebookCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "notebook <notebook-id-or-name>",
-		Aliases: []string{"notebooks", "nb"},
-		Short:   "Edit a notebook",
+		Use:   "notebook <notebook-id-or-name>",
+		Short: "Edit a notebook",
 		Long: `Edit a notebook by opening it in your default editor.
 
 The notebook will be fetched, opened in your editor (defined by EDITOR env var,
@@ -352,6 +351,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "notebook")
 	stability.MarkStable(c)
 	markResolvesUser(c)
 	addEditDocumentFlags(c)
@@ -363,9 +363,8 @@ var editDocumentCmd = newEditDocumentCmd()
 
 func newEditDocumentCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "document <document-id-or-name>",
-		Aliases: []string{"documents", "doc"},
-		Short:   "Edit a document",
+		Use:   "document <document-id-or-name>",
+		Short: "Edit a document",
 		Long: `Edit a document of any type by opening it in your default editor.
 
 Works for any document type (dashboard, notebook, launchpad, custom app documents, etc.).
@@ -511,6 +510,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "document")
 	stability.MarkStable(c)
 	markResolvesUser(c)
 	addEditDocumentFlags(c)

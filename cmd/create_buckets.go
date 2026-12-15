@@ -35,8 +35,7 @@ Examples:
   # Dry run to preview
   dtctl create bucket --name custom_logs --table logs --retention 35 --dry-run
 `,
-		Aliases: []string{"bkt"},
-		Args:    noArgs,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			file, _ := cmd.Flags().GetString("file")
 			name, _ := cmd.Flags().GetString("name")
@@ -111,6 +110,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "bucket")
 	c.Flags().StringP("file", "f", "", "file containing bucket definition, or - for stdin")
 	markFileFlag(c, "file", fileValuePath)
 	c.Flags().String("name", "", "bucket name (3-100 chars, lowercase alphanumeric, underscores, hyphens)")
