@@ -178,8 +178,8 @@ func newDeleteFMProjectCmd() *cobra.Command {
 SDK key in it. Applications using its SDK keys stop receiving flags.
 
 Because it takes everything in the project along, it needs a context at the
-dangerously-unrestricted safety level. It asks for confirmation unless -y is
-given; without a terminal to ask on, it needs -y.
+dangerously-unrestricted safety level. Unless -y is given it asks you to type
+the project's key to confirm; without a terminal to ask on, it needs -y.
 
 Examples:
   dtctl delete fm project checkout
@@ -191,11 +191,16 @@ Examples:
 			if err != nil {
 				return err
 			}
-			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("project %s with every feature, release stage, context attribute and SDK key in it", args[0]))
+			p, err := h.GetProject(args[0])
+			if err != nil {
+				return err
+			}
+			ok, err := confirmFMDataDeletion(ctx, yes, "project", p.Key,
+				fmt.Sprintf("project %s with every feature, release stage, context attribute and SDK key in it", fmDeleteLabel(p.Key, p.Name)))
 			if err != nil || !ok {
 				return err
 			}
-			key, err := h.DeleteProject(args[0])
+			key, err := h.DeleteProject(p.Key)
 			if err != nil {
 				return err
 			}

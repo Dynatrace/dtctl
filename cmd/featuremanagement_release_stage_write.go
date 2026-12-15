@@ -231,8 +231,8 @@ func newDeleteFMReleaseStageCmd() *cobra.Command {
 it. Applications using its SDK keys stop receiving flags.
 
 Because it takes the stage's SDK keys and targeting along, it needs a context
-at the dangerously-unrestricted safety level. It asks for confirmation
-unless -y is given; without a terminal to ask on, it needs -y.
+at the dangerously-unrestricted safety level. Unless -y is given it asks you
+to type the stage's key to confirm; without a terminal to ask on, it needs -y.
 
 Examples:
   dtctl delete fm release-stage qa
@@ -244,11 +244,16 @@ Examples:
 			if err != nil {
 				return err
 			}
-			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("release stage %s of project %s with its SDK keys and every feature's targeting in it", args[0], project))
+			r, err := h.GetReleaseStage(project, args[0])
+			if err != nil {
+				return err
+			}
+			ok, err := confirmFMDataDeletion(ctx, yes, "release stage", r.Key,
+				fmt.Sprintf("release stage %s of project %s with its SDK keys and every feature's targeting in it", fmDeleteLabel(r.Key, r.Name), project))
 			if err != nil || !ok {
 				return err
 			}
-			key, err := h.DeleteReleaseStage(project, args[0])
+			key, err := h.DeleteReleaseStage(project, r.Key)
 			if err != nil {
 				return err
 			}

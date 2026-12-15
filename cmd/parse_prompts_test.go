@@ -23,6 +23,7 @@ func TestPromptCallSitesAreKnown(t *testing.T) {
 		"usage.go:runUsageReset":  "usage reset --yes",
 		"featuremanagement_targeting_write.go:newDeleteFMTargetingRuleCmd": "delete fm feature-targeting-rule --all --yes",
 		"featuremanagement_write.go:confirmFMDelete":                       "delete fm <resource> --yes",
+		"featuremanagement_write.go:confirmFMDataDeletion":                 "delete fm project|release-stage|sdk-key --yes",
 		"create_breakpoints.go:newCreateBreakpointCmd":                     "--yes",
 		"update_breakpoints.go:newUpdateBreakpointCmd":                     "--yes",
 		"delete_breakpoints.go:runDeleteAllBreakpointsWithOps":             "delete breakpoint --yes",

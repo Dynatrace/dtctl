@@ -8,6 +8,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/output"
 	"github.com/Dynatrace/dtctl/pkg/resources/featuremanagement"
 	"github.com/Dynatrace/dtctl/pkg/safety"
+	sdkfm "github.com/Dynatrace/dtctl/sdk/api/featuremanagement"
 )
 
 func newCreateFMSDKKeyCmd() *cobra.Command {
@@ -84,8 +85,9 @@ The key can be given masked, as 'dtctl get fm sdk-keys' prints it
 (dt01.server_us_AbCd123456.********), as its public part alone, or in full.
 
 Because applications using the key break, it needs a context at the
-dangerously-unrestricted safety level. It asks for confirmation unless -y is
-given; without a terminal to ask on, it needs -y.
+dangerously-unrestricted safety level. Unless -y is given it asks you to type
+the key's public part (dt01.server_us_AbCd123456) to confirm; without a
+terminal to ask on, it needs -y.
 
 Examples:
   dtctl delete fm sdk-key dt01.server_us_AbCd123456.******** --stage production
@@ -102,11 +104,24 @@ Examples:
 			if err != nil {
 				return err
 			}
-			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("SDK key %s of release stage %s in project %s; applications using it stop receiving flags", featuremanagement.MaskSDKKeyArg(args[0]), s, project))
+			stageKey, full, err := h.FindSDKKey(project, s, args[0])
+			if err != nil {
+				return err
+			}
+			what := fmt.Sprintf("SDK key %s of release stage %s in project %s; applications using it stop receiving flags", sdkfm.MaskSDKKey(full), stageKey, project)
+			// The user types the key's public identifier, never its secret.
+			// A key of an unexpected shape has none to type, so it falls
+			// back to a y/N prompt.
+			var ok bool
+			if id := sdkfm.SDKKeyPublicID(full); id != "" {
+				ok, err = confirmFMDataDeletion(ctx, yes, "SDK key", id, what)
+			} else {
+				ok, err = confirmFMDelete(ctx, yes, what)
+			}
 			if err != nil || !ok {
 				return err
 			}
-			masked, err := h.DeleteSDKKey(project, s, args[0])
+			masked, err := h.RevokeSDKKey(project, stageKey, full)
 			if err != nil {
 				return err
 			}

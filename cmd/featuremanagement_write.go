@@ -63,6 +63,34 @@ func confirmFMDelete(ctx context.Context, yes bool, what string) (bool, error) {
 	return true, nil
 }
 
+// confirmFMDataDeletion asks before a delete that takes data along with it
+// (a project, a release stage, an SDK key): the user types name, as for a
+// bucket, rather than answering y. what says what goes.
+func confirmFMDataDeletion(ctx context.Context, yes bool, resourceType, name, what string) (bool, error) {
+	if yes {
+		return true, nil
+	}
+	if plainMode(ctx) || agentMode(ctx) {
+		return false, fmt.Errorf("deleting %s cannot be undone; pass -y to confirm", what)
+	}
+	fmt.Fprintf(currentStderr(ctx), "Deleting %s.\n", what)
+	if !confirmDataDeletion(ctx, resourceType, name) {
+		output.FprintInfo(currentStderr(ctx), "Deletion cancelled")
+		return false, nil
+	}
+	return true, nil
+}
+
+// fmDeleteLabel names a resource in a delete prompt: its key, and its
+// display name when that differs, so a name that is also another resource's
+// key can't hide which one goes.
+func fmDeleteLabel(key, name string) string {
+	if name == "" || name == key {
+		return key
+	}
+	return fmt.Sprintf("%s (%q)", key, name)
+}
+
 // addFMYesFlag declares -y on an FM delete and the prompt it skips.
 func addFMYesFlag(c *cobra.Command, yes *bool) {
 	c.Flags().BoolVarP(yes, "yes", "y", false, "skip the confirmation prompt")

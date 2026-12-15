@@ -180,11 +180,15 @@ Examples:
 			if err != nil {
 				return err
 			}
-			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("context attribute %s in project %s", args[0], project))
+			a, err := h.GetContextAttribute(project, args[0])
+			if err != nil {
+				return err
+			}
+			ok, err := confirmFMDelete(ctx, yes, fmt.Sprintf("context attribute %s in project %s", fmDeleteLabel(a.Key, a.Name), project))
 			if err != nil || !ok {
 				return err
 			}
-			key, err := h.DeleteContextAttribute(project, args[0])
+			key, err := h.DeleteContextAttribute(project, a.Key)
 			if err != nil {
 				return err
 			}

@@ -1,10 +1,13 @@
 package cmd
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -111,4 +114,34 @@ func TestFMUserIDWarnings(t *testing.T) {
 	require.Len(t, w, 1)
 	require.Contains(t, w[0], "checkout-team, someone@example.invalid: not a user id")
 	require.Contains(t, w[0], "dtctl get users")
+}
+
+func TestFMDeleteLabel(t *testing.T) {
+	require.Equal(t, "checkout", fmDeleteLabel("checkout", ""))
+	require.Equal(t, "checkout", fmDeleteLabel("checkout", "checkout"))
+	require.Equal(t, `new-checkout ("Checkout")`, fmDeleteLabel("new-checkout", "Checkout"))
+}
+
+// TestConfirmFMDataDeletion guards the typed confirmation on project, stage
+// and SDK key deletes: only the exact name goes ahead.
+func TestConfirmFMDataDeletion(t *testing.T) {
+	withBreakpointFlags(t, false, false)
+	for answer, want := range map[string]bool{"checkout\n": true, "y\n": false, "Checkout\n": false, "": false} {
+		var out, errOut bytes.Buffer
+		ctx := withInvocation(context.Background(), &invocation{stdin: strings.NewReader(answer), stdout: &out, stderr: &errOut})
+		ok, err := confirmFMDataDeletion(ctx, false, "project", "checkout", `project checkout ("Checkout") with everything in it`)
+		require.NoError(t, err)
+		require.Equal(t, want, ok, "answer %q", answer)
+		require.Empty(t, out.String(), "the prompt belongs on stderr")
+		require.Contains(t, errOut.String(), `project checkout ("Checkout") with everything in it`)
+		require.Contains(t, errOut.String(), "Type the project name 'checkout'")
+	}
+
+	ok, err := confirmFMDataDeletion(context.Background(), true, "project", "checkout", "project checkout")
+	require.NoError(t, err)
+	require.True(t, ok, "-y skips the prompt")
+
+	withBreakpointFlags(t, true, false)
+	_, err = confirmFMDataDeletion(context.Background(), false, "project", "checkout", "project checkout")
+	require.ErrorContains(t, err, "pass -y")
 }
