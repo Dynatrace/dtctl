@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Dynatrace/dtctl/pkg/auth"
-	"github.com/Dynatrace/dtctl/pkg/config"
-	"github.com/Dynatrace/dtctl/pkg/resources/platformtoken"
+	"github.com/Dynatrace/dtctl/internal/auth"
+	"github.com/Dynatrace/dtctl/internal/config"
+	"github.com/Dynatrace/dtctl/internal/resources/platformtoken"
 	sdkauth "github.com/Dynatrace/dtctl/sdk/auth"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )

@@ -48,7 +48,7 @@ Base path: `/platform/storage/filter-segments/v1/filter-segments`
 | PUT | `/filter-segments/{id}` | Update segment |
 | DELETE | `/filter-segments/{id}` | Delete segment |
 
-Required scopes (already provisioned in `pkg/auth/oauth_flow.go`):
+Required scopes (already provisioned in `internal/auth/oauth_flow.go`):
 - `storage:filter-segments:read`
 - `storage:filter-segments:write`
 - `storage:filter-segments:delete`
@@ -59,7 +59,7 @@ Required scopes (already provisioned in `pkg/auth/oauth_flow.go`):
 
 ### 1.1 Resource Handler
 
-New package: `pkg/resources/segment/` (one package per resource, matching `bucket/`, `slo/`, `workflow/`, etc.).
+New package: `internal/resources/segment/` (one package per resource, matching `bucket/`, `slo/`, `workflow/`, etc.).
 
 **Data structures:**
 
@@ -112,12 +112,12 @@ func (h *Handler) GetRaw(uid string) ([]byte, error)    // For edit command
 
 | Command | File | Verb | Notes |
 |---------|------|------|-------|
-| `dtctl get segments [uid]` | `cmd/get_segments.go` | get | List all or get one |
-| `dtctl describe segment <uid>` | `cmd/describe_segments.go` | describe | Rich detail view |
-| `dtctl create segment -f segment.yaml` | `cmd/create_segments.go` | create | File-based |
-| `dtctl edit segment <uid>` | `cmd/edit_segments.go` | edit | Opens in $EDITOR |
-| `dtctl delete segment <uid>` | `cmd/get_segments.go` | delete | Safety check + confirm |
-| `dtctl apply -f segment.yaml` | (modify `pkg/apply/`) | apply | Create-or-update |
+| `dtctl get segments [uid]` | `internal/cmd/get_segments.go` | get | List all or get one |
+| `dtctl describe segment <uid>` | `internal/cmd/describe_segments.go` | describe | Rich detail view |
+| `dtctl create segment -f segment.yaml` | `internal/cmd/create_segments.go` | create | File-based |
+| `dtctl edit segment <uid>` | `internal/cmd/edit_segments.go` | edit | Opens in $EDITOR |
+| `dtctl delete segment <uid>` | `internal/cmd/get_segments.go` | delete | Safety check + confirm |
+| `dtctl apply -f segment.yaml` | (modify `internal/apply/`) | apply | Create-or-update |
 
 ### 1.3 Naming & Aliases
 
@@ -170,12 +170,12 @@ variables:
 
 | File | Change |
 |------|--------|
-| `cmd/get.go` init() | `getCmd.AddCommand(getSegmentsCmd)`, `deleteCmd.AddCommand(deleteSegmentCmd)` |
-| `cmd/describe.go` init() | `describeCmd.AddCommand(describeSegmentCmd)` |
-| `cmd/create.go` init() | `createCmd.AddCommand(createSegmentCmd)` |
-| `cmd/edit.go` init() | `editCmd.AddCommand(editSegmentCmd)` |
-| `pkg/apply/applier.go` | Add `ResourceTypeSegment`, detection heuristic, `applySegment()` |
-| `pkg/apply/result.go` | Add `SegmentApplyResult` |
+| `internal/cmd/get.go` init() | `getCmd.AddCommand(getSegmentsCmd)`, `deleteCmd.AddCommand(deleteSegmentCmd)` |
+| `internal/cmd/describe.go` init() | `describeCmd.AddCommand(describeSegmentCmd)` |
+| `internal/cmd/create.go` init() | `createCmd.AddCommand(createSegmentCmd)` |
+| `internal/cmd/edit.go` init() | `editCmd.AddCommand(editSegmentCmd)` |
+| `internal/apply/applier.go` | Add `ResourceTypeSegment`, detection heuristic, `applySegment()` |
+| `internal/apply/result.go` | Add `SegmentApplyResult` |
 
 ---
 
@@ -183,7 +183,7 @@ variables:
 
 This is the core of issue [#115](https://github.com/Dynatrace/dtctl/issues/115).
 
-### 2.1 API Integration — `pkg/exec/dql.go`
+### 2.1 API Integration — `internal/exec/dql.go`
 
 **New types:**
 
@@ -218,7 +218,7 @@ if len(opts.Segments) > 0 {
 }
 ```
 
-### 2.2 CLI Flags — `cmd/query.go`
+### 2.2 CLI Flags — `internal/cmd/query.go`
 
 Three new flags:
 
@@ -312,7 +312,7 @@ All three flags can be used together. IDs from `--segment` (with any inline `?` 
 
 ### 2.3 Name Resolution for `--segment`
 
-Once the segment handler exists (Part 1), add segment support to `pkg/resources/resolver/`. This allows users to pass segment **names** (not just UIDs) to `--segment`:
+Once the segment handler exists (Part 1), add segment support to `internal/resources/resolver/`. This allows users to pass segment **names** (not just UIDs) to `--segment`:
 
 ```bash
 # By UID (always works)
@@ -356,7 +356,7 @@ When segments are used, the agent output envelope's `context` should reflect the
 | Segment identification | UID-based with name resolution | Segments are UID-identified in the API. Name resolution (like workflows, documents) gives users convenience. |
 | Combining flags | `--segment` + `--segments-file` + `--segment-var` merge | Power users can mix simple and complex cases. File entries win on ID conflict. Inline `?` variables from `-S` are merged on top of file entries. `--segment-var` overrides variables from either source. |
 | Max segments check | Client-side, 10 per query | Matches documented limit. Better UX than an opaque server-side 400 error. |
-| Package location | `pkg/resources/segment/` | Per-resource package convention (not `grail/` which would mix multiple resources). |
+| Package location | `internal/resources/segment/` | Per-resource package convention (not `grail/` which would mix multiple resources). |
 
 ---
 
@@ -381,7 +381,7 @@ The Dynatrace Filter Segments API requires the `filter` field in segment include
 
 **Escape hatch**: Users can always provide the raw JSON AST directly as the filter value — it will be passed through unchanged.
 
-Implementation: `pkg/resources/segment/filterast.go` (parser + renderer), wired in `segment.go` via `convertIncludesForAPI()` and `convertIncludesForDisplay()`.
+Implementation: `internal/resources/segment/filterast.go` (parser + renderer), wired in `segment.go` via `convertIncludesForAPI()` and `convertIncludesForDisplay()`.
 
 Design document: [FILTER_AST_PLAN.md](FILTER_AST_PLAN.md)
 
@@ -395,13 +395,13 @@ Design document: [FILTER_AST_PLAN.md](FILTER_AST_PLAN.md)
 
 | # | Task | Files |
 |---|------|-------|
-| 1 | Create segment handler with List, Get, GetRaw | `pkg/resources/segment/segment.go` |
-| 2 | Create handler unit tests with mock server | `pkg/resources/segment/segment_test.go` |
-| 3 | Create get command (list + get single) | `cmd/get_segments.go` |
-| 4 | Create describe command with KV detail view | `cmd/describe_segments.go` |
-| 5 | Register in get.go and describe.go | `cmd/get.go`, `cmd/describe.go` |
-| 6 | Add watch support | `cmd/get_segments.go` (call `addWatchFlags`) |
-| 7 | Add golden test cases using real structs | `pkg/output/golden_test.go` |
+| 1 | Create segment handler with List, Get, GetRaw | `internal/resources/segment/segment.go` |
+| 2 | Create handler unit tests with mock server | `internal/resources/segment/segment_test.go` |
+| 3 | Create get command (list + get single) | `internal/cmd/get_segments.go` |
+| 4 | Create describe command with KV detail view | `internal/cmd/describe_segments.go` |
+| 5 | Register in get.go and describe.go | `internal/cmd/get.go`, `internal/cmd/describe.go` |
+| 6 | Add watch support | `internal/cmd/get_segments.go` (call `addWatchFlags`) |
+| 7 | Add golden test cases using real structs | `internal/output/golden_test.go` |
 
 ### Phase 2: Mutating Commands
 
@@ -409,15 +409,15 @@ Design document: [FILTER_AST_PLAN.md](FILTER_AST_PLAN.md)
 
 | # | Task | Files |
 |---|------|-------|
-| 1 | Add Create, Update, Delete to handler | `pkg/resources/segment/segment.go` |
-| 2 | Add handler tests for mutations | `pkg/resources/segment/segment_test.go` |
-| 3 | Create create command (file input, dry-run, safety) | `cmd/create_segments.go` |
-| 4 | Create edit command (editor flow, ownership safety) | `cmd/edit_segments.go` |
-| 5 | Add delete command (safety + confirmation) | `cmd/get_segments.go` |
-| 6 | Register in create.go, edit.go | `cmd/create.go`, `cmd/edit.go` |
-| 7 | Add apply support (detection + create-or-update) | `pkg/apply/applier.go` |
-| 8 | Add SegmentApplyResult | `pkg/apply/result.go` |
-| 9 | Update golden tests for apply results | `pkg/output/golden_test.go` |
+| 1 | Add Create, Update, Delete to handler | `internal/resources/segment/segment.go` |
+| 2 | Add handler tests for mutations | `internal/resources/segment/segment_test.go` |
+| 3 | Create create command (file input, dry-run, safety) | `internal/cmd/create_segments.go` |
+| 4 | Create edit command (editor flow, ownership safety) | `internal/cmd/edit_segments.go` |
+| 5 | Add delete command (safety + confirmation) | `internal/cmd/get_segments.go` |
+| 6 | Register in create.go, edit.go | `internal/cmd/create.go`, `internal/cmd/edit.go` |
+| 7 | Add apply support (detection + create-or-update) | `internal/apply/applier.go` |
+| 8 | Add SegmentApplyResult | `internal/apply/result.go` |
+| 9 | Update golden tests for apply results | `internal/output/golden_test.go` |
 
 ### Phase 3: Query-Time Segments
 
@@ -425,19 +425,19 @@ Design document: [FILTER_AST_PLAN.md](FILTER_AST_PLAN.md)
 
 | # | Task | Files |
 |---|------|-------|
-| 1 | Add FilterSegmentRef types | `pkg/exec/dql.go` |
-| 2 | Add FilterSegments to DQLQueryRequest | `pkg/exec/dql.go` |
-| 3 | Add Segments to DQLExecuteOptions | `pkg/exec/dql.go` |
-| 4 | Wire segment options in ExecuteQueryWithOptions | `pkg/exec/dql.go` |
-| 5 | Add `--segment` / `-S` repeatable flag with inline `?` variable syntax | `cmd/query.go` |
-| 6 | Add `--segments-file` flag | `cmd/query.go` |
-| 7 | Add `--segment-var` / `-V` repeatable flag (override mechanism) | `cmd/query.go` |
-| 8 | Implement segment parsing (`?` syntax, YAML, merge, dedup) | `cmd/query.go` |
-| 9 | Implement segment variable parsing and application | `cmd/query.go` |
-| 10 | Add client-side validation (max 10, no empty IDs) | `cmd/query.go` |
-| 11 | Add enhanced error messages for missing variables | `pkg/exec/dql.go` |
-| 12 | Add unit tests for segment parsing, merging, and variables | `cmd/query_test.go`, `pkg/exec/dql_test.go` |
-| 13 | Add shell completion for `--segment` *(future work)* | `cmd/query.go` |
+| 1 | Add FilterSegmentRef types | `internal/exec/dql.go` |
+| 2 | Add FilterSegments to DQLQueryRequest | `internal/exec/dql.go` |
+| 3 | Add Segments to DQLExecuteOptions | `internal/exec/dql.go` |
+| 4 | Wire segment options in ExecuteQueryWithOptions | `internal/exec/dql.go` |
+| 5 | Add `--segment` / `-S` repeatable flag with inline `?` variable syntax | `internal/cmd/query.go` |
+| 6 | Add `--segments-file` flag | `internal/cmd/query.go` |
+| 7 | Add `--segment-var` / `-V` repeatable flag (override mechanism) | `internal/cmd/query.go` |
+| 8 | Implement segment parsing (`?` syntax, YAML, merge, dedup) | `internal/cmd/query.go` |
+| 9 | Implement segment variable parsing and application | `internal/cmd/query.go` |
+| 10 | Add client-side validation (max 10, no empty IDs) | `internal/cmd/query.go` |
+| 11 | Add enhanced error messages for missing variables | `internal/exec/dql.go` |
+| 12 | Add unit tests for segment parsing, merging, and variables | `internal/cmd/query_test.go`, `internal/exec/dql_test.go` |
+| 13 | Add shell completion for `--segment` *(future work)* | `internal/cmd/query.go` |
 
 ### Phase 4: Integration & Polish
 
@@ -445,8 +445,8 @@ Design document: [FILTER_AST_PLAN.md](FILTER_AST_PLAN.md)
 
 | # | Task | Files |
 |---|------|-------|
-| 1 | Add segment name resolution to resolver | `pkg/resources/resolver/resolver.go` |
-| 2 | Wire resolver into `--segment` flag processing | `cmd/query.go` |
+| 1 | Add segment name resolution to resolver | `internal/resources/resolver/resolver.go` |
+| 2 | Wire resolver into `--segment` flag processing | `internal/cmd/query.go` |
 | 3 | Add E2E tests | `test/e2e/segments_test.go` |
 | 4 | Update implementation status | `docs/dev/IMPLEMENTATION_STATUS.md` |
 | 5 | Update API design doc (uncomment + expand) | `docs/dev/API_DESIGN.md` |
@@ -462,29 +462,29 @@ Design document: [FILTER_AST_PLAN.md](FILTER_AST_PLAN.md)
 
 | File | Purpose |
 |------|---------|
-| `pkg/resources/segment/segment.go` | Handler + data structs |
-| `pkg/resources/segment/segment_test.go` | Unit tests with mock server |
-| `cmd/get_segments.go` | get + delete commands |
-| `cmd/describe_segments.go` | describe command |
-| `cmd/create_segments.go` | create command |
-| `cmd/edit_segments.go` | edit command |
+| `internal/resources/segment/segment.go` | Handler + data structs |
+| `internal/resources/segment/segment_test.go` | Unit tests with mock server |
+| `internal/cmd/get_segments.go` | get + delete commands |
+| `internal/cmd/describe_segments.go` | describe command |
+| `internal/cmd/create_segments.go` | create command |
+| `internal/cmd/edit_segments.go` | edit command |
 | `test/e2e/segments_test.go` | E2E tests |
 
 ### Modified Files
 
 | File | Change |
 |------|--------|
-| `pkg/exec/dql.go` | Add FilterSegmentRef types, FilterSegments field in request + options, enhanced error messages for missing segment variables |
-| `cmd/query.go` | Add `--segment` / `-S`, `--segments-file`, `--segment-var` / `-V` flags + parsing/validation |
-| `cmd/query_test.go` | Tests for segment flag parsing, merging, and variable binding |
-| `cmd/get.go` | Register getSegmentsCmd, deleteSegmentCmd |
-| `cmd/describe.go` | Register describeSegmentCmd |
-| `cmd/create.go` | Register createSegmentCmd |
-| `cmd/edit.go` | Register editSegmentCmd |
-| `pkg/apply/applier.go` | Add ResourceTypeSegment, detection heuristic, applySegment() |
-| `pkg/apply/result.go` | Add SegmentApplyResult |
-| `pkg/resources/resolver/resolver.go` | Add segment name-to-UID resolution |
-| `pkg/output/golden_test.go` | Add segment golden test cases |
+| `internal/exec/dql.go` | Add FilterSegmentRef types, FilterSegments field in request + options, enhanced error messages for missing segment variables |
+| `internal/cmd/query.go` | Add `--segment` / `-S`, `--segments-file`, `--segment-var` / `-V` flags + parsing/validation |
+| `internal/cmd/query_test.go` | Tests for segment flag parsing, merging, and variable binding |
+| `internal/cmd/get.go` | Register getSegmentsCmd, deleteSegmentCmd |
+| `internal/cmd/describe.go` | Register describeSegmentCmd |
+| `internal/cmd/create.go` | Register createSegmentCmd |
+| `internal/cmd/edit.go` | Register editSegmentCmd |
+| `internal/apply/applier.go` | Add ResourceTypeSegment, detection heuristic, applySegment() |
+| `internal/apply/result.go` | Add SegmentApplyResult |
+| `internal/resources/resolver/resolver.go` | Add segment name-to-UID resolution |
+| `internal/output/golden_test.go` | Add segment golden test cases |
 | `docs/dev/IMPLEMENTATION_STATUS.md` | Mark segments as implemented |
 | `docs/dev/API_DESIGN.md` | Uncomment segment examples, add query examples |
 | `docs/dev/FUTURE_FEATURES.md` | Mark segment tasks as complete |

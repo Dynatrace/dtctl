@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/cmd"
+	"github.com/Dynatrace/dtctl/internal/cmd"
 )
 
 // noun reduces a command name to the thing it names, so the singular and

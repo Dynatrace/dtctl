@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/output"
+	"github.com/Dynatrace/dtctl/internal/output"
 	"github.com/Dynatrace/dtctl/sdk/agentmode"
 )
 
@@ -69,7 +69,7 @@ func TestSDKAgentModeCarriesTheStableEnvelope(t *testing.T) {
 
 // Real agent-mode output decodes into Envelope without losing a stable value.
 func TestEnvelopeDecodesAgentOutput(t *testing.T) {
-	files, err := filepath.Glob("../../pkg/output/testdata/golden/*/*-agent.golden")
+	files, err := filepath.Glob("../../internal/output/testdata/golden/*/*-agent.golden")
 	if err != nil {
 		t.Fatal(err)
 	}

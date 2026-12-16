@@ -2,7 +2,7 @@
 //
 // It lives outside package cmd on purpose: the manifest must cover the complete
 // command surface, and `dtctl serve` is wired in main rather than in cmd
-// (pkg/serve imports pkg/engine, which imports cmd). Mirroring main's wiring
+// (internal/serve imports pkg/engine, which imports cmd). Mirroring main's wiring
 // here is the only place both halves of the tree are visible at once.
 package stability_test
 
@@ -14,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/cmd"
-	"github.com/Dynatrace/dtctl/pkg/serve"
+	"github.com/Dynatrace/dtctl/internal/cmd"
+	"github.com/Dynatrace/dtctl/internal/serve"
 )
 
 // update mirrors the -update switch the golden tests use, so one flag

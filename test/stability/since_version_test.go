@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/cmd"
-	"github.com/Dynatrace/dtctl/pkg/version"
+	"github.com/Dynatrace/dtctl/internal/cmd"
+	"github.com/Dynatrace/dtctl/internal/version"
 )
 
 // TestSinceVersionsNameNoReleaseBeyondTheNextOne is the tree-side half of the
@@ -24,7 +24,7 @@ import (
 //
 // This test sees only the tree, so it checks what the tree alone can decide: a
 // since-version must be a version, and it must be a release that has either
-// already happened (at or below pkg/version.Version) or is the next one (the
+// already happened (at or below internal/version.Version) or is the next one (the
 // next patch or the next minor). Anything further out names a release nobody
 // can know the number of yet.
 //
@@ -42,7 +42,7 @@ import (
 func TestSinceVersionsNameNoReleaseBeyondTheNextOne(t *testing.T) {
 	current, err := parseVersion(version.Version)
 	if err != nil {
-		t.Fatalf("pkg/version.Version is not a release version: %v", err)
+		t.Fatalf("internal/version.Version is not a release version: %v", err)
 	}
 
 	// release-please runs with bump-minor-pre-major, so below 1.0 the next
@@ -64,11 +64,11 @@ func TestSinceVersionsNameNoReleaseBeyondTheNextOne(t *testing.T) {
 		if len(shown) > 8 {
 			shown = append(shown[:8:8], fmt.Sprintf("and %d more", len(users)-8))
 		}
-		t.Errorf("%d declaration(s) name stability-since %s, but pkg/version.Version is %s.\n"+
+		t.Errorf("%d declaration(s) name stability-since %s, but internal/version.Version is %s.\n"+
 			"A since-version must name a release that already happened or the next one "+
 			"(%d.%d.%d or %d.%d.%d), because the badge is a claim about which release changed the contract.\n"+
-			"Fix the declarations (cmd/stability_pre_1_0.go, cmd/breakpoint_helpers.go, "+
-			"cmd/inventory.go, ...) and run `make stability-manifest`.\n"+
+			"Fix the declarations (internal/cmd/stability_pre_1_0.go, internal/cmd/breakpoint_helpers.go, "+
+			"internal/cmd/inventory.go, ...) and run `make stability-manifest`.\n"+
 			"Declared by: %s",
 			len(users), since, version.Version,
 			nextPatch[0], nextPatch[1], nextPatch[2], nextMinor[0], nextMinor[1], nextMinor[2],

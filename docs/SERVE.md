@@ -189,7 +189,7 @@ host filesystem. Standard input is the request's `stdin` and nothing else: a
 request that sends none reads an empty stream, never the server's.
 
 These are enforced, not merely intended: `TestUserFilePathsGoThroughVFS` fails
-the build if any file under `cmd/` or `pkg/` reaches the host filesystem outside
+the build if any file under `internal/` or `internal/` reaches the host filesystem outside
 the seam without a documented reason.
 
 ## What is unavailable, and why

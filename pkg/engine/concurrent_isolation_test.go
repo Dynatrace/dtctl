@@ -19,9 +19,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/internal/config"
+	"github.com/Dynatrace/dtctl/internal/output"
 	"github.com/Dynatrace/dtctl/pkg/engine"
-	"github.com/Dynatrace/dtctl/pkg/output"
 )
 
 // The gates for concurrent execution (docs/dev/CONCURRENT_EXECUTION.md).
@@ -143,7 +143,7 @@ var isolationCorpus = []string{
 	"get documents --agent --type dashboard",   // ditto, with --type
 	"get buckets --jq .[0].bucketName",         // --jq promotes table output to json in PersistentPreRunE
 	"query 'fetch logs' --agent",               // DQL envelope
-	"query 'fetch logs' --agent --jq .records", // the --jq envelope pkg/exec wrote to os.Stdout
+	"query 'fetch logs' --agent --jq .records", // the --jq envelope internal/exec wrote to os.Stdout
 	"query 'fetch logs' --agent -o json",       // an explicit -o in agent mode wins over auto
 	"commands --agent",                         // catalog of this invocation's masked tree
 	"commands --brief --agent",                 // a command-specific flag

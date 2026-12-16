@@ -158,7 +158,7 @@ printed.
   disk are granted explicitly by the CLI and withheld from embedded callers, so
   they are structurally unreachable rather than merely discouraged
 - **Practical consequence for contributors** — user-supplied file paths go
-  through `pkg/vfs`, subprocess spawns go through a capability gateway, and
+  through `internal/vfs`, subprocess spawns go through a capability gateway, and
   command bodies return errors instead of calling `os.Exit`
 
 See [SERVICE_ENGINE_DESIGN.md](SERVICE_ENGINE_DESIGN.md).

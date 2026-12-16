@@ -974,13 +974,13 @@ dtctl query 'fetch logs | filter status == "ERROR" | limit 10' -o json --agent |
 
 ## Implementation notes (for contributors)
 
-- Agent envelope: `pkg/output/agent.go` (`AgentPrinter`, `Response`, `PrintError`)
-- Per-command context enrichment: the `enrichAgent()` helper in `cmd/root.go`
-- Environment auto-detection: `sdk/agentmode/`, wired into `pkg/aidetect/detect.go`
+- Agent envelope: `internal/output/agent.go` (`AgentPrinter`, `Response`, `PrintError`)
+- Per-command context enrichment: the `enrichAgent()` helper in `internal/cmd/root.go`
+- Environment auto-detection: `sdk/agentmode/`, wired into `internal/aidetect/detect.go`
 - Environment inventory discovery: `sdk/inventory/`
 
 When adding support for a new AI agent environment variable, update **all** of:
-code (`pkg/aidetect/detect.go`, `pkg/skills/installer.go`, `cmd/skills.go`),
-tests (`pkg/aidetect/detect_test.go`, `pkg/skills/installer_test.go`,
-`cmd/skills_test.go`), and docs (`README.md`, this file). See `AGENTS.md` in the
+code (`internal/aidetect/detect.go`, `internal/skills/installer.go`, `internal/cmd/skills.go`),
+tests (`internal/aidetect/detect_test.go`, `internal/skills/installer_test.go`,
+`internal/cmd/skills_test.go`), and docs (`README.md`, this file). See `AGENTS.md` in the
 repo root for the full contributor checklist.

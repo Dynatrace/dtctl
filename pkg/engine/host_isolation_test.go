@@ -15,7 +15,7 @@ import (
 // The tests here pin the boundary the engine promises: a request sees its own
 // files, its own stdin, and nothing of the host's. Each one corresponds to a
 // hole that existed once — a user-named path that reached the host disk one
-// package deeper than the cmd/-only guard could see, a spill that outlived the
+// package deeper than the internal/cmd/-only guard could see, a spill that outlived the
 // request on the server's disk, a nil stdin that fell through to the host's.
 
 // TestExecute_DiffUsesRequestFilesNotHostDisk: `diff -f a -f b` names two files

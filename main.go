@@ -3,8 +3,8 @@ package main
 import (
 	"os"
 
-	"github.com/Dynatrace/dtctl/cmd"
-	"github.com/Dynatrace/dtctl/pkg/serve"
+	"github.com/Dynatrace/dtctl/internal/cmd"
+	"github.com/Dynatrace/dtctl/internal/serve"
 )
 
 func main() {

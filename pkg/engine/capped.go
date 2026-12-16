@@ -16,7 +16,7 @@ type cappedBuffer struct {
 // the excess bytes never reach buf — the doc comment's contract. Returning a
 // short count here (n < len(p) with err == nil) would violate io.Writer and
 // abort the caller's io.Copy with io.ErrShortWrite (e.g. the stdout/stderr
-// pipe drain in cmd/stdio.go), exactly the kind of failure this type exists
+// pipe drain in internal/cmd/stdio.go), exactly the kind of failure this type exists
 // to prevent.
 func (b *cappedBuffer) Write(p []byte) (int, error) {
 	n := len(p)

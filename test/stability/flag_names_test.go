@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/cmd"
+	"github.com/Dynatrace/dtctl/internal/cmd"
 )
 
 // kebabFlagName is the one spelling every flag name has: lower-case words
