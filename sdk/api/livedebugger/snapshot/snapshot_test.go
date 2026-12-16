@@ -1,4 +1,4 @@
-package livedebugger
+package snapshot
 
 import (
 	"encoding/base64"
@@ -103,7 +103,7 @@ func TestDecodeSnapshotRecords_EnrichesRecord(t *testing.T) {
 	}
 
 	// Test without simplification (full mode)
-	decoded := DecodeSnapshotRecords(records, false)
+	decoded := DecodeRecords(records, false)
 	if len(decoded) != 1 {
 		t.Fatalf("expected 1 record, got %d", len(decoded))
 	}
@@ -217,7 +217,7 @@ func TestDecodeSnapshotRecords_HandlesVariant2EdgeCases(t *testing.T) {
 		"snapshot.string_map": string(stringMapRaw),
 	}}
 
-	decoded := DecodeSnapshotRecords(records, false)
+	decoded := DecodeRecords(records, false)
 	if len(decoded) != 1 {
 		t.Fatalf("expected 1 record, got %d", len(decoded))
 	}
@@ -298,7 +298,7 @@ func TestDecodeSnapshotRecords_Simplified(t *testing.T) {
 		},
 	}
 
-	decoded := DecodeSnapshotRecords(records, true)
+	decoded := DecodeRecords(records, true)
 	record := decoded[0]
 
 	// Raw encoded fields should be removed after successful decode
@@ -379,9 +379,9 @@ func TestSimplifySnapshotValues_Primitives(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := SimplifySnapshotValues(tt.input)
+			got := simplifySnapshotValues(tt.input)
 			if got != tt.want {
-				t.Fatalf("SimplifySnapshotValues() = %#v, want %#v", got, tt.want)
+				t.Fatalf("simplifySnapshotValues() = %#v, want %#v", got, tt.want)
 			}
 		})
 	}
@@ -402,7 +402,7 @@ func TestSimplifySnapshotValues_Object(t *testing.T) {
 		},
 	}
 
-	got := SimplifySnapshotValues(input)
+	got := simplifySnapshotValues(input)
 	gotMap, ok := got.(map[string]interface{})
 	if !ok {
 		t.Fatalf("expected map, got %T: %#v", got, got)
@@ -425,7 +425,7 @@ func TestSimplifySnapshotValues_List(t *testing.T) {
 		},
 	}
 
-	got := SimplifySnapshotValues(input)
+	got := simplifySnapshotValues(input)
 	gotSlice, ok := got.([]interface{})
 	if !ok {
 		t.Fatalf("expected slice, got %T: %#v", got, got)
@@ -454,7 +454,7 @@ func TestSimplifySnapshotValues_Map(t *testing.T) {
 		},
 	}
 
-	got := SimplifySnapshotValues(input)
+	got := simplifySnapshotValues(input)
 	gotMap, ok := got.(map[string]interface{})
 	if !ok {
 		t.Fatalf("expected map, got %T: %#v", got, got)
@@ -477,7 +477,7 @@ func TestSimplifySnapshotValues_Namespace(t *testing.T) {
 		"message": map[string]interface{}{"type": "String", "value": "test message"},
 	}
 
-	got := SimplifySnapshotValues(input)
+	got := simplifySnapshotValues(input)
 	gotMap, ok := got.(map[string]interface{})
 	if !ok {
 		t.Fatalf("expected map, got %T: %#v", got, got)
@@ -513,7 +513,7 @@ func TestSimplifySnapshotValues_NestedObject(t *testing.T) {
 		},
 	}
 
-	got := SimplifySnapshotValues(input)
+	got := simplifySnapshotValues(input)
 	gotMap, ok := got.(map[string]interface{})
 	if !ok {
 		t.Fatalf("expected map, got %T", got)
@@ -535,7 +535,7 @@ func TestDecodeSnapshotRecords_NoSnapshotData(t *testing.T) {
 		{"some_field": "some_value"},
 	}
 
-	decoded := DecodeSnapshotRecords(records, true)
+	decoded := DecodeRecords(records, true)
 	if len(decoded) != 1 {
 		t.Fatalf("expected 1 record, got %d", len(decoded))
 	}

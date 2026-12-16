@@ -1,4 +1,12 @@
-package livedebugger
+// Package snapshot decodes the protobuf snapshot.data of Live Debugger snapshot
+// records returned by DQL.
+//
+// It is a package of its own so that importing sdk/api/livedebugger does not
+// register the protobuf types in sdk/proto/livedebugger. dtctl v0.49.0 and
+// older register the same types from pkg/proto/livedebugger, and protobuf
+// panics at startup when both are linked into one program: upgrade dtctl to a
+// version without pkg/proto/livedebugger before importing this package.
+package snapshot
 
 import (
 	"encoding/base64"
@@ -15,21 +23,21 @@ import (
 
 const maxSnapshotStringMapIndex = 100_000
 
-// DecodeSnapshotRecords decodes snapshot.data protobuf payloads in query records,
+// DecodeRecords decodes snapshot.data protobuf payloads in query records,
 // adding a "parsed_snapshot" field to each record that contains snapshot data.
 // The decoded tree uses normalized field names (type/value instead of @OT/@value).
 // If simplify is true, variant wrappers are flattened to plain values
 // (e.g., {"type": "Integer", "value": 42} becomes just 42).
-func DecodeSnapshotRecords(records []map[string]interface{}, simplify bool) []map[string]interface{} {
+func DecodeRecords(records []map[string]interface{}, simplify bool) []map[string]interface{} {
 	result := make([]map[string]interface{}, 0, len(records))
 	for _, rec := range records {
 		enriched := enrichSnapshotRecord(rec)
 		if parsed, ok := enriched["parsed_snapshot"]; ok {
 			if simplify {
-				enriched["parsed_snapshot"] = SimplifySnapshotValues(parsed)
+				enriched["parsed_snapshot"] = simplifySnapshotValues(parsed)
 			} else {
 				// Strip internal @CT markers from full-decode output;
-				// they are only needed by SimplifySnapshotValues.
+				// they are only needed by simplifySnapshotValues.
 				enriched["parsed_snapshot"] = stripCTFields(parsed)
 			}
 		}
@@ -38,7 +46,7 @@ func DecodeSnapshotRecords(records []map[string]interface{}, simplify bool) []ma
 	return result
 }
 
-// SimplifySnapshotValues flattens variant type wrappers to plain values.
+// simplifySnapshotValues flattens variant type wrappers to plain values.
 // The input should be a normalized decoded snapshot tree (after normalizeSnapshotFieldNames).
 //
 // Simplification rules:
@@ -48,14 +56,14 @@ func DecodeSnapshotRecords(records []map[string]interface{}, simplify bool) []ma
 //   - Lists/Sets: {"type": "ArrayList", "value": [...]} → [...] (recurse into elements)
 //   - Maps: {"type": "HashMap", "value": [[k,v],...]} → {k: v, ...} (convert pairs to map)
 //   - Namespaces (plain maps without type wrappers): recurse into each value
-func SimplifySnapshotValues(value interface{}) interface{} {
+func simplifySnapshotValues(value interface{}) interface{} {
 	switch typed := value.(type) {
 	case map[string]interface{}:
 		return simplifyMap(typed)
 	case []interface{}:
 		out := make([]interface{}, len(typed))
 		for i, item := range typed {
-			out[i] = SimplifySnapshotValues(item)
+			out[i] = simplifySnapshotValues(item)
 		}
 		return out
 	default:
@@ -75,7 +83,7 @@ func simplifyMap(m map[string]interface{}) interface{} {
 		// Plain namespace map — recurse into values
 		out := make(map[string]interface{}, len(m))
 		for k, v := range m {
-			out[k] = SimplifySnapshotValues(v)
+			out[k] = simplifySnapshotValues(v)
 		}
 		return out
 	}
@@ -86,7 +94,7 @@ func simplifyMap(m map[string]interface{}) interface{} {
 		if ok && len(attrs) > 0 {
 			out := make(map[string]interface{}, len(attrs))
 			for k, v := range attrs {
-				out[k] = SimplifySnapshotValues(v)
+				out[k] = simplifySnapshotValues(v)
 			}
 			return out
 		}
@@ -103,7 +111,7 @@ func simplifyMap(m map[string]interface{}) interface{} {
 		}
 
 		// Recurse into the value
-		return SimplifySnapshotValues(val)
+		return simplifySnapshotValues(val)
 	}
 
 	// Has "type" but no "value" and no "@attributes" — return nil
@@ -155,8 +163,8 @@ func simplifyMapPairs(pairs []interface{}) interface{} {
 		if !ok || len(pairSlice) != 2 {
 			continue
 		}
-		key := SimplifySnapshotValues(pairSlice[0])
-		val := SimplifySnapshotValues(pairSlice[1])
+		key := simplifySnapshotValues(pairSlice[0])
+		val := simplifySnapshotValues(pairSlice[1])
 		// Convert key to string for map key
 		keyStr := fmt.Sprintf("%v", key)
 		out[keyStr] = val
@@ -285,7 +293,7 @@ func normalizeSnapshotFieldNames(value interface{}) interface{} {
 				continue
 			case "@CT":
 				// Preserve @CT for simplification to use (isDictType).
-				// SimplifySnapshotValues strips it from the final output.
+				// simplifySnapshotValues strips it from the final output.
 				out["@CT"] = item
 			case "@OT":
 				out["type"] = normalizeSnapshotFieldNames(item)
