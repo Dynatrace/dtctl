@@ -11,7 +11,7 @@ import (
 )
 
 // citeSince is the release that introduced `query --cite`.
-const citeSince = "0.50.0"
+const citeSince = "1.0.0"
 
 // The Notebooks intent that shows a query and its result read-only. The
 // neighbouring view-query intent is "add to notebook": it asks the reader for

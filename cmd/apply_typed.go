@@ -12,7 +12,7 @@ import (
 )
 
 // applyTypedSince is the release that added `apply <type> -f`.
-const applyTypedSince = "0.50.0"
+const applyTypedSince = "1.0.0"
 
 // applyTypeSpec describes one `apply <type>` subcommand.
 type applyTypeSpec struct {

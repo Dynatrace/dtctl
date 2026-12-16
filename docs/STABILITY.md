@@ -279,21 +279,21 @@ apply                                             stable
   --snapshot-description                          stable
   --type                                          stable
   --write-id                                      stable
-apply anomaly-detector                            experimental  since 0.50.0
+apply anomaly-detector                            experimental  since 1.0.0
   --dry-run                                       experimental
   --file                                          experimental
   --id                                            experimental
   --no-hooks                                      experimental
   --set                                           experimental
   --show-diff                                     experimental
-apply bucket                                      experimental  since 0.50.0
+apply bucket                                      experimental  since 1.0.0
   --dry-run                                       experimental
   --file                                          experimental
   --id                                            experimental
   --no-hooks                                      experimental
   --set                                           experimental
   --show-diff                                     experimental
-apply dashboard                                   experimental  since 0.50.0
+apply dashboard                                   experimental  since 1.0.0
   --create-snapshot                               experimental
   --dry-run                                       experimental
   --file                                          experimental
@@ -304,7 +304,7 @@ apply dashboard                                   experimental  since 0.50.0
   --show-diff                                     experimental
   --snapshot-description                          experimental
   --write-id                                      experimental
-apply document                                    experimental  since 0.50.0
+apply document                                    experimental  since 1.0.0
   --create-snapshot                               experimental
   --dry-run                                       experimental
   --file                                          experimental
@@ -335,7 +335,7 @@ apply feature-management feature-targeting        development
   --no-hooks                                      development
   --show-diff                                     development
   --stage                                         development
-apply notebook                                    experimental  since 0.50.0
+apply notebook                                    experimental  since 1.0.0
   --create-snapshot                               experimental
   --dry-run                                       experimental
   --file                                          experimental
@@ -346,14 +346,14 @@ apply notebook                                    experimental  since 0.50.0
   --show-diff                                     experimental
   --snapshot-description                          experimental
   --write-id                                      experimental
-apply segment                                     experimental  since 0.50.0
+apply segment                                     experimental  since 1.0.0
   --dry-run                                       experimental
   --file                                          experimental
   --id                                            experimental
   --no-hooks                                      experimental
   --set                                           experimental
   --show-diff                                     experimental
-apply settings                                    experimental  since 0.50.0
+apply settings                                    experimental  since 1.0.0
   --admin-access                                  experimental
   --dry-run                                       experimental
   --file                                          experimental
@@ -361,14 +361,14 @@ apply settings                                    experimental  since 0.50.0
   --no-hooks                                      experimental
   --set                                           experimental
   --show-diff                                     experimental
-apply slo                                         experimental  since 0.50.0
+apply slo                                         experimental  since 1.0.0
   --dry-run                                       experimental
   --file                                          experimental
   --id                                            experimental
   --no-hooks                                      experimental
   --set                                           experimental
   --show-diff                                     experimental
-apply workflow                                    experimental  since 0.50.0
+apply workflow                                    experimental  since 1.0.0
   --admin-access                                  experimental
   --dry-run                                       experimental
   --file                                          experimental
@@ -420,7 +420,7 @@ config set                                        stable
 config set-context                                stable
   --description                                   stable
   --environment                                   stable
-  --fm-project                                    experimental  since 0.50.0  (declared)
+  --fm-project                                    experimental  since 1.0.0  (declared)
   --global                                        stable
   --min-stability                                 stable
   --profile                                       stable
@@ -612,7 +612,7 @@ ctx describe                                      stable
 ctx set                                           stable
   --description                                   stable
   --environment                                   stable
-  --fm-project                                    experimental  since 0.50.0  (declared)
+  --fm-project                                    experimental  since 1.0.0  (declared)
   --global                                        stable
   --min-stability                                 stable
   --profile                                       stable
@@ -715,7 +715,7 @@ delete workflow                                   stable
   --dry-run                                       stable
   --yes                                           stable
 describe                                          stable
-describe action                                   experimental  since 0.50.0
+describe action                                   experimental  since 1.0.0
 describe analyzer                                 stable
   --doc                                           stable
 describe anomaly-detector                         stable
@@ -943,8 +943,8 @@ find intents                                      stable
 get                                               stable
   --fields                                        experimental  since 0.40.0  (declared)
   --limit                                         experimental  since 0.40.0  (declared)
-  --page-key                                      experimental  since 0.50.0  (declared)
-get actions                                       experimental  since 0.50.0
+  --page-key                                      experimental  since 1.0.0  (declared)
+get actions                                       experimental  since 1.0.0
   --app                                           experimental
   --filter                                        experimental
   --name                                          experimental
@@ -1168,7 +1168,7 @@ open intent                                       stable
 plugin                                            stable
 plugin list                                       stable
 query                                             stable
-  --cite                                          experimental  since 0.50.0  (declared)
+  --cite                                          experimental  since 1.0.0  (declared)
   --client-context                                stable
   --compact                                       experimental  since 0.40.0  (declared)
   --decode-snapshots                              experimental  since 0.39.0  (declared)
