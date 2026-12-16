@@ -16,13 +16,23 @@ type Suggestion struct {
 	Distance int
 }
 
-// LevenshteinDistance calculates the edit distance between two strings
+// maxCompareLength is the longest string LevenshteinDistance compares exactly.
+// Suggestions are for short tokens such as command, flag and field names, and the
+// distance matrix grows with the product of both lengths.
+const maxCompareLength = 1024
+
+// LevenshteinDistance calculates the edit distance between two strings. When either
+// string is longer than maxCompareLength it returns the longer length, an upper bound
+// on the distance that is far beyond MaxDistance.
 func LevenshteinDistance(a, b string) int {
 	if len(a) == 0 {
 		return len(b)
 	}
 	if len(b) == 0 {
 		return len(a)
+	}
+	if len(a) > maxCompareLength || len(b) > maxCompareLength {
+		return max(len(a), len(b))
 	}
 
 	// Create matrix

@@ -2,6 +2,7 @@ package suggest
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -552,5 +553,18 @@ func TestParseFlagError_FlagAndValueInOneArgument(t *testing.T) {
 	want := `unknown flag "--project bluebox": flag and value look like one argument; separate them with a space or use --project=bluebox`
 	if err.Error() != want {
 		t.Errorf("err = %q, want %q", err.Error(), want)
+	}
+}
+
+func TestLevenshteinDistance_LongInput(t *testing.T) {
+	long := strings.Repeat("a", maxCompareLength+1)
+	if got := LevenshteinDistance(long, "get"); got != len(long) {
+		t.Errorf("LevenshteinDistance(long, \"get\") = %d, want %d", got, len(long))
+	}
+	if got := LevenshteinDistance("get", long+"b"); got != len(long)+1 {
+		t.Errorf("LevenshteinDistance(\"get\", long) = %d, want %d", got, len(long)+1)
+	}
+	if got := FindClosest(long, []string{"get", long}); got != nil {
+		t.Errorf("FindClosest(long, ...) = %+v, want nil", got)
 	}
 }
