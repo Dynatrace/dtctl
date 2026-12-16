@@ -15,8 +15,9 @@ line, tagged `sdk/vX.Y.Z`. It stays at v0, outside the Go compatibility promise
 that dtctl's `pkg/engine` makes from 1.0. What you can rely on:
 
 - It is maintained together with dtctl.
-- Breaking changes bump the minor version and are announced in
-  [CHANGELOG.md](CHANGELOG.md).
+- Breaking changes bump the minor version and are listed in
+  [CHANGELOG.md](CHANGELOG.md), which release-please writes from the
+  conventional commits that changed `sdk/`.
 - There is no compatibility promise while it is 0.x.
 
 A dtctl release that changes anything under `sdk/` also releases the SDK, and

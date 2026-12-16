@@ -129,16 +129,26 @@ jobs:
 
       - name: Check that a changed sdk/ is released
         if: ${{ steps.release.outputs.pr != '' }}
+        env:
+          BASE: ${{ fromJSON(steps.release.outputs.pr).baseBranchName || github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           req=$(sed -nE 's#^[[:space:]]*github\.com/Dynatrace/dtctl/sdk[[:space:]]+(v[^[:space:]]+)[[:space:]]*//.*#\1#p' go.mod)
-          if [ -z "$req" ]; then
-            echo "::error::go.mod has no require of github.com/Dynatrace/dtctl/sdk"
+          new=$(jq -r '.sdk' .release-please-manifest.json)
+          old=$(git show "origin/$BASE:.release-please-manifest.json" | jq -r '.sdk')
+          if [ "$req" != "v$new" ]; then
+            echo "::error::go.mod requires the sdk at '$req', but the manifest's sdk version is $new."
             exit 1
           fi
-          if ! git rev-parse -q --verify "refs/tags/sdk/$req" >/dev/null; then
-            echo "This release PR releases the sdk as $req."
+          if [ "$new" != "$old" ]; then
+            echo "This release PR releases the sdk as v$new (was v$old)."
             exit 0
+          fi
+          # The sdk version did not rise, so the release keeps requiring an
+          # existing tag, which must exist and hold this sdk/.
+          if ! git rev-parse -q --verify "refs/tags/sdk/$req" >/dev/null; then
+            echo "::error::The root go.mod requires sdk/$req, which has no tag: the release that raised the sdk to $new did not tag it. Dispatch this workflow with retag_sdk set to that release's tag first."
+            exit 1
           fi
           if ! git diff --quiet "sdk/$req" HEAD -- sdk; then
             echo "::error::sdk/ changed since sdk/$req, but this release PR does not release the sdk, so the root go.mod would keep requiring a tag without those changes. Merge a conventional commit that touches sdk/ (for example 'chore(sdk): release'), then dispatch this workflow again."
@@ -198,6 +208,16 @@ jobs:
             fi
             echo "$sdk_tag already exists and sdk/ is unchanged — nothing to do."
             exit 0
+          fi
+          # A missing tag is created only at the release that raised the sdk
+          # version. Otherwise the tag belongs at an earlier release, and tagging
+          # this commit would give that release a different sdk/.
+          parent=$(gh api "repos/$REPO/commits/$sha" --jq '.parents[0].sha')
+          prev_version=$(gh api "repos/$REPO/contents/.release-please-manifest.json?ref=$parent" \
+            -H "Accept: application/vnd.github.raw" | jq -r '.sdk')
+          if [ "$prev_version" = "$sdk_version" ]; then
+            echo "::error::$sdk_tag is missing, but $TAG did not raise the sdk version ($sdk_version before and after). Dispatch with retag_sdk set to the release that raised it."
+            exit 1
           fi
           gh api "repos/$REPO/git/refs" \
             -f "ref=refs/tags/$sdk_tag" \

@@ -22,6 +22,7 @@
       "tag-separator": "/",
       "bump-minor-pre-major": true,
       "skip-github-release": true,
+      "skip-changelog": false,
       "changelog-sections": [
         {
           "type": "feat",
