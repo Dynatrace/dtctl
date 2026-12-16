@@ -37,6 +37,16 @@ type EnvelopeContext struct {
 	Total *int `json:"total,omitempty"`
 	// HasMore is true when the result is one page of a longer list.
 	HasMore bool `json:"has_more,omitempty"`
+	// NextPageKey is the --page-key of the next page of a list; it is present
+	// exactly when HasMore is true.
+	NextPageKey string `json:"next_page_key,omitempty"`
+	// Next is a ready-to-run command that continues the result: the next page
+	// of a list, or the rows an output budget dropped.
+	Next string `json:"next,omitempty"`
+	// Format names the encoding -o auto chose for the result: "csv" or "yaml"
+	// (the result is a string in that format) or "json" (a native value).
+	// Empty for an explicitly requested format.
+	Format string `json:"format,omitempty"`
 	// Verb and Resource name what the command did, such as "get" and
 	// "workflows".
 	Verb     string `json:"verb,omitempty"`

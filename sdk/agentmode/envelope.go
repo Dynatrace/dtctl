@@ -28,6 +28,15 @@ type ResponseContext struct {
 	// Truncated is true when the result is not the complete answer because
 	// the CLI bounded it (rows dropped or values clipped to fit a budget).
 	Truncated bool `json:"truncated,omitempty"`
+	// NextPageKey is the --page-key of the next page of a list; it is present
+	// exactly when HasMore is true.
+	NextPageKey string `json:"next_page_key,omitempty"`
+	// Next is a ready-to-run command that continues the result: the next page
+	// of a list, or the rows an output budget dropped.
+	Next string `json:"next,omitempty"`
+	// Format names the encoding the CLI's -o auto chose for the result ("csv",
+	// "yaml" or "json"). Empty for an explicitly requested format.
+	Format string `json:"format,omitempty"`
 }
 
 // ErrorDetail is a structured error for machine consumption.

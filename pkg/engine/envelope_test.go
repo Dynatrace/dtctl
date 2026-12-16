@@ -112,3 +112,42 @@ func TestEnvelopeDecodesAgentOutput(t *testing.T) {
 		}
 	}
 }
+
+// TestEnvelopeDecodesPagingAndFormat decodes what dtctl writes for a paged list
+// and for an -o auto result.
+func TestEnvelopeDecodesPagingAndFormat(t *testing.T) {
+	total := 120
+	for _, tc := range []struct {
+		name string
+		in   output.ResponseContext
+		want EnvelopeContext
+	}{
+		{
+			name: "paged list",
+			in: output.ResponseContext{Verb: "get", Resource: "dashboards", Total: &total, HasMore: true,
+				NextPageKey: "eyJ2Ijox", Next: "dtctl get dashboards --page-key eyJ2Ijox"},
+			want: EnvelopeContext{Verb: "get", Resource: "dashboards", Total: &total, HasMore: true,
+				NextPageKey: "eyJ2Ijox", Next: "dtctl get dashboards --page-key eyJ2Ijox"},
+		},
+		{
+			name: "auto format",
+			in:   output.ResponseContext{Verb: "query", Resource: "logs", Format: "csv"},
+			want: EnvelopeContext{Verb: "query", Resource: "logs", Format: "csv"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := tc.in
+			raw, err := json.Marshal(output.Response{OK: true, Result: "a,b\n1,2\n", Context: &ctx})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var env Envelope
+			if err := json.Unmarshal(raw, &env); err != nil {
+				t.Fatal(err)
+			}
+			if env.Context == nil || !reflect.DeepEqual(*env.Context, tc.want) {
+				t.Fatalf("context decoded as %+v, want %+v", env.Context, tc.want)
+			}
+		})
+	}
+}

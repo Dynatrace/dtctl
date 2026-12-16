@@ -86,6 +86,11 @@ func (w apiWalker) walk(where string, typ types.Type) {
 	case *types.Alias:
 		w.walk(where, types.Unalias(t))
 	case *types.Named:
+		// Type arguments first: a third-party generic such as
+		// atomic.Pointer[agentmode.Response] still exposes its argument.
+		for i := 0; i < t.TypeArgs().Len(); i++ {
+			w.walk(where, t.TypeArgs().At(i))
+		}
 		pkg := t.Obj().Pkg()
 		if pkg == nil || !strings.HasPrefix(pkg.Path(), dtctlPath) {
 			return // a predeclared or third-party type: not ours to promise
@@ -98,9 +103,6 @@ func (w apiWalker) walk(where string, typ types.Type) {
 			if m := t.Method(i); m.Exported() {
 				w.walk(where+"."+m.Name(), m.Type())
 			}
-		}
-		for i := 0; i < t.TypeArgs().Len(); i++ {
-			w.walk(where, t.TypeArgs().At(i))
 		}
 		w.walk(where, t.Underlying())
 	case *types.Struct:
@@ -135,5 +137,32 @@ func (w apiWalker) walk(where string, typ types.Type) {
 		w.walk(where, t.Elem())
 	case *types.Chan:
 		w.walk(where, t.Elem())
+	}
+}
+
+// TestAPIWalkerSeesTypeArguments checks that the walker reports an sdk type
+// passed as a type argument to a generic type from outside dtctl.
+func TestAPIWalkerSeesTypeArguments(t *testing.T) {
+	sdkPkg := types.NewPackage(sdkPath+"/agentmode", "agentmode")
+	resp := types.NewNamed(types.NewTypeName(token.NoPos, sdkPkg, "Response", nil), types.NewStruct(nil, nil), nil)
+
+	atomicPkg := types.NewPackage("sync/atomic", "atomic")
+	any := types.NewInterfaceType(nil, nil)
+	any.Complete()
+	tparam := types.NewTypeParam(types.NewTypeName(token.NoPos, atomicPkg, "T", nil), any)
+	pointer := types.NewNamed(types.NewTypeName(token.NoPos, atomicPkg, "Pointer", nil), types.NewStruct(nil, nil), nil)
+	pointer.SetTypeParams([]*types.TypeParam{tparam})
+	inst, err := types.Instantiate(nil, pointer, []types.Type{resp}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got []string
+	apiWalker{
+		visited: map[types.Type]bool{},
+		report:  func(_ string, named *types.Named) { got = append(got, named.Obj().Name()) },
+	}.walk("engine.X", inst)
+	if len(got) != 1 || got[0] != "Response" {
+		t.Fatalf("walker reported %v, want [Response]", got)
 	}
 }
