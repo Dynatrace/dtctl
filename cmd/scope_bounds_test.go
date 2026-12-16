@@ -469,7 +469,9 @@ var userSites = map[string][]string{
 // userPackages maps every file below pkg/ that finds the current user to the
 // commands that reach it.
 var userPackages = map[string][]string{
-	"pkg/apply/applier.go": {"apply", "update document"}, // NewApplier
+	"pkg/apply/applier.go": {"apply", "update document", // NewApplier
+		"apply anomaly-detector", "apply dashboard", "apply document",
+		"apply notebook", "apply segment", "apply workflow"},
 }
 
 // TestUserResolversAreDeclared holds that every command that finds the

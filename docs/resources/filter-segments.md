@@ -13,6 +13,7 @@ Grail filter segments are reusable, named filter definitions that logically stru
 
 | Operation | Resource | Command syntax | Description | Mutating | Access |
 | --- | --- | --- | --- | --- | --- |
+| apply | segment | `dtctl apply segment` | Apply a configuration to create or update resources | yes | write |
 | create | segment | `dtctl create segment` | Create resources from files | yes | write |
 | delete | segment | `dtctl delete segment` | Delete resources | yes | delete |
 | describe | segment | `dtctl describe segment` | Show details of a specific resource | no | read |

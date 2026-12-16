@@ -211,9 +211,9 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 ## Summary
 
-- commands: 270 stable, 23 experimental, 61 development
+- commands: 270 stable, 32 experimental, 61 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 1172
+- entries below (commands + flags): 1251
 
 ## Surface
 
@@ -279,6 +279,43 @@ apply                                             stable
   --snapshot-description                          stable
   --type                                          stable
   --write-id                                      stable
+apply anomaly-detector                            experimental  since 0.50.0
+  --dry-run                                       experimental
+  --file                                          experimental
+  --id                                            experimental
+  --no-hooks                                      experimental
+  --set                                           experimental
+  --show-diff                                     experimental
+apply bucket                                      experimental  since 0.50.0
+  --dry-run                                       experimental
+  --file                                          experimental
+  --id                                            experimental
+  --no-hooks                                      experimental
+  --set                                           experimental
+  --show-diff                                     experimental
+apply dashboard                                   experimental  since 0.50.0
+  --create-snapshot                               experimental
+  --dry-run                                       experimental
+  --file                                          experimental
+  --id                                            experimental
+  --label                                         experimental
+  --no-hooks                                      experimental
+  --set                                           experimental
+  --show-diff                                     experimental
+  --snapshot-description                          experimental
+  --write-id                                      experimental
+apply document                                    experimental  since 0.50.0
+  --create-snapshot                               experimental
+  --dry-run                                       experimental
+  --file                                          experimental
+  --id                                            experimental
+  --label                                         experimental
+  --no-hooks                                      experimental
+  --set                                           experimental
+  --show-diff                                     experimental
+  --snapshot-description                          experimental
+  --type                                          experimental
+  --write-id                                      experimental
 apply extension-config                            stable
   --dry-run                                       stable
   --file                                          stable
@@ -298,6 +335,48 @@ apply feature-management feature-targeting        development
   --no-hooks                                      development
   --show-diff                                     development
   --stage                                         development
+apply notebook                                    experimental  since 0.50.0
+  --create-snapshot                               experimental
+  --dry-run                                       experimental
+  --file                                          experimental
+  --id                                            experimental
+  --label                                         experimental
+  --no-hooks                                      experimental
+  --set                                           experimental
+  --show-diff                                     experimental
+  --snapshot-description                          experimental
+  --write-id                                      experimental
+apply segment                                     experimental  since 0.50.0
+  --dry-run                                       experimental
+  --file                                          experimental
+  --id                                            experimental
+  --no-hooks                                      experimental
+  --set                                           experimental
+  --show-diff                                     experimental
+apply settings                                    experimental  since 0.50.0
+  --admin-access                                  experimental
+  --dry-run                                       experimental
+  --file                                          experimental
+  --id                                            experimental
+  --no-hooks                                      experimental
+  --set                                           experimental
+  --show-diff                                     experimental
+apply slo                                         experimental  since 0.50.0
+  --dry-run                                       experimental
+  --file                                          experimental
+  --id                                            experimental
+  --no-hooks                                      experimental
+  --set                                           experimental
+  --show-diff                                     experimental
+apply workflow                                    experimental  since 0.50.0
+  --admin-access                                  experimental
+  --dry-run                                       experimental
+  --file                                          experimental
+  --id                                            experimental
+  --no-hooks                                      experimental
+  --set                                           experimental
+  --show-diff                                     experimental
+  --write-id                                      experimental
 auth                                              stable
 auth login                                        stable
   --account-urn                                   stable

@@ -5,10 +5,11 @@ import (
 	"fmt"
 
 	"github.com/Dynatrace/dtctl/pkg/resources/slo"
+	"github.com/Dynatrace/dtctl/pkg/safety"
 )
 
 // applySLO applies an SLO resource
-func (a *Applier) applySLO(data []byte) (ApplyResult, error) {
+func (a *Applier) applySLO(data []byte, opts ApplyOptions) (ApplyResult, error) {
 	// Parse to check for ID
 	var s map[string]interface{}
 	if err := json.Unmarshal(data, &s); err != nil {
@@ -20,6 +21,9 @@ func (a *Applier) applySLO(data []byte) (ApplyResult, error) {
 	id, hasID := s["id"].(string)
 	if !hasID || id == "" {
 		// Create new SLO
+		if err := a.checkSafetyIfNamed(opts, safety.OperationCreate); err != nil {
+			return nil, err
+		}
 		result, err := handler.Create(data)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create SLO: %w", err)
@@ -42,6 +46,9 @@ func (a *Applier) applySLO(data []byte) (ApplyResult, error) {
 		}
 
 		// SLO doesn't exist, create it
+		if err := a.checkSafetyIfNamed(opts, safety.OperationCreate); err != nil {
+			return nil, err
+		}
 		result, err := handler.Create(data)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create SLO: %w", err)
@@ -57,6 +64,9 @@ func (a *Applier) applySLO(data []byte) (ApplyResult, error) {
 	}
 
 	// Update existing SLO
+	if err := a.checkSafetyIfNamed(opts, safety.OperationUpdate); err != nil {
+		return nil, err
+	}
 	if err := handler.Update(id, existing.Version, data); err != nil {
 		return nil, fmt.Errorf("failed to update SLO: %w", err)
 	}

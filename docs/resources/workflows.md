@@ -17,6 +17,7 @@ Dynatrace Automation workflows let you orchestrate multi-step processes, from sc
 | delete | scheduling-rule | `dtctl delete scheduling-rule` | Delete resources | yes | delete |
 | describe | scheduling-rule | `dtctl describe scheduling-rule` | Show details of a specific resource | no | read |
 | get | scheduling-rules | `dtctl get scheduling-rules` | Display one or many resources | no | read |
+| apply | workflow | `dtctl apply workflow` | Apply a configuration to create or update resources | yes | write |
 | create | workflow | `dtctl create workflow` | Create resources from files | yes | write |
 | delete | workflow | `dtctl delete workflow` | Delete resources | yes | delete |
 | describe | workflow | `dtctl describe workflow` | Show details of a specific resource | no | read |

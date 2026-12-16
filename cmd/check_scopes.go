@@ -371,7 +371,9 @@ var flagScopeRequirements = map[string]map[string][]string{
 	// The workflow commands' --admin-access sends adminAccess=true on every
 	// Automation API call, which the API refuses without
 	// automation:workflows:admin (#700). `apply` declares the flag too, but its
-	// scopes depend on the file, so the catalog has none to add it to.
+	// scopes depend on the file, so the catalog has none to add it to;
+	// `apply workflow` names its resource, so it has.
+	"apply workflow":                     {"admin-access": {auth.WorkflowAdminScope}},
 	"get workflows":                      {"admin-access": {auth.WorkflowAdminScope}},
 	"describe workflow":                  {"admin-access": {auth.WorkflowAdminScope}},
 	"edit workflow":                      {"admin-access": {auth.WorkflowAdminScope}},
@@ -386,6 +388,7 @@ var flagScopeRequirements = map[string]map[string][]string{
 	// The settings commands' --admin-access sends adminAccess=true on every
 	// Settings API objects call, which the API refuses without
 	// settings:objects:admin (#873).
+	"apply settings":    {"admin-access": {auth.SettingsAdminScope}},
 	"get settings":      {"admin-access": {auth.SettingsAdminScope}},
 	"describe settings": {"admin-access": {auth.SettingsAdminScope}},
 	"edit settings":     {"admin-access": {auth.SettingsAdminScope}},

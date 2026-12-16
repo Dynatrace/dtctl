@@ -44,6 +44,14 @@ func (a *Applier) applyRawDocument(data []byte, opts ApplyOptions) ([]ApplyResul
 		data = []byte(rendered)
 	}
 
+	// `apply document` checks the input as it will be uploaded: after
+	// template rendering, which can turn it into a list.
+	if opts.Resource == ResourceDocument {
+		if err := checkRawDocumentInput(data, a.sourceFile); err != nil {
+			return nil, err
+		}
+	}
+
 	doc := rawDocument{content: data}
 	if !document.HasMarkdownExtension(a.sourceFile) {
 		env, err := document.ParseRawEnvelope(data)

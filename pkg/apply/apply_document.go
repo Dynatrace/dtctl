@@ -177,6 +177,10 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 		return a.buildDocumentResult(ActionCreated, docType, resultID, resultName, tileCount, resultWarnings, labels), nil
 	}
 
+	if err := checkStoredDocumentKind(opts, id, metadata.Type); err != nil {
+		return nil, err
+	}
+
 	// Safety check for update operation - determine ownership from metadata
 	ownership := a.determineOwnership(metadata.Owner)
 	if err := a.checkSafety(safety.OperationUpdate, ownership); err != nil {
@@ -594,7 +598,7 @@ func (a *Applier) documentURL(docType, id string) string {
 
 // dryRunDocument performs dry-run validation for a document of any type
 // (dashboard, notebook, or a custom type).
-func (a *Applier) dryRunDocument(docType string, data []byte, doc map[string]interface{}, export bool) (ApplyResult, error) {
+func (a *Applier) dryRunDocument(docType string, data []byte, doc map[string]interface{}, export bool, opts ApplyOptions) (ApplyResult, error) {
 	id, _ := doc["id"].(string)
 
 	// Use the same extraction/validation logic as apply
@@ -624,6 +628,9 @@ func (a *Applier) dryRunDocument(docType string, data []byte, doc map[string]int
 				return nil, lookupErr
 			}
 		} else {
+			if err := checkStoredDocumentKind(opts, id, metadata.Type); err != nil {
+				return nil, err
+			}
 			action = ActionUpdated
 			existingName = metadata.Name
 		}

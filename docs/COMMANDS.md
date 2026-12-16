@@ -25,7 +25,16 @@ _mutating | access: write | safety: OperationCreate_
 
 | Resource | Required scopes |
 | --- | --- |
+| anomaly-detector | `settings:objects:write` |
+| bucket | `storage:bucket-definitions:write` |
+| dashboard | `document:documents:write` |
+| document | `document:documents:write` |
 | extension-config | `extensions:configurations:write` |
+| notebook | `document:documents:write` |
+| segment | `storage:filter-segments:write` |
+| settings | `settings:objects:write` |
+| slo | `slo:slos:write` |
+| workflow | `automation:workflows:write` |
 
 
 ## auth

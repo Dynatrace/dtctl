@@ -68,6 +68,17 @@ Supported resource types:
   - Settings objects
   - Extension monitoring configurations
 
+Naming the resource type (apply <type>):
+  'dtctl apply -f' detects the resource type from the file's content. To name it
+  instead, put the type before -f; the file is then applied as that type,
+  without detection:
+
+    dtctl apply dashboard -f dashboard.yaml
+    dtctl apply workflow -f workflow.yaml --write-id
+
+  Types: anomaly-detector, bucket, dashboard, document, notebook, segment,
+  settings, slo, workflow. 'dtctl apply <type> --help' lists each one's flags.
+
 Custom document types (--type):
   Documents exported with 'dtctl get document -o yaml' carry their "type" field
   and are detected automatically, so the export → edit → apply round-trip works
@@ -176,153 +187,7 @@ resources in sync with their file definitions.
 			return noArgs(cmd, args)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			file, _ := cmd.Flags().GetString("file")
-
-			setFlags, _ := cmd.Flags().GetStringArray("set")
-			dryRunFlag, _ := cmd.Flags().GetBool("dry-run")
-			showDiff, _ := cmd.Flags().GetBool("show-diff")
-			noHooks, _ := cmd.Flags().GetBool("no-hooks")
-			overrideID, _ := cmd.Flags().GetString("id")
-			writeID, _ := cmd.Flags().GetBool("write-id")
-			docType, _ := cmd.Flags().GetString("type")
-			docType = inferDocumentType(docType, file)
-			labels, _ := cmd.Flags().GetStringArray("label")
-			createSnapshot, _ := cmd.Flags().GetBool("create-snapshot")
-			snapshotDescription, _ := cmd.Flags().GetString("snapshot-description")
-
-			if err := validateSnapshotFlags(cmd); err != nil {
-				return err
-			}
-
-			// --write-id rewrites the input file in place; a pipe has nothing to
-			// write back to (and a file literally named "-" is not the input).
-			if file == "-" && writeID {
-				return &suggest.FlagError{Flag: "write-id", Message: "--write-id cannot be used with -f - (stdin): there is no file to write the ID back to; save the input to a file first"}
-			}
-
-			// Read the file
-			fileData, err := readFileFlag(cmdContext(cmd), "file", file)
-			if err != nil {
-				return fmt.Errorf("failed to read file: %w", err)
-			}
-
-			// A Feature Management export belongs to 'apply fm': refuse it
-			// before loading the config, so the error names the command.
-			if err := apply.DetectFeatureManagementFile(fileData, file); err != nil {
-				return fmFileRefusal(cmd, err)
-			}
-
-			// Parse template variables
-			var templateVars map[string]interface{}
-			if len(setFlags) > 0 {
-				templateVars, err = template.ParseSetFlags(setFlags)
-				if err != nil {
-					return fmt.Errorf("invalid --set flag: %w", err)
-				}
-			}
-
-			// Load configuration
-			cfg, err := loadConfig(cmdContext(cmd))
-			if err != nil {
-				return err
-			}
-
-			c, err := newClientFromConfig(cmdContext(cmd), cfg)
-			if err != nil {
-				return err
-			}
-
-			// Create applier with safety checker (safety checks happen inside applier
-			// with proper ownership determination for updates)
-			applier := newApplier(cmdContext(cmd), c)
-			// The source file is the --write-id writeback target (and hook
-			// context) — it must be set regardless of whether hooks are
-			// configured, or the id never lands back in the file.
-			applier = applier.WithSourceFile(sourceName(file))
-			if !dryRunFlag {
-				checker, err := NewSafetyChecker(cfg)
-				if err != nil {
-					return err
-				}
-				applier = applier.WithSafetyChecker(checker)
-			}
-
-			// Configure pre-apply and post-apply hooks
-			hooks, err := applyHooksFor(cmd, cfg, noHooks)
-			if err != nil {
-				return err
-			}
-			if hooks.pre != "" {
-				applier = applier.WithPreApplyHook(hooks.pre)
-			}
-			if hooks.post != "" {
-				applier = applier.WithPostApplyHook(hooks.post)
-			}
-			applier = applier.WithHookOutputs(hooks.out, hooks.out)
-
-			// Apply the resource
-			opts := apply.ApplyOptions{
-				TemplateVars:        templateVars,
-				DryRun:              dryRunFlag,
-				ShowDiff:            showDiff,
-				OverrideID:          overrideID,
-				WriteID:             writeID,
-				Type:                docType,
-				Labels:              labels,
-				CreateSnapshot:      createSnapshot,
-				SnapshotDescription: snapshotDescription,
-				AdminAccess:         adminAccessRequested(cmd),
-			}
-
-			results, applyErr := applier.Apply(fileData, opts)
-
-			// For ListApplyError (partial batch failure), we still want to print
-			// the successful results before returning the error.
-			if applyErr != nil && len(results) == 0 {
-				return applyErr
-			}
-
-			// Print structured output using the global -o flag.
-			// The concrete type (DashboardApplyResult, WorkflowApplyResult, DryRunResult, etc.)
-			// determines which columns/fields appear in the output.
-			printer := newPrinterCtx(cmdContext(cmd))
-
-			// Enrich agent output with apply-specific context
-			resourceType := ""
-			if base := extractApplyBase(results[0]); base != nil {
-				resourceType = base.ResourceType
-			}
-			if ap := enrichAgent(printer, "apply", resourceType); ap != nil {
-				ap.SetTotal(len(results))
-				suggestions := buildApplySuggestions(results)
-				ap.SetSuggestions(suggestions)
-				// Forward any warnings from apply results
-				var warnings []string
-				for _, r := range results {
-					if base := extractApplyBase(r); base != nil && len(base.Warnings) > 0 {
-						warnings = append(warnings, base.Warnings...)
-					}
-				}
-				if len(warnings) > 0 {
-					ap.SetWarnings(warnings)
-				}
-			}
-
-			if len(results) == 1 {
-				if err := printer.Print(results[0]); err != nil {
-					return err
-				}
-			} else {
-				// Multiple results (e.g., connection list apply) — use list output
-				items := make([]interface{}, len(results))
-				for i, r := range results {
-					items[i] = r
-				}
-				if err := printer.PrintList(items); err != nil {
-					return err
-				}
-			}
-			return applyErr
+			return runApply(cmd, "")
 		},
 	}
 	c.Flags().StringP("file", "f", "", "file containing resource definition, or - for stdin (required)")
@@ -346,6 +211,172 @@ resources in sync with their file definitions.
 
 func init() {
 	rootCmd.AddCommand(applyCmd)
+}
+
+// runApply is the body of `apply -f` and of every `apply <type> -f`. resource
+// is the type the command line named, or "" to detect it from the file.
+func runApply(cmd *cobra.Command, resource apply.ResourceType) error {
+	file, _ := cmd.Flags().GetString("file")
+
+	setFlags, _ := cmd.Flags().GetStringArray("set")
+	dryRunFlag, _ := cmd.Flags().GetBool("dry-run")
+	showDiff, _ := cmd.Flags().GetBool("show-diff")
+	noHooks, _ := cmd.Flags().GetBool("no-hooks")
+	overrideID, _ := cmd.Flags().GetString("id")
+	writeID, _ := cmd.Flags().GetBool("write-id")
+	docType, _ := cmd.Flags().GetString("type")
+	// A .md file is a markdown document, unless the command line named a
+	// resource that is not a document.
+	if resource == "" || resource == apply.ResourceDocument {
+		docType = inferDocumentType(docType, file)
+	}
+	labels, _ := cmd.Flags().GetStringArray("label")
+	createSnapshot, _ := cmd.Flags().GetBool("create-snapshot")
+	snapshotDescription, _ := cmd.Flags().GetString("snapshot-description")
+
+	if err := validateSnapshotFlags(cmd); err != nil {
+		return err
+	}
+
+	// --write-id rewrites the input file in place; a pipe has nothing to
+	// write back to (and a file literally named "-" is not the input).
+	if file == "-" && writeID {
+		return &suggest.FlagError{Flag: "write-id", Message: "--write-id cannot be used with -f - (stdin): there is no file to write the ID back to; save the input to a file first"}
+	}
+
+	// Read the file
+	fileData, err := readFileFlag(cmdContext(cmd), "file", file)
+	if err != nil {
+		return fmt.Errorf("failed to read file: %w", err)
+	}
+
+	// A Feature Management export belongs to 'apply fm': refuse it
+	// before loading the config, so the error names the command. The
+	// refusal looks for 'apply fm' under the apply group, which is the
+	// parent of an 'apply <type>' command.
+	if err := apply.DetectFeatureManagementFile(fileData, file); err != nil {
+		group := cmd
+		if resource != "" && cmd.Parent() != nil {
+			group = cmd.Parent()
+		}
+		return fmFileRefusal(group, err)
+	}
+
+	// Parse template variables
+	var templateVars map[string]interface{}
+	if len(setFlags) > 0 {
+		templateVars, err = template.ParseSetFlags(setFlags)
+		if err != nil {
+			return fmt.Errorf("invalid --set flag: %w", err)
+		}
+	}
+
+	// Load configuration
+	cfg, err := loadConfig(cmdContext(cmd))
+	if err != nil {
+		return err
+	}
+
+	c, err := newClientFromConfig(cmdContext(cmd), cfg)
+	if err != nil {
+		return err
+	}
+
+	// Create applier with safety checker (safety checks happen inside applier
+	// with proper ownership determination for updates)
+	applier := newApplier(cmdContext(cmd), c)
+	// The source file is the --write-id writeback target (and hook
+	// context) — it must be set regardless of whether hooks are
+	// configured, or the id never lands back in the file.
+	applier = applier.WithSourceFile(sourceName(file))
+	if !dryRunFlag {
+		checker, err := NewSafetyChecker(cfg)
+		if err != nil {
+			return err
+		}
+		applier = applier.WithSafetyChecker(checker)
+	}
+
+	// Configure pre-apply and post-apply hooks
+	hooks, err := applyHooksFor(cmd, cfg, noHooks)
+	if err != nil {
+		return err
+	}
+	if hooks.pre != "" {
+		applier = applier.WithPreApplyHook(hooks.pre)
+	}
+	if hooks.post != "" {
+		applier = applier.WithPostApplyHook(hooks.post)
+	}
+	applier = applier.WithHookOutputs(hooks.out, hooks.out)
+
+	// Apply the resource
+	opts := apply.ApplyOptions{
+		TemplateVars:        templateVars,
+		DryRun:              dryRunFlag,
+		ShowDiff:            showDiff,
+		OverrideID:          overrideID,
+		WriteID:             writeID,
+		Type:                docType,
+		Labels:              labels,
+		CreateSnapshot:      createSnapshot,
+		SnapshotDescription: snapshotDescription,
+		AdminAccess:         adminAccessRequested(cmd),
+		Resource:            resource,
+	}
+
+	results, applyErr := applier.Apply(fileData, opts)
+
+	// For ListApplyError (partial batch failure), we still want to print
+	// the successful results before returning the error.
+	if applyErr != nil && len(results) == 0 {
+		return applyErr
+	}
+	if len(results) == 0 {
+		return fmt.Errorf("nothing was applied")
+	}
+
+	// Print structured output using the global -o flag.
+	// The concrete type (DashboardApplyResult, WorkflowApplyResult, DryRunResult, etc.)
+	// determines which columns/fields appear in the output.
+	printer := newPrinterCtx(cmdContext(cmd))
+
+	// Enrich agent output with apply-specific context
+	resourceType := ""
+	if base := extractApplyBase(results[0]); base != nil {
+		resourceType = base.ResourceType
+	}
+	if ap := enrichAgent(printer, "apply", resourceType); ap != nil {
+		ap.SetTotal(len(results))
+		suggestions := buildApplySuggestions(results)
+		ap.SetSuggestions(suggestions)
+		// Forward any warnings from apply results
+		var warnings []string
+		for _, r := range results {
+			if base := extractApplyBase(r); base != nil && len(base.Warnings) > 0 {
+				warnings = append(warnings, base.Warnings...)
+			}
+		}
+		if len(warnings) > 0 {
+			ap.SetWarnings(warnings)
+		}
+	}
+
+	if len(results) == 1 {
+		if err := printer.Print(results[0]); err != nil {
+			return err
+		}
+	} else {
+		// Multiple results (e.g., connection list apply) — use list output
+		items := make([]interface{}, len(results))
+		for i, r := range results {
+			items[i] = r
+		}
+		if err := printer.PrintList(items); err != nil {
+			return err
+		}
+	}
+	return applyErr
 }
 
 // applyFMResources are the Feature Management resources a caller may name
