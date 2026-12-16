@@ -1,14 +1,20 @@
 # Changelog
 
-All notable changes to the dt-cli-sdk will be documented in this file.
+All notable changes to the dtctl SDK (`github.com/Dynatrace/dtctl/sdk`).
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/).
+From the first release after 0.49.0, release-please writes each entry from the
+conventional commits that changed `sdk/`, and lists breaking changes under
+"BREAKING CHANGES". Don't edit those entries by hand. The SDK has no GitHub
+Release of its own, so this file is its release notes.
 
-## [Unreleased]
+The entries below were written by hand, in the
+[Keep a Changelog](https://keepachangelog.com/) format.
+
+## 0.3.0 to 0.49.0
 
 ### Changed
 
-- **The SDK has its own version line and stays at v0.** It is still part of dtctl and released from the same release PR, but it is tagged `sdk/vX.Y.Z` with its own number instead of the CLI's, and only when a release changes `sdk/`. dtctl 1.0 makes Go compatibility promises for `pkg/engine` only: during 0.x, breaking SDK changes bump the minor version and are announced here. `sdk.Version` now carries the module's version (it read `0.2.0`).
+- **Versioning is now aligned with the dtctl CLI.** The SDK is tagged `sdk/vX.Y.Z` at the same commit as the CLI's `vX.Y.Z`, so the next release jumps from `0.2.0` to the CLI's version rather than to `0.3.0`. Nothing about the API changes; the alignment is what makes the CLI module's dependency on the SDK resolvable for external importers (see `docs/dev/SERVICE_ENGINE_DESIGN.md`). A new tag therefore appears on every CLI release, whether or not `sdk/` changed — this file remains the record of what actually moved.
 
 - `sdk/api/extension` — An HTTP 403 now wraps the `*httpclient.APIError` (`errors.As` finds it, `errors.Is(err, httpclient.ErrForbidden)` holds) instead of discarding it, and the error text gains the API error as a suffix: `access denied to extension "x": API error (403): …`.
 

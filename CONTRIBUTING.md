@@ -331,7 +331,7 @@ Fixes #456
 
 ## Releases
 
-Releases use [release-please](https://github.com/googleapis/release-please) — **contributors never edit a changelog or bump a version**, and there is no `CHANGELOG.md` file (the GitHub Release is the changelog). Releases are **triggered manually by maintainers**; ordinary merges to `main` do **not** publish anything.
+Releases use [release-please](https://github.com/googleapis/release-please) — **contributors never edit a changelog or bump a version**. The GitHub Release is dtctl's changelog. The `sdk` module has no GitHub Release of its own, so release-please writes `sdk/CHANGELOG.md` for it. Releases are **triggered manually by maintainers**; ordinary merges to `main` do **not** publish anything.
 
 How it works (maintainers):
 
