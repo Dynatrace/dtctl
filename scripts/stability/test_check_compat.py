@@ -3,6 +3,7 @@
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -16,9 +17,10 @@ def manifest(*rows):
     return "# header\n\n## Surface\n\n```\n" + "\n".join(rows) + "\n```\n"
 
 
-def releases(base_version, head_version, release_as=None):
+def releases(base_version, head_version, release_as=None, minor_at_least=False):
     return cc.next_releases(cc.parse_version(base_version), cc.parse_version(head_version),
-                            cc.parse_version(release_as) if release_as else None)
+                            cc.parse_version(release_as) if release_as else None,
+                            minor_at_least)
 
 
 def findings(base_rows, head_rows, base_version, head_version, release_as=None):
@@ -193,6 +195,20 @@ class PrematureRemovalTest(unittest.TestCase):
         self.assertEqual(len(self.check(base, self.HEAD, "1.1.0", "1.1.0")), 1)
         self.assertEqual(self.check(base, self.HEAD, "1.1.0", "1.2.0"), [])
         self.assertEqual(self.check(base, self.HEAD, "1.1.0", "2.0.0"), [])
+
+    def test_a_feat_on_the_base_rules_out_the_patch(self):
+        # On 0.47.0 with a feat already merged, release-please cuts 0.48.0
+        # next, so the removal scheduled for it keeps its date.
+        base = self.flag("0.45.0 → remove 0.48.0")
+        floor = releases("0.47.0", "0.47.0", minor_at_least=True)
+        out = cc.premature_removals(cc.surface(manifest(*base)), cc.surface(manifest(*self.HEAD)),
+                                    cc.parse_version("0.47.0"), floor)
+        self.assertEqual(out, [])
+        out = cc.premature_removals(cc.surface(manifest(*self.flag("0.45.0 → remove 0.49.0"))),
+                                    cc.surface(manifest(*self.HEAD)),
+                                    cc.parse_version("0.47.0"), floor)
+        self.assertEqual(len(out), 1)
+        self.assertIn("removed in 0.48.0", out[0][1])
 
     def test_removal_past_the_schedule_passes(self):
         self.assertEqual(self.check(self.flag("0.40.0 → remove 0.42.0"), self.HEAD), [])
@@ -530,6 +546,14 @@ class NextReleasesTest(unittest.TestCase):
     def test_release_as_at_or_below_the_base_is_stale(self):
         self.assertEqual(releases("1.0.0", "1.0.0", "1.0.0"), [(1, 0, 1), (1, 1, 0)])
 
+    def test_a_pending_minor_bump_leaves_only_the_next_minor(self):
+        self.assertEqual(releases("0.49.0", "0.49.0", minor_at_least=True), [(0, 50, 0)])
+        self.assertEqual(releases("1.2.3", "1.2.3", minor_at_least=True), [(1, 3, 0)])
+
+    def test_a_release_pr_or_a_pin_still_decides(self):
+        self.assertEqual(releases("0.49.0", "0.50.0", minor_at_least=True), [(0, 50, 0)])
+        self.assertEqual(releases("0.49.0", "0.49.0", "1.0.0", True), [(1, 0, 0)])
+
     def test_reads_release_as_from_the_config(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "release-please-config.json")
@@ -542,6 +566,106 @@ class NextReleasesTest(unittest.TestCase):
                     json.dump(config, fh)
                 self.assertEqual(cc.release_as_of(path), want, config)
             self.assertIsNone(cc.release_as_of(os.path.join(d, "missing.json")))
+
+
+class MinorBumpPendingTest(unittest.TestCase):
+    """Which commits on the base make the next release at least a minor,
+    matching release-please's DefaultVersioningStrategy."""
+
+    CONFIG = {"bump-minor-pre-major": True}
+
+    def pending(self, messages, version="0.49.0", config=None):
+        return cc.minor_bump_pending(messages, cc.parse_version(version),
+                                     self.CONFIG if config is None else config)
+
+    def test_fixes_and_chores_leave_a_patch_possible(self):
+        self.assertIsNone(self.pending([
+            "fix(query): apply a window (#917)",
+            "chore(deps): bump golang.org/x/net",
+            "docs(stability): regenerate manifest",
+            "Merge branch 'main' into feature",
+        ]))
+        self.assertIsNone(self.pending([]))
+
+    def test_a_feat_bumps_the_minor(self):
+        msg = "feat(get): page lists with --page-key"
+        self.assertEqual(self.pending(["fix: a", msg, "feat: b"]), msg)
+        self.assertEqual(self.pending(["feat: b"], "1.2.3"), "feat: b")
+
+    def test_a_feat_is_a_patch_under_bump_patch_for_minor_pre_major(self):
+        config = {"bump-minor-pre-major": True, "bump-patch-for-minor-pre-major": True}
+        self.assertIsNone(self.pending(["feat: b"], config=config))
+        self.assertEqual(self.pending(["feat: b"], "1.0.0", config), "feat: b")
+
+    def test_a_breaking_change_bumps_the_minor_before_1_0(self):
+        for msg in ("fix(cloud)!: remove --name",
+                    "feat!: one identifier rule",
+                    "refactor: x\n\nBREAKING CHANGE: y",
+                    "fix: x\n\nBREAKING-CHANGE: y"):
+            self.assertEqual(self.pending([msg]), msg)
+
+    def test_a_breaking_change_is_not_guessed_as_a_minor_otherwise(self):
+        # From 1.0 on, or pre-1.0 without bump-minor-pre-major, it is a major.
+        self.assertIsNone(self.pending(["fix!: x"], "1.2.3"))
+        self.assertIsNone(self.pending(["feat!: x"], "1.2.3"))
+        self.assertIsNone(self.pending(["fix!: x"], config={}))
+
+    def test_reads_the_root_package_options(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "release-please-config.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump({"bump-minor-pre-major": True,
+                           "packages": {".": {"bump-patch-for-minor-pre-major": True}}}, fh)
+            self.assertEqual(cc.release_please_options(path),
+                             {"bump-minor-pre-major": True, "bump-patch-for-minor-pre-major": True})
+            self.assertEqual(cc.release_please_options(os.path.join(d, "missing.json")), {})
+
+
+class CommitsSinceReleaseTest(unittest.TestCase):
+    """The base's commits after the last change to pkg/version's Version line."""
+
+    def git(self, *args):
+        subprocess.run(["git", *args], cwd=self.dir, check=True, capture_output=True,
+                       env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"})
+
+    def commit(self, message, version=None, other=None):
+        if version is not None:
+            path = os.path.join(self.dir, cc.VERSION_FILE)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write('package version\n\nvar Version = "%s"\n' % version)
+        if other is not None:
+            with open(os.path.join(self.dir, "other.txt"), "w", encoding="utf-8") as fh:
+                fh.write(other)
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", message)
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = self._tmp.name
+        self.git("init", "-q", "-b", "main")
+        self._cwd = os.getcwd()
+        os.chdir(self.dir)
+
+    def tearDown(self):
+        os.chdir(self._cwd)
+        self._tmp.cleanup()
+
+    def test_lists_the_commits_after_the_release(self):
+        self.commit("feat: before the release", version="0.48.0")
+        self.commit("chore(main): release 0.49.0", version="0.49.0")
+        self.commit("fix: one\n\nbody", other="1")
+        self.commit("feat: two", other="2")
+        self.assertEqual(cc.commits_since_release("main"), ["feat: two", "fix: one\n\nbody"])
+
+    def test_nothing_since_the_release(self):
+        self.commit("chore(main): release 0.49.0", version="0.49.0")
+        self.assertEqual(cc.commits_since_release("main"), [])
+
+    def test_an_unknown_ref_lists_nothing(self):
+        self.commit("chore(main): release 0.49.0", version="0.49.0")
+        self.assertEqual(cc.commits_since_release("no-such-ref"), [])
 
 
 class ParseVersionTest(unittest.TestCase):

@@ -59,6 +59,14 @@ since-version may then name the next patch or the next minor, and a removal is
 judged by the earliest, the next patch: a removal scheduled for 0.48.0 lands
 once 0.48.0 has shipped, or on a branch that pins it.
 
+The next patch drops out once the base itself rules it out: release-please
+never cuts a patch over a `feat` commit (unless bump-patch-for-minor-pre-major
+says so before 1.0) or, pre-1.0 under bump-minor-pre-major, over a breaking
+one. So the commits the base carries since its last release -- the last change
+to pkg/version's Version line -- are read, and with such a commit among them
+the next minor is the only upcoming release. Only the base's commits count: a
+pull request's own commits are not what gets merged, its squashed title is.
+
 Finally it refuses stable surface that nobody chose. A flag with no tier of its
 own inherits its command's, so a flag added to an already-stable command is
 stable on its first day unless someone says otherwise. The manifest tags each
@@ -249,30 +257,92 @@ def show(v):
     return "%d.%d.%d" % v
 
 
-def next_releases(base_version, head_version, release_as=None):
+def next_releases(base_version, head_version, release_as=None, minor_at_least=False):
     """The releases this change can ship in, earliest first.
 
-    One when it is decided: the head's pkg/version on release-please's PR, or a
-    `release-as` above the base. Otherwise the next patch or the next minor
-    after the base, whichever release-please picks from the commit types.
+    One when it is decided: the head's pkg/version on release-please's PR, a
+    `release-as` above the base, or the next minor when the base already
+    carries a commit that rules out a patch (`minor_at_least`, see
+    minor_bump_pending). Otherwise the next patch or the next minor after the
+    base, whichever release-please picks from the commit types.
     """
     if head_version > base_version:
         return [head_version]
     if release_as is not None and release_as > base_version:
         return [release_as]
     v = base_version
+    if minor_at_least:
+        return [(v[0], v[1] + 1, 0)]
     return [(v[0], v[1], v[2] + 1), (v[0], v[1] + 1, 0)]
+
+
+CONVENTIONAL = re.compile(r"^(?P<type>[A-Za-z]+)(?:\([^)]*\))?(?P<bang>!)?: ")
+BREAKING_FOOTER = re.compile(r"^BREAKING[ -]CHANGE: ", re.M)
+
+
+def minor_bump_pending(messages, base_version, config):
+    """The first of these commit messages that makes release-please's next
+    release at least a minor, or None.
+
+    `feat` bumps the minor, except before 1.0 under
+    bump-patch-for-minor-pre-major. A breaking change (`!` or a BREAKING CHANGE
+    footer) does too before 1.0 under bump-minor-pre-major; without it, or from
+    1.0 on, it is a major, which is not guessed (see the module docstring).
+    """
+    pre_major = base_version[0] == 0
+    for message in messages:
+        m = CONVENTIONAL.match(message)
+        if not m:
+            continue
+        breaking = bool(m["bang"]) or bool(BREAKING_FOOTER.search(message))
+        if breaking:
+            if pre_major and config.get("bump-minor-pre-major"):
+                return message
+            continue
+        if m["type"] == "feat" and not (pre_major and config.get("bump-patch-for-minor-pre-major")):
+            return message
+    return None
+
+
+def commits_since_release(ref):
+    """Full messages of the commits on ref after its last release commit (the
+    last change to pkg/version's Version line), newest first. Empty when ref
+    is not a git ref or its history is not available (a shallow clone): the
+    check then keeps both candidates, never fewer.
+    """
+    release = subprocess.run(
+        ["git", "log", "-1", "-G", "^var Version = ", "--format=%H", ref, "--", VERSION_FILE],
+        capture_output=True, text=True, check=False,
+    )
+    if release.returncode != 0 or not release.stdout.strip():
+        return []
+    log = subprocess.run(
+        ["git", "log", "--format=%B%x00", "%s..%s" % (release.stdout.strip(), ref)],
+        capture_output=True, text=True, check=False,
+    )
+    if log.returncode != 0:
+        return []
+    return [m.strip() for m in log.stdout.split("\0") if m.strip()]
+
+
+def release_please_options(path):
+    """The release-please options that apply to the root package: the
+    top-level ones, overridden by its own entry. Empty when the file is
+    missing."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            config = json.load(fh)
+    except OSError:
+        return {}
+    options = {k: v for k, v in config.items() if k != "packages"}
+    options.update(config.get("packages", {}).get(".", {}))
+    return options
 
 
 def release_as_of(path):
     """The `release-as` release-please-config.json pins for the root package
     (or at the top level), parsed; None when it pins nothing."""
-    try:
-        with open(path, encoding="utf-8") as fh:
-            config = json.load(fh)
-    except OSError:
-        return None
-    pinned = config.get("packages", {}).get(".", {}).get("release-as") or config.get("release-as")
+    pinned = release_please_options(path).get("release-as")
     return parse_version(pinned) if pinned else None
 
 
@@ -424,8 +494,16 @@ def main():
         base_version = version_of(args.base)
     head_version = (parse_version(args.head_version) if args.head_version
                     else version_of(None))
-    releases = next_releases(base_version, head_version,
-                             release_as_of(args.release_please_config))
+    pending = None
+    if read_file(args.base) is None:
+        pending = minor_bump_pending(commits_since_release(args.base), base_version,
+                                     release_please_options(args.release_please_config))
+    release_as = release_as_of(args.release_please_config)
+    releases = next_releases(base_version, head_version, release_as,
+                             minor_at_least=pending is not None)
+    if pending is not None and releases != next_releases(base_version, head_version, release_as):
+        print("note: the next release is %s, not a patch: %s carries \"%s\" since %s"
+              % (show(releases[0]), args.base, pending.splitlines()[0], show(base_version)))
 
     removed, replaced, demoted = withdrawal_findings(base, head)
     premature = premature_removals(base, head, base_version, releases)
@@ -473,7 +551,8 @@ def main():
             "\nA deprecation is a promise of a date: the entry keeps working until the\n"
             "release it names, and at least one released version warns about it first.\n"
             "Keep the entry until then, or fix the schedule in the deprecation record.\n"
-            "Without a release-as pin the next release may be a patch, so a removal\n"
+            "Without a release-as pin, or a feat or breaking commit on the base since\n"
+            "its last release, the next release may be a patch, so a removal\n"
             "scheduled for X.Y.0 lands once X.Y.0 has shipped."
         )
     if misdated:
