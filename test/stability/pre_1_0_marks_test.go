@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/cmd"
+	"github.com/Dynatrace/dtctl/internal/cmd"
 )
 
 // pre10Demotion is one flag the pre-1.0 audit took off the stable contract, and
@@ -20,7 +20,7 @@ type pre10Demotion struct {
 // than trusted.
 //
 // stability.MarkFlag is a silent no-op when the named flag does not exist, so a
-// rename in cmd/ would drop a mark and quietly re-promise a flag that 1.0
+// rename in internal/cmd/ would drop a mark and quietly re-promise a flag that 1.0
 // removes. That failure is invisible in review and invisible at runtime, which
 // is exactly why this list is a test: the mark has to be provably in effect,
 // not merely written down.

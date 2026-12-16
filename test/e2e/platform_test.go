@@ -6,7 +6,7 @@ package e2e
 import (
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/platform"
+	"github.com/Dynatrace/dtctl/internal/resources/platform"
 	"github.com/Dynatrace/dtctl/test/integration"
 )
 

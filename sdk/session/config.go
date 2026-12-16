@@ -319,7 +319,7 @@ func (q QueryLimits) IsZero() bool {
 }
 
 // Validate rejects negative limits. Only a positive value is ever sent to the
-// server (see pkg/exec), so a negative one would be dropped silently — leaving
+// server (see internal/exec), so a negative one would be dropped silently — leaving
 // the caller believing a ceiling is in force when none is. For a cap whose
 // whole purpose is to hold without being re-checked per invocation, that
 // failure mode is worse than refusing to start.

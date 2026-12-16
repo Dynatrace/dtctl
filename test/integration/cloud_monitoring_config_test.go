@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/apply"
-	"github.com/Dynatrace/dtctl/pkg/resources/awsconnection"
-	"github.com/Dynatrace/dtctl/pkg/resources/awsmonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/apply"
+	"github.com/Dynatrace/dtctl/internal/resources/awsconnection"
+	"github.com/Dynatrace/dtctl/internal/resources/awsmonitoringconfig"
 )
 
 // knownFidelityGaps records, per cloud, the document paths that live
@@ -30,7 +30,7 @@ import (
 //     the entry. A fix therefore cannot leave a stale excuse behind.
 //
 // It is empty: every typed struct in a monitoring configuration's value tree
-// now keeps the members it does not model (pkg/util/unknownfields), and the
+// now keeps the members it does not model (internal/util/unknownfields), and the
 // booleans whose explicit false matters are pointers, so nothing the server
 // sends is lost on a round trip (#516, #608). tenantInstanceId in particular
 // has modificationPolicy NEVER and is nullable in all three schemas, so an

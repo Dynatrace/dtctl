@@ -51,8 +51,8 @@ All on a development environment, 2026-12-07.
 
 ## What dtctl does
 
-`decorateCitation` (`cmd/query_citation.go`) runs in the `Decorate` hook of
-`cmd/query.go`, next to the code that fills `context.window`.
+`decorateCitation` (`internal/cmd/query_citation.go`) runs in the `Decorate` hook of
+`internal/cmd/query.go`, next to the code that fills `context.window`.
 
 ### Without `--cite`: one line
 

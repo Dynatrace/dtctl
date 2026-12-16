@@ -14,7 +14,7 @@
 // is kept small so generated code can replace it without renaming anything a
 // caller uses.
 //
-// No file I/O, no display logic: that lives in pkg/resources/featuremanagement.
+// No file I/O, no display logic: that lives in the CLI.
 package featuremanagement
 
 import (

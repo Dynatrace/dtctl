@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/apply"
-	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/internal/apply"
+	"github.com/Dynatrace/dtctl/internal/client"
 )
 
 // TestApplyDashboard_VariousFormats tests applying dashboards in different formats

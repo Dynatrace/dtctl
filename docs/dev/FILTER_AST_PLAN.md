@@ -131,7 +131,7 @@ Plain DQL filter expressions never start with `{` (they start with a key name or
 
 ## Implementation Plan
 
-### Step 1: FilterField parser and renderer (`pkg/resources/segment/filterast.go`)
+### Step 1: FilterField parser and renderer (`internal/resources/segment/filterast.go`)
 
 New file with these public functions:
 
@@ -168,7 +168,7 @@ Explicitly **out of scope** for v1 (error with clear message):
 
 These can be added later if needed. The error message should say: `unsupported filter syntax "..."; provide the filter as a JSON AST string instead`.
 
-### Step 2: Unit tests (`pkg/resources/segment/filterast_test.go`)
+### Step 2: Unit tests (`internal/resources/segment/filterast_test.go`)
 
 Test cases:
 
@@ -203,7 +203,7 @@ Test cases:
 - `isFilterAST("status = \"ERROR\"")` → false
 - Already-AST passthrough in both directions
 
-### Step 3: Wire into segment handler (`pkg/resources/segment/segment.go`)
+### Step 3: Wire into segment handler (`internal/resources/segment/segment.go`)
 
 Add two helper functions:
 
@@ -224,11 +224,11 @@ func convertIncludesForDisplay(seg *FilterSegment)
 - `Create(data)` — before sending the request body
 - `Update(uid, version, data)` — before sending the request body
 
-This keeps conversion centralized in the handler. No changes needed in `cmd/` files, `pkg/apply/`, or any other callers — they continue to work with human-readable DQL strings.
+This keeps conversion centralized in the handler. No changes needed in `internal/cmd/` files, `internal/apply/`, or any other callers — they continue to work with human-readable DQL strings.
 
 ### Step 4: Update existing tests
 
-**`pkg/resources/segment/segment_test.go`**:
+**`internal/resources/segment/segment_test.go`**:
 - Update test fixtures to use DQL strings (human-readable) as input.
 - Update mock server handlers to **validate** that the request body contains JSON AST (not plain DQL) in the `filter` field. This ensures the conversion is actually happening.
 - Update response fixtures to return JSON AST (simulating real API behavior), and verify that the handler returns DQL strings to callers.
@@ -241,7 +241,7 @@ This keeps conversion centralized in the handler. No changes needed in `cmd/` fi
 
 ### Step 5: Update golden tests
 
-**`pkg/output/golden_test.go`**:
+**`internal/output/golden_test.go`**:
 - The `segmentFixtures()` function currently uses DQL strings in `Include.Filter`. These represent what the handler returns after AST→DQL conversion, so they should **stay as DQL strings**. No changes needed to the fixtures themselves.
 - If the golden test output changes (e.g., because `describe` output now shows converted DQL differently), regenerate with `make test-update-golden` and review diffs.
 
@@ -260,8 +260,8 @@ has been removed):
 ### Step 7: Run tests and validate
 
 ```bash
-go test ./pkg/resources/segment/ -v          # New + updated unit tests
-go test ./pkg/output/ -run TestGolden        # Golden tests
+go test ./internal/resources/segment/ -v          # New + updated unit tests
+go test ./internal/output/ -run TestGolden        # Golden tests
 make test                                     # Full suite
 ```
 
@@ -273,15 +273,15 @@ make test                                     # Full suite
 
 | File | Purpose |
 |------|---------|
-| `pkg/resources/segment/filterast.go` | DQL ↔ AST parser and renderer |
-| `pkg/resources/segment/filterast_test.go` | Comprehensive unit tests |
+| `internal/resources/segment/filterast.go` | DQL ↔ AST parser and renderer |
+| `internal/resources/segment/filterast_test.go` | Comprehensive unit tests |
 
 ### Modified Files
 
 | File | Change |
 |------|--------|
-| `pkg/resources/segment/segment.go` | Add `convertIncludesForAPI`, `convertIncludesForDisplay`; call from Get/List/Create/Update |
-| `pkg/resources/segment/segment_test.go` | Update mock servers to validate AST in requests and return AST in responses |
+| `internal/resources/segment/segment.go` | Add `convertIncludesForAPI`, `convertIncludesForDisplay`; call from Get/List/Create/Update |
+| `internal/resources/segment/segment_test.go` | Update mock servers to validate AST in requests and return AST in responses |
 | `test/integration/fixtures.go` | Fix `==` → `=` in three segment fixtures |
 | `docs/dev/SEGMENTS_DESIGN.md` | Add filter format conversion section |
 | `docs/site/_docs/segments.md` (now `docs/resources/filter-segments.md`) | Add note about auto-conversion |
@@ -290,11 +290,11 @@ make test                                     # Full suite
 
 | File | Why |
 |------|-----|
-| `cmd/create_segments.go` | Handler does conversion — callers don't need changes |
-| `cmd/edit_segments.go` | Same — handler converts on Get (display) and Update (send) |
-| `cmd/describe_segments.go` | Same — handler converts on Get |
-| `pkg/apply/apply_segment.go` | Same — handler converts on Create and Update |
-| `pkg/output/golden_test.go` | Fixtures already use DQL strings (correct after conversion) |
+| `internal/cmd/create_segments.go` | Handler does conversion — callers don't need changes |
+| `internal/cmd/edit_segments.go` | Same — handler converts on Get (display) and Update (send) |
+| `internal/cmd/describe_segments.go` | Same — handler converts on Get |
+| `internal/apply/apply_segment.go` | Same — handler converts on Create and Update |
+| `internal/output/golden_test.go` | Fixtures already use DQL strings (correct after conversion) |
 
 ---
 

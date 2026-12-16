@@ -26,7 +26,7 @@ captured by the command's `RunE`.
 
 The CLI's tree is still the one `init()` wires, built from those constructors
 (`var getBucketsCmd = newGetBucketsCmd()`, attached to its parent in `init()`).
-`newCommandTree` (`cmd/root_factory.go`) builds a second, complete, freshly
+`newCommandTree` (`internal/cmd/root_factory.go`) builds a second, complete, freshly
 allocated tree from the same constructors, so nothing one tree's flags parse is
 visible to another.
 
@@ -47,7 +47,7 @@ commands, flags, required marks, hooks and stability tiers. Wiring added to an
 
 ## Invocation state on the context
 
-An `invocation` (`cmd/invocation.go`) carries one run's streams, environment
+An `invocation` (`internal/cmd/invocation.go`) carries one run's streams, environment
 overlay, filesystem, session, blocked commands, capabilities, root flag values
 and tracing context. `Run` attaches it to the context it threads into the
 command tree, cobra hands that context to every command, and a command reaches
@@ -91,8 +91,8 @@ calls runs on until its next call.
 
 1. **No package-level mutable state** on a request path, including wiring done in
    `init()`. Guard: `TestNewCommandTreeMatchesSingleton`.
-2. **No writes to the process streams.** In `cmd/` write to `currentStdout(ctx)` /
-   `currentStderr(ctx)` or the command's own writers; a `pkg/` type takes its
+2. **No writes to the process streams.** In `internal/cmd/` write to `currentStdout(ctx)` /
+   `currentStderr(ctx)` or the command's own writers; an `internal/` type takes its
    writers from its caller. Guards: `TestNoProcessStreamWritesOnRequestPaths`,
    `TestRequestPathsInjectTheirStreams`.
 3. **A command reads the tree it runs from**, not the singleton, and takes its
@@ -104,10 +104,10 @@ calls runs on until its next call.
 
 1. Write `newXCmd()`: flags bound to locals, stability tier and hooks inside.
 2. Keep `var xCmd = newXCmd()` and attach it to its parent in `init()`.
-3. Add it to `newCommandTree` in `cmd/root_factory.go`.
+3. Add it to `newCommandTree` in `internal/cmd/root_factory.go`.
 4. In the body, start from `cmdContext(cmd)`; print through `currentStdout(ctx)`
    and `currentStderr(ctx)`; build printers, executors and appliers with the
-   helpers in `cmd/invocation.go`.
+   helpers in `internal/cmd/invocation.go`.
 
 `TestNewCommandTreeMatchesSingleton` fails if steps 2 and 3 disagree.
 
@@ -207,10 +207,10 @@ mock environment, with `get workflows`:
 1. **The tree is wired twice.** The CLI's tree is attached in `init()` and the
    fresh tree in `newCommandTree`. `TestNewCommandTreeMatchesSingleton` holds them
    together, but one factory both use would remove the duplication.
-2. **Colour resolution is process-wide.** `pkg/output` decides colour once per
+2. **Colour resolution is process-wide.** `internal/output` decides colour once per
    process from the host's `NO_COLOR`, `FORCE_COLOR` and terminal, none of which
    a concurrent invocation prints to, and the session's scrub of those variables
-   lives in the invocation's overlay, which `pkg/output` does not read. A
+   lives in the invocation's overlay, which `internal/output` does not read. A
    concurrent `Run` therefore pins colour off for the process
    (`output.PinColorOff`); a serialized run resets the cache for itself. Agent
    mode is plain regardless.
