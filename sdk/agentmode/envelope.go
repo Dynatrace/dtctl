@@ -25,6 +25,9 @@ type ResponseContext struct {
 	Warnings    []string          `json:"warnings,omitempty"`
 	Duration    string            `json:"duration,omitempty"`
 	Links       map[string]string `json:"links,omitempty"`
+	// Truncated is true when the result is not the complete answer because
+	// the CLI bounded it (rows dropped or values clipped to fit a budget).
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // ErrorDetail is a structured error for machine consumption.
