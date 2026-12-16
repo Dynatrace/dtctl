@@ -37,7 +37,7 @@
 // slot, and it applies the same surface and validation as Execute, so a command
 // line Execute would refuse is a *UsageError carrying Execute's error. A host
 // uses it as a preflight, to know which files to attach before it runs a
-// command. Parse is experimental until a second host uses it.
+// command.
 //
 //	p, err := engine.Parse(ctx, engine.ParseRequest{Command: `apply -f workflow.yaml --write-id`})
 //	// p.InputFiles and p.OutputFiles are ["workflow.yaml"];
