@@ -19,7 +19,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/output"
 	"github.com/Dynatrace/dtctl/pkg/version"
 	"github.com/Dynatrace/dtctl/pkg/vfs"
-	"github.com/Dynatrace/dtctl/sdk/api/livedebugger"
+	"github.com/Dynatrace/dtctl/sdk/api/livedebugger/snapshot"
 	sdkquery "github.com/Dynatrace/dtctl/sdk/api/query"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
@@ -1089,7 +1089,7 @@ func (e *DQLExecutor) printRecords(query string, result *DQLQueryResponse, recor
 	// Apply snapshot decoding if requested
 	if opts.Decode != DecodeNone && len(records) > 0 {
 		simplify := opts.Decode == DecodeSimplified
-		records = livedebugger.DecodeSnapshotRecords(records, simplify)
+		records = snapshot.DecodeRecords(records, simplify)
 
 		switch effectiveFormat {
 		case "", "table", "wide", "csv":
