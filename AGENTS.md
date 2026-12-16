@@ -284,8 +284,10 @@ release fails on release-please's own version-bump PR rather than after the tag
 exists. A new deprecation's `deprecated X.Y.Z` is held to the same rules, so it
 cannot backdate its window. The upcoming release is exact on the release PR
 (the head's `pkg/version`) or when `release-please-config.json` pins
-`release-as`; otherwise it is the next patch or minor, and a removal is judged
-by the earlier — it lands once its scheduled release has shipped. (The first
+`release-as`, and it is the next minor once the base carries a `feat` (or,
+pre-1.0, a breaking) commit since its last release, because release-please
+cuts no patch over one. Otherwise it is the next patch or minor, and a removal
+is judged by the earlier — it lands once its scheduled release has shipped. (The first
 version of the test only allowed this release or the next one, and so broke main on the first
 commit after every release.)
 
