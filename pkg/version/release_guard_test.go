@@ -1,6 +1,7 @@
 package version
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -25,8 +26,8 @@ var (
 		`(?m)^\s*github\.com/Dynatrace/dtctl/sdk\s+(\S+)\s*//\s*x-release-please-version\s*$`)
 	sdkReplaceRe = regexp.MustCompile(
 		`(?m)^replace\s+github\.com/Dynatrace/dtctl/sdk\s+=>\s+\./sdk\s*$`)
-	versionVarRe = regexp.MustCompile(
-		`(?m)^var Version = "([^"]+)"\s*//\s*x-release-please-version\s*$`)
+	sdkVersionConstRe = regexp.MustCompile(
+		`(?m)^const Version = "([^"]+)"\s*//\s*x-release-please-version\s*$`)
 	// vX.Y.Z with an optional semver prerelease of dot-separated alphanumeric
 	// identifiers, so release candidates (v0.36.0-rc.1) are accepted — release-please
 	// writes those into go.mod verbatim, and sdk/vX.Y.Z-rc.N is a valid module tag.
@@ -60,15 +61,23 @@ func TestSDKRequireIsResolvable(t *testing.T) {
 			"downstream, but without it local builds and CI would compile against the last released "+
 			"sdk tag instead of the in-tree sdk/ sources.")
 
-	// The release workflow mirrors every release tag vX.Y.Z into sdk/vX.Y.Z at
-	// the same commit (.github/workflows/release.yml, job tag-sdk), so the two
-	// versions are equal by construction. Checking it here means a hand-edit of
-	// either file fails the build rather than the next `go get`.
-	vm := versionVarRe.FindStringSubmatch(readRepoFile(t, filepath.Join("pkg", "version", "version.go")))
-	require.NotNil(t, vm, "version.go must declare the annotated Version variable")
-	require.Equal(t, "v"+vm[1], m[1],
-		"the sdk require must match the CLI version: the release workflow tags sdk/vX.Y.Z at the "+
-			"same commit as vX.Y.Z, so any other value names a tag that does not exist")
+	// The sdk has its own version line: release-please releases it as the "sdk"
+	// package, rewriting this require and sdk.Version, and the release workflow
+	// tags sdk/vX.Y.Z at the release commit (.github/workflows/release.yml, job
+	// tag-sdk). Checking the three against each other here means a hand-edit of
+	// one of them fails the build rather than the next `go get`.
+	var manifest map[string]string
+	require.NoError(t, json.Unmarshal([]byte(readRepoFile(t, ".release-please-manifest.json")), &manifest))
+	require.Contains(t, manifest, "sdk", ".release-please-manifest.json must carry the sdk package's version")
+	require.Equal(t, "v"+manifest["sdk"], m[1],
+		"the sdk require must match the sdk version in .release-please-manifest.json: that is the "+
+			"version the release workflow tags as sdk/vX.Y.Z, so any other value names a tag that "+
+			"does not exist")
+
+	vm := sdkVersionConstRe.FindStringSubmatch(readRepoFile(t, filepath.Join("sdk", "version.go")))
+	require.NotNil(t, vm, "sdk/version.go must declare the annotated Version constant")
+	require.Equal(t, manifest["sdk"], vm[1],
+		"sdk.Version must match the sdk version in .release-please-manifest.json")
 }
 
 // readRepoFile reads a path relative to the repository root.

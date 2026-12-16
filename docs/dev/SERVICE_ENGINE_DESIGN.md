@@ -508,18 +508,21 @@ with `invalid version: unknown revision 000000000000`.
 
 Three pieces keep it honest, and all three are load-bearing:
 
-- The require carries `// x-release-please-version`, so release-please rewrites it
-  on every release — the same generic-updater mechanism as
-  `pkg/version/version.go`. The sdk require and the CLI version are therefore
-  equal by construction.
-- The `tag-sdk` job in `.github/workflows/release.yml` mirrors each release tag
-  `vX.Y.Z` into `sdk/vX.Y.Z` at the same commit, which is the tag that require
-  now names. `verify-consumable` then does the real thing from a scratch module
+- The sdk has its own version line (it stays at v0). release-please releases it
+  as a second package in the same release PR, and the require carries
+  `// x-release-please-version` for that package, so the release PR rewrites it to
+  the new sdk version — the same generic-updater mechanism as
+  `pkg/version/version.go`.
+- The `tag-sdk` job in `.github/workflows/release.yml` tags `sdk/vX.Y.Z` at the
+  release commit when the release raised the sdk version, which is the tag that
+  require then names; a release that left `sdk/` alone keeps naming the previous
+  tag. The release-please job refuses a release PR that changes `sdk/` without
+  releasing it. `verify-consumable` then does the real thing from a scratch module
   outside the repo — `go get` the freshly tagged root module and build a program
   that imports `pkg/engine`.
 - `TestSDKRequireIsResolvable` (`pkg/version/`) rejects a pseudo-version, a
-  missing annotation, a missing replace, and drift between the require and
-  `version.Version`.
+  missing annotation, a missing replace, and drift between the require, the sdk
+  version in `.release-please-manifest.json` and `sdk.Version`.
 
 Consequence for development: **only release tags are importable — `main` is not,
 and there are two different windows in which it is broken.** In-repo both are
@@ -533,8 +536,8 @@ invisible, because the replace wins.
   names the *upcoming* sdk tag, which does not exist yet. A caller pinning off
   `main` there fails outright, the same `unknown revision` as the original bug.
 
-Callers pin releases; the release is the one commit where both modules are cut and
-both tags exist.
+Callers pin releases: at a release commit the require names an sdk tag whose
+`sdk/` is the release's own.
 
 ## Maturity
 

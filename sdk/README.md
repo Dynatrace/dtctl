@@ -10,16 +10,19 @@ go get github.com/Dynatrace/dtctl/sdk@latest
 
 ## Versioning
 
-The SDK is tagged `sdk/vX.Y.Z` **in lockstep with the dtctl CLI release** it was
-cut from: dtctl `vX.Y.Z` and `sdk/vX.Y.Z` are the same commit. The two modules
-ship from one repository and are compiled against each other in CI, so aligning
-the numbers is what lets the CLI module declare a resolvable dependency on the
-SDK — and lets you pair a CLI version with the SDK that matches it.
+The SDK is part of dtctl and ships from this repository, with its own version
+line, tagged `sdk/vX.Y.Z`. It stays at v0, outside the Go compatibility promise
+that dtctl's `pkg/engine` makes from 1.0. What you can rely on:
 
-Two consequences: a new SDK tag appears on every CLI release, including ones that
-change nothing under `sdk/` (check [CHANGELOG.md](CHANGELOG.md) for what actually
-moved), and the version jumped from `sdk/v0.2.0` straight to the CLI's line when
-this alignment was introduced.
+- It is maintained together with dtctl.
+- Breaking changes bump the minor version and are announced in
+  [CHANGELOG.md](CHANGELOG.md).
+- There is no compatibility promise while it is 0.x.
+
+A dtctl release that changes anything under `sdk/` also releases the SDK, and
+`sdk/vX.Y.Z` is tagged at the same commit as dtctl's `vX.Y.Z`. A release that
+changes nothing here creates no SDK tag. The CLI module's `go.mod` at each dtctl
+tag names the SDK version that release was built with.
 
 ## What's in the SDK
 
@@ -84,5 +87,5 @@ Thin, typed Go clients for Dynatrace REST APIs. Each package covers one API surf
 
 ## Versioning
 
-- `sdk/v0.x.y` -- no stability promise during v0.
-- `sdk/v1.0.0` -- once at least two consumer CLIs have adopted the module.
+See [Versioning](#versioning) at the top: `sdk/v0.x.y`, with breaking changes in
+minor releases and no compatibility promise during v0.
