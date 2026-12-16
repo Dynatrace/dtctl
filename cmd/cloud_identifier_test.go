@@ -10,12 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
+	"github.com/google/shlex"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Dynatrace/dtctl/pkg/client"
 	"github.com/Dynatrace/dtctl/pkg/resources/gcpconnection"
-	"github.com/Dynatrace/dtctl/pkg/stability"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
@@ -224,7 +223,8 @@ func TestDescribeCloudConnectionAcceptsName(t *testing.T) {
 }
 
 // TestCloudNameSelectorRemoved: on the commands where --name only selected the
-// object, it is gone and the error names the positional form instead (#848).
+// object, it is gone and the error names the positional form instead (#848;
+// on the stable monitoring commands after their deprecation, #869).
 func TestCloudNameSelectorRemoved(t *testing.T) {
 	cases := [][]string{
 		{"update", "aws", "connection", "--name", "c", "--role-arn", "arn:aws:iam::123456789012:role/r"},
@@ -232,9 +232,19 @@ func TestCloudNameSelectorRemoved(t *testing.T) {
 		{"update", "gcp", "connection", "--name", "c", "--service-account-id", "a@example.invalid"},
 		{"update", "azure", "monitoring", "--name", "c", "--locations", "eastus"},
 		{"update", "gcp", "monitoring", "--name", "c", "--locations", "all"},
+		{"update", "aws", "monitoring", "--name", "c", "--regions", "us-east-1"},
+		{"enable", "aws", "monitoring", "--name", "c"},
+		{"enable", "azure", "monitoring", "--name", "c"},
+		{"enable", "gcp", "monitoring", "--name", "c"},
+		{"disable", "aws", "monitoring", "--name", "c"},
+		{"disable", "azure", "monitoring", "--name", "c"},
+		{"disable", "gcp", "monitoring", "--name", "c"},
+		{"edit", "aws", "monitoring", "--name", "c"},
+		{"edit", "azure", "monitoring", "--name", "c"},
+		{"edit", "gcp", "monitoring", "--name", "c"},
 	}
 	for _, args := range cases {
-		t.Run(args[1]+" "+args[2], func(t *testing.T) {
+		t.Run(strings.Join(args[:3], " "), func(t *testing.T) {
 			isolatedConfig(t, "contexts: []\n")
 			var stderr bytes.Buffer
 			code := Run(append(args, "--no-agent"), RunOptions{Stderr: &stderr})
@@ -245,26 +255,44 @@ func TestCloudNameSelectorRemoved(t *testing.T) {
 	}
 }
 
-// TestCloudNameSelectorDeprecatedOnStableCommands: where the command is
-// stable, --name keeps working through a deprecation cycle instead (#848).
-func TestCloudNameSelectorDeprecatedOnStableCommands(t *testing.T) {
-	for path, cmd := range map[string]*cobra.Command{
-		"update aws monitoring":    updateAWSMonitoringConfigCmd,
-		"enable aws monitoring":    enableAWSMonitoringCmd,
-		"enable azure monitoring":  enableAzureMonitoringCmd,
-		"enable gcp monitoring":    enableGCPMonitoringCmd,
-		"disable aws monitoring":   disableAWSMonitoringCmd,
-		"disable azure monitoring": disableAzureMonitoringCmd,
-		"disable gcp monitoring":   disableGCPMonitoringCmd,
-		"edit aws monitoring":      editAWSMonitoringCmd,
-		"edit azure monitoring":    editAzureMonitoringCmd,
-		"edit gcp monitoring":      editGCPMonitoringCmd,
+// TestEnableMonitoringHintRuns: create <cloud> monitoring tells the caller how
+// to enable the config it just created. That line has to stay a command a
+// shell hands to dtctl intact, whatever the ID: it once named --name after
+// enable had stopped taking it (#869).
+func TestEnableMonitoringHintRuns(t *testing.T) {
+	for _, id := range []string{
+		"vu9U3hXa3q0AAAABABhidWlsdGluOmNsb3VkLmF3cy5tb25pdG9yaW5n",
+		"-starts_with-a-dash",
+		"it's $(not) a `word`",
 	} {
-		f := cmd.Flags().Lookup("name")
-		require.NotNil(t, f, path)
-		require.Equal(t, "since 0.48.0, removal planned in 0.50.0; use positional <id-or-name> instead", f.Deprecated, path)
-		d, ok := stability.FlagDeprecationOf(f)
-		require.True(t, ok, path)
-		require.Equal(t, monitoringNameSelectorDeprecation, d, path)
+		for _, cloud := range []string{"aws", "azure", "gcp"} {
+			t.Run(cloud+" "+id, func(t *testing.T) {
+				hint := enableMonitoringHint(cloud, id)
+				line, ok := strings.CutPrefix(hint, "To enable it, run: ")
+				require.True(t, ok, hint)
+				words, err := shlex.Split(line)
+				require.NoError(t, err, hint)
+				require.Equal(t, []string{"dtctl", "enable", cloud, "monitoring"}, words[:4], hint)
+				require.Equal(t, id, words[len(words)-1], hint)
+
+				// Flags go before the argument: after "--" they would be arguments too.
+				argv := append(append(words[1:4:4], "--dry-run", "--no-agent"), words[4:]...)
+				newMockEnvironmentAt(t, "readonly")
+				code, _, errOut := runDryRun(t, nil, argv...)
+				require.Zero(t, code, errOut)
+				require.Contains(t, errOut, fmt.Sprintf("monitoring config %q", id))
+			})
+		}
+	}
+}
+
+func TestShellQuote(t *testing.T) {
+	for in, want := range map[string]string{
+		"abc-DEF_1.2": "abc-DEF_1.2",
+		"a b":         "'a b'",
+		"it's":        `'it'\''s'`,
+		"":            "''",
+	} {
+		require.Equal(t, want, shellQuote(in), in)
 	}
 }

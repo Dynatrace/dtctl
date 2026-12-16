@@ -8,7 +8,6 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/resources/awsconnection"
 	"github.com/Dynatrace/dtctl/pkg/resources/azureconnection"
 	"github.com/Dynatrace/dtctl/pkg/resources/gcpconnection"
-	"github.com/Dynatrace/dtctl/pkg/stability"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
@@ -72,15 +71,27 @@ func resolveCloudObjectByIDOrName[T any](kind, schema, identifier string,
 	return nil, errors.New(b.String())
 }
 
-// monitoringNameSelectorDeprecation is the deprecation record of --name on the
-// stable monitoring commands that still accept it as a selector (update aws
-// monitoring; enable, disable and edit <cloud> monitoring). The positional
-// argument already takes an ID or a name, so --name only duplicates it; on the
-// experimental commands it is removed outright (#848).
-var monitoringNameSelectorDeprecation = stability.Deprecation{
-	Since:       "0.48.0",
-	RemoveIn:    "0.50.0",
-	Replacement: "positional <id-or-name>",
+// enableMonitoringHint is the next step create <cloud> monitoring prints: the
+// config is created disabled. It names the config by the ID just returned,
+// which, unlike a name, no other config can share, and prints it as one shell
+// word, after "--" when it starts with a dash so enable cannot read it as a flag.
+func enableMonitoringHint(cloud, id string) string {
+	arg := shellQuote(id)
+	if strings.HasPrefix(id, "-") {
+		arg = "-- " + arg
+	}
+	return fmt.Sprintf("To enable it, run: dtctl enable %s monitoring %s", cloud, arg)
+}
+
+// shellQuote returns s as a single POSIX shell word: bare when no shell treats
+// any of its characters specially, single-quoted otherwise.
+func shellQuote(s string) string {
+	if s != "" && strings.IndexFunc(s, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("_-./:@%+=,", r))
+	}) < 0 {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // unsafeIDSpelling reports an identifier that cannot be sent as a request path

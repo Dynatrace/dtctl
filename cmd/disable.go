@@ -23,13 +23,13 @@ Available resources:
   azure monitoring        Disable Azure monitoring configuration
   gcp monitoring          Disable GCP monitoring configuration (Preview)`,
 		Example: `  # Disable an AWS monitoring configuration by name
-  dtctl disable aws monitoring --name "my-aws-monitoring"
+  dtctl disable aws monitoring "my-aws-monitoring"
 
   # Disable a GCP monitoring configuration by ID
   dtctl disable gcp monitoring <id>
 
   # Disable an Azure monitoring configuration
-  dtctl disable azure monitoring --name "my-azure-monitoring"`,
+  dtctl disable azure monitoring "my-azure-monitoring"`,
 		RunE: requireSubcommand,
 	}
 	stability.MarkStable(c)
