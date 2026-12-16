@@ -175,6 +175,7 @@ _read-only | access: read_
 
 | Resource | Required scopes |
 | --- | --- |
+| action | `app-engine:apps:run` |
 | analyzer | `davis:analyzers:read` |
 | anomaly-detector | `settings:objects:read` |
 | api | _(none declared)_ |
@@ -335,6 +336,7 @@ _read-only | access: read_
 
 | Resource | Required scopes |
 | --- | --- |
+| actions | `app-engine:apps:run` |
 | analyzers | `davis:analyzers:read` |
 | anomaly-detectors | `settings:objects:read` |
 | apis | _(none declared)_ |

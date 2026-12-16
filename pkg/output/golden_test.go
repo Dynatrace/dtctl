@@ -3614,7 +3614,7 @@ func actionWithExtraFixture() appengine.AppAction {
 		Extra: map[string]json.RawMessage{
 			"widget":               json.RawMessage(`"/actions/create-thing"`),
 			"expressionValidation": json.RawMessage(`{"owner":{"pattern":"^[A-Za-z0-9-]+$"}}`),
-			"docs":                 json.RawMessage(`{"inputSchema":{"type":"object","required":["owner"]}}`),
+			"tool":                 json.RawMessage(`{"inputSchema":{"type":"object","required":["owner"]}}`),
 		},
 	}
 }
