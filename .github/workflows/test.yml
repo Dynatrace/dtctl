@@ -57,7 +57,7 @@ jobs:
       - name: Run tests
         shell: bash
         run: |
-          pkgs=$(go list ./... | grep -v ./pkg/proto/livedebugger)
+          pkgs=$(go list ./...)
           if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
             go test -race -coverprofile=coverage.txt -covermode=atomic $pkgs
           else
