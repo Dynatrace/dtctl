@@ -78,9 +78,10 @@ require (
 
 // Local development builds against the in-tree sdk/. This directive is ignored
 // when this module is consumed as a dependency, so the require above must name a
-// real published sdk/vX.Y.Z tag — release-please keeps it equal to the CLI
-// version via the annotation on that require line, and the release workflow tags
-// sdk/vX.Y.Z at the same commit. TestSDKRequireIsResolvable guards this.
+// real published sdk/vX.Y.Z tag. The sdk has its own version line: release-please
+// releases it as a second package and rewrites that require through its
+// annotation, and the release workflow tags sdk/vX.Y.Z at the release commit.
+// TestSDKRequireIsResolvable guards this.
 //
 // Keep version numbers out of this comment block. go.mod is a release-please
 // generic extra-file, and the updater rewrites the first semver token on any line

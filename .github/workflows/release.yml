@@ -30,11 +30,21 @@ name: Release
 # in this same workflow rather than in a separate tag-triggered one.
 #
 # sdk/ is a second Go module in this repo, and Go resolves it by the tag
-# `sdk/vX.Y.Z`. release-please only manages the root package, so the tag-sdk job
-# below mirrors each release tag into the sdk namespace at the same commit. That
-# is what makes the root module's `require github.com/Dynatrace/dtctl/sdk`
-# resolvable for anyone importing e.g. pkg/engine — the local `replace` in go.mod
-# is ignored downstream. verify-consumable then proves it from outside the repo.
+# `sdk/vX.Y.Z`. It has its own version line, which stays at v0: release-please
+# manages it as a second package ("sdk" in release-please-config.json) in the same
+# release PR, which bumps .release-please-manifest.json, sdk.Version and the root
+# go.mod's `require github.com/Dynatrace/dtctl/sdk` together. The sdk package skips
+# its own GitHub Release, so a dtctl release stays the repository's latest release;
+# instead the tag-sdk job below tags sdk/vX.Y.Z at the release commit when the
+# release raised the sdk version. That is what makes the require resolvable for
+# anyone importing pkg/engine — the local `replace` in go.mod is ignored
+# downstream. verify-consumable then proves it from outside the repo.
+#
+# The sdk is released when a conventional commit touched sdk/ since its last
+# release (every commit type counts, see changelog-sections). A change that
+# reaches sdk/ without one would leave the require naming a tag that lacks it, so
+# the release-please job fails on a release PR that changes sdk/ but keeps the
+# sdk version.
 #
 # RECOVERY: tag-sdk only runs on the dispatch that creates the release, because
 # that is the only run where release_created is true. If it fails then (transient
@@ -61,8 +71,9 @@ on:
       retag_sdk:
         description: >-
           Recovery only: release tag (e.g. v0.38.0) whose sdk/ tag is missing because
-          the Tag SDK Module job failed after the release was created. Leave empty for
-          a normal release.
+          the Tag SDK Module job failed after the release was created. The sdk version
+          is read from that tag's .release-please-manifest.json. Leave empty for a
+          normal release.
         required: false
         type: string
         default: ''
@@ -106,6 +117,36 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
+      # A release PR opened with GITHUB_TOKEN runs no pull_request workflows, so the
+      # check that it releases the sdk whenever sdk/ changed runs here.
+      - name: Check out the release PR
+        if: ${{ steps.release.outputs.pr != '' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ fromJSON(steps.release.outputs.pr).headBranchName }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check that a changed sdk/ is released
+        if: ${{ steps.release.outputs.pr != '' }}
+        run: |
+          set -euo pipefail
+          req=$(sed -nE 's#^[[:space:]]*github\.com/Dynatrace/dtctl/sdk[[:space:]]+(v[^[:space:]]+)[[:space:]]*//.*#\1#p' go.mod)
+          if [ -z "$req" ]; then
+            echo "::error::go.mod has no require of github.com/Dynatrace/dtctl/sdk"
+            exit 1
+          fi
+          if ! git rev-parse -q --verify "refs/tags/sdk/$req" >/dev/null; then
+            echo "This release PR releases the sdk as $req."
+            exit 0
+          fi
+          if ! git diff --quiet "sdk/$req" HEAD -- sdk; then
+            echo "::error::sdk/ changed since sdk/$req, but this release PR does not release the sdk, so the root go.mod would keep requiring a tag without those changes. Merge a conventional commit that touches sdk/ (for example 'chore(sdk): release'), then dispatch this workflow again."
+            git diff --stat "sdk/$req" HEAD -- sdk
+            exit 1
+          fi
+          echo "sdk/ is unchanged since sdk/$req."
+
   tag-sdk:
     name: Tag SDK Module
     needs: release-please
@@ -114,7 +155,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Mirror the release tag into the sdk/ namespace
+      - name: Tag the sdk version at the release commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -138,14 +179,30 @@ jobs:
           # or annotated; Go needs the tag to point at the commit either way.
           sha=$(gh api "repos/$REPO/commits/$TAG" --jq '.sha')
           echo "Release $TAG is at $sha"
-          if gh api "repos/$REPO/git/ref/tags/sdk/$TAG" >/dev/null 2>&1; then
-            echo "sdk/$TAG already exists — nothing to do."
+          # The sdk's own version, as the release commit's manifest records it.
+          sdk_version=$(gh api "repos/$REPO/contents/.release-please-manifest.json?ref=$sha" \
+            -H "Accept: application/vnd.github.raw" | jq -r '.sdk')
+          sdk_tag="sdk/v$sdk_version"
+          if [[ ! "v$sdk_version" =~ $release_tag_re ]]; then
+            echo "::error::The manifest at $TAG has no valid sdk version ('$sdk_version')."
+            exit 1
+          fi
+          # The sdk/ tree of a commit: equal trees mean identical sdk/ contents.
+          sdk_tree() { gh api "repos/$REPO/git/trees/$1" --jq '.tree[] | select(.path == "sdk") | .sha'; }
+          if existing=$(gh api "repos/$REPO/commits/$sdk_tag" --jq '.sha' 2>/dev/null); then
+            # The release did not raise the sdk version. The require then names this
+            # older tag, so its sdk/ must be the release's sdk/.
+            if [ "$(sdk_tree "$existing")" != "$(sdk_tree "$sha")" ]; then
+              echo "::error::$sdk_tag exists at $existing, but sdk/ changed between it and $TAG. The release requires a tag without those changes: release the sdk in a follow-up release."
+              exit 1
+            fi
+            echo "$sdk_tag already exists and sdk/ is unchanged — nothing to do."
             exit 0
           fi
           gh api "repos/$REPO/git/refs" \
-            -f "ref=refs/tags/sdk/$TAG" \
+            -f "ref=refs/tags/$sdk_tag" \
             -f "sha=$sha" >/dev/null
-          echo "Created sdk/$TAG at $sha"
+          echo "Created $sdk_tag at $sha"
 
   verify-consumable:
     name: Verify Module Is Importable
@@ -253,7 +310,7 @@ jobs:
           version: latest
           args: build --clean ${{ steps.config.outputs.args }}
         env:
-          # The release commit also carries sdk/vX.Y.Z (tag-sdk), which is not a
+          # The release commit can also carry sdk/vX.Y.Z (tag-sdk), which is not a
           # semver tag; pin GoReleaser to the release tag so it never picks that one.
           GORELEASER_CURRENT_TAG: ${{ inputs.republish_tag || needs.release-please.outputs.tag_name }}
 
@@ -405,7 +462,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-          # By now tag-sdk has created sdk/vX.Y.Z on the same commit; see build.
+          # By now tag-sdk may have created sdk/vX.Y.Z on the same commit; see build.
           GORELEASER_CURRENT_TAG: ${{ inputs.republish_tag || needs.release-please.outputs.tag_name }}
           SIGNED_WINDOWS_DIR: ${{ runner.temp }}/signed
 

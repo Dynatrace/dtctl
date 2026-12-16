@@ -23,8 +23,8 @@
 - The root `require` of `github.com/Dynatrace/dtctl/sdk` must name a real
   `sdk/vX.Y.Z` tag whose `go.mod` declares the **new** path. Until the first such
   release exists, in-repo builds are green only because of the `replace`; the
-  release-please version bump supplies the real tag. `.github/workflows/release.yml`
-  keeps mirroring each `vX.Y.Z` into `sdk/vX.Y.Z`. Guard:
+  release-please version bump supplies the real tag, and `.github/workflows/release.yml`
+  tags it at the release commit. Guard:
   `go test ./pkg/version/ -run TestSDKRequireIsResolvable`.
 - Embedders update their imports from `dynatrace-oss` to `Dynatrace` (case matters).
 - `dynatrace-oss/tap`, `dynatrace-oss/homebrew-tap` and other sibling

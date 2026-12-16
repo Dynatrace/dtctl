@@ -1,4 +1,5 @@
 package sdk
 
-// Version is the current version of the dt-cli-sdk.
-const Version = "0.2.0"
+// Version is the version of this module, as tagged sdk/vX.Y.Z. release-please
+// updates it when it releases the sdk.
+const Version = "0.49.0" // x-release-please-version

@@ -43,7 +43,7 @@ jobs:
       - name: Get version info
         id: version
         run: |
-          # --match "v*" skips the mirrored sdk/vX.Y.Z tags, which sit on the same
+          # --match "v*" skips the sdk/vX.Y.Z tags, which can sit on the same
           # commits as the release tags and would otherwise win the describe.
           VERSION=$(git describe --tags --match "v*" --always --dirty 2>/dev/null || echo "dev")
           COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
