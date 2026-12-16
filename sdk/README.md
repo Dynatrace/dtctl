@@ -44,6 +44,7 @@ Thin, typed Go clients for Dynatrace REST APIs. Each package covers one API surf
 | Package | API |
 |---------|-----|
 | `api/analyzer` | Query analyzer (DQL validation) |
+| `api/anomalydetector` | Custom Davis anomaly detectors (read, through the Settings API) |
 | `api/appengine` | App Engine (functions) |
 | `api/bucket` | Grail bucket management |
 | `api/classicpipelinestranslate` | Classic pipeline translation |
@@ -53,7 +54,7 @@ Thin, typed Go clients for Dynatrace REST APIs. Each package covers one API surf
 | `api/extension` | Extensions 2.0 lifecycle |
 | `api/hub` | Dynatrace Hub items |
 | `api/iam` | Account-level IAM (groups, users, policies) |
-| `api/livedebugger` | Live debugger sessions |
+| `api/livedebugger` | Live debugger sessions, and decoding of snapshot records from DQL (`DecodeSnapshotRecords`) |
 | `api/notification` | Notification/alerting configuration |
 | `api/platformtoken` | Account platform-token management |
 | `api/query` | DQL query execution |
@@ -73,7 +74,7 @@ Thin, typed Go clients for Dynatrace REST APIs. Each package covers one API surf
 
 - **Convenience wrappers that compose multiple APIs.** If a function calls API A then API B (e.g. creating an environment share link and then making the document public), it belongs in the CLI.
 - **Display/formatting logic.** Functions like `populateDisplayFields`, `GetRaw`, DQL-to-AST conversion, or anything that transforms data for human consumption.
-- **Packages that wrap non-Dynatrace APIs** or aggregate multiple API calls into a higher-level operation (e.g. `anomalydetector`, `azureconnection`, `gcpconnection`).
+- **Packages that wrap non-Dynatrace APIs** or aggregate multiple API calls into a higher-level operation (e.g. `azureconnection`, `gcpconnection`).
 - **CLI-specific types.** Structs with fields that only exist for display purposes (e.g. `VariablesDisplay`, computed summary fields).
 - **Lookup/resolution helpers.** Name-to-ID resolution, interactive disambiguation, resource resolvers.
 

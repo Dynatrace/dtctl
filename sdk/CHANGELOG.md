@@ -20,6 +20,10 @@ The entries below were written by hand, in the
 
 ### Added
 
+- `sdk/api/anomalydetector` — Reads custom Davis anomaly detectors, settings objects of `builtin:davis.anomaly-detectors`: `Handler.List` (sorted by title, with an enabled filter) and `Handler.Get`, decoded into title, description, enabled, source, event type and analyzer name and input, with the full value kept. Built on `sdk/api/settings`.
+
+- `sdk/api/livedebugger` — `DecodeSnapshotRecords` decodes the protobuf `snapshot.data` of Live Debugger snapshot records returned by DQL into a `parsed_snapshot` tree, optionally simplified to plain values (`SimplifySnapshotValues`). The generated protobuf types it uses are `sdk/proto/livedebugger`. Both moved here from the CLI, which keeps only the table summary.
+
 - `sdk/inventory` — Environment data-inventory discovery engine: capabilities present/absent/unknown with cited evidence, live entity census, buckets, data-object catalog partition, and a budgeted discovery battery. Execution-agnostic — every query runs through a caller-supplied `Runner` interface, so backend services can embed discovery with their own DQL client. Definitions parsing is byte-based (`ParseDefinitions`); file loading stays in the CLI layer. Definition sets constructed in Go (bypassing `ParseDefinitions`) are checked by `ValidateDefinitions`, which `Discover` runs up front — a malformed or nil definition fails fast instead of being silently skipped.
 
 - `sdk/api/query` — `ExecuteRequest.PollingPromiseSeconds` field maps to the new `pollingPromiseSeconds` body parameter on `query:execute`, instructing the backend to auto-cancel a running query if the client does not poll within the specified number of seconds. `Handler.ExecuteAndPoll` defaults the field to 5 seconds when the caller leaves it unset; a caller-supplied non-zero value is preserved.

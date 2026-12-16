@@ -29,7 +29,7 @@ const liveDebuggerSince = "0.39.0"
 //
 // The surface is driven by the Live Debugger API, whose breakpoint and
 // snapshot payload shapes are still moving, and dtctl's own decoding of those
-// payloads (pkg/proto/livedebugger) is derived from them — so the CLI cannot
+// payloads (sdk/proto/livedebugger) is derived from them — so the CLI cannot
 // promise a shape it does not control. `query --decode-snapshots` is marked as
 // a flag rather than a command for the same reason: `query` itself is stable,
 // only the decoding is not.

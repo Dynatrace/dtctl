@@ -21,6 +21,7 @@ import (
 	"github.com/Dynatrace/dtctl/pkg/resources/resolver"
 	"github.com/Dynatrace/dtctl/pkg/stability"
 	"github.com/Dynatrace/dtctl/pkg/util/template"
+	"github.com/Dynatrace/dtctl/sdk/api/livedebugger"
 )
 
 // isTerminal checks if the given file is a terminal
@@ -609,7 +610,7 @@ Examples:
 					// Apply snapshot decoding if requested
 					if decodeMode != exec.DecodeNone && len(records) > 0 {
 						simplify := decodeMode == exec.DecodeSimplified
-						records = output.DecodeSnapshotRecords(records, simplify)
+						records = livedebugger.DecodeSnapshotRecords(records, simplify)
 
 						// For tabular formats, replace parsed_snapshot with a summary string
 						switch outputFormat(fetchCtx) {
