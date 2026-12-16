@@ -195,8 +195,8 @@ func (a *Applier) hookStderrWriter() io.Writer {
 
 // checkSafetyIfNamed runs the safety check for a handler that does not run one
 // of its own (SLOs, buckets), when the command line named the resource type
-// (`apply <type>`). `apply -f` keeps its behavior for those types; whether it
-// should check too is a separate decision.
+// (`apply <type>`). `apply -f` keeps its behavior for those types for now:
+// https://github.com/Dynatrace/dtctl/issues/940 tracks adding the check there.
 func (a *Applier) checkSafetyIfNamed(opts ApplyOptions, op safety.Operation) error {
 	if opts.Resource == "" {
 		return nil
