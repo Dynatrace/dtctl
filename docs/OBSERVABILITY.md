@@ -108,6 +108,9 @@ With extended observability on:
   because cumulative counters from a process that lives for a second describe
   nothing; `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` overrides it.
 
+> **Subject to change.** The span attributes, metric names and dimensions of
+> extended observability are not yet a contract and may change between releases.
+
 Two things to know before turning it on. One invocation becomes a small tree of
 spans rather than a single span, so a pipeline that already collects dtctl
 traces will see more of them. And the per-request spans carry the standard HTTP
