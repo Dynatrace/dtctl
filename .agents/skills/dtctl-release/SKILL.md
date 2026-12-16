@@ -24,7 +24,7 @@ There is **no `CHANGELOG.md` file** in the repo by design — the GitHub Release
 
 ## Version bumps are determined by commit type
 
-dtctl follows SemVer from 1.0 (`bump-minor-pre-major` is no longer set):
+dtctl follows SemVer from 1.0 (`bump-minor-pre-major` is off for the root package `.`):
 
 | Commit prefix | Bump | Example |
 |---------------|------|---------|
@@ -35,7 +35,7 @@ dtctl follows SemVer from 1.0 (`bump-minor-pre-major` is no longer set):
 
 A breaking change touches only `stable` surface; `experimental` and `development` changes are not SemVer-covered and must not carry `!` (see `docs/STABILITY.md`). A stable removal also needs a shipped deprecation (`make stability-compat`).
 
-The SDK module is versioned in lockstep: the `tag-sdk` job mirrors every `vX.Y.Z` to `sdk/vX.Y.Z`, so 1.0.0 also produces `sdk/v1.0.0`. A future 2.0.0 needs `/v2` module paths for both modules before it is released.
+The SDK module is not part of this: it is release-please's second package (`sdk`), keeps `bump-minor-pre-major` and stays at v0, so dtctl 1.0.0 ships alongside an `sdk/v0.x` tag, not `sdk/v1.0.0`. A future dtctl 2.0.0 needs a `/v2` root module path before it is released.
 
 > ⚠️ **TODO after 1.0.0 ships:** `release-please-config.json` pins `"release-as": "1.0.0"` on the root package to force the jump from 0.x. release-please keeps proposing 1.0.0 while it is set, so remove it in the first PR after the v1.0.0 release.
 

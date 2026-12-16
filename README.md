@@ -189,7 +189,7 @@ Resource-specific guides: [API Discovery](docs/resources/api-discovery.md) · [D
 
 ## Versioning
 
-dtctl follows [Semantic Versioning](https://semver.org/) from 1.0: breaking changes to `stable` surface ship only in a major release. `experimental` and `development` surface is not covered and may change in any release. The Go SDK (`sdk/`) is versioned in lockstep with the CLI. Only the latest release is supported: there are no backports, and fixes ship in the next release.
+dtctl follows [Semantic Versioning](https://semver.org/) from 1.0: breaking changes to `stable` surface ship only in a major release. `experimental` and `development` surface is not covered and may change in any release. The Go SDK (`sdk/`) has its own version line and stays at v0, outside this promise: breaking SDK changes bump its minor version and are announced in [its changelog](sdk/CHANGELOG.md). Only the latest release is supported: there are no backports, and fixes ship in the next release.
 
 ## Contributing
 
