@@ -539,8 +539,8 @@ both tags exist.
 ## Maturity
 
 `pkg/engine` is the stable half: a Go caller opts into it at compile time, and
-the isolation rules above are enforced by guard tests. `Parse` and its types are
-the exception: experimental until a second host uses them.
+the isolation rules above are enforced by guard tests. `Parse` and its types
+are stable too, from 1.0.
 
 `dtctl serve` is **development-tier** (see [STABILITY.md](../STABILITY.md)) and
 registered only when opted into — `dtctl config set development.serve on` or
