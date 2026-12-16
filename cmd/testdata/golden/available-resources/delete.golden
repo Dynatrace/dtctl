@@ -1,0 +1,25 @@
+requires a resource type
+
+Available resources:
+  anomaly-detector (ad)
+  app (apps)
+  aws
+  azure
+  breakpoint (breakpoints)
+  bucket (bkt)
+  dashboard (dash)
+  document (doc)
+  edgeconnect (ec)
+  gcp
+  lookup (lookups)
+  notebook (nb)
+  notification (notif)
+  scheduling-rule (scheduling-rules)
+  segment (seg)
+  settings (setting)
+  slo (slos)
+  trash (deleted)
+  workflow (wf)
+
+Usage:
+  dtctl delete <resource> [id] [flags]

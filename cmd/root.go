@@ -1837,6 +1837,11 @@ func resourceTypeError(cmd *cobra.Command, args []string) error {
 	suggestion := suggest.FindClosest(args[0], subcommands)
 
 	if suggestion != nil {
+		// The closest spelling may be an alias (`dashboards` for `describe
+		// dashbords`); suggest the command's own name, which always runs.
+		if sub, _, err := cmd.Find([]string{suggestion.Value}); err == nil && sub != cmd {
+			suggestion.Value = sub.Name()
+		}
 		corrected := append([]string{cmd.CommandPath(), suggestion.Value}, quoteCommandArgs(args[1:])...)
 		return &suggest.CommandError{
 			Command:    args[0],
@@ -1885,9 +1890,11 @@ var removedAliases = map[string]string{
 // describe, the settings noun every other verb uses), keyed by "<parent path>
 // <old name>" and mapped to the new name. The old names were removed before
 // 1.0 without a deprecation cycle; removedAliasError points at the new name.
+//
+// `edit setting` is not here: it resolves again, as the singular/plural alias
+// every verb's `settings` command takes from resourceAliasTable.
 var renamedCommands = map[string]string{
 	"get wfe-task-result":     "workflow-execution-task-result",
-	"edit setting":            "settings",
 	"describe hub-extensions": "hub-extension",
 	"get aws monitoring":      "monitoring-configs",
 	"get azure monitoring":    "monitoring-configs",

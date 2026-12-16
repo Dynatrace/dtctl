@@ -19,9 +19,8 @@ var execSLOCmd = newExecSLOCmd()
 
 func newExecSLOCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "slo <slo-id>",
-		Aliases: []string{"service-level-objective"},
-		Short:   "Evaluate a service-level objective",
+		Use:   "slo <slo-id>",
+		Short: "Evaluate a service-level objective",
 		Long: `Evaluate an SLO and retrieve its current status.
 
 This command starts an SLO evaluation and polls for the results. The evaluation
@@ -146,6 +145,7 @@ Examples:
 			}
 		},
 	}
+	withResourceAliases(c, "slo")
 	strictTimeoutFlagVar(c.Flags(), 30*time.Second, "timeout when polling for evaluation results (a duration such as 30s)")
 	stability.MarkFlag(c, "timeout", stability.Experimental, pre10Since)
 	markSafetyOperation(c, safety.OperationRead)

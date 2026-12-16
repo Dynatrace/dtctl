@@ -17,10 +17,9 @@ const applyTypedSince = "0.50.0"
 // applyTypeSpec describes one `apply <type>` subcommand.
 type applyTypeSpec struct {
 	resource apply.ResourceType
-	name     string   // the command name, as typed: apply <name>
-	aliases  []string // other spellings, matching get/create where they exist
-	noun     string   // the resource in prose: "a dashboard"
-	example  string   // the file name the examples use
+	name     string // the command name, as typed: apply <name>
+	noun     string // the resource in prose: "a dashboard"
+	example  string // the file name the examples use
 
 	// writeID marks the types whose apply writes a created resource's ID back
 	// into the file (--write-id). The others identify a resource by a field
@@ -45,15 +44,15 @@ type applyTypeSpec struct {
 // applyTypeSpecs are the `apply <type>` subcommands, one per
 // apply.ExplicitResourceTypes entry (TestApplyTypedCoversExplicitResourceTypes).
 var applyTypeSpecs = []applyTypeSpec{
-	{resource: apply.ResourceAnomalyDetector, name: "anomaly-detector", aliases: []string{"anomaly-detectors", "ad"}, noun: "an anomaly detector", example: "detector.yaml", resolvesUser: true, scopesAny: true},
-	{resource: apply.ResourceBucket, name: "bucket", aliases: []string{"buckets", "bkt"}, noun: "a Grail bucket", example: "bucket.yaml"},
-	{resource: apply.ResourceDashboard, name: "dashboard", aliases: []string{"dashboards", "dash", "db"}, noun: "a dashboard", example: "dashboard.yaml", writeID: true, document: true, resolvesUser: true},
-	{resource: apply.ResourceDocument, name: "document", aliases: []string{"documents", "doc"}, noun: "a document of any type", example: "doc.yaml", writeID: true, document: true, docType: true, resolvesUser: true},
-	{resource: apply.ResourceNotebook, name: "notebook", aliases: []string{"notebooks", "nb"}, noun: "a notebook", example: "notebook.yaml", writeID: true, document: true, resolvesUser: true},
-	{resource: apply.ResourceSegment, name: "segment", aliases: []string{"segments", "seg"}, noun: "a filter segment", example: "segment.yaml", resolvesUser: true},
-	{resource: apply.ResourceSettings, name: "settings", aliases: []string{"setting"}, noun: "a settings object", example: "setting.yaml", adminScope: auth.SettingsAdminScope},
-	{resource: apply.ResourceSLO, name: "slo", aliases: []string{"slos"}, noun: "an SLO", example: "slo.yaml"},
-	{resource: apply.ResourceWorkflow, name: "workflow", aliases: []string{"workflows", "wf"}, noun: "a workflow", example: "workflow.yaml", writeID: true, adminScope: auth.WorkflowAdminScope, resolvesUser: true},
+	{resource: apply.ResourceAnomalyDetector, name: "anomaly-detector", noun: "an anomaly detector", example: "detector.yaml", resolvesUser: true, scopesAny: true},
+	{resource: apply.ResourceBucket, name: "bucket", noun: "a Grail bucket", example: "bucket.yaml"},
+	{resource: apply.ResourceDashboard, name: "dashboard", noun: "a dashboard", example: "dashboard.yaml", writeID: true, document: true, resolvesUser: true},
+	{resource: apply.ResourceDocument, name: "document", noun: "a document of any type", example: "doc.yaml", writeID: true, document: true, docType: true, resolvesUser: true},
+	{resource: apply.ResourceNotebook, name: "notebook", noun: "a notebook", example: "notebook.yaml", writeID: true, document: true, resolvesUser: true},
+	{resource: apply.ResourceSegment, name: "segment", noun: "a filter segment", example: "segment.yaml", resolvesUser: true},
+	{resource: apply.ResourceSettings, name: "settings", noun: "a settings object", example: "setting.yaml", adminScope: auth.SettingsAdminScope},
+	{resource: apply.ResourceSLO, name: "slo", noun: "an SLO", example: "slo.yaml"},
+	{resource: apply.ResourceWorkflow, name: "workflow", noun: "a workflow", example: "workflow.yaml", writeID: true, adminScope: auth.WorkflowAdminScope, resolvesUser: true},
 }
 
 // applyTypedCmds are the singleton tree's `apply <type>` subcommands.
@@ -73,15 +72,15 @@ func newApplyTypedCmds() []*cobra.Command {
 func newApplyTypedCmd(spec applyTypeSpec) *cobra.Command {
 	resource := spec.resource
 	c := &cobra.Command{
-		Use:     spec.name + " -f <file>",
-		Aliases: spec.aliases,
-		Short:   fmt.Sprintf("Apply a configuration to create or update %s", spec.noun),
-		Long:    applyTypedLong(spec),
-		Args:    noArgs,
+		Use:   spec.name + " -f <file>",
+		Short: fmt.Sprintf("Apply a configuration to create or update %s", spec.noun),
+		Long:  applyTypedLong(spec),
+		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runApply(cmd, resource)
 		},
 	}
+	withResourceAliases(c, spec.name) // the same spellings as every other verb
 	c.Flags().StringP("file", "f", "", "file containing resource definition, or - for stdin (required)")
 	markFileFlag(c, "file", fileValuePath)
 	c.Flags().StringArray("set", []string{}, "set template variable (key=value)")

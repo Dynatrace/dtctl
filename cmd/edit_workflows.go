@@ -21,9 +21,8 @@ var editWorkflowCmd = newEditWorkflowCmd()
 
 func newEditWorkflowCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "workflow <workflow-id-or-name>",
-		Aliases: []string{"workflows", "wf"},
-		Short:   "Edit a workflow",
+		Use:   "workflow <workflow-id-or-name>",
+		Short: "Edit a workflow",
 		Long: `Edit a workflow by opening it in your default editor.
 
 The workflow will be fetched, opened in your editor (defined by EDITOR env var,
@@ -157,6 +156,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "workflow")
 	c.Flags().StringP("format", "", "yaml", "edit format (yaml|json)")
 	addWorkflowAdminAccessFlag(c)
 	stability.MarkStable(c)

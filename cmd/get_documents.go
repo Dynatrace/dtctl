@@ -22,9 +22,8 @@ var getDashboardsCmd = newGetDashboardsCmd()
 
 func newGetDashboardsCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "dashboards [id]",
-		Aliases: []string{"dashboard", "dash", "db"},
-		Short:   "Get dashboards",
+		Use:   "dashboards [id]",
+		Short: "Get dashboards",
 		Long: `Get one or more dashboards.
 
 Examples:
@@ -92,6 +91,7 @@ Examples:
 			return printer.PrintList(document.ConvertToDocuments(list))
 		},
 	}
+	withResourceAliases(c, "dashboard")
 	stability.MarkStable(c)
 	markResolvesUserWithFlag(c, "mine")
 	addWatchFlags(c)
@@ -104,9 +104,8 @@ var getNotebooksCmd = newGetNotebooksCmd()
 
 func newGetNotebooksCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "notebooks [id]",
-		Aliases: []string{"notebook", "nb"},
-		Short:   "Get notebooks",
+		Use:   "notebooks [id]",
+		Short: "Get notebooks",
 		Long: `Get one or more notebooks.
 
 Examples:
@@ -174,6 +173,7 @@ Examples:
 			return printer.PrintList(document.ConvertToDocuments(list))
 		},
 	}
+	withResourceAliases(c, "notebook")
 	stability.MarkStable(c)
 	markResolvesUserWithFlag(c, "mine")
 	addWatchFlags(c)
@@ -350,9 +350,8 @@ var deleteDashboardCmd = newDeleteDashboardCmd()
 func newDeleteDashboardCmd() *cobra.Command {
 	var forceDelete bool
 	c := &cobra.Command{
-		Use:     "dashboard <dashboard-id-or-name>",
-		Aliases: []string{"dashboards", "dash", "db"},
-		Short:   "Delete a dashboard",
+		Use:   "dashboard <dashboard-id-or-name>",
+		Short: "Delete a dashboard",
 		Long: `Delete a dashboard by ID or name.
 
 Examples:
@@ -419,6 +418,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "dashboard")
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
 	stability.MarkStable(c)
@@ -432,9 +432,8 @@ var deleteNotebookCmd = newDeleteNotebookCmd()
 func newDeleteNotebookCmd() *cobra.Command {
 	var forceDelete bool
 	c := &cobra.Command{
-		Use:     "notebook <notebook-id-or-name>",
-		Aliases: []string{"notebooks", "nb"},
-		Short:   "Delete a notebook",
+		Use:   "notebook <notebook-id-or-name>",
+		Short: "Delete a notebook",
 		Long: `Delete a notebook by ID or name.
 
 Examples:
@@ -501,6 +500,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "notebook")
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
 	stability.MarkStable(c)
@@ -615,9 +615,8 @@ var getDocumentsCmd = newGetDocumentsCmd()
 
 func newGetDocumentsCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "documents [id]",
-		Aliases: []string{"document", "doc"},
-		Short:   "Get documents (any type)",
+		Use:   "documents [id]",
+		Short: "Get documents (any type)",
 		Long: `Get one or more documents of any type.
 
 Unlike 'dtctl get dashboards' or 'dtctl get notebooks' which filter by a
@@ -722,6 +721,7 @@ Examples:
 			return printer.PrintList(document.ConvertToDocuments(list))
 		},
 	}
+	withResourceAliases(c, "document")
 	c.Flags().Bool("types", false, "List distinct document types and counts")
 	stability.MarkStable(c)
 	markResolvesUserWithFlag(c, "mine")
@@ -736,9 +736,8 @@ var deleteDocumentCmd = newDeleteDocumentCmd()
 func newDeleteDocumentCmd() *cobra.Command {
 	var forceDelete bool
 	c := &cobra.Command{
-		Use:     "document <document-id-or-name>",
-		Aliases: []string{"documents", "doc"},
-		Short:   "Delete a document",
+		Use:   "document <document-id-or-name>",
+		Short: "Delete a document",
 		Long: `Delete a document by ID or name.
 
 Works for any document type (dashboard, notebook, launchpad, custom app documents, etc.).
@@ -809,6 +808,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "document")
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
 	stability.MarkStable(c)

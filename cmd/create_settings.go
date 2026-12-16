@@ -36,8 +36,7 @@ Examples:
   # Validate against the API without creating
   dtctl create settings -f settings.yaml --schema builtin:openpipeline.logs.pipelines --scope environment --validate-only
 `,
-		Aliases: []string{"setting"},
-		Args:    noArgs,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			file, _ := cmd.Flags().GetString("file")
 			schemaID, _ := cmd.Flags().GetString("schema")
@@ -124,6 +123,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "settings")
 	c.Flags().StringP("file", "f", "", "file containing settings value, or - for stdin (required)")
 	markFileFlag(c, "file", fileValuePath)
 	c.Flags().String("schema", "", "schema ID (required)")

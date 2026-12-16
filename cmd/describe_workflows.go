@@ -19,9 +19,8 @@ var describeWorkflowCmd = newDescribeWorkflowCmd()
 
 func newDescribeWorkflowCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "workflow <workflow-id-or-name>",
-		Aliases: []string{"wf"},
-		Short:   "Show details of a workflow",
+		Use:   "workflow <workflow-id-or-name>",
+		Short: "Show details of a workflow",
 		Long: `Show detailed information about a workflow including triggers, tasks, and recent executions.
 
 Examples:
@@ -68,6 +67,7 @@ Examples:
 			return printer.Print(wf)
 		},
 	}
+	withResourceAliases(c, "workflow")
 	addWorkflowAdminAccessFlag(c)
 	stability.MarkStable(c)
 	return c

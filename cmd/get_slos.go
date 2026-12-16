@@ -18,9 +18,8 @@ var getSLOsCmd = newGetSLOsCmd()
 
 func newGetSLOsCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "slos [id]",
-		Aliases: []string{"slo"},
-		Short:   "Get service-level objectives",
+		Use:   "slos [id]",
+		Short: "Get service-level objectives",
 		Long: `Get service-level objectives.
 
 Examples:
@@ -83,6 +82,7 @@ Examples:
 			return printer.PrintList(slos)
 		},
 	}
+	withResourceAliases(c, "slo")
 	c.Flags().String("filter", "", "Filter SLOs by a server-side expression (e.g., \"name contains 'production'\")")
 	stability.MarkStable(c)
 	return c
@@ -205,6 +205,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "slo")
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
 	stability.MarkStable(c)

@@ -63,8 +63,7 @@ Examples:
   # Dry run to preview
   dtctl create document -f launchpad.json --type launchpad --dry-run
 `,
-		Aliases: []string{"doc"},
-		Args:    noArgs,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Determine the document type
 			docType, _ := cmd.Flags().GetString("type")
@@ -104,6 +103,7 @@ Examples:
 			return createDocumentFromData(cmd, docType, fileData)
 		},
 	}
+	withResourceAliases(c, "document")
 	c.Flags().StringP("file", "f", "", "file containing document definition, or - for stdin (required)")
 	markFileFlag(c, "file", fileValuePath)
 	c.Flags().String("type", "", "document type (e.g. launchpad, my-app:config); extracted from payload if not provided")
@@ -139,10 +139,10 @@ Examples:
   # Dry run to preview
   dtctl create notebook -f notebook.yaml --dry-run
 `,
-		Aliases: []string{"nb"},
-		Args:    noArgs,
-		RunE:    createDocumentRunE("notebook"),
+		Args: noArgs,
+		RunE: createDocumentRunE("notebook"),
 	}
+	withResourceAliases(c, "notebook")
 	c.Flags().StringP("file", "f", "", "file containing notebook definition, or - for stdin (required)")
 	markFileFlag(c, "file", fileValuePath)
 	c.Flags().String("name", "", "name for the notebook (extracted from content if not provided)")
@@ -196,10 +196,10 @@ See also:
   dtctl apply --help    # For updating existing dashboards
   dtctl get dashboard --help    # For exporting dashboards
 `,
-		Aliases: []string{"db"},
-		Args:    noArgs,
-		RunE:    createDocumentRunE("dashboard"),
+		Args: noArgs,
+		RunE: createDocumentRunE("dashboard"),
 	}
+	withResourceAliases(c, "dashboard")
 	c.Flags().StringP("file", "f", "", "file containing dashboard definition, or - for stdin (required)")
 	markFileFlag(c, "file", fileValuePath)
 	c.Flags().String("name", "", "name for the dashboard (extracted from content if not provided)")

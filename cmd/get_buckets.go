@@ -17,9 +17,8 @@ var getBucketsCmd = newGetBucketsCmd()
 
 func newGetBucketsCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "buckets [name]",
-		Aliases: []string{"bucket", "bkt"},
-		Short:   "Get Grail storage buckets",
+		Use:   "buckets [name]",
+		Short: "Get Grail storage buckets",
 		Long: `Get Grail storage buckets.
 
 Examples:
@@ -62,6 +61,7 @@ Examples:
 			return printer.PrintList(list.Buckets)
 		},
 	}
+	withResourceAliases(c, "bucket")
 	stability.MarkStable(c)
 	return c
 }
@@ -72,9 +72,8 @@ var deleteBucketCmd = newDeleteBucketCmd()
 func newDeleteBucketCmd() *cobra.Command {
 	var forceDelete bool
 	c := &cobra.Command{
-		Use:     "bucket <bucket-name>",
-		Aliases: []string{"buckets", "bkt"},
-		Short:   "Delete a Grail storage bucket",
+		Use:   "bucket <bucket-name>",
+		Short: "Delete a Grail storage bucket",
 		Long: `Delete a Grail storage bucket by name.
 
 WARNING: This operation is irreversible and will delete all data in the bucket.
@@ -134,6 +133,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "bucket")
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	c.Flags().String("confirm", "", "Confirm deletion by providing the bucket name (for non-interactive use)")
 	markPrompts(c, "yes", "confirm", "dry-run")

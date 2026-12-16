@@ -19,9 +19,8 @@ var describeAnomalyDetectorCmd = newDescribeAnomalyDetectorCmd()
 
 func newDescribeAnomalyDetectorCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "anomaly-detector <id-or-title>",
-		Aliases: []string{"ad"},
-		Short:   "Show details of a custom anomaly detector",
+		Use:   "anomaly-detector <id-or-title>",
+		Short: "Show details of a custom anomaly detector",
 		Long: `Show detailed information about a custom anomaly detector including analyzer
 configuration, event template, and recent problems.
 
@@ -69,6 +68,7 @@ Examples:
 			return printer.Print(ad)
 		},
 	}
+	withResourceAliases(c, "anomaly-detector")
 	stability.MarkStable(c)
 	markRunsDQL(c)
 	return c

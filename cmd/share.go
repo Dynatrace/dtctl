@@ -171,10 +171,10 @@ Examples:
   # Both: make it public and print a link that grants write access
   dtctl share document my-launchpad-id --environment link,public --access read-write
 `,
-		Aliases: []string{"doc"},
-		Args:    exactArgs(1),
-		RunE:    runShareDocument,
+		Args: exactArgs(1),
+		RunE: runShareDocument,
 	}
+	withResourceAliases(c, "document")
 	stability.MarkStable(c)
 	markResolvesUser(c)
 	addShareFlags(c)
@@ -242,10 +242,10 @@ Examples:
   # Remove every user, group, and environment share
   dtctl unshare document my-launchpad-id --all --environment link
 `,
-		Aliases: []string{"doc"},
-		Args:    exactArgs(1),
-		RunE:    runUnshareDocument,
+		Args: exactArgs(1),
+		RunE: runUnshareDocument,
 	}
+	withResourceAliases(c, "document")
 	stability.MarkStable(c)
 	markResolvesUser(c)
 	addUnshareFlags(c)
@@ -257,12 +257,12 @@ var shareNotebookCmd = newShareNotebookCmd()
 
 func newShareNotebookCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "notebook <notebook-id> --user <user-id> | --group <group-id> | --environment link,public",
-		Short:   "Share a notebook with users, groups, or the environment",
-		Aliases: []string{"nb"},
-		Args:    exactArgs(1),
-		RunE:    runShareDocument,
+		Use:   "notebook <notebook-id> --user <user-id> | --group <group-id> | --environment link,public",
+		Short: "Share a notebook with users, groups, or the environment",
+		Args:  exactArgs(1),
+		RunE:  runShareDocument,
 	}
+	withResourceAliases(c, "notebook")
 	stability.MarkStable(c)
 	markResolvesUser(c)
 	addShareFlags(c)
@@ -274,12 +274,12 @@ var shareDashboardCmd = newShareDashboardCmd()
 
 func newShareDashboardCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "dashboard <dashboard-id> --user <user-id> | --group <group-id> | --environment link,public",
-		Short:   "Share a dashboard with users, groups, or the environment",
-		Aliases: []string{"db"},
-		Args:    exactArgs(1),
-		RunE:    runShareDocument,
+		Use:   "dashboard <dashboard-id> --user <user-id> | --group <group-id> | --environment link,public",
+		Short: "Share a dashboard with users, groups, or the environment",
+		Args:  exactArgs(1),
+		RunE:  runShareDocument,
 	}
+	withResourceAliases(c, "dashboard")
 	stability.MarkStable(c)
 	markResolvesUser(c)
 	addShareFlags(c)
@@ -291,12 +291,12 @@ var unshareNotebookCmd = newUnshareNotebookCmd()
 
 func newUnshareNotebookCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "notebook <notebook-id> [--user <user-id>] [--group <group-id>] [--all] [--environment link,public]",
-		Short:   "Remove sharing from a notebook",
-		Aliases: []string{"nb"},
-		Args:    exactArgs(1),
-		RunE:    runUnshareDocument,
+		Use:   "notebook <notebook-id> [--user <user-id>] [--group <group-id>] [--all] [--environment link,public]",
+		Short: "Remove sharing from a notebook",
+		Args:  exactArgs(1),
+		RunE:  runUnshareDocument,
 	}
+	withResourceAliases(c, "notebook")
 	stability.MarkStable(c)
 	markResolvesUser(c)
 	addUnshareFlags(c)
@@ -308,12 +308,12 @@ var unshareDashboardCmd = newUnshareDashboardCmd()
 
 func newUnshareDashboardCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "dashboard <dashboard-id> [--user <user-id>] [--group <group-id>] [--all] [--environment link,public]",
-		Short:   "Remove sharing from a dashboard",
-		Aliases: []string{"db"},
-		Args:    exactArgs(1),
-		RunE:    runUnshareDocument,
+		Use:   "dashboard <dashboard-id> [--user <user-id>] [--group <group-id>] [--all] [--environment link,public]",
+		Short: "Remove sharing from a dashboard",
+		Args:  exactArgs(1),
+		RunE:  runUnshareDocument,
 	}
+	withResourceAliases(c, "dashboard")
 	stability.MarkStable(c)
 	markResolvesUser(c)
 	addUnshareFlags(c)

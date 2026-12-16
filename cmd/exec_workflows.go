@@ -74,9 +74,8 @@ var execWorkflowCmd = newExecWorkflowCmd()
 
 func newExecWorkflowCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "workflow <workflow-id>",
-		Aliases: []string{"wf"},
-		Short:   "Execute a workflow",
+		Use:   "workflow <workflow-id>",
+		Short: "Execute a workflow",
 		Long: `Execute an automation workflow and wait for the execution to complete.
 
 The command waits until the execution reaches a terminal state or --timeout
@@ -179,6 +178,7 @@ object via --input.`,
 			return nil
 		},
 	}
+	withResourceAliases(c, "workflow")
 	registerWorkflowExecFlags(c)
 	stability.MarkFlagStable(c, "no-wait")
 	markSafetyOperation(c, safety.OperationCreate)

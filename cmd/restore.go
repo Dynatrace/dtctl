@@ -35,9 +35,8 @@ var restoreWorkflowCmd = newRestoreWorkflowCmd()
 func newRestoreWorkflowCmd() *cobra.Command {
 	var forceDelete bool
 	c := &cobra.Command{
-		Use:     "workflow <workflow-id-or-name> <version>",
-		Aliases: []string{"workflows", "wf"},
-		Short:   "Restore a workflow to a previous version",
+		Use:   "workflow <workflow-id-or-name> <version>",
+		Short: "Restore a workflow to a previous version",
 		Long: `Restore a workflow to a previous version from its history.
 
 This operation restores the workflow to the specified version and deploys it.
@@ -109,6 +108,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "workflow")
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
 	stability.MarkFlagStable(c, "yes")
@@ -124,9 +124,8 @@ var restoreDashboardCmd = newRestoreDashboardCmd()
 func newRestoreDashboardCmd() *cobra.Command {
 	var forceDelete bool
 	c := &cobra.Command{
-		Use:     "dashboard <dashboard-id-or-name> <version>",
-		Aliases: []string{"dashboards", "dash", "db"},
-		Short:   "Restore a dashboard to a previous version",
+		Use:   "dashboard <dashboard-id-or-name> <version>",
+		Short: "Restore a dashboard to a previous version",
 		Long: `Restore a dashboard to a previous snapshot version.
 
 This operation resets the document's content to the state it had when the snapshot
@@ -205,6 +204,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "dashboard")
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
 	stability.MarkFlagStable(c, "yes")
@@ -219,9 +219,8 @@ var restoreNotebookCmd = newRestoreNotebookCmd()
 func newRestoreNotebookCmd() *cobra.Command {
 	var forceDelete bool
 	c := &cobra.Command{
-		Use:     "notebook <notebook-id-or-name> <version>",
-		Aliases: []string{"notebooks", "nb"},
-		Short:   "Restore a notebook to a previous version",
+		Use:   "notebook <notebook-id-or-name> <version>",
+		Short: "Restore a notebook to a previous version",
 		Long: `Restore a notebook to a previous snapshot version.
 
 This operation resets the document's content to the state it had when the snapshot
@@ -300,6 +299,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "notebook")
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
 	stability.MarkFlagStable(c, "yes")
@@ -314,9 +314,8 @@ var restoreDocumentCmd = newRestoreDocumentCmd()
 func newRestoreDocumentCmd() *cobra.Command {
 	var forceDelete bool
 	c := &cobra.Command{
-		Use:     "document <document-id-or-name> <version>",
-		Aliases: []string{"documents", "doc"},
-		Short:   "Restore a document to a previous version",
+		Use:   "document <document-id-or-name> <version>",
+		Short: "Restore a document to a previous version",
 		Long: `Restore a document of any type to a previous snapshot version.
 
 Works for any document type (dashboard, notebook, launchpad, custom app documents, etc.).
@@ -394,6 +393,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "document")
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
 	stability.MarkFlagStable(c, "yes")

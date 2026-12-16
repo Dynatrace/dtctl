@@ -21,9 +21,8 @@ var createAnomalyDetectorCmd = newCreateAnomalyDetectorCmd()
 
 func newCreateAnomalyDetectorCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "anomaly-detector -f <file>",
-		Aliases: []string{"ad"},
-		Short:   "Create a custom anomaly detector from a file",
+		Use:   "anomaly-detector -f <file>",
+		Short: "Create a custom anomaly detector from a file",
 		Long: `Create a new custom anomaly detector from a YAML or JSON file.
 
 Accepts both flattened YAML format (recommended) and raw Settings API format.
@@ -100,6 +99,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "anomaly-detector")
 	c.Flags().StringP("file", "f", "", "file containing anomaly detector definition, or - for stdin (required)")
 	markFileFlag(c, "file", fileValuePath)
 	c.Flags().StringArray("set", []string{}, "set template variable (key=value)")

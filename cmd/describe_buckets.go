@@ -13,9 +13,8 @@ var describeBucketCmd = newDescribeBucketCmd()
 
 func newDescribeBucketCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "bucket <bucket-name>",
-		Aliases: []string{"bkt"},
-		Short:   "Show details of a Grail storage bucket",
+		Use:   "bucket <bucket-name>",
+		Short: "Show details of a Grail storage bucket",
 		Long: `Show detailed information about a Grail storage bucket.
 
 Examples:
@@ -67,6 +66,7 @@ Examples:
 			return printer.Print(b)
 		},
 	}
+	withResourceAliases(c, "bucket")
 	stability.MarkStable(c)
 	return c
 }

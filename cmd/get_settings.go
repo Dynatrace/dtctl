@@ -72,9 +72,8 @@ var getSettingsCmd = newGetSettingsCmd()
 
 func newGetSettingsCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "settings [object-id]",
-		Aliases: []string{"setting"},
-		Short:   "Get settings objects",
+		Use:   "settings [object-id]",
+		Short: "Get settings objects",
 		Long: `Get settings objects for a schema, or a specific object by objectId.
 
 Examples:
@@ -141,6 +140,7 @@ Examples:
 			return printer.PrintList(objects)
 		},
 	}
+	withResourceAliases(c, "settings")
 	c.Flags().String("schema", "", "Schema ID (required when listing settings objects)")
 	c.Flags().String("scope", "", "Scope to filter settings (e.g., 'environment')")
 	addSettingsAdminAccessFlag(c)
@@ -170,8 +170,7 @@ Examples:
   # Delete an object owned by another user (admin access)
   dtctl delete settings <object-id> --admin-access
 `,
-		Aliases: []string{"setting"},
-		Args:    exactArgs(1),
+		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			objectID := args[0]
 
@@ -212,6 +211,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "settings")
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	markPrompts(c, "yes", "dry-run")
 	addSettingsAdminAccessFlag(c)

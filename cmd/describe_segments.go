@@ -19,9 +19,8 @@ var describeSegmentCmd = newDescribeSegmentCmd()
 
 func newDescribeSegmentCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "segment <uid>",
-		Aliases: []string{"seg"},
-		Short:   "Show details of a Grail filter segment",
+		Use:   "segment <uid>",
+		Short: "Show details of a Grail filter segment",
 		Long: `Show detailed information about a Grail filter segment.
 
 Examples:
@@ -56,6 +55,7 @@ Examples:
 			return printer.Print(seg)
 		},
 	}
+	withResourceAliases(c, "segment")
 	stability.MarkStable(c)
 	return c
 }

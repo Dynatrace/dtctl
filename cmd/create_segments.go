@@ -32,8 +32,7 @@ Examples:
   # Dry run to preview
   dtctl create segment -f segment.yaml --dry-run
 `,
-		Aliases: []string{"seg"},
-		Args:    noArgs,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			file, _ := cmd.Flags().GetString("file")
 
@@ -88,6 +87,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "segment")
 	c.Flags().StringP("file", "f", "", "file containing segment definition (YAML or JSON), or - for stdin")
 	markFileFlag(c, "file", fileValuePath)
 	stability.MarkStable(c)

@@ -17,9 +17,8 @@ var getSegmentsCmd = newGetSegmentsCmd()
 
 func newGetSegmentsCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "segments [uid]",
-		Aliases: []string{"segment", "seg"},
-		Short:   "Get Grail filter segments",
+		Use:   "segments [uid]",
+		Short: "Get Grail filter segments",
 		Long: `Get Grail filter segments.
 
 Examples:
@@ -65,6 +64,7 @@ Examples:
 			return printer.PrintList(list.FilterSegments)
 		},
 	}
+	withResourceAliases(c, "segment")
 	stability.MarkStable(c)
 	return c
 }
@@ -75,9 +75,8 @@ var deleteSegmentCmd = newDeleteSegmentCmd()
 func newDeleteSegmentCmd() *cobra.Command {
 	var forceDelete bool
 	c := &cobra.Command{
-		Use:     "segment <uid>",
-		Aliases: []string{"segments", "seg"},
-		Short:   "Delete a Grail filter segment",
+		Use:   "segment <uid>",
+		Short: "Delete a Grail filter segment",
 		Long: `Delete a Grail filter segment by UID.
 
 Examples:
@@ -146,6 +145,7 @@ Examples:
 			return nil
 		},
 	}
+	withResourceAliases(c, "segment")
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	c.Flags().String("confirm", "", "Confirm deletion by providing the segment UID (for non-interactive use)")
 	markPrompts(c, "yes", "confirm", "dry-run")

@@ -17,9 +17,8 @@ var describeSLOCmd = newDescribeSLOCmd()
 
 func newDescribeSLOCmd() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "slo <slo-id>",
-		Aliases: []string{},
-		Short:   "Show details of a service-level objective",
+		Use:   "slo <slo-id>",
+		Short: "Show details of a service-level objective",
 		Long: `Show detailed information about a service-level objective including criteria, tags, and metadata.
 
 Examples:
@@ -100,6 +99,7 @@ Examples:
 			return printer.Print(s)
 		},
 	}
+	withResourceAliases(c, "slo")
 	stability.MarkStable(c)
 	return c
 }

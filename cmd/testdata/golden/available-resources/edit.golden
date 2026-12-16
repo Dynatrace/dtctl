@@ -1,0 +1,16 @@
+requires a resource type
+
+Available resources:
+  anomaly-detector (ad)
+  aws
+  azure
+  dashboard (dash)
+  document (doc)
+  gcp
+  notebook (nb)
+  segment (seg)
+  settings (setting)
+  workflow (wf)
+
+Usage:
+  dtctl edit <resource> [id] [flags]
