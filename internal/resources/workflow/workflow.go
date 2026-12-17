@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/Dynatrace/dtctl/internal/client"
 	sdkworkflow "github.com/Dynatrace/dtctl/sdk/api/workflow"
@@ -30,6 +31,10 @@ type Workflow struct {
 	HourlyExecutionLimit *int                   `json:"hourlyExecutionLimit,omitempty" yaml:"hourlyExecutionLimit,omitempty" table:"-"`
 	Guide                *string                `json:"guide,omitempty" yaml:"guide,omitempty" table:"-"`
 	Tasks                map[string]interface{} `json:"tasks,omitempty" yaml:"tasks,omitempty" table:"-"`
+
+	// Draft-only fields; empty for live workflows.
+	ModificationInfo map[string]interface{} `json:"modificationInfo,omitempty" yaml:"modificationInfo,omitempty" table:"-"`
+	LastExecution    map[string]interface{} `json:"lastExecution,omitempty" yaml:"lastExecution,omitempty" table:"-"`
 }
 
 // WorkflowList represents a list of workflows.
@@ -211,4 +216,64 @@ func (h *Handler) RestoreHistory(workflowID string, version int) (*Workflow, err
 	}
 	w := fromSDKWorkflow(sdkResult)
 	return &w, nil
+}
+
+// fromSDKDraft converts an SDK WorkflowDraft to a CLI Workflow.
+func fromSDKDraft(d *sdkworkflow.WorkflowDraft) Workflow {
+	w := fromSDKWorkflow(&d.Workflow)
+	w.ModificationInfo = d.ModificationInfo
+	w.LastExecution = d.LastExecution
+	return w
+}
+
+// GetDraft retrieves the draft of a workflow.
+func (h *Handler) GetDraft(id string) (*Workflow, error) {
+	d, err := h.sdk.GetDraft(context.Background(), id)
+	if err != nil {
+		return nil, err
+	}
+	w := fromSDKDraft(d)
+	return &w, nil
+}
+
+// PutDraft creates or updates the draft of a workflow; created reports that
+// the id was unknown and an undeployed workflow was created.
+func (h *Handler) PutDraft(id string, data []byte) (wf *Workflow, created bool, err error) {
+	d, created, err := h.sdk.PutDraft(context.Background(), id, data)
+	if err != nil {
+		return nil, false, err
+	}
+	w := fromSDKDraft(d)
+	return &w, created, nil
+}
+
+// DeployDraft makes the draft the live workflow.
+func (h *Handler) DeployDraft(id string) (*Workflow, error) {
+	d, err := h.sdk.DeployDraft(context.Background(), id)
+	if err != nil {
+		return nil, err
+	}
+	w := fromSDKDraft(d)
+	return &w, nil
+}
+
+// DeleteDraft deletes the draft of a workflow (the whole workflow when it is
+// not deployed).
+func (h *Handler) DeleteDraft(id string) error {
+	return h.sdk.DeleteDraft(context.Background(), id)
+}
+
+// ValidateEventTrigger validates an event trigger configuration.
+func (h *Handler) ValidateEventTrigger(cfg json.RawMessage) (*sdkworkflow.EventTriggerValidation, error) {
+	return h.sdk.ValidateEventTrigger(context.Background(), cfg)
+}
+
+// PreviewSchedule returns the next executions of a schedule.
+func (h *Handler) PreviewSchedule(schedule json.RawMessage) (*sdkworkflow.SchedulePreview, error) {
+	return h.sdk.PreviewSchedule(context.Background(), schedule)
+}
+
+// PreviewExpression evaluates an expression against a workflow.
+func (h *Handler) PreviewExpression(req sdkworkflow.ExpressionPreviewRequest) (*sdkworkflow.ExpressionPreview, error) {
+	return h.sdk.PreviewExpression(context.Background(), req)
 }

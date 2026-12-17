@@ -86,6 +86,16 @@ func buildApplySuggestions(results []apply.ApplyResult) []string {
 		resource, listCmd = "document", fmt.Sprintf("documents --type %s", base.ResourceType)
 	}
 
+	// A draft is read, run and deployed with --draft; describe and history show
+	// the live workflow.
+	if wf, ok := results[0].(*apply.WorkflowApplyResult); ok && wf.Draft {
+		return []string{
+			fmt.Sprintf("Read the draft with 'dtctl get workflow %s --draft'", base.ID),
+			fmt.Sprintf("Run it with 'dtctl exec workflow %s --draft'", base.ID),
+			fmt.Sprintf("Make it live with 'dtctl deploy workflow %s'", base.ID),
+		}
+	}
+
 	switch base.Action {
 	case apply.ActionCreated:
 		return []string{
