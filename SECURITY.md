@@ -8,9 +8,13 @@ If you believe you have found a security vulnerability in dtctl, please report i
 
 **Please do not report security vulnerabilities through public GitHub issues.**
 
-Instead, please report them via email to opensource@dynatrace.com (or your preferred security contact email).
+Instead, report them privately through GitHub's vulnerability reporting, which is the dedicated mechanism for this repository:
 
-If you prefer to encrypt your report, PGP keys are available upon request.
+1. Open the [Security tab of the dtctl repository](https://github.com/Dynatrace/dtctl/security).
+2. Click **Report a vulnerability**.
+3. Fill in the advisory form with the details listed below.
+
+Your report stays private between you and the dtctl maintainers until a fix is ready and a disclosure date has been agreed.
 
 Please include the requested information listed below (as much as you can provide) to help us better understand the nature and scope of the possible issue:
 
