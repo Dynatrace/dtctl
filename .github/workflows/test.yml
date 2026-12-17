@@ -112,7 +112,7 @@ jobs:
           retention-days: 1
 
   # SAST: Sonar is the static analysis tool for dtctl, as for other Dynatrace
-  # products (it replaced CodeQL). Project settings live in sonar-project.properties; findings are
+  # products. CodeQL (codeql.yml) runs alongside it for data-flow security analysis. Project settings live in sonar-project.properties; findings are
   # triaged as described in SECURITY.md.
   sonar:
     name: Sonar

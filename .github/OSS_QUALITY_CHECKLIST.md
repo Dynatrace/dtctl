@@ -53,7 +53,7 @@ This checklist tracks the high-quality open-source repository standards for dtct
 |------|--------|-------|
 | Dependabot alerts | ⏳ | Auto-enabled for public repos |
 | Dependabot security updates | ⏳ | Auto-creates PRs for vulnerabilities |
-| Code scanning | ⏳ | Receives OpenSSF Scorecard results; SAST runs in Sonar |
+| Code scanning (CodeQL) | ⏳ | Scans for security issues |
 | Secret scanning | ⏳ | Auto-enabled for public repos |
 | Secret scanning push protection | ⏳ | Prevents committing secrets |
 | Private vulnerability reporting | ⏳ | Allows responsible disclosure |
