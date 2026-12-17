@@ -101,3 +101,43 @@ jobs:
         with:
           files: ./coverage.txt
           fail_ci_if_error: false
+
+      # The Sonar job below reads the same coverage profile.
+      - name: Upload coverage for Sonar
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' && hashFiles('coverage.txt') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage.txt
+          retention-days: 1
+
+  # SAST: Sonar is the static analysis tool for dtctl, as for other Dynatrace
+  # products (it replaced CodeQL). Project settings live in sonar-project.properties; findings are
+  # triaged as described in SECURITY.md.
+  sonar:
+    name: Sonar
+    needs: test
+    # Report even when tests fail: a red test run is no reason to hide findings.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    # Job-level, so the scan step's `if` can see it.
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Sonar needs the history to attribute new issues to new code.
+          fetch-depth: 0
+
+      - name: Download coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: coverage
+
+      # Pull requests from forks and from Dependabot get no secrets, so they
+      # skip the scan; it runs again on main once they merge.
+      - name: Sonar scan
+        if: ${{ env.SONAR_TOKEN != '' }}
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0

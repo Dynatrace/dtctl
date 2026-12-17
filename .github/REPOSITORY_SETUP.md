@@ -107,7 +107,7 @@ Navigate to: **Settings** → **Security & analysis**
 - ✅ **Dependabot security updates**: Enabled (auto-creates PRs for vulnerable dependencies)
 - ✅ **Dependabot version updates**: Optional (configure via `.github/dependabot.yml` if desired)
 - ✅ **Code scanning**: Enabled
-  - Set up CodeQL analysis for Go
+  - Receives the OpenSSF Scorecard results; static analysis (SAST) runs in Sonar, not CodeQL
 - ✅ **Secret scanning**: Enabled (auto-enabled for public repos)
 - ✅ **Secret scanning push protection**: Enabled (prevents committing secrets)
 

@@ -72,7 +72,13 @@ When using dtctl, follow these security best practices:
 
 - ✅ **Secure Token Storage**: Tokens are stored in the OS keyring (macOS Keychain, Linux Secret Service, Windows Credential Manager) instead of plaintext config files
 - ✅ **Input Validation**: Editor paths and file operations are validated to prevent command injection
-- ✅ **Dependency Scanning**: Automated vulnerability scanning with `govulncheck` in CI/CD pipeline
+- ✅ **Dependency Scanning**: `govulncheck` scans both Go modules on every pull request, on every push to main, daily, and as a release gate: the release workflow runs it before release-please, so no release is tagged while it reports a reachable vulnerability
+- ✅ **Static Analysis (SAST)**: Sonar analyzes the code on every pull request and push to main
+
+### Handling scanner findings
+
+- **govulncheck**: a finding blocks the release. Fix it by upgrading the affected module or Go toolchain; Dependabot opens most of these upgrades.
+- **Sonar**: maintainers review new findings on the pull request that introduces them. A real vulnerability is fixed before merge, or tracked as an issue with a severity; a false positive is marked as such in the tool with a short reason. Open High findings are resolved, or carry an approved exception, before a release.
 
 To migrate existing plaintext tokens to secure storage:
 ```bash

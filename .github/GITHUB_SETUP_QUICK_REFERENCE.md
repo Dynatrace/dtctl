@@ -52,7 +52,7 @@ dynatrace, cli, kubectl, kubernetes, devops, observability, golang, command-line
 - ✅ Dependency graph
 - ✅ Dependabot alerts
 - ✅ Dependabot security updates
-- ✅ Code scanning (CodeQL)
+- ✅ Code scanning (Scorecard results; SAST runs in Sonar)
 - ✅ Secret scanning
 - ✅ Secret scanning push protection
 - ✅ Private vulnerability reporting
