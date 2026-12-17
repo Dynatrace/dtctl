@@ -105,6 +105,10 @@ dtctl apply -f doc.yaml            # create-or-update
 dtctl update document -f doc.yaml  # update-only (fails if it doesn't exist)
 ```
 
+An export carries the version it was taken at (its root `version`). If someone changed the document since, `apply` and `update document` refuse it as a conflict instead of undoing their change: export it again and redo your edits, or pass `--overwrite` to replace the live version. Pass `--write-version` to have dtctl set the file's root `version` to the new one after each successful write, so you can edit and apply the same file again. The version is checked also when `--id` names the target. A file without a root `version` is written as before. Because every update writes a new version, leave `version` out of files you keep in git, use as templates with `--id`, or apply to several environments.
+
+`dtctl edit document` saves only over the version it opened: if the document changes while it is open in your editor, the save is refused as a conflict and your edit stays in its temp file, whose path the error gives. Pass `--overwrite` to save over the change instead.
+
 Preview and diff before writing:
 
 ```bash

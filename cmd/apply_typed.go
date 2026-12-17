@@ -101,6 +101,9 @@ func newApplyTypedCmd(spec applyTypeSpec) *cobra.Command {
 		c.Flags().StringArray("label", []string{}, "document classification label (repeatable); replaces the document's labels, overriding any in the payload (labels cannot be cleared, only replaced)")
 		c.Flags().Bool("create-snapshot", false, "snapshot the document's current state before updating it, so the previous version stays available via 'dtctl history'/'dtctl restore'")
 		c.Flags().String("snapshot-description", "", "description for the snapshot created by --create-snapshot (max 128 characters)")
+		c.Flags().Bool("write-version", false, "after a document is written, set the root \"version\" in the file to its new version, so the file can be applied again")
+		markWritesTo(c, "write-version", "file")
+		c.Flags().Bool("overwrite", false, "update a document even if the file was exported at another version than the live one, replacing the changes made since")
 	}
 	if spec.adminScope != "" {
 		addApplyTypedAdminAccessFlag(c, spec.noun, spec.adminScope)

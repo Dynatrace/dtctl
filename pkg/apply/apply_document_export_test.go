@@ -145,7 +145,8 @@ func TestShowDiff_NonJSONContent(t *testing.T) {
 
 // An export whose id was removed, applied with --id, still uploads its
 // content. A raw file with the same fields reads the same way: the two cannot
-// be told apart, and the export wins.
+// be told apart, and the export wins. The export is at the live version, which
+// it must be to update the document.
 func TestApply_ExportWithoutIDUsesIDFlag(t *testing.T) {
 	var got []byte
 	var gotType string
@@ -172,7 +173,7 @@ func TestApply_ExportWithoutIDUsesIDFlag(t *testing.T) {
 	})
 	defer srv.Close()
 
-	export := `{"type":"acme:note","owner":"o","isPrivate":false,"version":1,"content":"# T\n","contentType":"text/markdown"}`
+	export := `{"type":"acme:note","owner":"o","isPrivate":false,"version":3,"content":"# T\n","contentType":"text/markdown"}`
 	for _, opts := range []ApplyOptions{{OverrideID: "note-1"}, {Type: "acme:note", OverrideID: "note-1"}} {
 		got, gotType = nil, ""
 		if _, err := NewApplier(c).Apply([]byte(export), opts); err != nil {

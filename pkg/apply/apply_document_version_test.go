@@ -1,0 +1,404 @@
+package apply
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
+)
+
+// versionDocServer serves documents at a live version and records the
+// optimistic-locking-version of every update it receives.
+type versionDocServer struct {
+	mu      sync.Mutex
+	patches map[string][]string // document id -> optimistic-locking-version per PATCH
+}
+
+func (s *versionDocServer) sent(id string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.patches[id]
+}
+
+// newVersionDocServer serves each document in docs (id -> type) at version
+// live, last modified by "user-b" at a fixed time.
+func newVersionDocServer(t *testing.T, live int, docs map[string]string) (*versionDocServer, *Applier, func()) {
+	t.Helper()
+	s := &versionDocServer{patches: map[string][]string{}}
+	handlers := map[string]http.HandlerFunc{"/platform/metadata/v1/user": unauthorizedUser}
+	for id, docType := range docs {
+		id, docType := id, docType
+		handlers["/platform/document/v1/documents/"+id+"/metadata"] = func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"id": id, "name": "Doc", "type": docType, "version": live, "owner": "owner-a",
+				"modificationInfo": map[string]interface{}{
+					"lastModifiedBy":   "user-b",
+					"lastModifiedTime": "2026-10-20T10:02:00Z",
+				},
+			})
+		}
+		handlers["/platform/document/v1/documents/"+id] = func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPatch {
+				t.Errorf("%s %s: want PATCH", r.Method, r.URL.Path)
+			}
+			s.mu.Lock()
+			s.patches[id] = append(s.patches[id], r.URL.Query().Get("optimistic-locking-version"))
+			s.mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]interface{}{"id": id, "name": "Doc", "type": docType, "version": live + 1})
+		}
+	}
+	srv, c := newApplyTestServer(t, handlers)
+	return s, NewApplier(c), srv.Close
+}
+
+// TestApply_DocumentVersion covers which files carry a document version and
+// what an update does with it: a file at the live version is written, one at
+// another version is refused, whichever document --id targets, and every other
+// file is written over the live version as before.
+func TestApply_DocumentVersion(t *testing.T) {
+	const live = 3
+	tests := []struct {
+		name      string
+		file      string
+		opts      ApplyOptions
+		wantStale bool
+		wantErr   string
+	}{
+		{
+			name: "export at the live version",
+			file: `{"id":"dash-1","type":"dashboard","version":3,"content":{"tiles":{},"version":21}}`,
+		},
+		{
+			name: "YAML export at the live version",
+			file: "id: dash-1\ntype: dashboard\nowner: owner-a\nisPrivate: false\nversion: 3\ncontent:\n  version: 21\n  tiles: {}\n",
+		},
+		{
+			name:      "export at an older version",
+			file:      `{"id":"dash-1","type":"dashboard","version":2,"content":{"tiles":{},"version":21}}`,
+			wantStale: true,
+		},
+		{
+			name:      "YAML export at an older version",
+			file:      "id: dash-1\ntype: dashboard\nversion: 1\ncontent:\n  version: 21\n  tiles: {}\n",
+			wantStale: true,
+		},
+		{
+			name:      "export at a version above the live one",
+			file:      `{"id":"dash-1","type":"dashboard","version":7,"content":{"tiles":{}}}`,
+			wantStale: true,
+		},
+		{
+			name:      "version written as a string",
+			file:      `{"id":"dash-1","type":"dashboard","version":"2","content":{"tiles":{}}}`,
+			wantStale: true,
+		},
+		{
+			name: "older version with --overwrite",
+			file: `{"id":"dash-1","type":"dashboard","version":2,"content":{"tiles":{}}}`,
+			opts: ApplyOptions{Overwrite: true},
+		},
+		{
+			name: "no root version",
+			file: `{"id":"dash-1","type":"dashboard","content":{"tiles":{},"version":21}}`,
+		},
+		{
+			name: "null root version",
+			file: `{"id":"dash-1","type":"dashboard","version":null,"content":{"tiles":{}}}`,
+		},
+		{
+			// The root version of a content-only dashboard is its schema version.
+			name: "content-only dashboard aimed with --id",
+			file: `{"version":21,"tiles":{}}`,
+			opts: ApplyOptions{OverrideID: "dash-1"},
+		},
+		{
+			name: "content-only dashboard that names itself",
+			file: `{"id":"dash-1","version":21,"tiles":{}}`,
+		},
+		{
+			// The file says which version it overwrites, whatever --id targets.
+			name:      "export of another document aimed with --id",
+			file:      `{"id":"dash-other","type":"dashboard","version":1,"content":{"tiles":{}}}`,
+			opts:      ApplyOptions{OverrideID: "dash-1"},
+			wantStale: true,
+		},
+		{
+			name:      "export without an id aimed with --id",
+			file:      `{"type":"dashboard","version":1,"content":{"tiles":{}}}`,
+			opts:      ApplyOptions{OverrideID: "dash-1"},
+			wantStale: true,
+		},
+		{
+			name: "export without an id aimed with --id at the live version",
+			file: `{"type":"dashboard","version":3,"content":{"tiles":{}}}`,
+			opts: ApplyOptions{OverrideID: "dash-1"},
+		},
+		{
+			name: "export of another document aimed with --id, with --overwrite",
+			file: `{"id":"dash-other","type":"dashboard","version":1,"content":{"tiles":{}}}`,
+			opts: ApplyOptions{OverrideID: "dash-1", Overwrite: true},
+		},
+		{
+			name: "template without a version aimed with --id",
+			file: `{"type":"dashboard","content":{"tiles":{}}}`,
+			opts: ApplyOptions{OverrideID: "dash-1"},
+		},
+		{
+			name:      "export aimed at itself with --id",
+			file:      `{"id":"dash-1","type":"dashboard","version":1,"content":{"tiles":{}}}`,
+			opts:      ApplyOptions{OverrideID: "dash-1"},
+			wantStale: true,
+		},
+		{
+			name:      "update document: export aimed at itself",
+			file:      `{"id":"dash-1","type":"dashboard","version":1,"content":{"tiles":{}}}`,
+			opts:      ApplyOptions{OverrideID: "dash-1", Type: "dashboard", RequireExisting: true},
+			wantStale: true,
+		},
+		{
+			name:      "custom document type",
+			file:      `{"id":"cfg-1","type":"acme:config","version":2,"content":{"enabled":true}}`,
+			wantStale: true,
+		},
+		{
+			name:    "root version that is not a version",
+			file:    `{"id":"dash-1","type":"dashboard","version":"1.2.0","content":{"tiles":{}}}`,
+			wantErr: `the file's version 1.2.0 is not a document version`,
+		},
+		{
+			name:    "fractional root version",
+			file:    `{"id":"dash-1","type":"dashboard","version":2.5,"content":{"tiles":{}}}`,
+			wantErr: `the file's version 2.5 is not a document version`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, a, done := newVersionDocServer(t, live, map[string]string{"dash-1": "dashboard", "cfg-1": "acme:config"})
+			defer done()
+
+			results, err := a.Apply([]byte(tt.file), tt.opts)
+			sent := append(srv.sent("dash-1"), srv.sent("cfg-1")...)
+
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("Apply() error = %v, want %q", err, tt.wantErr)
+				}
+				if len(sent) != 0 {
+					t.Errorf("updates sent = %v, want none", sent)
+				}
+				return
+			}
+			if tt.wantStale {
+				var stale *StaleDocumentError
+				if !errors.As(err, &stale) {
+					t.Fatalf("Apply() error = %v, want a *StaleDocumentError", err)
+				}
+				if len(sent) != 0 {
+					t.Errorf("updates sent = %v, want none for a stale file", sent)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Apply() error = %v", err)
+			}
+			if len(sent) != 1 || sent[0] != "3" {
+				t.Errorf("optimistic-locking-version sent = %v, want [3] (the live version)", sent)
+			}
+			if len(results) != 1 {
+				t.Fatalf("results = %d, want 1", len(results))
+			}
+		})
+	}
+}
+
+// TestApply_DocumentVersion_StaleError pins what a refusal says and how it
+// classifies: a 409 conflict, naming the live version, who wrote it and when,
+// and the two ways out.
+func TestApply_DocumentVersion_StaleError(t *testing.T) {
+	_, a, done := newVersionDocServer(t, 3, map[string]string{"dash-1": "dashboard"})
+	defer done()
+
+	_, err := a.Apply([]byte(`{"id":"dash-1","type":"dashboard","version":2,"content":{"tiles":{}}}`), ApplyOptions{})
+
+	var stale *StaleDocumentError
+	if !errors.As(err, &stale) {
+		t.Fatalf("Apply() error = %v, want a *StaleDocumentError", err)
+	}
+	if stale.ID != "dash-1" || stale.DocType != "dashboard" || stale.FileVersion != 2 || stale.LiveVersion != 3 || stale.ModifiedBy != "user-b" {
+		t.Errorf("error fields = %+v", stale)
+	}
+	for _, want := range []string{
+		`dashboard "dash-1" changed since the file's version 2`,
+		"it is at version 3 now, last modified by user-b at 2026-10-20T10:02:00Z",
+		"dtctl get dashboard dash-1 -o yaml",
+		"--overwrite",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err.Error(), want)
+		}
+	}
+	if !errors.Is(err, httpclient.ErrConflict) {
+		t.Error("error does not match httpclient.ErrConflict")
+	}
+	var apiErr *httpclient.APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusConflict {
+		t.Errorf("error does not unwrap to a 409 APIError: %v", apiErr)
+	}
+	if s := stale.Suggestions(); len(s) != 2 || !strings.Contains(s[0], "dtctl get dashboard dash-1 -o yaml") || !strings.Contains(s[1], "--overwrite") {
+		t.Errorf("Suggestions() = %v", s)
+	}
+}
+
+// TestApply_DocumentVersion_NewerFile words a file version above the live
+// one as a mismatch, not as changes made since.
+func TestApply_DocumentVersion_NewerFile(t *testing.T) {
+	_, a, done := newVersionDocServer(t, 3, map[string]string{"cfg-1": "acme:config"})
+	defer done()
+
+	_, err := a.Apply([]byte(`{"id":"cfg-1","type":"acme:config","version":9,"content":{"enabled":true}}`), ApplyOptions{})
+	if err == nil || !strings.Contains(err.Error(), `the file's version 9 doesn't match the current version 3 of acme:config "cfg-1"`) {
+		t.Fatalf("Apply() error = %v", err)
+	}
+	if !strings.Contains(err.Error(), "dtctl get document cfg-1 -o yaml") {
+		t.Errorf("error %q does not name the export command for a custom type", err.Error())
+	}
+}
+
+// TestApply_DocumentVersion_ResultCarriesNewVersion: the result reports the
+// version the update wrote, which the file must carry to be applied again.
+func TestApply_DocumentVersion_ResultCarriesNewVersion(t *testing.T) {
+	_, a, done := newVersionDocServer(t, 3, map[string]string{"dash-1": "dashboard"})
+	defer done()
+
+	results, err := a.Apply([]byte(`{"id":"dash-1","type":"dashboard","version":3,"content":{"tiles":{}}}`), ApplyOptions{})
+	if err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
+	res, ok := results[0].(*DashboardApplyResult)
+	if !ok || res.Version != 4 {
+		t.Errorf("result = %#v, want a dashboard result with version 4", results[0])
+	}
+}
+
+// TestApply_DocumentVersion_DryRun: a preview of a refused update succeeds,
+// sends nothing, and says the update would be refused.
+func TestApply_DocumentVersion_DryRun(t *testing.T) {
+	srv, a, done := newVersionDocServer(t, 3, map[string]string{"dash-1": "dashboard"})
+	defer done()
+
+	results, err := a.Apply([]byte(`{"id":"dash-1","type":"dashboard","version":2,"content":{"tiles":{},"version":21}}`), ApplyOptions{DryRun: true})
+	if err != nil {
+		t.Fatalf("Apply() error = %v", err)
+	}
+	if sent := srv.sent("dash-1"); len(sent) != 0 {
+		t.Errorf("updates sent = %v, want none for a dry run", sent)
+	}
+	res := results[0].(*DryRunResult)
+	if res.Action != ActionUpdated {
+		t.Errorf("action = %q, want %q", res.Action, ActionUpdated)
+	}
+	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "the update would be refused") || !strings.Contains(res.Warnings[0], "--overwrite") {
+		t.Errorf("warnings = %v, want the refusal", res.Warnings)
+	}
+
+	// At the live version, or with --overwrite, the preview has nothing to say.
+	for _, opts := range []ApplyOptions{{DryRun: true}, {DryRun: true, Overwrite: true}} {
+		file := `{"id":"dash-1","type":"dashboard","version":3,"content":{"tiles":{},"version":21}}`
+		if opts.Overwrite {
+			file = `{"id":"dash-1","type":"dashboard","version":2,"content":{"tiles":{},"version":21}}`
+		}
+		results, err := a.Apply([]byte(file), opts)
+		if err != nil {
+			t.Fatalf("Apply(%+v) error = %v", opts, err)
+		}
+		if w := results[0].(*DryRunResult).Warnings; len(w) != 0 {
+			t.Errorf("Apply(%+v) warnings = %v, want none", opts, w)
+		}
+	}
+}
+
+// TestApply_DocumentVersion_List: in a list, a stale item fails on its own
+// and the others are written.
+func TestApply_DocumentVersion_List(t *testing.T) {
+	srv, a, done := newVersionDocServer(t, 3, map[string]string{"dash-1": "dashboard", "dash-2": "dashboard"})
+	defer done()
+
+	file := `[
+		{"id":"dash-1","type":"dashboard","version":2,"content":{"tiles":{}}},
+		{"id":"dash-2","type":"dashboard","version":3,"content":{"tiles":{}}}
+	]`
+	results, err := a.Apply([]byte(file), ApplyOptions{})
+	var listErr *ListApplyError
+	if !errors.As(err, &listErr) || listErr.Failed != 1 || !strings.Contains(listErr.Messages[0], "item 1:") {
+		t.Fatalf("Apply() error = %v, want item 1 to fail", err)
+	}
+	if len(results) != 1 {
+		t.Errorf("results = %d, want 1", len(results))
+	}
+	if sent := srv.sent("dash-1"); len(sent) != 0 {
+		t.Errorf("dash-1 updates = %v, want none", sent)
+	}
+	if sent := srv.sent("dash-2"); len(sent) != 1 {
+		t.Errorf("dash-2 updates = %v, want one", sent)
+	}
+}
+
+// TestApply_DocumentVersion_Markdown: a markdown export carries its version
+// like any other, and a bare .md body carries none.
+func TestApply_DocumentVersion_Markdown(t *testing.T) {
+	const export = "id: md-1\ntype: markdown\nversion: 2\ncontent: |\n  # Notes\n"
+	tests := []struct {
+		name      string
+		source    string
+		file      string
+		opts      ApplyOptions
+		wantStale bool
+		wantWarn  bool
+	}{
+		{name: "export at an older version", source: "doc.yaml", file: export, wantStale: true},
+		{name: "export at the live version", source: "doc.yaml", file: strings.Replace(export, "version: 2", "version: 3", 1)},
+		{name: "older version with --overwrite", source: "doc.yaml", file: export, opts: ApplyOptions{Overwrite: true}},
+		{name: "export aimed at itself with --id", source: "doc.yaml", file: export, opts: ApplyOptions{OverrideID: "md-1"}, wantStale: true},
+		{name: "export of another document aimed with --id", source: "doc.yaml", file: strings.Replace(export, "id: md-1", "id: md-other", 1), opts: ApplyOptions{OverrideID: "md-1"}, wantStale: true},
+		{name: "bare body", source: "notes.md", file: "# Notes\n", opts: ApplyOptions{OverrideID: "md-1", Type: "markdown"}},
+		{name: "dry run of an older version", source: "doc.yaml", file: export, opts: ApplyOptions{DryRun: true}, wantWarn: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, a, done := newVersionDocServer(t, 3, map[string]string{"md-1": "markdown"})
+			defer done()
+
+			results, err := a.WithSourceFile(tt.source).Apply([]byte(tt.file), tt.opts)
+			if tt.wantStale {
+				var stale *StaleDocumentError
+				if !errors.As(err, &stale) {
+					t.Fatalf("Apply() error = %v, want a *StaleDocumentError", err)
+				}
+				if sent := srv.sent("md-1"); len(sent) != 0 {
+					t.Errorf("updates sent = %v, want none", sent)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Apply() error = %v", err)
+			}
+			if tt.opts.DryRun {
+				w := results[0].(*DryRunResult).Warnings
+				if tt.wantWarn != (len(w) == 1 && strings.Contains(w[0], "the update would be refused")) {
+					t.Errorf("warnings = %v", w)
+				}
+				return
+			}
+			if sent := srv.sent("md-1"); len(sent) != 1 || sent[0] != "3" {
+				t.Errorf("optimistic-locking-version sent = %v, want [3]", sent)
+			}
+		})
+	}
+}

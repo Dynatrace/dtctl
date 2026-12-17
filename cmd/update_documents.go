@@ -7,6 +7,7 @@ import (
 
 	"github.com/Dynatrace/dtctl/pkg/apply"
 	"github.com/Dynatrace/dtctl/pkg/stability"
+	"github.com/Dynatrace/dtctl/pkg/suggest"
 	"github.com/Dynatrace/dtctl/pkg/util/template"
 )
 
@@ -51,6 +52,15 @@ Labels are set with repeatable --label flags, or carried in the payload under a
 replaces the document's entire label set; omitting them leaves labels unchanged.
 Labels cannot be cleared, only replaced.
 
+A document exported with 'dtctl get document -o yaml' carries the version it was
+exported at. The update goes ahead only if that is still the live version; if
+someone changed the document since, it is refused (a conflict) rather than
+undoing their change. Export it again and redo your edits, or pass --overwrite to
+replace the live version anyway. The version counts also when --id names the
+document. A file without a root "version" is written over the live version.
+Pass --write-version to set the file's version to the new one after each
+successful update, so you can edit and update the same file again.
+
 Updates overwrite the document's content in place. Pass --create-snapshot to keep
 the pre-update state as a snapshot, recoverable via 'dtctl history document' and
 'dtctl restore document'. The API keeps at most 50 snapshots per document and
@@ -78,6 +88,12 @@ Examples:
   # Keep the previous content as a snapshot before overwriting it
   dtctl update document -f doc.yaml --create-snapshot
 
+  # Replace the live version even if the document changed since the export
+  dtctl update document -f doc.yaml --overwrite
+
+  # Keep the file's version current, to edit and update it again
+  dtctl update document -f doc.yaml --write-version
+
   # Snapshot with a description
   dtctl update document -f doc.yaml --create-snapshot --snapshot-description "before Q3 rework"
 
@@ -98,7 +114,12 @@ See also:
 	c.Flags().Bool("create-snapshot", false, "snapshot the document's current state before updating it, so the previous version stays available via 'dtctl history document'/'dtctl restore document'")
 	c.Flags().String("snapshot-description", "", "description for the snapshot created by --create-snapshot (max 128 characters)")
 	c.Flags().Bool("show-diff", false, "show a diff of the change")
+	c.Flags().Bool("write-version", false, "after a document is written, set the root \"version\" in the file to its new version, so the file can be applied again")
+	markWritesTo(c, "write-version", "file")
+	c.Flags().Bool("overwrite", false, "update a document even if the file was exported at another version than the live one, replacing the changes made since")
 	stability.MarkStable(c)
+	stability.MarkFlagStable(c, "overwrite")
+	stability.MarkFlagStable(c, "write-version")
 	markResolvesUser(c)
 	markFlagRequiredNonEmpty(c, "file")
 	return c
@@ -119,9 +140,14 @@ func updateDocumentRunE(cmd *cobra.Command, _ []string) error {
 	showDiff, _ := cmd.Flags().GetBool("show-diff")
 	createSnapshot, _ := cmd.Flags().GetBool("create-snapshot")
 	snapshotDescription, _ := cmd.Flags().GetString("snapshot-description")
+	overwrite, _ := cmd.Flags().GetBool("overwrite")
+	writeVersion, _ := cmd.Flags().GetBool("write-version")
 
 	if err := validateSnapshotFlags(cmd); err != nil {
 		return err
+	}
+	if file == "-" && writeVersion {
+		return &suggest.FlagError{Flag: "write-version", Message: "--write-version cannot be used with -f - (stdin): there is no file to write the version back to; save the input to a file first"}
 	}
 
 	fileData, err := readFileFlag(cmdContext(cmd), "file", file)
@@ -166,6 +192,8 @@ func updateDocumentRunE(cmd *cobra.Command, _ []string) error {
 		RequireExisting:     true,
 		CreateSnapshot:      createSnapshot,
 		SnapshotDescription: snapshotDescription,
+		Overwrite:           overwrite,
+		WriteVersion:        writeVersion,
 	})
 	if err != nil {
 		return err

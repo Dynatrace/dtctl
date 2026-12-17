@@ -42,6 +42,9 @@ type RawEnvelope struct {
 	Description string
 	Labels      []string
 	Content     []byte
+	// Version is the root "version" as written (nil when absent): the
+	// document version the export was taken at.
+	Version interface{}
 }
 
 // ParseRawEnvelope returns the envelope data holds, or nil when data is the
@@ -71,6 +74,7 @@ func ParseRawEnvelope(data []byte) (*RawEnvelope, error) {
 	env.Name, _ = obj["name"].(string)
 	env.Type, _ = obj["type"].(string)
 	env.Description, _ = obj["description"].(string)
+	env.Version = obj["version"]
 	if labels, ok := obj["labels"].([]interface{}); ok {
 		for _, l := range labels {
 			if s, ok := l.(string); ok {

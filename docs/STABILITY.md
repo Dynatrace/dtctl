@@ -213,7 +213,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 275 stable, 27 experimental, 61 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 1241
+- entries below (commands + flags): 1254
 
 ## Surface
 
@@ -274,11 +274,13 @@ apply                                             stable
   --id                                            stable
   --label                                         stable
   --no-hooks                                      stable
+  --overwrite                                     stable  (declared)
   --set                                           stable
   --show-diff                                     stable
   --snapshot-description                          stable
   --type                                          stable
   --write-id                                      stable
+  --write-version                                 stable  (declared)
 apply anomaly-detector                            experimental  since 0.50.0
   --dry-run                                       experimental
   --file                                          experimental
@@ -300,10 +302,12 @@ apply dashboard                                   experimental  since 0.50.0
   --id                                            experimental
   --label                                         experimental
   --no-hooks                                      experimental
+  --overwrite                                     experimental
   --set                                           experimental
   --show-diff                                     experimental
   --snapshot-description                          experimental
   --write-id                                      experimental
+  --write-version                                 experimental
 apply document                                    experimental  since 0.50.0
   --create-snapshot                               experimental
   --dry-run                                       experimental
@@ -311,11 +315,13 @@ apply document                                    experimental  since 0.50.0
   --id                                            experimental
   --label                                         experimental
   --no-hooks                                      experimental
+  --overwrite                                     experimental
   --set                                           experimental
   --show-diff                                     experimental
   --snapshot-description                          experimental
   --type                                          experimental
   --write-id                                      experimental
+  --write-version                                 experimental
 apply extension-config                            stable
   --dry-run                                       stable
   --file                                          stable
@@ -342,10 +348,12 @@ apply notebook                                    experimental  since 0.50.0
   --id                                            experimental
   --label                                         experimental
   --no-hooks                                      experimental
+  --overwrite                                     experimental
   --set                                           experimental
   --show-diff                                     experimental
   --snapshot-description                          experimental
   --write-id                                      experimental
+  --write-version                                 experimental
 apply segment                                     experimental  since 0.50.0
   --dry-run                                       experimental
   --file                                          experimental
@@ -820,10 +828,12 @@ edit azure monitoring                             stable
 edit dashboard                                    stable
   --create-snapshot                               stable
   --format                                        stable
+  --overwrite                                     stable  (declared)
   --snapshot-description                          stable
 edit document                                     stable
   --create-snapshot                               stable
   --format                                        stable
+  --overwrite                                     stable  (declared)
   --snapshot-description                          stable
 edit gcp                                          stable
 edit gcp monitoring                               stable
@@ -831,6 +841,7 @@ edit gcp monitoring                               stable
 edit notebook                                     stable
   --create-snapshot                               stable
   --format                                        stable
+  --overwrite                                     stable  (declared)
   --snapshot-description                          stable
 edit segment                                      stable
   --format                                        stable
@@ -1324,10 +1335,12 @@ update document                                   stable
   --file                                          stable
   --id                                            stable
   --label                                         stable
+  --overwrite                                     stable  (declared)
   --set                                           stable
   --show-diff                                     stable
   --snapshot-description                          stable
   --type                                          stable
+  --write-version                                 stable  (declared)
 update extension                                  stable
   --dry-run                                       stable
   --hub-latest                                    stable

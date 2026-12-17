@@ -238,6 +238,18 @@ type ApplyOptions struct {
 	// (from --snapshot-description); ignored without CreateSnapshot.
 	SnapshotDescription string
 
+	// Overwrite updates a document even when the file was exported at another
+	// version than the live one, replacing the changes made since (from
+	// --overwrite). Without it such an update is refused with a
+	// *StaleDocumentError. Documents only.
+	Overwrite bool
+
+	// WriteVersion writes a document's new version into the source file's root
+	// "version" after a successful write, so that the file can be applied again
+	// (from --write-version). Documents only, from a file that has a "content"
+	// key; never on a dry run or a refusal.
+	WriteVersion bool
+
 	// AdminAccess sends adminAccess=true on every API call a workflow or
 	// settings apply makes (from --admin-access), so it can look up and update
 	// a workflow or settings object the caller does not own. Workflows and
@@ -406,6 +418,10 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 	// pre-apply hook included: the file can only fail, so the hook would run
 	// for nothing.
 	if err := checkAdminAccess(resourceType, opts); err != nil {
+		return nil, err
+	}
+
+	if err := checkWriteVersion(resourceType, isArray, opts); err != nil {
 		return nil, err
 	}
 
