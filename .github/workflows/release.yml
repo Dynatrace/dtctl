@@ -97,8 +97,20 @@ on:
 permissions: {}
 
 jobs:
+  # Release gate: govulncheck must pass on the dispatched commit before
+  # release-please may tag it. A failure skips release-please and, through it,
+  # every build, sign and publish job. The recovery paths skip the gate along
+  # with release-please: they rebuild a tag that already passed it.
+  security:
+    name: Security Gate
+    if: ${{ inputs.republish_tag == '' && inputs.plugin_tag == '' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/security.yml
+
   release-please:
     name: Release Please
+    needs: security
     # A republish must not open or update a release PR for the fix commits.
     if: ${{ inputs.republish_tag == '' && inputs.plugin_tag == '' }}
     runs-on: ubuntu-latest
