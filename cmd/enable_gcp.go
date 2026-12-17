@@ -161,7 +161,7 @@ Examples:
 		},
 	}
 	c.Flags().StringVar(&enableGCPMonitoringServiceAccountID, "service-account-id", "", "Service account email to set on the linked connection (optional)")
-	stability.MarkFlag(c, "service-account-id", stability.Experimental, cloudFlagsKebabSince)
+	stability.MarkFlagStable(c, "service-account-id")
 	stability.MarkStable(c)
 	return c
 }

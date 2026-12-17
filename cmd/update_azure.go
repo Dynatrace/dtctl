@@ -120,10 +120,7 @@ Examples:
 	c.Flags().StringVar(&updateAzureConnectionDirectoryID, "directory-id", "", "Directory ID to set")
 	c.Flags().StringVar(&updateAzureConnectionApplicationID, "application-id", "", "Application ID to set")
 	c.Flags().StringVar(&updateAzureConnectionClientSecret, "client-secret", "", "Client secret value (clientSecret type only); prefer passing via env var to keep out of shell history (note: expanded value can still be visible in process arguments)")
-	stability.Mark(c, stability.Experimental, pre10Since)
-	stability.MarkFlag(c, "directory-id", stability.Experimental, cloudFlagsKebabSince)
-	stability.MarkFlag(c, "application-id", stability.Experimental, cloudFlagsKebabSince)
-	stability.MarkFlag(c, "client-secret", stability.Experimental, cloudFlagsKebabSince)
+	stability.MarkStable(c)
 	// At least one of these is required, and a flag left out keeps the stored
 	// value; an explicitly empty one (every spelling) is rejected rather than
 	// read as "left out".
@@ -213,9 +210,7 @@ Examples:
 	}
 	c.Flags().StringVar(&updateAzureMonitoringConfigLocationFiltering, "locations", "", "Comma-separated locations")
 	c.Flags().StringVar(&updateAzureMonitoringConfigFeatureSets, "feature-sets", "", "Comma-separated feature sets")
-	stability.Mark(c, stability.Experimental, pre10Since)
-	stability.MarkFlag(c, "locations", stability.Experimental, cloudFlagsKebabSince)
-	stability.MarkFlag(c, "feature-sets", stability.Experimental, cloudFlagsKebabSince)
+	stability.MarkStable(c)
 	// At least one is required and a flag left out keeps the stored value, so
 	// an explicitly empty one is rejected rather than read as "left out".
 	for _, name := range []string{"locations", "feature-sets"} {

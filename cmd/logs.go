@@ -142,7 +142,7 @@ Examples:
 	}
 	c.Flags().StringVarP(&taskName, "task", "t", "", "Get logs for a specific task")
 	c.Flags().BoolVar(&followLogs, "follow", false, "Follow logs in real-time until execution completes")
-	stability.MarkFlag(c, "follow", stability.Experimental, pre10Since)
+	stability.MarkFlagStable(c, "follow")
 	markLongRunningStreamFlag(c, "follow", "run the command without --follow and repeat it until "+
 		"'dtctl get workflow-execution <id>' reports a terminal state")
 	c.Flags().BoolVarP(&allTaskLogs, "all", "a", false, "Get all logs (workflow execution log + all task logs)")

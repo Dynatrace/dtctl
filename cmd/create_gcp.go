@@ -78,7 +78,7 @@ Examples:
 	}
 	c.Flags().StringVar(&createGCPConnectionName, "name", "", "GCP connection name (required)")
 	c.Flags().StringVar(&createGCPConnectionServiceAccountID, "service-account-id", "", "Customer service account email (optional; can be set later with update)")
-	stability.MarkFlag(c, "service-account-id", stability.Experimental, cloudFlagsKebabSince)
+	stability.MarkFlagStable(c, "service-account-id")
 	stability.MarkStable(c)
 	// The name can come from the positional argument instead, so --name is
 	// not marked required; an explicitly empty value is still rejected.
@@ -239,8 +239,8 @@ Examples:
 	c.Flags().StringVar(&createGCPMonitoringConfigCredentials, "credentials", "", "GCP connection name or ID (required)")
 	c.Flags().StringVar(&createGCPMonitoringConfigLocationFiltering, "locations", "", "Comma-separated locations to monitor, or 'all' for no filter (default: all)")
 	c.Flags().StringVar(&createGCPMonitoringConfigFeatureSets, "feature-sets", "", "Comma-separated feature sets (default: all *_essential from schema)")
-	stability.MarkFlag(c, "locations", stability.Experimental, cloudFlagsKebabSince)
-	stability.MarkFlag(c, "feature-sets", stability.Experimental, cloudFlagsKebabSince)
+	stability.MarkFlagStable(c, "locations")
+	stability.MarkFlagStable(c, "feature-sets")
 	addCentralEnrichmentFlag(c, &createGCPMonitoringConfigCentral)
 	stability.MarkStable(c)
 	markFlagRequiredNonEmpty(c, "name")

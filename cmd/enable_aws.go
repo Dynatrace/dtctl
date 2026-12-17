@@ -148,7 +148,7 @@ Examples:
 		},
 	}
 	c.Flags().StringVar(&enableAWSMonitoringRoleArn, "role-arn", "", "AWS IAM role ARN to set on the linked connection (optional)")
-	stability.MarkFlag(c, "role-arn", stability.Experimental, cloudFlagsKebabSince)
+	stability.MarkFlagStable(c, "role-arn")
 	stability.MarkStable(c)
 	return c
 }

@@ -66,22 +66,23 @@ var pre10Demotions = []pre10Demotion{
 	{"exec slo", "--timeout", "timeout-duration"},
 }
 
-// TestPre10DemotionsAreInEffect asserts every audited flag really carries the
-// weaker contract on the live tree.
-func TestPre10DemotionsAreInEffect(t *testing.T) {
+// TestPre10DemotionsAreLifted asserts every flag the pre-1.0 audit demoted is
+// stable again: each driving document has shipped (dtctl-contrib marks all of
+// breaking-changes/ shipped), so the additive-only promise is one dtctl can
+// keep (#809).
+func TestPre10DemotionsAreLifted(t *testing.T) {
 	levels := manifestFlagLevels(t, cmd.StabilityManifest())
 
 	for _, d := range pre10Demotions {
 		key := d.command + " " + d.flag
 		got, ok := levels[key]
 		if !ok {
-			t.Errorf("%s: not on the command tree; if %s implemented the rename, drop this entry and its stability.MarkFlag call",
-				key, d.driver)
+			t.Errorf("%s: not on the command tree; if the flag was renamed or removed, drop this entry", key)
 			continue
 		}
-		if got != "experimental" {
-			t.Errorf("%s: is %q, want %q (%s changes it in 1.0, so stable would be a promise dtctl cannot keep)",
-				key, got, "experimental", d.driver)
+		if got != "stable" {
+			t.Errorf("%s: is %q, want stable (%s has shipped, so nothing is left to hold it back)",
+				key, got, d.driver)
 		}
 	}
 }
@@ -233,7 +234,7 @@ func manifestFlagLevels(t *testing.T, manifest string) map[string]string {
 // --application-id, or --client-secret is required" — three flags the floor just
 // removed from the help. Demoting the command turns that dead end into a
 // `stability_blocked` error that names the exception which would admit it.
-var pre10DemotedCommands = map[string]string{
+var pre10LiftedCommands = map[string]string{
 	"update aws connection":   "--role-arn is required",
 	"update azure connection": "needs one of --directory-id/--application-id/--client-secret",
 	"update azure monitoring": "needs one of --locations/--feature-sets",
@@ -270,14 +271,14 @@ var pre10SurvivingCommands = map[string]string{
 func TestPre10CommandDemotionsMatchTheAudit(t *testing.T) {
 	levels := manifestCommandLevels(t, cmd.StabilityManifest())
 
-	for path, why := range pre10DemotedCommands {
+	for path, why := range pre10LiftedCommands {
 		got, ok := levels[path]
 		if !ok {
 			t.Errorf("%s: not on the command tree", path)
 			continue
 		}
-		if got != "experimental" {
-			t.Errorf("%s: is %q, want experimental — %s, so a stable floor leaves it unusable",
+		if got != "stable" {
+			t.Errorf("%s: is %q, want stable — %s no longer holds, its breaking change has shipped",
 				path, got, why)
 		}
 	}
@@ -350,4 +351,21 @@ func manifestCommandLevels(t *testing.T, manifest string) map[string]string {
 		t.Fatal("parsed no commands out of the manifest Surface section")
 	}
 	return levels
+}
+
+// TestDevelopmentFeaturesStayOptIn pins the decision of the 1.0 tier review
+// (#809): account and serve ship at 1.0 as development features, unregistered
+// until a user opts in.
+func TestDevelopmentFeaturesStayOptIn(t *testing.T) {
+	levels := manifestCommandLevels(t, cmd.StabilityManifest())
+	for _, path := range []string{"account create", "account list", "account login", "serve http"} {
+		got, ok := levels[path]
+		if !ok {
+			t.Errorf("%s: not on the command tree", path)
+			continue
+		}
+		if got != "development" {
+			t.Errorf("%s: is %q, want development", path, got)
+		}
+	}
 }

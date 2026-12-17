@@ -211,7 +211,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 ## Summary
 
-- commands: 270 stable, 32 experimental, 61 development
+- commands: 275 stable, 27 experimental, 61 development
 - global flags (accepted on every command): 11
 - entries below (commands + flags): 1241
 
@@ -442,19 +442,19 @@ create aws                                        stable
 create aws connection                             stable
   --dry-run                                       stable
   --name                                          stable
-  --role-arn                                      experimental  since 0.48.0  (declared)
+  --role-arn                                      stable  (declared)
 create aws monitoring                             stable
   --central-enrichment                            stable
   --credentials                                   stable
   --dry-run                                       stable
-  --feature-sets                                  experimental  since 0.48.0  (declared)
+  --feature-sets                                  stable  (declared)
   --name                                          stable
   --regions                                       stable
 create azure                                      stable
 create azure connection                           stable
-  --application-id                                experimental  since 0.48.0  (declared)
-  --client-secret                                 experimental  since 0.48.0  (declared)
-  --directory-id                                  experimental  since 0.48.0  (declared)
+  --application-id                                stable  (declared)
+  --client-secret                                 stable  (declared)
+  --directory-id                                  stable  (declared)
   --dry-run                                       stable
   --issuer                                        stable
   --name                                          stable
@@ -463,8 +463,8 @@ create azure monitoring                           stable
   --central-enrichment                            stable
   --credentials                                   stable
   --dry-run                                       stable
-  --feature-sets                                  experimental  since 0.48.0  (declared)
-  --locations                                     experimental  since 0.48.0  (declared)
+  --feature-sets                                  stable  (declared)
+  --locations                                     stable  (declared)
   --name                                          stable
 create breakpoint                                 experimental  since 0.39.0
   --dry-run                                       experimental
@@ -555,13 +555,13 @@ create gcp                                        stable
 create gcp connection                             stable
   --dry-run                                       stable
   --name                                          stable
-  --service-account-id                            experimental  since 0.48.0  (declared)
+  --service-account-id                            stable  (declared)
 create gcp monitoring                             stable
   --central-enrichment                            stable
   --credentials                                   stable
   --dry-run                                       stable
-  --feature-sets                                  experimental  since 0.48.0  (declared)
-  --locations                                     experimental  since 0.48.0  (declared)
+  --feature-sets                                  stable  (declared)
+  --locations                                     stable  (declared)
   --name                                          stable
 create lookup                                     stable
   --description                                   stable
@@ -845,11 +845,11 @@ enable                                            stable
 enable aws                                        stable
 enable aws monitoring                             stable
   --dry-run                                       stable
-  --role-arn                                      experimental  since 0.48.0  (declared)
+  --role-arn                                      stable  (declared)
 enable azure                                      stable
 enable azure monitoring                           stable
-  --application-id                                experimental  since 0.48.0  (declared)
-  --directory-id                                  experimental  since 0.48.0  (declared)
+  --application-id                                stable  (declared)
+  --directory-id                                  stable  (declared)
   --dry-run                                       stable
 enable feature-management                         development  (opt-in key: feature-management)
   --project                                       development
@@ -859,7 +859,7 @@ enable feature-management feature-targeting       development
 enable gcp                                        stable
 enable gcp monitoring                             stable
   --dry-run                                       stable
-  --service-account-id                            experimental  since 0.48.0  (declared)
+  --service-account-id                            stable  (declared)
 exec                                              stable
 exec analyzer                                     stable
   --file                                          stable
@@ -868,7 +868,7 @@ exec analyzer                                     stable
   --precision                                     experimental  since 0.42.0  (declared)
   --query                                         stable
   --series                                        experimental  since 0.42.0  (declared)
-  --timeout                                       experimental  since 0.39.0  (declared)
+  --timeout                                       stable  (declared)
   --validate                                      stable
 exec api                                          stable
   --data                                          stable
@@ -920,7 +920,7 @@ exec profiling hotspots                           experimental  since 0.47.0
   --state                                         experimental
   --view                                          experimental
 exec slo                                          stable
-  --timeout                                       experimental  since 0.39.0  (declared)
+  --timeout                                       stable  (declared)
 exec workflow                                     stable
   --input                                         stable
   --no-wait                                       stable  (declared)
@@ -1148,7 +1148,7 @@ logs                                              stable
 logs workflow-execution                           stable
   --admin-access                                  experimental  since 0.48.0  (declared)
   --all                                           stable
-  --follow                                        experimental  since 0.39.0  (declared)
+  --follow                                        stable  (declared)
   --task                                          stable
   --tasks                                         stable
 open                                              stable
@@ -1294,23 +1294,23 @@ unshare notebook                                  stable
   --user                                          stable
 update                                            stable
 update aws                                        stable
-update aws connection                             experimental  since 0.39.0
-  --dry-run                                       experimental
-  --role-arn                                      experimental  since 0.48.0  (declared)
+update aws connection                             stable
+  --dry-run                                       stable
+  --role-arn                                      stable
 update aws monitoring                             stable
   --dry-run                                       stable
-  --feature-sets                                  experimental  since 0.48.0  (declared)
+  --feature-sets                                  stable  (declared)
   --regions                                       stable
 update azure                                      stable
-update azure connection                           experimental  since 0.39.0
-  --application-id                                experimental  since 0.48.0  (declared)
-  --client-secret                                 experimental  since 0.48.0  (declared)
-  --directory-id                                  experimental  since 0.48.0  (declared)
-  --dry-run                                       experimental
-update azure monitoring                           experimental  since 0.39.0
-  --dry-run                                       experimental
-  --feature-sets                                  experimental  since 0.48.0  (declared)
-  --locations                                     experimental  since 0.48.0  (declared)
+update azure connection                           stable
+  --application-id                                stable
+  --client-secret                                 stable
+  --directory-id                                  stable
+  --dry-run                                       stable
+update azure monitoring                           stable
+  --dry-run                                       stable
+  --feature-sets                                  stable
+  --locations                                     stable
 update breakpoint                                 experimental  since 0.39.0
   --condition                                     experimental
   --dry-run                                       experimental
@@ -1403,13 +1403,13 @@ update feature-management release-stage           development
   --name                                          development
   --type                                          development
 update gcp                                        stable
-update gcp connection                             experimental  since 0.39.0
-  --dry-run                                       experimental
-  --service-account-id                            experimental  since 0.48.0  (declared)
-update gcp monitoring                             experimental  since 0.39.0
-  --dry-run                                       experimental
-  --feature-sets                                  experimental  since 0.48.0  (declared)
-  --locations                                     experimental  since 0.48.0  (declared)
+update gcp connection                             stable
+  --dry-run                                       stable
+  --service-account-id                            stable
+update gcp monitoring                             stable
+  --dry-run                                       stable
+  --feature-sets                                  stable
+  --locations                                     stable
 update settings                                   stable
 usage                                             experimental  since 0.43.0
   --all-contexts                                  experimental

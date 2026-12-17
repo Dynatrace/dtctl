@@ -77,7 +77,7 @@ Examples:
 	}
 	c.Flags().StringVar(&createAWSConnectionName, "name", "", "AWS connection name (required)")
 	c.Flags().StringVar(&createAWSConnectionRoleArn, "role-arn", "", "AWS IAM role ARN (optional; can be patched later)")
-	stability.MarkFlag(c, "role-arn", stability.Experimental, cloudFlagsKebabSince)
+	stability.MarkFlagStable(c, "role-arn")
 	stability.MarkStable(c)
 	markFlagRequiredNonEmpty(c, "name")
 	return c
@@ -168,7 +168,7 @@ Examples:
 	c.Flags().StringVar(&createAWSMonitoringConfigCredentials, "credentials", "", "AWS connection name or ID (required)")
 	c.Flags().StringVar(&createAWSMonitoringConfigRegions, "regions", "", "Comma-separated AWS regions (required, first is the deployment region)")
 	c.Flags().StringVar(&createAWSMonitoringConfigFeatureSets, "feature-sets", "", "Comma-separated feature sets (default: all *_essential)")
-	stability.MarkFlag(c, "feature-sets", stability.Experimental, cloudFlagsKebabSince)
+	stability.MarkFlagStable(c, "feature-sets")
 	addCentralEnrichmentFlag(c, &createAWSMonitoringConfigCentral)
 	stability.MarkStable(c)
 	markFlagRequiredNonEmpty(c, "name")
