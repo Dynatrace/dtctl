@@ -353,9 +353,9 @@ func manifestCommandLevels(t *testing.T, manifest string) map[string]string {
 	return levels
 }
 
-// TestDevelopmentFeaturesStayOptIn pins the decision of the 1.0 tier review
-// (#809): account and serve ship at 1.0 as development features, unregistered
-// until a user opts in.
+// TestDevelopmentFeaturesStayOptIn pins the decision of the pre-1.0 tier review
+// (#809): account and serve stay development features, unregistered until a
+// user opts in.
 func TestDevelopmentFeaturesStayOptIn(t *testing.T) {
 	levels := manifestCommandLevels(t, cmd.StabilityManifest())
 	for _, path := range []string{"account create", "account list", "account login", "serve http"} {

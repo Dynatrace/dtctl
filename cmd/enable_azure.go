@@ -130,6 +130,10 @@ Examples:
 					if enableAzureMonitoringApplicationID != "" {
 						value.ClientSecret.ApplicationID = enableAzureMonitoringApplicationID
 					}
+					// The GET returns the secret masked; PUT that placeholder back
+					// and it replaces the real secret. Omitting it keeps the stored
+					// one, as `update azure connection` does.
+					value.ClientSecret.ClientSecret = ""
 				default:
 					return fmt.Errorf("unsupported azure connection type %q", value.Type)
 				}

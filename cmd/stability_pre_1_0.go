@@ -13,10 +13,12 @@ package cmd
 // 1.0, and the `[Experimental]` badge tells an interactive user which spellings
 // are on their way out.
 //
-// At 1.0 every document in `breaking-changes/` has shipped, so no flag carries
-// this mark any more (#809): the demotions were lifted, and the constant stays
-// for the next accepted break.
+// Every breaking change documented in `breaking-changes/` so far has been
+// implemented, so no flag carries this mark any more (#809): the demotions were
+// lifted ahead of 1.0, and the constant stays for the next accepted break.
 //
 // Each mark cites the document that drives it. When a document is implemented
 // the flag is either gone or renamed, and its mark goes with it.
+//
+//nolint:unused // kept for the next accepted break; see above.
 const pre10Since = "0.39.0"

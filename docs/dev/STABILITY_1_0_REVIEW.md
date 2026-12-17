@@ -1,12 +1,12 @@
-# 1.0 stability tier review
+# Pre-1.0 stability tier review
 
-Outcome of the pass tracked in #809. The generated inventory is
+Outcome of the pass tracked in #809, run ahead of 1.0. The generated inventory is
 [docs/STABILITY.md](../STABILITY.md); this file records the decisions behind it.
 
 ## Promoted to `stable`
 
-Every document in dtctl-contrib's `breaking-changes/` has shipped, so no accepted
-break holds a flag back any more. The demotions that existed only for that reason
+Every breaking change documented in dtctl-contrib's `breaking-changes/` so far
+has been implemented, so no accepted break holds a flag back any more. The demotions that existed only for that reason
 are lifted:
 
 - the five `update <cloud> connection|monitoring` commands that were demoted whole
@@ -20,25 +20,24 @@ are lifted:
 
 `cmd/stability_pre_1_0.go` keeps `pre10Since` for the next accepted break.
 
-## Stay `experimental` at 1.0
+## Stay `experimental` for now
 
 No accepted breaking change targets these, so nothing forces a demotion; they
-simply have not been promoted. Only the breakpoint family records a reason in the
-code (the Live Debugger payload contract is not settled, see
-`cmd/breakpoint_helpers.go`). For the rest the only recorded fact is the release
-that introduced them, so each stays experimental until a maintainer promotes it
-with `MarkStable`.
+simply have not been promoted. Only the breakpoint family records its reason in
+the code (`cmd/breakpoint_helpers.go`); the reasons below for the rest come from
+the PR that introduced each command and the changes since. Each stays
+experimental until a maintainer promotes it with `MarkStable`.
 
-| Command | Since | Recorded reason |
+| Command | Since | Reason |
 |---|---|---|
 | `create/delete/describe/update breakpoint`, `get breakpoints`, `get snapshots` | 0.39.0 | Promote the family when the Live Debugger API's payload contract is settled. |
-| `inventory`, `inventory arrivals` | 0.39.0 | None recorded. `arrivals` declares no since-version. |
-| `usage`, `usage reset` | 0.43.0 | None recorded. |
-| `claim`, `claim environment-share` | 0.41.0 | None recorded. |
-| `exec profiling` (`allocations`, `hotspots`) | 0.47.0 | None recorded; the newest analysis family. |
-| `get runtime-type-definitions` | 0.49.0 | None recorded; shipped one release before this review. |
+| `inventory`, `inventory arrivals` | 0.39.0 | The discovery surface is still moving: `--budget-seconds` changed meaning (#515), `--max-result-bytes` was added, and sampling changed in #811. `arrivals` declares no since-version and inherits the tier. |
+| `usage`, `usage reset` | 0.43.0 | #693 introduced the opt-in local ledger as experimental throughout; what it counts and its on-disk format have had only a few releases of use. |
+| `claim`, `claim environment-share` | 0.41.0 | It replaced the experimental `share` commands of #648 one release after they appeared (#649). Give the replacement a period of use before promising its shape. |
+| `exec profiling` (`allocations`, `hotspots`) | 0.47.0 | #791: the underlying profiling API may still change, and the help text says so. |
+| `get runtime-type-definitions` | 0.49.0 | Added in #770 one release before this review; no caller has relied on its shape yet. |
 
-## Stay `development` (opt-in) at 1.0
+## Stay `development` (opt-in)
 
 `account` (all subcommands) and `serve http` remain unregistered unless the user
 runs `dtctl config set development.<feature> on`. `serve` is a reference server over `pkg/engine`.
