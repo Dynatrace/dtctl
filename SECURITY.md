@@ -89,6 +89,8 @@ To migrate existing plaintext tokens to secure storage:
 dtctl config migrate-tokens
 ```
 
+Which launch security controls apply to dtctl, and why, is recorded in [docs/dev/SECURITY_POSTURE.md](docs/dev/SECURITY_POSTURE.md).
+
 ---
 
 This security policy is based on the [Dynatrace Open Source Security Policy](https://github.com/dynatrace-oss).
