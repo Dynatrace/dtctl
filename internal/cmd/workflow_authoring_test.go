@@ -250,6 +250,10 @@ func TestDeleteWorkflow_Draft(t *testing.T) {
 			seen := authoringServer(t, map[string]http.HandlerFunc{
 				automationBase + "/workflows/11111111-1111-4111-8111-111111111111": jsonReply(200, `{"id":"11111111-1111-4111-8111-111111111111","title":"T","isDeployed":`+deployed+`}`),
 				automationBase + "/workflows/11111111-1111-4111-8111-111111111111/draft": func(w http.ResponseWriter, r *http.Request) {
+					if r.Method == http.MethodGet {
+						jsonReply(200, `{"id":"11111111-1111-4111-8111-111111111111","title":"T","tasks":{}}`)(w, r)
+						return
+					}
 					w.WriteHeader(http.StatusNoContent)
 				},
 			}, c)
@@ -278,17 +282,30 @@ func TestDeployWorkflow(t *testing.T) {
 	c := deployWorkflowCmd
 	seen := authoringServer(t, map[string]http.HandlerFunc{
 		automationBase + "/workflows/11111111-1111-4111-8111-111111111111":              jsonReply(200, `{"id":"11111111-1111-4111-8111-111111111111","title":"T","isDeployed":false}`),
+		automationBase + "/workflows/11111111-1111-4111-8111-111111111111/draft":        jsonReply(200, `{"id":"11111111-1111-4111-8111-111111111111","title":"T2","tasks":{"a":{},"b":{}}}`),
 		automationBase + "/workflows/11111111-1111-4111-8111-111111111111/draft/deploy": jsonReply(200, `{"id":"11111111-1111-4111-8111-111111111111","title":"T","isDeployed":true}`),
 	}, c)
 
 	_ = c.Flags().Set("dry-run", "true")
 	gFlags.dryRun = true
-	if err := c.RunE(c, []string{"11111111-1111-4111-8111-111111111111"}); err != nil {
-		t.Fatalf("dry run: %v", err)
+	var dryErr error
+	dryOut := captureStdout(t, func() { dryErr = c.RunE(c, []string{"11111111-1111-4111-8111-111111111111"}) })
+	if dryErr != nil {
+		t.Fatalf("dry run: %v", dryErr)
 	}
+	readDraft := false
 	for _, r := range *seen {
 		if r.method == http.MethodPost {
 			t.Fatalf("--dry-run must not POST, saw %+v", r)
+		}
+		readDraft = readDraft || (r.method == http.MethodGet && strings.HasSuffix(r.path, "/draft"))
+	}
+	if !readDraft {
+		t.Errorf("--dry-run must read the draft, saw %+v", *seen)
+	}
+	for _, want := range []string{`"T2"`, "Tasks: 2", "first deploy"} {
+		if !strings.Contains(dryOut, want) {
+			t.Errorf("dry run output lacks %q:\n%s", want, dryOut)
 		}
 	}
 	gFlags.dryRun = false
@@ -342,5 +359,152 @@ func TestEventTriggerFailureReason(t *testing.T) {
 		if got := eventTriggerFailureReason(&sdkworkflow.EventTriggerValidation{Details: tc.details}); got != tc.want {
 			t.Errorf("got %q, want %q", got, tc.want)
 		}
+	}
+}
+
+// A deployed workflow without a draft has nothing to deploy: the preview must
+// fail like the deploy would, not report success.
+func TestDeployWorkflow_DryRunWithoutDraftFails(t *testing.T) {
+	c := deployWorkflowCmd
+	seen := authoringServer(t, map[string]http.HandlerFunc{
+		automationBase + "/workflows/11111111-1111-4111-8111-111111111111":       jsonReply(200, `{"id":"11111111-1111-4111-8111-111111111111","title":"T","isDeployed":true}`),
+		automationBase + "/workflows/11111111-1111-4111-8111-111111111111/draft": jsonReply(404, `{"error":{"code":404,"message":"no draft"}}`),
+	}, c)
+	_ = c.Flags().Set("dry-run", "true")
+	gFlags.dryRun = true
+	t.Cleanup(func() { gFlags.dryRun = false })
+
+	if err := c.RunE(c, []string{"11111111-1111-4111-8111-111111111111"}); err == nil {
+		t.Fatal("dry run without a draft succeeded, want the 404")
+	}
+	for _, r := range *seen {
+		if r.method == http.MethodPost {
+			t.Fatalf("--dry-run must not POST, saw %+v", r)
+		}
+	}
+}
+
+// DTCTL_OUTPUT is folded into the output format by initConfig without marking
+// -o changed; it must select the printer like an explicit -o does.
+func TestWorkflowAuthoring_OutputDefaultSelectsPrinter(t *testing.T) {
+	t.Run("preview-schedule-trigger", func(t *testing.T) {
+		c := execPreviewScheduleTriggerCmd
+		authoringServer(t, map[string]http.HandlerFunc{
+			automationBase + "/schedules/preview": jsonReply(200, `{"nextExecutions":["2026-01-01T00:00:00Z"]}`),
+		}, c)
+		gFlags.outputFormat = "json"
+		_ = c.Flags().Set("file", writeTemp(t, "s.yaml", "trigger:\n  type: interval\n  intervalMinutes: 30\n"))
+
+		var runErr error
+		out := captureStdout(t, func() { runErr = c.RunE(c, nil) })
+		if runErr != nil {
+			t.Fatalf("RunE() = %v", runErr)
+		}
+		if !strings.Contains(out, `"nextExecutions"`) {
+			t.Errorf("stdout = %q, want the JSON response", out)
+		}
+	})
+	t.Run("verify event-trigger", func(t *testing.T) {
+		c := verifyEventTriggerCmd
+		authoringServer(t, map[string]http.HandlerFunc{
+			automationBase + "/event-triggers/validate": jsonReply(200, `{"valid":true}`),
+		}, c)
+		gFlags.outputFormat = "yaml"
+
+		var runErr error
+		out := captureStdout(t, func() { runErr = c.RunE(c, []string{`{"type":"event"}`}) })
+		if runErr != nil {
+			t.Fatalf("RunE() = %v", runErr)
+		}
+		if !strings.Contains(out, "valid: true") {
+			t.Errorf("stdout = %q, want the YAML response", out)
+		}
+	})
+	t.Run("table keeps the human rendering", func(t *testing.T) {
+		authoringServer(t, map[string]http.HandlerFunc{})
+		gFlags.outputFormat = "table"
+		if structuredOutputRequested(context.Background()) {
+			t.Error("a table default selected the printer")
+		}
+	})
+}
+
+// A deployed workflow without a draft has nothing to delete: the dry run and
+// the real run both fail before any prompt, and nothing is deleted.
+func TestDeleteWorkflow_DraftWithoutDraftFails(t *testing.T) {
+	for _, dry := range []bool{true, false} {
+		t.Run(map[bool]string{true: "dry run", false: "real run"}[dry], func(t *testing.T) {
+			c := deleteWorkflowCmd
+			seen := authoringServer(t, map[string]http.HandlerFunc{
+				automationBase + "/workflows/11111111-1111-4111-8111-111111111111":       jsonReply(200, `{"id":"11111111-1111-4111-8111-111111111111","title":"T","isDeployed":true}`),
+				automationBase + "/workflows/11111111-1111-4111-8111-111111111111/draft": jsonReply(404, `{"error":{"code":404,"message":"no draft"}}`),
+			}, c)
+			gFlags.dryRun = dry
+			t.Cleanup(func() { gFlags.dryRun = false })
+			_ = c.Flags().Set("draft", "true")
+			if dry {
+				_ = c.Flags().Set("dry-run", "true")
+			}
+
+			err := c.RunE(c, []string{"11111111-1111-4111-8111-111111111111"})
+			if err == nil || !strings.Contains(err.Error(), "has no draft") {
+				t.Fatalf("RunE() = %v, want a no-draft error", err)
+			}
+			for _, r := range *seen {
+				if r.method == http.MethodDelete {
+					t.Fatalf("nothing may be deleted, saw %+v", r)
+				}
+			}
+		})
+	}
+}
+
+func TestPreviewExpression_ExpressionContext(t *testing.T) {
+	c := execPreviewExpressionCmd
+	seen := authoringServer(t, map[string]http.HandlerFunc{
+		automationBase + "/expressions/preview": jsonReply(200, `{"value":3}`),
+	}, c)
+	_ = c.Flags().Set("workflow", writeTemp(t, "wf.yaml", "title: W\ntasks: {}\n"))
+
+	_ = c.Flags().Set("expression-context", writeTemp(t, "ctx.yaml", "- not\n- an object\n"))
+	var in *invalidInputError
+	if err := c.RunE(c, []string{`{{ result("fetch").count }}`}); !errors.As(err, &in) {
+		t.Fatalf("a non-object --expression-context: err = %v, want an input error", err)
+	}
+	if len(*seen) != 0 {
+		t.Fatalf("a rejected --expression-context must not reach the API, saw %+v", *seen)
+	}
+
+	_ = c.Flags().Set("expression-context", writeTemp(t, "ctx.yaml", "taskResults:\n  fetch:\n    count: 3\n"))
+	var runErr error
+	out := captureStdout(t, func() { runErr = c.RunE(c, []string{`{{ result("fetch").count }}`}) })
+	if runErr != nil {
+		t.Fatalf("RunE() = %v", runErr)
+	}
+	if out != "3\n" {
+		t.Errorf("stdout = %q", out)
+	}
+	var body map[string]json.RawMessage
+	_ = json.Unmarshal([]byte((*seen)[0].body), &body)
+	if string(body["context"]) != `{"taskResults":{"fetch":{"count":3}}}` {
+		t.Errorf("context sent = %s", body["context"])
+	}
+
+	_ = c.Flags().Set("workflow", "-")
+	_ = c.Flags().Set("expression-context", "-")
+	if err := c.RunE(c, []string{"x"}); err == nil || !strings.Contains(err.Error(), "can read stdin") {
+		t.Errorf("two stdin flags: err = %v", err)
+	}
+}
+
+// A draft dry run wrote nothing; its suggestion must not claim a create or an
+// update, nor point at the live workflow.
+func TestApplySuggestions_DraftDryRun(t *testing.T) {
+	got := buildApplySuggestions([]apply.ApplyResult{&apply.DryRunResult{
+		ApplyResultBase: apply.ApplyResultBase{Action: apply.ActionCreated, ResourceType: "workflow"},
+		Draft:           true,
+	}})
+	if len(got) != 1 || !strings.Contains(got[0], "nothing was written") || !strings.Contains(got[0], "draft") {
+		t.Errorf("suggestions = %v", got)
 	}
 }

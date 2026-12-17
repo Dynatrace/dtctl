@@ -250,7 +250,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 275 stable, 32 experimental, 61 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 1278
+- entries below (commands + flags): 1279
 
 ## Surface
 
@@ -952,6 +952,7 @@ exec function                                     stable
   --payload                                       stable
   --sdk-major-versions                            stable  (declared)
 exec preview-expression                           experimental  since 0.50.0
+  --expression-context                            experimental
   --file                                          experimental
   --task                                          experimental
   --workflow                                      experimental

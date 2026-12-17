@@ -27,11 +27,12 @@ func (a *Applier) applyWorkflowDraft(data []byte, opts ApplyOptions) (ApplyResul
 
 	if !hadID {
 		id = uuid.NewString()
-		// The server rejects a body id that differs from the path id.
-		wf["id"] = id
+		// The server rejects a body id that differs from the path id. Inject
+		// it into the bytes rather than re-encoding wf: decoding to
+		// interface{} rounds every number through float64.
 		var err error
-		if data, err = json.Marshal(wf); err != nil {
-			return nil, fmt.Errorf("failed to encode workflow JSON: %w", err)
+		if data, err = injectID(data, id); err != nil {
+			return nil, fmt.Errorf("failed to inject workflow id: %w", err)
 		}
 	} else if existing, err := handler.Get(id); err != nil {
 		if lookupErr := lookupError("workflow", id, err); lookupErr != nil {
@@ -52,13 +53,19 @@ func (a *Applier) applyWorkflowDraft(data []byte, opts ApplyOptions) (ApplyResul
 
 	action := ActionUpdated
 	var warnings []string
+	switch {
+	case created && (opts.WriteID || hadID):
+		a.applyWriteBack(a.sourceFile, result.ID, "workflow", opts.WriteID, hadID, &warnings)
+	case created:
+		a.printDraftWriteIDHint(a.sourceFile, result.ID)
+	case opts.WriteID && opts.OverrideID != "":
+		// The recovery the hint prints: --id names the draft, the file has no
+		// id yet, and the apply is an update. Stamp it, or the next plain
+		// apply creates another workflow. A no-op when the file has an id.
+		a.applyWriteBack(a.sourceFile, result.ID, "workflow", true, false, &warnings)
+	}
 	if created {
 		action = ActionCreated
-		if opts.WriteID || hadID {
-			a.applyWriteBack(a.sourceFile, result.ID, "workflow", opts.WriteID, hadID, &warnings)
-		} else {
-			a.printDraftWriteIDHint(a.sourceFile, result.ID)
-		}
 	}
 
 	return &WorkflowApplyResult{
@@ -71,6 +78,42 @@ func (a *Applier) applyWorkflowDraft(data []byte, opts ApplyOptions) (ApplyResul
 		},
 		Draft: true,
 	}, nil
+}
+
+// dryRunWorkflowDraft resolves the action as applyWorkflowDraft and the server
+// do, with reads only: without an id, or with an id no workflow has, the apply
+// creates a workflow; on an existing workflow it creates the draft unless one
+// exists already.
+func (a *Applier) dryRunWorkflowDraft(doc map[string]interface{}, opts ApplyOptions) (ApplyResult, error) {
+	id, _ := doc["id"].(string)
+	title, _ := doc["title"].(string)
+	result := &DryRunResult{
+		ApplyResultBase: ApplyResultBase{Action: ActionCreated, ResourceType: string(ResourceWorkflow), ID: id, Name: title},
+		Draft:           true,
+	}
+	if id == "" {
+		return result, nil
+	}
+
+	handler := workflow.NewHandler(a.client).WithAdminAccess(opts.AdminAccess)
+	existing, err := handler.Get(id)
+	if err != nil {
+		if lookupErr := lookupError("workflow", id, err); lookupErr != nil {
+			return nil, lookupErr
+		}
+		return result, nil
+	}
+	if result.Name == "" {
+		result.Name = existing.Title
+	}
+	if _, err := handler.GetDraft(id); err != nil {
+		if lookupErr := lookupError("workflow draft", id, err); lookupErr != nil {
+			return nil, lookupErr
+		}
+		return result, nil
+	}
+	result.Action = ActionUpdated
+	return result, nil
 }
 
 // printDraftWriteIDHint is printWriteIDHint for a draft: the generic hint omits

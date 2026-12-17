@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -28,6 +29,19 @@ func checkAuthoringResponse(resp *resty.Response) error {
 	return httpclient.ParseAPIErrorLimit(resp.StatusCode(), resp.Status(), resp.Body(), httpclient.MaxAuthoringDetails)
 }
 
+// decodeDraft decodes a draft response with UseNumber: task and workflow inputs
+// are arbitrary JSON, and float64 would round an integer above 2^53, so a
+// draft read and applied back would silently change it.
+func decodeDraft(body []byte) (*WorkflowDraft, error) {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var result WorkflowDraft
+	if err := dec.Decode(&result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
 func draftPath(id string) string {
 	return fmt.Sprintf("/platform/automation/v1/workflows/%s/draft", httpclient.PathSegment(id))
 }
@@ -42,11 +56,11 @@ func (h *Handler) GetDraft(ctx context.Context, id string) (*WorkflowDraft, erro
 	if err := checkAuthoringResponse(resp); err != nil {
 		return nil, fmt.Errorf("get workflow draft: %w", err)
 	}
-	var result WorkflowDraft
-	if err := json.Unmarshal(resp.Body(), &result); err != nil {
+	result, err := decodeDraft(resp.Body())
+	if err != nil {
 		return nil, fmt.Errorf("get workflow draft: parse response: %w", err)
 	}
-	return &result, nil
+	return result, nil
 }
 
 // PutDraft creates or updates the draft of a workflow. An unknown id creates
@@ -62,11 +76,11 @@ func (h *Handler) PutDraft(ctx context.Context, id string, data []byte) (draft *
 	if err := checkAuthoringResponse(resp); err != nil {
 		return nil, false, fmt.Errorf("put workflow draft: %w", err)
 	}
-	var result WorkflowDraft
-	if err := json.Unmarshal(resp.Body(), &result); err != nil {
+	result, err := decodeDraft(resp.Body())
+	if err != nil {
 		return nil, false, fmt.Errorf("put workflow draft: parse response: %w", err)
 	}
-	return &result, resp.StatusCode() == http.StatusCreated, nil
+	return result, resp.StatusCode() == http.StatusCreated, nil
 }
 
 // DeployDraft makes the draft the live workflow.
@@ -78,11 +92,11 @@ func (h *Handler) DeployDraft(ctx context.Context, id string) (*WorkflowDraft, e
 	if err := checkAuthoringResponse(resp); err != nil {
 		return nil, fmt.Errorf("deploy workflow draft: %w", err)
 	}
-	var result WorkflowDraft
-	if err := json.Unmarshal(resp.Body(), &result); err != nil {
+	result, err := decodeDraft(resp.Body())
+	if err != nil {
 		return nil, fmt.Errorf("deploy workflow draft: parse response: %w", err)
 	}
-	return &result, nil
+	return result, nil
 }
 
 // DeleteDraft deletes the draft of a workflow. On an undeployed workflow the
