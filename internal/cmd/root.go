@@ -2279,7 +2279,13 @@ func loadConfig(ctx context.Context) (*config.Config, error) {
 	if s := currentSession(ctx); s != nil {
 		return withInvocationEnv(ctx, s.syntheticConfig()), nil
 	}
+	return loadLocalConfig(ctx)
+}
 
+// loadLocalConfig is loadConfig without the session: it always reads the
+// config file. It is for the host-local commands (doctor), which the engine
+// blocks, so that they never take an environment from a service request.
+func loadLocalConfig(ctx context.Context) (*config.Config, error) {
 	var cfg *config.Config
 	var err error
 

@@ -97,8 +97,10 @@ func runDoctorChecksWithClient(ictx context.Context, httpClient *http.Client) []
 		Detail: fmt.Sprintf("%s (commit: %s, built: %s)", version.Version, version.Commit, version.Date),
 	})
 
-	// 2. Configuration file
-	cfg, cfgErr := loadConfig(ictx)
+	// 2. Configuration file. doctor diagnoses the local installation, so it
+	// reads the config file even in a session-backed invocation (which the
+	// engine refuses for doctor anyway).
+	cfg, cfgErr := loadLocalConfig(ictx)
 	if cfgErr != nil {
 		results = append(results, checkResult{
 			Name:   "Configuration",
