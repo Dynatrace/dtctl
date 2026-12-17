@@ -38,6 +38,9 @@ jobs:
         with:
           languages: go
           build-mode: manual
+          # The default suite reports security issues only; this one adds
+          # correctness and maintainability queries.
+          queries: security-and-quality
 
       # Built manually rather than via autobuild so that sdk/ -- a separate
       # module the root build never reaches -- is extracted too.
