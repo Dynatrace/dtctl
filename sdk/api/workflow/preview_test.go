@@ -86,3 +86,26 @@ func TestPreviewExpression_BodyShape(t *testing.T) {
 		t.Error("task must be omitted when empty")
 	}
 }
+
+func TestPreviewExpression_SendsContextOnlyWhenSet(t *testing.T) {
+	var body map[string]json.RawMessage
+	h := previewServer(t, "/platform/automation/v1/expressions/preview", 200, `{"value":3}`, &body)
+
+	if _, err := h.PreviewExpression(context.Background(), ExpressionPreviewRequest{
+		Expression: "{{ 1 }}", Workflow: json.RawMessage(`{}`),
+		Context: json.RawMessage(`{"taskResults":{"fetch":{"count":3}}}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if string(body["context"]) != `{"taskResults":{"fetch":{"count":3}}}` {
+		t.Errorf("context = %s", body["context"])
+	}
+
+	body = nil
+	if _, err := h.PreviewExpression(context.Background(), ExpressionPreviewRequest{Expression: "x", Workflow: json.RawMessage(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := body["context"]; ok {
+		t.Error("context must be omitted when not set")
+	}
+}

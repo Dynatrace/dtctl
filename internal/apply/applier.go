@@ -1203,6 +1203,13 @@ func (a *Applier) dryRun(resourceType ResourceType, data []byte, det detected, o
 		return a.dryRunExtensionConfig(doc)
 	}
 
+	// A workflow draft upserts by id: an unknown id creates, and so does the
+	// first draft of a deployed workflow. The guess below would call both an
+	// update, and would not say that the draft is the target.
+	if resourceType == ResourceWorkflow && opts.Draft {
+		return a.dryRunWorkflowDraft(doc, opts)
+	}
+
 	// Anomaly detectors are validated against the schema server-side
 	if resourceType == ResourceAnomalyDetector {
 		return a.dryRunAnomalyDetector(data)

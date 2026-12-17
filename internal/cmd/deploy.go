@@ -78,7 +78,31 @@ Examples:
 			}
 
 			if dryRun(cmdContext(cmd)) {
-				return newDryRunReport(cmd).Linef("Dry run: would deploy the draft of workflow %q", wf.Title).Print()
+				// Read the draft: a deployed workflow without one is a 404, and
+				// a preview that succeeds there would promise a deploy that fails.
+				draft, err := handler.GetDraft(workflowID)
+				if err != nil {
+					return err
+				}
+				replaces := "nothing (first deploy)"
+				if wf.IsDeployed {
+					replaces = fmt.Sprintf("the live workflow %q", wf.Title)
+				}
+				report := newDryRunReport(cmd).
+					Linef("Dry run: would deploy the draft of workflow %q", draft.Title).
+					Field("Replaces", "%s", replaces).
+					Field("Tasks", "%d", len(draft.Tasks))
+				if by, _ := draft.ModificationInfo["lastModifiedBy"].(string); by != "" {
+					report.Field("Last modified by", "%s", by)
+				}
+				if at, _ := draft.ModificationInfo["lastModifiedTime"].(string); at != "" {
+					report.Field("Last modified", "%s", at)
+				}
+				return report.
+					Linef("Run 'dtctl get workflow %s --draft' to see the full draft", workflowID).
+					Detail("id", "%s", workflowID).
+					Detail("title", "%s", draft.Title).
+					Print()
 			}
 
 			deployed, err := handler.DeployDraft(workflowID)

@@ -119,4 +119,7 @@ type DryRunResult struct {
 	ExtensionName   string   `json:"extensionName,omitempty" yaml:"extensionName,omitempty" table:"EXTENSION"`
 	Scope           string   `json:"scope,omitempty"      yaml:"scope,omitempty"      table:"SCOPE"`
 	ValidationWarns []string `json:"validationWarnings,omitempty" yaml:"validationWarnings,omitempty" table:"-"`
+	// Draft is set when the apply would write a workflow's draft, not the
+	// live workflow (`apply workflow --draft --dry-run`).
+	Draft bool `json:"draft,omitempty" yaml:"draft,omitempty" table:"-"`
 }

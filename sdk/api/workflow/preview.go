@@ -25,6 +25,11 @@ type ExpressionPreviewRequest struct {
 	Expression interface{}     `json:"expression"`
 	Workflow   json.RawMessage `json:"workflow"`
 	Task       string          `json:"task,omitempty"`
+	// Context simulates what the expression resolves against: an object
+	// with any of "event", "input" (overrides the workflow's input) and
+	// "taskResults" (keyed by task name, replacing the sample results).
+	// Omitted, everything falls back to the workflow definition.
+	Context json.RawMessage `json:"context,omitempty"`
 }
 
 // ExpressionPreview is the evaluated expression.

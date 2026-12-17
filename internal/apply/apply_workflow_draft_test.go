@@ -147,3 +147,140 @@ func TestApplyWorkflowDraft_WriteIDHintKeepsDraft(t *testing.T) {
 		t.Errorf("hint = %q, want the draft apply command", stderr.String())
 	}
 }
+
+// The generated id goes into the bytes; re-encoding the decoded workflow would
+// round every number above 2^53 through float64.
+func TestApplyWorkflowDraft_NoIDKeepsNumbersExact(t *testing.T) {
+	var raw string
+	srv, c := newApplyTestServer(t, map[string]http.HandlerFunc{
+		"/platform/metadata/v1/user": func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) },
+		"/platform/automation/v1/workflows/": func(w http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+			raw = string(b)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"` + strings.Split(r.URL.Path, "/")[5] + `","title":"T"}`))
+		},
+	})
+	defer srv.Close()
+
+	if _, err := NewApplier(c).WithStderr(io.Discard).
+		Apply([]byte(`{"title":"T","tasks":{"t":{"input":{"ts":9007199254740993}}}}`), ApplyOptions{Draft: true}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if !strings.Contains(raw, `"ts":9007199254740993`) {
+		t.Errorf("PUT body = %s, want ts kept exact", raw)
+	}
+}
+
+// The recovery the create hint prints, `--draft --write-id --id <id>`, is an
+// update: it must still stamp the id into the file, or the next plain apply
+// creates another workflow.
+func TestApplyWorkflowDraft_WriteIDWithOverrideIDStampsOnUpdate(t *testing.T) {
+	var seen []string
+	var body map[string]any
+	srv, c := newApplyTestServer(t, draftServer(t, true, http.StatusOK, &seen, &body))
+	defer srv.Close()
+
+	file := filepath.Join(t.TempDir(), "wf.yaml")
+	if err := os.WriteFile(file, []byte("title: T\ntasks: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stderr strings.Builder
+	results, err := NewApplier(c).WithSourceFile(file).WithStderr(&stderr).
+		Apply([]byte(`{"title":"T","tasks":{}}`), ApplyOptions{Draft: true, WriteID: true, OverrideID: "wf-1"})
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if res := results[0].(*WorkflowApplyResult); res.Action != ActionUpdated {
+		t.Fatalf("result = %+v, want an update", res)
+	}
+	written, _ := os.ReadFile(file)
+	if !strings.HasPrefix(string(written), "id: wf-1\n") {
+		t.Errorf("file = %q, want the id stamped", written)
+	}
+	if !strings.Contains(stderr.String(), "Wrote id wf-1") {
+		t.Errorf("stderr = %q, want the write-back reported", stderr.String())
+	}
+
+	// A file that already has an id is left alone, and nothing claims a write.
+	stderr.Reset()
+	if _, err := NewApplier(c).WithSourceFile(file).WithStderr(&stderr).
+		Apply([]byte(`{"title":"T","tasks":{}}`), ApplyOptions{Draft: true, WriteID: true, OverrideID: "wf-1"}); err != nil {
+		t.Fatalf("second Apply: %v", err)
+	}
+	if strings.Contains(stderr.String(), "Wrote id") {
+		t.Errorf("stderr = %q, want no write-back claim for a file that has an id", stderr.String())
+	}
+}
+
+// A draft dry run resolves the action the way the draft PUT will, with reads
+// only, and says that the draft is the target.
+func TestApplyWorkflowDraft_DryRun(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		doc        string
+		live       bool
+		hasDraft   bool
+		wantAction string
+		wantCalls  []string
+	}{
+		{"no id creates", `{"title":"T","tasks":{}}`, false, false, ActionCreated, nil},
+		{"unknown id creates an undeployed workflow", `{"id":"wf-1","title":"T","tasks":{}}`, false, false, ActionCreated,
+			[]string{"GET /platform/automation/v1/workflows/wf-1"}},
+		{"first draft of a deployed workflow is created", `{"id":"wf-1","title":"T","tasks":{}}`, true, false, ActionCreated,
+			[]string{"GET /platform/automation/v1/workflows/wf-1", "GET /platform/automation/v1/workflows/wf-1/draft"}},
+		{"existing draft is updated", `{"id":"wf-1","title":"T","tasks":{}}`, true, true, ActionUpdated,
+			[]string{"GET /platform/automation/v1/workflows/wf-1", "GET /platform/automation/v1/workflows/wf-1/draft"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls []string
+			srv, c := newApplyTestServer(t, map[string]http.HandlerFunc{
+				"/platform/metadata/v1/user": func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) },
+				"/platform/automation/v1/workflows/": func(w http.ResponseWriter, r *http.Request) {
+					calls = append(calls, r.Method+" "+r.URL.Path)
+					w.Header().Set("Content-Type", "application/json")
+					found := tc.live
+					if strings.HasSuffix(r.URL.Path, "/draft") {
+						found = tc.hasDraft
+					}
+					if r.Method != http.MethodGet || !found {
+						w.WriteHeader(http.StatusNotFound)
+						_, _ = w.Write([]byte(`{"error":{"code":404,"message":"not found"}}`))
+						return
+					}
+					_, _ = w.Write([]byte(`{"id":"wf-1","title":"T","isDeployed":true}`))
+				},
+			})
+			defer srv.Close()
+
+			results, err := NewApplier(c).Apply([]byte(tc.doc), ApplyOptions{Draft: true, DryRun: true})
+			if err != nil {
+				t.Fatalf("Apply: %v", err)
+			}
+			res, ok := results[0].(*DryRunResult)
+			if !ok || !res.Draft || res.Action != tc.wantAction {
+				t.Fatalf("result = %#v, want a draft dry run that is %q", results[0], tc.wantAction)
+			}
+			if strings.Join(calls, "|") != strings.Join(tc.wantCalls, "|") {
+				t.Errorf("calls = %v, want %v", calls, tc.wantCalls)
+			}
+		})
+	}
+}
+
+// A failed lookup is not an absent workflow: the preview must not promise a
+// create it cannot know about.
+func TestApplyWorkflowDraft_DryRunLookupErrorFails(t *testing.T) {
+	srv, c := newApplyTestServer(t, map[string]http.HandlerFunc{
+		"/platform/metadata/v1/user": func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) },
+		"/platform/automation/v1/workflows/": func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+		},
+	})
+	defer srv.Close()
+
+	if _, err := NewApplier(c).Apply([]byte(`{"id":"wf-1","title":"T"}`), ApplyOptions{Draft: true, DryRun: true}); err == nil {
+		t.Fatal("dry run succeeded on a 403, want the lookup error")
+	}
+}

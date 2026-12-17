@@ -86,3 +86,25 @@ func TestDraft_ErrorDetailsAreNotTruncated(t *testing.T) {
 		t.Errorf("details truncated: %d bytes", len(apiErr.Details))
 	}
 }
+
+// Task inputs are arbitrary JSON: an integer above 2^53 must reach the caller
+// as the exact token the server sent, or a draft read and applied back
+// silently changes it.
+func TestGetDraft_KeepsLargeIntegersExact(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/platform/automation/v1/workflows/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"wf","title":"T","tasks":{"t":{"input":{"ts":9007199254740993}}}}`))
+	})
+	d, err := NewHandler(newTestClient(t, mux)).GetDraft(context.Background(), "wf")
+	if err != nil {
+		t.Fatalf("GetDraft: %v", err)
+	}
+	out, err := json.Marshal(d.Tasks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"ts":9007199254740993`) {
+		t.Errorf("tasks = %s, want ts kept exact", out)
+	}
+}

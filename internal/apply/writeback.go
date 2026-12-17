@@ -16,27 +16,37 @@ import (
 // If the file already contains an id field the function is a no-op (returns nil).
 // Errors writing the file are returned but do NOT affect the already-completed apply.
 func (a *Applier) writeIDToFile(filename, id string) error {
+	_, err := a.writeIDToFileIfMissing(filename, id)
+	return err
+}
+
+// writeIDToFileIfMissing is writeIDToFile that also reports whether it wrote:
+// false when the file already had an id.
+func (a *Applier) writeIDToFileIfMissing(filename, id string) (bool, error) {
 	if filename == "" {
-		return fmt.Errorf("no source file to write ID back to")
+		return false, fmt.Errorf("no source file to write ID back to")
 	}
 
 	// Through the vfs seam: for embedded invocations the writeback lands in
 	// the request's virtual filesystem, never on the host.
 	original, err := a.vfsEnv.ReadFile(filename)
 	if err != nil {
-		return fmt.Errorf("read %s: %w", filename, err)
+		return false, fmt.Errorf("read %s: %w", filename, err)
 	}
 
 	updated, err := injectIDIntoFileContent(original, id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if updated == nil {
 		// already has an id — nothing to do
-		return nil
+		return false, nil
 	}
 
-	return a.vfsEnv.WriteFile(filename, updated, 0o644)
+	if err := a.vfsEnv.WriteFile(filename, updated, 0o644); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // injectIDIntoFileContent returns the file content with the id field injected,
@@ -163,9 +173,9 @@ func (a *Applier) applyWriteBack(sourceFile, resourceID, resourceType string, wr
 		return
 	}
 	if writeID {
-		if err := a.writeIDToFile(sourceFile, resourceID); err != nil {
+		if wrote, err := a.writeIDToFileIfMissing(sourceFile, resourceID); err != nil {
 			a.stderrWarn(warnings, "could not write ID back to file: %v", err)
-		} else if sourceFile != "" {
+		} else if wrote {
 			fmt.Fprintf(a.stderrW(), "Wrote id %s to %s\n", resourceID, sourceFile)
 		}
 	} else {

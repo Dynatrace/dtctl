@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/Dynatrace/dtctl/internal/resources/workflow"
 	"github.com/Dynatrace/dtctl/internal/safety"
 	"github.com/Dynatrace/dtctl/internal/stability"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // minAutomationChunkSize is the smallest allowed --chunk-size for listing any
@@ -390,6 +392,17 @@ it has nothing to revert to.
 			// On an undeployed workflow the server deletes the whole workflow
 			// when its draft is deleted, so --draft is a full delete there.
 			draftOnly := draft && wf.IsDeployed
+
+			// A deployed workflow without a draft has nothing to delete: say so
+			// before the preview or the prompt, not after the user confirmed.
+			if draftOnly {
+				if _, err := handler.GetDraft(workflowID); err != nil {
+					if errors.Is(err, httpclient.ErrNotFound) {
+						return fmt.Errorf("workflow %q (%s) has no draft, so there is nothing to delete; the live workflow is unchanged: %w", wf.Title, workflowID, err)
+					}
+					return err
+				}
+			}
 
 			if dryRun(cmdContext(cmd)) {
 				if draftOnly {

@@ -50,7 +50,7 @@ Examples:
 			}
 
 			ap := enrichAgent(printer, "exec", "preview-schedule-trigger")
-			if ap != nil || cmd.Root().PersistentFlags().Lookup("output").Changed || jqFilter(cmdContext(cmd)) != "" {
+			if ap != nil || structuredOutputRequested(cmdContext(cmd)) {
 				return printer.Print(result)
 			}
 			for _, t := range result.NextExecutions {

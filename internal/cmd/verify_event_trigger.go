@@ -73,7 +73,7 @@ Examples:
 				return err
 			}
 
-			if cmd.Root().PersistentFlags().Lookup("output").Changed || jqFilter(cmdContext(cmd)) != "" {
+			if structuredOutputRequested(cmdContext(cmd)) {
 				if err := printer.Print(result); err != nil {
 					return err
 				}

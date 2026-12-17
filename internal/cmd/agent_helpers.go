@@ -73,6 +73,12 @@ func buildApplySuggestions(results []apply.ApplyResult) []string {
 		return nil
 	}
 
+	// A draft dry run (DryRunResult has no base here) says what the real run
+	// would write: the draft, never the live workflow.
+	if dr, ok := results[0].(*apply.DryRunResult); ok && dr.Draft {
+		return []string{"Dry run: nothing was written. Run without --dry-run to write the draft; the live workflow is not changed"}
+	}
+
 	// Determine the action from the first result
 	base := extractApplyBase(results[0])
 	if base == nil {
