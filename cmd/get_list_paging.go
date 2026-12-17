@@ -33,7 +33,7 @@ import (
 // typed by hand. A key made by hand can do no more than the flags it names.
 
 // pageKeySince is the release that introduced --page-key.
-const pageKeySince = "0.50.0"
+const pageKeySince = "1.0.0"
 
 // pageKeyVersion is the layout of the key. A key of another version is
 // refused, so the layout can change without misreading old keys.

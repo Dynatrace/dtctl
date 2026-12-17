@@ -24,12 +24,20 @@ There is **no `CHANGELOG.md` file** in the repo by design — the GitHub Release
 
 ## Version bumps are determined by commit type
 
-| Commit prefix | Bump (pre-1.0) | Example |
-|---------------|----------------|---------|
-| `feat:` | MINOR | 0.30.3 → 0.31.0 |
-| `fix:` / `perf:` | PATCH | 0.30.3 → 0.30.4 |
-| `feat!:` / `fix!:` or `BREAKING CHANGE:` footer | MINOR (pre-1.0) | 0.30.3 → 0.31.0 |
+dtctl follows SemVer from 1.0 (`bump-minor-pre-major` is off for the root package `.`):
+
+| Commit prefix | Bump | Example |
+|---------------|------|---------|
+| `feat:` | MINOR | 1.2.3 → 1.3.0 |
+| `fix:` / `perf:` | PATCH | 1.2.3 → 1.2.4 |
+| `feat!:` / `fix!:` or `BREAKING CHANGE:` footer | MAJOR | 1.2.3 → 2.0.0 |
 | `docs:` / `test:` / `chore:` / `ci:` / `refactor:` | no release on its own | — |
+
+A breaking change touches only `stable` surface; `experimental` and `development` changes are not SemVer-covered and must not carry `!` (see `docs/STABILITY.md`). A stable removal also needs a shipped deprecation (`make stability-compat`).
+
+The SDK module is not part of this: it is release-please's second package (`sdk`), keeps `bump-minor-pre-major` and stays at v0, so dtctl 1.0.0 ships alongside an `sdk/v0.x` tag, not `sdk/v1.0.0`. A future dtctl 2.0.0 needs a `/v2` root module path before it is released.
+
+> ⚠️ **TODO after 1.0.0 ships:** `release-please-config.json` pins `"release-as": "1.0.0"` on the root package to force the jump from 0.x. release-please keeps proposing 1.0.0 while it is set, so remove it in the first PR after the v1.0.0 release.
 
 So the way to "control the version" is to **write good conventional commits** (see CONTRIBUTING.md). PRs are squash-merged, so the **PR title** becomes the release-relevant commit.
 
@@ -66,7 +74,8 @@ gh release edit vX.Y.Z --notes-file notes.md
 
 - **No release PR appeared** — did you dispatch the workflow? It does **not** run on merges; run `gh workflow run release.yml`. If it ran and still no PR, there are no releasable commits since the last release (only `docs`/`chore`/`test`/etc.), or a commit isn't a valid conventional commit. Check `gh run list --workflow=release.yml`.
 - **Merged the release PR but nothing published** — that's expected: dispatch the workflow a **second time** so release-please creates the tag/Release and GoReleaser runs.
-- **Wrong version bump** — caused by the commit types. To force a specific bump, use a `Release-As: x.y.z` footer in a commit on `main`.
+- **Wrong version bump** — caused by the commit types. To force a specific bump, use a `Release-As: x.y.z` footer in a commit on `main` (or, for a standing pin such as the 1.0.0 jump, `release-as` in `release-please-config.json` — remove it once that release ships).
+- **Release PR proposes 1.0.0 again after 1.0.0 shipped** — the `release-as` pin is still in `release-please-config.json`; delete it.
 - **Release created but no binaries** — inspect the `goreleaser` job in the release workflow run; the `release-please` job must have output `release_created: true` for it to run.
 - **Homebrew didn't update** — check the `HOMEBREW_TAP_APP_ID` / `HOMEBREW_TAP_APP_PRIVATE_KEY` secrets and the GoReleaser step logs; `skip_upload: auto` intentionally skips pre-release tags.
 

@@ -8,6 +8,8 @@
   "packages": {
     ".": {
       "package-name": "dtctl",
+      "bump-minor-pre-major": false,
+      "release-as": "1.0.0",
       "extra-files": [
         {
           "type": "generic",

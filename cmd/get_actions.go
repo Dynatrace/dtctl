@@ -12,7 +12,7 @@ import (
 
 // actionsSince is the release that moved the action resource out of the
 // development tier, once the registry's /actions API was released.
-const actionsSince = "0.50.0"
+const actionsSince = "1.0.0"
 
 var getActionsCmd = newGetActionsCmd()
 
