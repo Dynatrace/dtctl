@@ -117,6 +117,7 @@ func (e *DQLExecutor) buildStreamedSpillResponse(query string, result *DQLQueryR
 				TenantID:        opts.TenantID,
 				ContextName:     opts.ContextName,
 				Query:           query,
+				Segments:        sidecarSegments(opts.Segments),
 				Rows:            rows,
 				Bytes:           written,
 				Created:         time.Now().UTC(),

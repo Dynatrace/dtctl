@@ -16,10 +16,10 @@ type ndjsonReader struct {
 	c    io.Closer
 	br   *bufio.Reader
 	path string
-	q    string
+	q    requery
 }
 
-func newNDJSONReader(rc io.ReadCloser, path, query string) *ndjsonReader {
+func newNDJSONReader(rc io.ReadCloser, path string, query requery) *ndjsonReader {
 	return &ndjsonReader{c: rc, br: bufio.NewReaderSize(rc, 64*1024), path: path, q: query}
 }
 

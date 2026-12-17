@@ -25,7 +25,7 @@ type parquetReader struct {
 	names  []string      // leaf column index → name
 	tsMult map[int]int64 // leaf column index → ns multiplier for TIMESTAMP columns
 	path   string
-	q      string
+	q      requery
 
 	rowGroups []parquet.RowGroup
 	rgIndex   int
@@ -35,7 +35,7 @@ type parquetReader struct {
 	eof       bool
 }
 
-func newParquetReader(f *os.File, path, query string) (*parquetReader, error) {
+func newParquetReader(f *os.File, path string, query requery) (*parquetReader, error) {
 	info, err := f.Stat()
 	if err != nil {
 		return nil, errUnreadable(path, query, err)

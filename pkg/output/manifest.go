@@ -195,4 +195,24 @@ type SidecarManifest struct {
 	Bytes           int64         `json:"bytes"`
 	Created         time.Time     `json:"created"`
 	Columns         []ColumnStats `json:"columns,omitempty"`
+
+	// Segments are the filter segments the query ran with (--segment /
+	// --segments-file), as sent to Grail: they narrow what the query reads, so
+	// Query alone does not reproduce the rows. Omitted when the query ran
+	// without segments; a sidecar written before this field has none.
+	Segments []SidecarSegment `json:"segments,omitempty"`
+}
+
+// SidecarSegment is one filter segment of a spilled query: its id and variable
+// bindings, in the shape of the query API's filterSegments entry (and of a
+// --segments-file entry).
+type SidecarSegment struct {
+	ID        string                   `json:"id"`
+	Variables []SidecarSegmentVariable `json:"variables,omitempty"`
+}
+
+// SidecarSegmentVariable is a variable binding of a SidecarSegment.
+type SidecarSegmentVariable struct {
+	Name   string   `json:"name"`
+	Values []string `json:"values"`
 }
