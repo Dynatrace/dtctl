@@ -2,10 +2,7 @@
 // records returned by DQL.
 //
 // It is a package of its own so that importing sdk/api/livedebugger does not
-// register the protobuf types in sdk/proto/livedebugger. dtctl v0.49.0 and
-// older register the same types from pkg/proto/livedebugger, and protobuf
-// panics at startup when both are linked into one program: upgrade dtctl to a
-// version without pkg/proto/livedebugger before importing this package.
+// link the protobuf types in sdk/proto/livedebugger.
 package snapshot
 
 import (
