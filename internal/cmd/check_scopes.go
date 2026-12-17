@@ -380,6 +380,7 @@ var flagScopeRequirements = map[string]map[string][]string{
 	"delete workflow":                    {"admin-access": {auth.WorkflowAdminScope}},
 	"history workflow":                   {"admin-access": {auth.WorkflowAdminScope}},
 	"restore workflow":                   {"admin-access": {auth.WorkflowAdminScope}},
+	"deploy workflow":                    {"admin-access": {auth.WorkflowAdminScope}},
 	"get workflow-executions":            {"admin-access": {auth.WorkflowAdminScope}},
 	"describe workflow-execution":        {"admin-access": {auth.WorkflowAdminScope}},
 	"logs workflow-execution":            {"admin-access": {auth.WorkflowAdminScope}},

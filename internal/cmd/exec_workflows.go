@@ -25,6 +25,7 @@ type execWorkflowResult struct {
 	State       string                   `json:"state"`
 	StateInfo   *string                  `json:"stateInfo,omitempty"`
 	Duration    string                   `json:"duration,omitempty"`
+	Draft       bool                     `json:"draft,omitempty"`
 	Tasks       []execWorkflowTaskResult `json:"tasks,omitempty"`
 }
 
@@ -99,6 +100,9 @@ object via --input.`,
 			"",
 			"  # Return the execution ID immediately, without waiting",
 			"  dtctl exec workflow my-workflow-id --no-wait",
+			"",
+			"  # Run the draft (or an undeployed workflow) without deploying it",
+			"  dtctl exec workflow my-workflow-id --draft",
 		}, "\n"),
 		Args: exactArgs(1),
 		PreRunE: func(cmd *cobra.Command, args []string) error {
@@ -130,7 +134,12 @@ object via --input.`,
 			// runs. The waiting path polls that API surface, so it must opt into monitor=true.
 			request.Monitor = wait
 
-			result, err := executor.Execute(workflowID, request)
+			var result *exec.WorkflowExecutionResponse
+			if draft, _ := cmd.Flags().GetBool("draft"); draft {
+				result, err = executor.ExecuteDraft(workflowID, request)
+			} else {
+				result, err = executor.Execute(workflowID, request)
+			}
 			if err != nil {
 				return err
 			}
@@ -180,6 +189,8 @@ object via --input.`,
 		},
 	}
 	registerWorkflowExecFlags(c)
+	c.Flags().Bool("draft", false, "run the workflow's draft (or the undeployed workflow) instead of the live workflow; it does not deploy")
+	stability.MarkFlag(c, "draft", stability.Experimental, "0.50.0")
 	stability.MarkFlagStable(c, "no-wait")
 	markSafetyOperation(c, safety.OperationCreate)
 	stability.MarkStable(c)
@@ -261,6 +272,7 @@ func execWorkflowAgent(
 		WorkflowID:  result.Workflow,
 		State:       result.State,
 	}
+	resp.Draft, _ = cmd.Flags().GetBool("draft")
 
 	if wait {
 		status, err := execWorkflowWait(cmd, executor, result.ID)

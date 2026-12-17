@@ -287,6 +287,10 @@ type ApplyOptions struct {
 	// in it (see StaleDocumentError.Diff).
 	inputFormat format.Format
 
+	// Draft applies a workflow to its draft instead of the live workflow
+	// (from `apply workflow --draft`). Workflows only.
+	Draft bool
+
 	// Resource is the resource type the caller named (`apply <type> -f`). When
 	// set, it replaces content-based detection: the caller has declared what
 	// the file is, so a heuristic must not override it. Empty keeps detection

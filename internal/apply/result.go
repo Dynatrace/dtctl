@@ -28,6 +28,8 @@ const (
 // WorkflowApplyResult is the result of applying a workflow resource.
 type WorkflowApplyResult struct {
 	ApplyResultBase `yaml:",inline"`
+	// Draft is set when the draft was applied, not the live workflow.
+	Draft bool `json:"draft,omitempty" yaml:"draft,omitempty" table:"-"`
 }
 
 // SchedulingRuleApplyResult is the result of applying a scheduling rule resource.
