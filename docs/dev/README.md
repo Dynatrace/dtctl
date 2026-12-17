@@ -29,6 +29,15 @@ Technical architecture and implementation details:
 
 ---
 
+### [SECURITY_POSTURE.md](SECURITY_POSTURE.md)
+Which launch security controls apply to dtctl, and why:
+- **Credentials at rest** - Why owner-only token files are accepted as the fallback to the OS keyring
+- **Controls that do not apply** - Penetration test, network policies and DDoS protection, with rationale
+
+**Use this for**: Security and launch reviews, and before changing how credentials are stored.
+
+---
+
 ### [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md)
 Current implementation status and feature tracking:
 - ✅ **Implemented Features** - Verbs, resources, special features
