@@ -55,7 +55,7 @@ Thin, typed Go clients for Dynatrace REST APIs. Each package covers one API surf
 | `api/hub` | Dynatrace Hub items |
 | `api/iam` | Account-level IAM (groups, users, policies) |
 | `api/livedebugger` | Live debugger sessions |
-| `api/livedebugger/snapshot` | Decoding of Live Debugger snapshot records from DQL (`DecodeRecords`). Not compatible in one program with dtctl v0.49.0 or older, which registers the same protobuf types |
+| `api/livedebugger/snapshot` | Decoding of Live Debugger snapshot records from DQL (`DecodeRecords`) |
 | `api/notification` | Notification/alerting configuration |
 | `api/platformtoken` | Account platform-token management |
 | `api/query` | DQL query execution |
