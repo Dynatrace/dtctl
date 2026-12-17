@@ -13,13 +13,12 @@ package cmd
 // 1.0, and the `[Experimental]` badge tells an interactive user which spellings
 // are on their way out.
 //
+// Every breaking change documented in `breaking-changes/` so far has been
+// implemented, so no flag carries this mark any more (#809): the demotions were
+// lifted ahead of 1.0, and the constant stays for the next accepted break.
+//
 // Each mark cites the document that drives it. When a document is implemented
 // the flag is either gone or renamed, and its mark goes with it.
+//
+//nolint:unused // kept for the next accepted break; see above.
 const pre10Since = "0.39.0"
-
-// cloudFlagsKebabSince is the version in which the kebab-case cloud flags
-// (--role-arn, --feature-sets, --locations, --application-id, --directory-id,
-// --client-secret, --service-account-id) first shipped. They are new names, so
-// they cannot claim the 0.39.0 of the camelCase flags they replace, and they
-// stay experimental until they have proven themselves (promotion: #809).
-const cloudFlagsKebabSince = "0.48.0"

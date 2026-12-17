@@ -130,6 +130,10 @@ Examples:
 					if enableAzureMonitoringApplicationID != "" {
 						value.ClientSecret.ApplicationID = enableAzureMonitoringApplicationID
 					}
+					// The GET returns the secret masked; PUT that placeholder back
+					// and it replaces the real secret. Omitting it keeps the stored
+					// one, as `update azure connection` does.
+					value.ClientSecret.ClientSecret = ""
 				default:
 					return fmt.Errorf("unsupported azure connection type %q", value.Type)
 				}
@@ -166,8 +170,8 @@ Examples:
 	}
 	c.Flags().StringVar(&enableAzureMonitoringDirectoryID, "directory-id", "", "Directory (tenant) ID to set on the linked connection (optional)")
 	c.Flags().StringVar(&enableAzureMonitoringApplicationID, "application-id", "", "Application (client) ID to set on the linked connection (optional)")
-	stability.MarkFlag(c, "directory-id", stability.Experimental, cloudFlagsKebabSince)
-	stability.MarkFlag(c, "application-id", stability.Experimental, cloudFlagsKebabSince)
+	stability.MarkFlagStable(c, "directory-id")
+	stability.MarkFlagStable(c, "application-id")
 	stability.MarkStable(c)
 	return c
 }

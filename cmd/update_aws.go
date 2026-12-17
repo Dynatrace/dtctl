@@ -78,8 +78,7 @@ Examples:
 		},
 	}
 	c.Flags().StringVar(&updateAWSConnectionRoleArn, "role-arn", "", "AWS IAM role ARN (required)")
-	stability.Mark(c, stability.Experimental, pre10Since)
-	stability.MarkFlag(c, "role-arn", stability.Experimental, cloudFlagsKebabSince)
+	stability.MarkStable(c)
 	markFlagRequiredNonEmpty(c, "role-arn")
 	return c
 }
@@ -169,7 +168,7 @@ Examples:
 	}
 	c.Flags().StringVar(&updateAWSMonitoringConfigRegions, "regions", "", "Comma-separated AWS regions")
 	c.Flags().StringVar(&updateAWSMonitoringConfigFeatureSets, "feature-sets", "", "Comma-separated feature sets")
-	stability.MarkFlag(c, "feature-sets", stability.Experimental, cloudFlagsKebabSince)
+	stability.MarkFlagStable(c, "feature-sets")
 	stability.MarkStable(c)
 	// At least one of these is required, and a flag left out keeps the stored
 	// value; an explicitly empty one is rejected rather than read as "left out".

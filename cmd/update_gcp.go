@@ -80,8 +80,7 @@ Examples:
 		},
 	}
 	c.Flags().StringVar(&updateGCPConnectionServiceAccountID, "service-account-id", "", "Service account email to set")
-	stability.Mark(c, stability.Experimental, pre10Since)
-	stability.MarkFlag(c, "service-account-id", stability.Experimental, cloudFlagsKebabSince)
+	stability.MarkStable(c)
 	markFlagRequiredNonEmpty(c, "service-account-id")
 	return c
 }
@@ -177,9 +176,7 @@ Examples:
 	// at a stable floor they would be hidden, leaving this command with no usable
 	// invocation. Marking the command says that plainly instead of hiding the
 	// flags and then failing on a "required" flag help no longer lists.
-	stability.Mark(c, stability.Experimental, pre10Since)
-	stability.MarkFlag(c, "locations", stability.Experimental, cloudFlagsKebabSince)
-	stability.MarkFlag(c, "feature-sets", stability.Experimental, cloudFlagsKebabSince)
+	stability.MarkStable(c)
 	return c
 }
 
