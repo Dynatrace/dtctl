@@ -155,7 +155,10 @@ func TestApply_WriteVersion_Refusals(t *testing.T) {
 		wantErr string
 	}{
 		{name: "content-only dashboard", source: "dash.json", file: `{"id":"dash-1","version":21,"tiles":{}}`,
-			wantErr: "--write-version needs a file with a \"content\" key"},
+			wantErr: "--write-version needs a file that wraps the content under \"content\""},
+		{name: "custom document body with its own content and version", source: "cfg.json", file: `{"content":"hello","version":7}`,
+			opts:    ApplyOptions{Type: "acme:config", OverrideID: "dash-1"},
+			wantErr: "--write-version needs a file that wraps the content under \"content\""},
 		{name: "array", source: "dashes.json", file: `[{"id":"dash-1","type":"dashboard","version":3,"content":{"tiles":{}}}]`,
 			wantErr: "--write-version cannot be used with array input"},
 		{name: "not a document", source: "wf.yaml", file: "title: wf\ntasks: {}\ntrigger: {}\n",

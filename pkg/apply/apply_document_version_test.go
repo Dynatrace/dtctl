@@ -167,6 +167,18 @@ func TestApply_DocumentVersion(t *testing.T) {
 			wantStale: true,
 		},
 		{
+			// A custom document's body may have "content" and "version" keys
+			// of its own: not an export, so the whole file is the content.
+			name: "custom document body with its own content and version",
+			file: `{"content":"hello","version":2}`,
+			opts: ApplyOptions{Type: "acme:config", OverrideID: "cfg-1"},
+		},
+		{
+			name: "custom document body with its own non-numeric version",
+			file: `{"content":"hello","version":"1.2.0"}`,
+			opts: ApplyOptions{Type: "acme:config", OverrideID: "cfg-1"},
+		},
+		{
 			name:    "root version that is not a version",
 			file:    `{"id":"dash-1","type":"dashboard","version":"1.2.0","content":{"tiles":{}}}`,
 			wantErr: `the file's version 1.2.0 is not a document version`,

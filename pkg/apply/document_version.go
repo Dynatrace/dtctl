@@ -14,17 +14,20 @@ import (
 // fileVersion returns the document version a file says it updates, and
 // whether it carries one.
 //
-// Only a wrapper file carries one: a file with a "content" key, the shape
-// 'dtctl get document -o yaml' writes, whose root "version" is the document's.
-// A file that is only the content (a dashboard with its tiles at the root) has
-// no document version: its root "version" is the content's schema version.
+// Only an envelope carries one: a file that wraps the content under
+// "content", the shape 'dtctl get document -o yaml' writes, whose root
+// "version" is the document's. A file that is only the content (a dashboard
+// with its tiles at the root, or a custom document's body, which may have
+// "content" and "version" keys of its own) has no document version: its root
+// "version" is the content's own. Which one a file is, the payload extractor
+// decides (DocumentPayload.Envelope).
 // The version counts for whichever document the update targets, --id
 // included: a file that carries one says which version it overwrites.
 //
 // Without a version the update goes ahead over the live version, as it always
 // has. A root "version" that is not a version number is an error.
-func fileVersion(wrapper bool, version interface{}) (int, bool, error) {
-	if !wrapper || version == nil {
+func fileVersion(envelope bool, version interface{}) (int, bool, error) {
+	if !envelope || version == nil {
 		return 0, false, nil
 	}
 	switch v := version.(type) {
@@ -38,12 +41,6 @@ func fileVersion(wrapper bool, version interface{}) (int, bool, error) {
 		}
 	}
 	return 0, false, fmt.Errorf("the file's version %v is not a document version: it must be the whole number 'dtctl get document -o yaml' writes, or left out", version)
-}
-
-// documentFileVersion is fileVersion for a JSON document file, decoded as doc.
-func documentFileVersion(doc map[string]interface{}) (int, bool, error) {
-	_, wrapper := doc["content"]
-	return fileVersion(wrapper, doc["version"])
 }
 
 // StaleDocumentError is a document update whose file was exported at another

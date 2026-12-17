@@ -51,9 +51,9 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 	}
 
 	// --write-version writes the root "version", which in a file that holds
-	// only the content is the content's schema version: refuse before writing.
-	if _, wrapper := doc["content"]; opts.WriteVersion && !wrapper {
-		return nil, fmt.Errorf("--write-version needs a file with a \"content\" key, as 'dtctl get %s <id> -o yaml' writes it: in a file that holds only the content, the root \"version\" is the content's schema version", exportResource(docType))
+	// only the content is the content's own: refuse before writing.
+	if opts.WriteVersion && !payload.Envelope {
+		return nil, fmt.Errorf("--write-version needs a file that wraps the content under \"content\", as 'dtctl get %s <id> -o yaml' writes it: in a file that holds only the content, the root \"version\" is the content's own", exportResource(docType))
 	}
 
 	// Show validation warnings on stderr and collect for result
@@ -198,7 +198,7 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 	// A file exported at another version would undo the changes made since.
 	// The update below sends the live version, so this is the check that
 	// holds the file to the version it was exported at.
-	version, hasVersion, err := documentFileVersion(doc)
+	version, hasVersion, err := fileVersion(payload.Envelope, doc["version"])
 	if err != nil {
 		return nil, err
 	}
@@ -320,6 +320,11 @@ type DocumentPayload struct {
 	Name        string
 	Description string
 	Warnings    []string
+	// Envelope says the file wraps the content under "content", the shape
+	// 'dtctl get document -o yaml' writes, so its root keys are the
+	// document's: its "version" is the document version. Otherwise the whole
+	// file is the content, and its root "version" is the content's own.
+	Envelope bool
 }
 
 // ExtractDocumentPayload extracts the content of a document file. JSON content
@@ -378,12 +383,14 @@ func extractDocumentPayload(data []byte, doc map[string]interface{}, docType str
 			}
 
 			p.Content = compactIf(withBytes, rawContent)
+			p.Envelope = true
 			return p, contentMap, nil
 		}
 
 		// Raw content may have "content" and "contentType" keys of its own,
 		// so only an export is read this way.
 		if export {
+			p.Envelope = true
 			if text, isString := content.(string); isString {
 				if contentType, ok := doc["contentType"].(string); ok && contentType != "" {
 					raw, err := decodeExportedContent(text, doc["contentEncoding"])
@@ -660,7 +667,7 @@ func (a *Applier) dryRunDocument(docType string, data []byte, doc map[string]int
 			existingName = metadata.Name
 			// The preview reports what the update would refuse, and still
 			// succeeds: it previews, it does not write.
-			version, hasVersion, err := documentFileVersion(doc)
+			version, hasVersion, err := fileVersion(payload.Envelope, doc["version"])
 			if err != nil {
 				return nil, err
 			}

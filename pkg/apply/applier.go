@@ -246,8 +246,8 @@ type ApplyOptions struct {
 
 	// WriteVersion writes a document's new version into the source file's root
 	// "version" after a successful write, so that the file can be applied again
-	// (from --write-version). Documents only, from a file that has a "content"
-	// key; never on a dry run or a refusal.
+	// (from --write-version). Documents only, from a file that wraps the
+	// content under "content"; never on a dry run or a refusal.
 	WriteVersion bool
 
 	// AdminAccess sends adminAccess=true on every API call a workflow or

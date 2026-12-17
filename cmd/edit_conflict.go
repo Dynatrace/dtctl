@@ -13,13 +13,20 @@ import (
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
-// editReadVersion is the version of the document the editor opens: the
-// version Get returned its content at, or failing that the metadata's.
-func editReadVersion(doc *document.Document, metadata *document.DocumentMetadata) int {
+// editReadVersion is the version of document id the editor opens: the one
+// Get returned its content at. The edit is saved only over that version, so
+// without it a change made while the editor is open could not be detected:
+// the edit is refused before the editor opens, unless --overwrite saves it
+// over the live version anyway. Document versions start at 1, so 0 means the
+// API did not say.
+func editReadVersion(cmd *cobra.Command, doc *document.Document, id string) (int, error) {
 	if doc.Version > 0 {
-		return doc.Version
+		return doc.Version, nil
 	}
-	return metadata.Version
+	if overwrite, _ := cmd.Flags().GetBool("overwrite"); overwrite {
+		return 0, nil
+	}
+	return 0, fmt.Errorf("cannot edit %q safely: its content came without its version, so a change made while it is open in the editor could not be detected; pass --overwrite to edit it anyway", id)
 }
 
 // removeEditFile removes the temp file an edit was made in, unless *keep: an
@@ -100,19 +107,20 @@ func (e *EditConflictError) Unwrap() error { return e.err }
 
 // Suggestions is the advice the agent envelope carries, in place of the
 // generic advice for a 409.
+//
+// The kept file is the content as edited, not a file to apply: 'apply' and
+// 'update document' read a "content" key in it as an envelope, which a
+// custom document's content may have of its own. So the way back is a fresh
+// edit, not an update from the file.
 func (e *EditConflictError) Suggestions() []string {
 	return []string{
-		fmt.Sprintf("run '%s' again and redo your changes; your edit is in %s", e.editCommand(), e.KeptFile),
-		fmt.Sprintf("or save your edit over the live version, undoing that change: '%s'", e.updateCommand()),
+		fmt.Sprintf("run '%s' again and merge your changes from %s", e.editCommand(), e.KeptFile),
+		"or pass --overwrite to that edit to save over any change made while it is open",
 	}
 }
 
 func (e *EditConflictError) editCommand() string {
 	return fmt.Sprintf("dtctl edit %s %s", e.resource, e.ID)
-}
-
-func (e *EditConflictError) updateCommand() string {
-	return fmt.Sprintf("dtctl update document -f %s --type %s --id %s", e.KeptFile, e.DocType, e.ID)
 }
 
 // editConflict is the error an edit of document id, opened at readVersion,
@@ -136,8 +144,8 @@ func editConflict(resource, docType, id string, readVersion int, live *document.
 		who = fmt.Sprintf(", last modified by %s", e.ModifiedBy)
 	}
 	e.msg = fmt.Sprintf("%s %q changed while it was open in the editor (you opened version %d, it is at version %d now%s): saving the edit would undo that change. "+
-		"The edit was not saved: it is kept in %s. Run '%s' again and redo your changes, or save your edit over the live version with '%s'",
-		resource, id, readVersion, live.Version, who, path, e.editCommand(), e.updateCommand())
+		"The edit was not saved: it is kept in %s. Run '%s' again and merge your changes from that file",
+		resource, id, readVersion, live.Version, who, path, e.editCommand())
 	e.err = httpclient.NewAPIError(http.StatusConflict, e.msg, "")
 	return e
 }

@@ -102,7 +102,7 @@ Edit a dashboard in your `$EDITOR` — on save, dtctl computes the diff and upda
 dtctl edit dashboard dash-123
 ```
 
-If the dashboard changes while it is open in your editor, the save is refused as a conflict instead of undoing that change, and your edit stays in its temp file: the error gives the path, and the command that saves it over the live version. Pass `--overwrite` to save over the change instead.
+If the dashboard changes while it is open in your editor, the save is refused as a conflict instead of undoing that change, and your edit stays in its temp file, whose path the error gives: run the edit again and merge your changes from it. Pass `--overwrite` to save over the change instead.
 
 Create from a YAML file, or apply for idempotent create-or-update:
 

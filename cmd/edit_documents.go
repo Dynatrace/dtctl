@@ -110,6 +110,12 @@ Examples:
 				return err
 			}
 
+			// The version the edit is saved over: the one the editor opens
+			readVersion, err := editReadVersion(cmd, doc, dashboardID)
+			if err != nil {
+				return err
+			}
+
 			// Get format preference
 			editFormat, _ := cmd.Flags().GetString("format")
 			var editData []byte
@@ -178,7 +184,7 @@ Examples:
 			}
 
 			// Save the edit over the version it was made on
-			result, err := saveEdit(cmd, handler, "dashboard", "dashboard", dashboardID, editReadVersion(doc, metadata), jsonData, tmpfile.Name(), &keepEdit)
+			result, err := saveEdit(cmd, handler, "dashboard", "dashboard", dashboardID, readVersion, jsonData, tmpfile.Name(), &keepEdit)
 			if err != nil {
 				return err
 			}
@@ -273,6 +279,12 @@ Examples:
 				return err
 			}
 
+			// The version the edit is saved over: the one the editor opens
+			readVersion, err := editReadVersion(cmd, doc, notebookID)
+			if err != nil {
+				return err
+			}
+
 			// Get format preference
 			editFormat, _ := cmd.Flags().GetString("format")
 			var editData []byte
@@ -341,7 +353,7 @@ Examples:
 			}
 
 			// Save the edit over the version it was made on
-			result, err := saveEdit(cmd, handler, "notebook", "notebook", notebookID, editReadVersion(doc, metadata), jsonData, tmpfile.Name(), &keepEdit)
+			result, err := saveEdit(cmd, handler, "notebook", "notebook", notebookID, readVersion, jsonData, tmpfile.Name(), &keepEdit)
 			if err != nil {
 				return err
 			}
@@ -434,6 +446,12 @@ Examples:
 				return err
 			}
 
+			// The version the edit is saved over: the one the editor opens
+			readVersion, err := editReadVersion(cmd, doc, documentID)
+			if err != nil {
+				return err
+			}
+
 			// Get format preference
 			editFormat, _ := cmd.Flags().GetString("format")
 			var editData []byte
@@ -502,7 +520,7 @@ Examples:
 			}
 
 			// Save the edit over the version it was made on
-			result, err := saveEdit(cmd, handler, "document", metadata.Type, documentID, editReadVersion(doc, metadata), jsonData, tmpfile.Name(), &keepEdit)
+			result, err := saveEdit(cmd, handler, "document", metadata.Type, documentID, readVersion, jsonData, tmpfile.Name(), &keepEdit)
 			if err != nil {
 				return err
 			}

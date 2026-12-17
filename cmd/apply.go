@@ -139,8 +139,8 @@ Version check (documents, --overwrite):
     dtctl apply -f dashboard.yaml --write-version
 
   Only an export's root "version" counts, also when --id aims the file at
-  another document. A file without one, and a dashboard or notebook file that
-  holds only the content, are applied over the live version, as before. A
+  another document. A file without one, and a file that holds only the
+  content, are applied over the live version, as before. A
   version belongs to one document in one environment: leave it out of files
   kept in git, used as templates with --id, or applied to several environments,
   since every apply writes a new version.
