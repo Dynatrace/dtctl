@@ -80,7 +80,7 @@ than skipped.
 
 | Control | Why it does not apply | What covers the risk instead |
 |---|---|---|
-| Internal penetration test | A penetration test probes a deployed system: its endpoints, its network, its hosting. dtctl has no deployment to probe. Its attack surface is local: the files and arguments it reads and the responses it receives. | Code security review, static analysis (Sonar, CodeQL) and dependency scanning on every change. The platform APIs dtctl calls are tested as part of the platform. |
+| Internal penetration test | A penetration test probes a deployed system: its endpoints, its network, its hosting. dtctl has no deployment to probe. Its attack surface is local: the files and arguments it reads and the responses it receives. | Code security review, static analysis (CodeQL, golangci-lint) and dependency scanning (govulncheck) on every change. The platform APIs dtctl calls are tested as part of the platform. |
 | Network allow-lists and Kubernetes network policies | dtctl opens no listening port and runs in no Dynatrace cluster. It makes outbound HTTPS calls to the environment the user configures. | The user's own network controls. Dynatrace platform APIs enforce authentication and authorization. |
 | DDoS protection (AWS Shield Advanced) | There is no dtctl endpoint to flood. The traffic dtctl generates reaches platform APIs, which carry their own protection and rate limits. | Platform rate limiting. dtctl retries with exponential backoff, and resends a POST or PATCH only when the server cannot have acted on it. |
 
