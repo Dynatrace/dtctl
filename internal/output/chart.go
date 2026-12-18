@@ -217,7 +217,7 @@ func (p *ChartPrinter) extractFromRecord(record map[string]interface{}) (*Timese
 
 	// Find metric columns (arrays of numbers)
 	var series []Series
-	dimensionLabel := extractDimensionLabel(record)
+	dimensionLabel := SanitizeTerminal(extractDimensionLabel(record))
 
 	for key, value := range record {
 		if key == "timeframe" || key == "interval" {
@@ -230,15 +230,14 @@ func (p *ChartPrinter) extractFromRecord(record map[string]interface{}) (*Timese
 			continue
 		}
 
+		name := SanitizeTerminal(key)
 		s := Series{
-			Name:   key,
+			Name:   name,
 			Label:  dimensionLabel,
 			Values: values,
 		}
-		if dimensionLabel != "" {
-			s.Label = dimensionLabel
-		} else {
-			s.Label = key
+		if dimensionLabel == "" {
+			s.Label = name
 		}
 		series = append(series, s)
 	}

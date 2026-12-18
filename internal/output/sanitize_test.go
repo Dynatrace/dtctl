@@ -104,3 +104,43 @@ func TestWatchPrinter_SanitizesTableRow(t *testing.T) {
 		t.Errorf("control sequence reached the output: %q", b.String())
 	}
 }
+
+func TestChartPrinters_SanitizeLabels(t *testing.T) {
+	record := func(dims map[string]interface{}) map[string]interface{} {
+		r := map[string]interface{}{
+			"timeframe": map[string]interface{}{
+				"start": "2025-03-15T09:00:00Z",
+				"end":   "2025-03-15T10:00:00Z",
+			},
+			"interval": "300000000000",
+		}
+		for k, v := range dims {
+			r[k] = v
+		}
+		return r
+	}
+	values := []interface{}{1.0, 2.0, 3.0, 2.0}
+	inputs := map[string][]map[string]interface{}{
+		"column name": {record(map[string]interface{}{"avg\x1b[2J": values})},
+		"dimension": {
+			record(map[string]interface{}{"dt.entity.host": "a\x1b]52;c;eA==\x07", "avg": values}),
+			record(map[string]interface{}{"dt.entity.host": "b\x1b[2J", "avg": values}),
+		},
+	}
+	for _, format := range []string{"chart", "sparkline", "barchart", "braille"} {
+		for name, records := range inputs {
+			var b bytes.Buffer
+			p := NewPrinterWithOpts(PrinterOptions{Format: format, Writer: &b, Width: 80, Height: 10})
+			if err := p.PrintList(records); err != nil {
+				t.Fatalf("%s/%s: %v", format, name, err)
+			}
+			out := b.String()
+			if strings.Contains(out, "\x1b[2J") || strings.Contains(out, "\x1b]52") {
+				t.Errorf("%s/%s: control sequence reached the output: %q", format, name, out)
+			}
+			if !strings.Contains(out, `\x1b`) {
+				t.Errorf("%s/%s: escaped label missing: %q", format, name, out)
+			}
+		}
+	}
+}
