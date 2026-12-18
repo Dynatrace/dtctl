@@ -9,17 +9,23 @@ import (
 // SanitizeTerminal escapes control characters (except tab and newline) in
 // tenant-sourced text, so the terminal does not act on them.
 func SanitizeTerminal(s string) string {
-	return sanitize(s, false)
+	return sanitize(s, false, false)
+}
+
+// SanitizeTerminalLine is SanitizeTerminal that also escapes tab and newline,
+// for a value that has to stay on one line, such as a name in a prompt.
+func SanitizeTerminalLine(s string) string {
+	return sanitize(s, false, true)
 }
 
 // sanitizeKeepSGR is SanitizeTerminal that keeps SGR color sequences while
 // color is enabled.
 func sanitizeKeepSGR(s string) string {
-	return sanitize(s, ColorEnabled())
+	return sanitize(s, ColorEnabled(), false)
 }
 
-func sanitize(s string, keepSGR bool) string {
-	if !hasControl(s) {
+func sanitize(s string, keepSGR, singleLine bool) string {
+	if !hasControl(s) && !(singleLine && strings.ContainsAny(s, "\t\n")) {
 		return s
 	}
 	var b strings.Builder
@@ -38,7 +44,7 @@ func sanitize(s string, keepSGR bool) string {
 			fmt.Fprintf(&b, `\x%02x`, s[i])
 		case isBidiControl(r):
 			fmt.Fprintf(&b, `\u%04x`, r)
-		case isControl(r):
+		case isControl(r), singleLine && (r == '\t' || r == '\n'):
 			fmt.Fprintf(&b, `\x%02x`, r)
 		default:
 			b.WriteString(s[i : i+size])

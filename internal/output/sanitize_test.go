@@ -24,6 +24,21 @@ func TestSanitizeTerminal(t *testing.T) {
 	}
 }
 
+func TestSanitizeTerminalLine(t *testing.T) {
+	cases := map[string]string{
+		"plain":             "plain",
+		"tab\tand\nnewline": `tab\x09and\x0anewline`,
+		"erase\x1b[2K":      `erase\x1b[2K`,
+		"crlf\r\nnext":      `crlf\x0d\x0anext`,
+		"bidi\u202egpj.exe": `bidi\u202egpj.exe`,
+	}
+	for in, want := range cases {
+		if got := SanitizeTerminalLine(in); got != want {
+			t.Errorf("SanitizeTerminalLine(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestSanitizeKeepSGR(t *testing.T) {
 	t.Setenv("FORCE_COLOR", "1")
 	ResetColorCache()
