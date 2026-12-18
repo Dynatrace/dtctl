@@ -33,7 +33,19 @@ If you don't use Homebrew, install with a single command:
 curl -fsSL https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.sh | sh
 ```
 
-This downloads the latest release, extracts it to `~/.local/bin` (Linux) or `/usr/local/bin` (macOS), and verifies the installation.
+This downloads the latest release, checks it, extracts it to `~/.local/bin` (Linux) or `/usr/local/bin` (macOS), and verifies the installation.
+
+The script checks the archive against the release's `checksums.txt` before installing it. If [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) is on your `PATH`, it also verifies the Sigstore signature of `checksums.txt`, which proves the file came from dtctl's release workflow. A checksum alone only detects a corrupted download, not a tampered release, so install cosign, or set `DTCTL_REQUIRE_SIGNATURE=1` to abort when cosign is missing. `install.ps1` does the same on Windows.
+
+To verify a downloaded archive by hand:
+
+```bash
+cosign verify-blob checksums.txt \
+  --bundle checksums.txt.sigstore.json \
+  --certificate-identity-regexp '^https://github\.com/(Dynatrace|dynatrace-oss)/dtctl/\.github/workflows/release\.yml@refs/heads/main$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum --ignore-missing -c checksums.txt
+```
 
 Override the install directory with `DTCTL_INSTALL_DIR`:
 
