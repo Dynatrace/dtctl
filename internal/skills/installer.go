@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/Dynatrace/dtctl/internal/aidetect"
 	dtctlskill "github.com/Dynatrace/dtctl/skills/dtctl"
@@ -183,28 +184,30 @@ const skillFileName = "SKILL.md"
 // the agent's skill directory. If global is true, it installs to the user's
 // home directory; otherwise to the project root (baseDir). It returns an
 // error if the directory already exists and overwrite is false.
-// It refuses to write through a symlink, which a repository could ship.
+// A project-local install refuses to write through a symlink, which a
+// repository could ship; links under the home directory are the user's own.
 func Install(agent Agent, baseDir string, global bool, overwrite bool) (*InstallResult, error) {
 	skillDir, err := resolvePath(agent, baseDir, global)
 	if err != nil {
 		return nil, err
 	}
-	base, rel, err := installBase(agent, baseDir, global)
-	if err != nil {
-		return nil, err
+	var dest skillDest = homeDest{}
+	rel := skillDir
+	if !global {
+		root, err := os.OpenRoot(baseDir)
+		if err != nil {
+			return nil, fmt.Errorf("failed to open %s: %w", baseDir, err)
+		}
+		defer root.Close()
+		dest, rel = projectDest{root}, filepath.Clean(agent.ProjectPath)
 	}
-	root, err := os.OpenRoot(base)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open %s: %w", base, err)
-	}
-	defer root.Close()
 
-	if err := refuseSymlinks(root, rel); err != nil {
+	if err := dest.refuseSymlinks(rel); err != nil {
 		return nil, err
 	}
 	skillFile := filepath.Join(skillDir, skillFileName)
 	replaced := false
-	if _, err := root.Lstat(filepath.Join(rel, skillFileName)); err == nil {
+	if _, err := dest.Lstat(filepath.Join(rel, skillFileName)); err == nil {
 		if !overwrite {
 			return nil, fmt.Errorf("skill file already exists at %s (use --force to overwrite)", skillFile)
 		}
@@ -213,13 +216,13 @@ func Install(agent Agent, baseDir string, global bool, overwrite bool) (*Install
 
 	// Remove existing skill directory if replacing, to avoid stale files
 	if replaced {
-		if err := root.RemoveAll(rel); err != nil {
+		if err := dest.RemoveAll(rel); err != nil {
 			return nil, fmt.Errorf("failed to remove existing skill directory %s: %w", skillDir, err)
 		}
 	}
 
 	// Copy the entire embedded filesystem to the skill directory
-	if err := copyEmbeddedFS(dtctlskill.Content, root, rel); err != nil {
+	if err := copyEmbeddedFS(dtctlskill.Content, dest, rel); err != nil {
 		return nil, fmt.Errorf("failed to install skill files: %w", err)
 	}
 
@@ -231,17 +234,27 @@ func Install(agent Agent, baseDir string, global bool, overwrite bool) (*Install
 	}, nil
 }
 
-// installBase splits the skill directory into the trusted base and the path below it.
-func installBase(agent Agent, baseDir string, global bool) (base, rel string, err error) {
-	if !global {
-		return baseDir, filepath.Clean(agent.ProjectPath), nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", "", fmt.Errorf("failed to determine home directory: %w", err)
-	}
-	return home, filepath.Clean(agent.GlobalPath), nil
+// skillDest is where Install writes: the host disk for a global install, the
+// project root for a project-local one.
+type skillDest interface {
+	refuseSymlinks(name string) error
+	Lstat(name string) (fs.FileInfo, error)
+	MkdirAll(name string, perm fs.FileMode) error
+	RemoveAll(name string) error
+	WriteFile(name string, data []byte, perm fs.FileMode) error
 }
+
+type projectDest struct{ *os.Root }
+
+func (d projectDest) refuseSymlinks(name string) error { return refuseSymlinks(d.Root, name) }
+
+type homeDest struct{}
+
+func (homeDest) refuseSymlinks(string) error                       { return nil }
+func (homeDest) Lstat(name string) (fs.FileInfo, error)            { return os.Lstat(name) }
+func (homeDest) MkdirAll(name string, perm fs.FileMode) error      { return os.MkdirAll(name, perm) }
+func (homeDest) RemoveAll(name string) error                       { return os.RemoveAll(name) }
+func (homeDest) WriteFile(n string, b []byte, p fs.FileMode) error { return os.WriteFile(n, b, p) }
 
 func refuseSymlinks(root *os.Root, rel string) error {
 	prefix := ""
@@ -251,7 +264,7 @@ func refuseSymlinks(root *os.Root, rel string) error {
 		}
 		prefix = filepath.Join(prefix, part)
 		info, err := root.Lstat(prefix)
-		if errors.Is(err, fs.ErrNotExist) {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 			return nil
 		}
 		if err != nil {
@@ -265,8 +278,8 @@ func refuseSymlinks(root *os.Root, rel string) error {
 }
 
 // copyEmbeddedFS copies all files from the embedded filesystem to destDir
-// below root, preserving the directory structure.
-func copyEmbeddedFS(embeddedFS fs.FS, root *os.Root, destDir string) error {
+// in dest, preserving the directory structure.
+func copyEmbeddedFS(embeddedFS fs.FS, dest skillDest, destDir string) error {
 	return fs.WalkDir(embeddedFS, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -278,12 +291,12 @@ func copyEmbeddedFS(embeddedFS fs.FS, root *os.Root, destDir string) error {
 		}
 
 		destPath := filepath.Join(destDir, path)
-		if err := refuseSymlinks(root, destPath); err != nil {
+		if err := dest.refuseSymlinks(destPath); err != nil {
 			return err
 		}
 
 		if d.IsDir() {
-			return root.MkdirAll(destPath, 0o755)
+			return dest.MkdirAll(destPath, 0o755)
 		}
 
 		data, err := fs.ReadFile(embeddedFS, path)
@@ -292,11 +305,11 @@ func copyEmbeddedFS(embeddedFS fs.FS, root *os.Root, destDir string) error {
 		}
 
 		dir := filepath.Dir(destPath)
-		if err := root.MkdirAll(dir, 0o755); err != nil {
+		if err := dest.MkdirAll(dir, 0o755); err != nil {
 			return fmt.Errorf("creating directory %s: %w", dir, err)
 		}
 
-		return root.WriteFile(destPath, data, 0o644)
+		return dest.WriteFile(destPath, data, 0o644)
 	})
 }
 
@@ -352,7 +365,7 @@ func removeBelow(base, rel string) (bool, error) {
 	if err := refuseSymlinks(root, filepath.Dir(rel)); err != nil {
 		return false, err
 	}
-	if _, err := root.Lstat(rel); errors.Is(err, fs.ErrNotExist) {
+	if _, err := root.Lstat(rel); err != nil {
 		return false, nil
 	}
 	return true, root.RemoveAll(rel)
