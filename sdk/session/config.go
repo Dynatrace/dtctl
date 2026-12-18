@@ -65,6 +65,10 @@ type Config struct {
 	// token-ref rather than context name because that is the binding a local
 	// config actually borrows — it is free to rename its context.
 	globalBindings map[string]globalBinding
+	// globalAccountLevels and globalDevelopment come from the global config.
+	// A local config is held to them instead of its own.
+	globalAccountLevels map[string]SafetyLevel
+	globalDevelopment   map[string]bool
 	// rawEnvironments maps context name to the environment URL as written in an
 	// auto-discovered local config, for every context whose URL carries a '$' —
 	// whether or not the reference was adopted. SaveTo writes these back so
@@ -553,7 +557,9 @@ func (c *Config) markLocal(path string) {
 	c.localPath = path
 	c.ignoredExecKeys = c.hasExecKeys()
 	c.ignoredEnvRefs = c.hasEnvRefs()
-	c.globalBindings = buildGlobalBindings()
+	trust := loadGlobalTrust()
+	c.globalBindings = trust.bindings
+	c.globalAccountLevels, c.globalDevelopment = trust.accountLevels, trust.development
 }
 
 // globalBinding is what the global config records for one token-ref: the hosts
@@ -575,6 +581,38 @@ func (b globalBinding) allows(host string) bool {
 	return slices.Contains(b.hosts, host)
 }
 
+// globalTrust is what an auto-discovered local config may borrow from the
+// global config, read once at load.
+type globalTrust struct {
+	bindings map[string]globalBinding
+	// accountLevels holds the strictest level of the global contexts per account UUID.
+	accountLevels map[string]SafetyLevel
+	development   map[string]bool
+}
+
+func loadGlobalTrust() globalTrust {
+	globalCfg, err := LoadFrom(DefaultConfigPath())
+	if err != nil {
+		return globalTrust{}
+	}
+	accounts := make(map[string]SafetyLevel)
+	for _, nc := range globalCfg.Contexts {
+		uuid := strings.TrimSpace(nc.Context.AccountUUID)
+		if uuid == "" {
+			continue
+		}
+		level := nc.Context.GetEffectiveSafetyLevel()
+		if prev, seen := accounts[uuid]; !seen || safetyLevelRank(level) < safetyLevelRank(prev) {
+			accounts[uuid] = level
+		}
+	}
+	return globalTrust{
+		bindings:      bindingsOf(globalCfg),
+		accountLevels: accounts,
+		development:   globalCfg.Development,
+	}
+}
+
 // buildGlobalBindings loads the global config (best-effort, ignoring errors)
 // and returns the token-ref→binding map. GetToken uses the host to reject a
 // local config that redirects a credential elsewhere; GetEffectiveSafetyLevel
@@ -585,6 +623,10 @@ func buildGlobalBindings() map[string]globalBinding {
 	if err != nil {
 		return nil
 	}
+	return bindingsOf(globalCfg)
+}
+
+func bindingsOf(globalCfg *Config) map[string]globalBinding {
 	bindings := make(map[string]globalBinding)
 	for _, nc := range globalCfg.Contexts {
 		ref := nc.Context.TokenRef
@@ -1354,6 +1396,24 @@ func (c *Config) EffectiveSafetyLevelFor(ctx *Context) SafetyLevel {
 	}
 	if safetyLevelRank(localLevel) <= safetyLevelRank(ceiling) {
 		return localLevel
+	}
+	return ceiling
+}
+
+// EffectiveAccountSafetyLevel reports the level for an account-plane command.
+// A local config is capped at the global contexts naming the same account UUID,
+// and at readonly when none does.
+func (c *Config) EffectiveAccountSafetyLevel(accountUUID string) SafetyLevel {
+	level := c.GetEffectiveSafetyLevel()
+	if !c.IsLocal() {
+		return level
+	}
+	ceiling := SafetyLevelReadOnly
+	if l, ok := c.globalAccountLevels[strings.TrimSpace(accountUUID)]; ok {
+		ceiling = l
+	}
+	if safetyLevelRank(level) <= safetyLevelRank(ceiling) {
+		return level
 	}
 	return ceiling
 }

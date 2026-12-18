@@ -434,3 +434,44 @@ func TestAccountLogin_ProjectConfig(t *testing.T) {
 		t.Errorf("account-uuid %q not stored in the project config:\n%s", nc.Context.AccountUUID, readConfigFile(t, localPath))
 	}
 }
+
+func TestAccountLogin_ProjectConfigUnknownAccount(t *testing.T) {
+	const envURL = "https://abc12345.apps.dynatrace.com"
+	t.Setenv("DTCTL_DEVELOPMENT", "account")
+	t.Setenv("DTCTL_ACCOUNT_UUID", "")
+	global := loginConfigYAML("prod", loginTestContext{"prod", envURL, "prod-oauth", config.SafetyLevelReadWriteAll})
+	setupLoginProject(t, global,
+		loginConfigYAML("project", loginTestContext{"project", envURL, "prod-oauth", config.SafetyLevelReadWriteAll}))
+	built := stubBrowserLogin(t, nil)
+
+	code, stderr := runCommandLine(t, "account", "login", "--account-uuid", "00000000-0000-0000-0000-000000000002")
+	if code != 0 {
+		t.Fatalf("account login: exit %d\n%s", code, stderr)
+	}
+	if len(*built) != 1 {
+		t.Fatalf("built %d OAuth flows, want 1", len(*built))
+	}
+	scopes := (*built)[0].Scopes
+	if slices.Contains(scopes, "account-idm-write") || !slices.Contains(scopes, "account-idm-read") {
+		t.Errorf("requested scopes %v, want the readonly set", scopes)
+	}
+}
+
+func TestConfigSetDevelopment_ProjectConfigRefused(t *testing.T) {
+	const envURL = "https://abc12345.apps.dynatrace.com"
+	t.Setenv("DTCTL_DEVELOPMENT", "")
+	local := loginConfigYAML("project", loginTestContext{"project", envURL, "prod-oauth", config.SafetyLevelReadOnly})
+	localPath := setupLoginProject(t,
+		loginConfigYAML("prod", loginTestContext{"prod", envURL, "prod-oauth", config.SafetyLevelReadOnly}), local)
+
+	code, stderr := runCommandLine(t, "config", "set", "development.account", "on")
+	if code == 0 {
+		t.Fatalf("config set development.account on succeeded in a project directory:\n%s", stderr)
+	}
+	if !strings.Contains(stderr, "--config") {
+		t.Errorf("error does not point at --config:\n%s", stderr)
+	}
+	if got := readConfigFile(t, localPath); got != local {
+		t.Errorf("the project config was rewritten:\n%s", got)
+	}
+}
