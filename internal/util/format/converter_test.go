@@ -532,6 +532,13 @@ func TestValidateAndConvert_YAMLNumbersStayExact(t *testing.T) {
 		"ts: 1.50\n":                        `{"ts":1.5}`,
 		"ts: 30\n":                          `{"ts":30}`,
 		"ts: 0x20000000000001\n":            `{"ts":9007199254740993}`,
+		// YAML spellings that are no JSON number keep their exact value too.
+		"ts: +9007199254740993.0\n":      `{"ts":9007199254740993}`,
+		"ts: 9_007_199_254_740_993.0\n":  `{"ts":9007199254740993}`,
+		"ts: 9007199254740993.\n":        `{"ts":9007199254740993}`,
+		"ts: +12345678901234567890123\n": `{"ts":12345678901234567890123}`,
+		"ts: +9007199254740993.25e0\n":   `{"ts":9007199254740993.25}`,
+		"ts: +1.5\n":                     `{"ts":1.5}`,
 	} {
 		got, err := ValidateAndConvert([]byte(in))
 		if err != nil {

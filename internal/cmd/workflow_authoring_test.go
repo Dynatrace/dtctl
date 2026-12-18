@@ -513,12 +513,36 @@ func TestApplySuggestions_DraftDryRun(t *testing.T) {
 // field by field, and ignores the fields the server sets.
 func TestDeployWorkflow_DryRunShowsChanges(t *testing.T) {
 	const id = "11111111-1111-4111-8111-111111111111"
-	live := `{"id":"` + id + `","title":"T","isDeployed":true,"owner":"u1","tasks":{"a":{"input":{"x":1}}}}`
+	plainLive := `{"id":"` + id + `","title":"T","isDeployed":true,"owner":"u1","tasks":{"a":{"input":{"x":1}}}}`
 	for _, tc := range []struct {
-		name, draft string
-		want        []string
-		dontWant    []string
+		name, live, draft string
+		want              []string
+		dontWant          []string
 	}{
+		{
+			// Both decode to the same float64; only exact numbers tell them apart.
+			name:  "change beyond float64 precision",
+			live:  `{"id":"` + id + `","title":"T","isDeployed":true,"tasks":{"a":{"input":{"ts":9007199254740992}}}}`,
+			draft: `{"id":"` + id + `","title":"T","isDeployed":true,"tasks":{"a":{"input":{"ts":9007199254740993}}}}`,
+			want:  []string{"Changes: 1 modified", "~ tasks.a.input.ts: 9007199254740992 → 9007199254740993"},
+		},
+		{
+			name:  "same number spelled differently",
+			live:  `{"id":"` + id + `","title":"T","isDeployed":true,"tasks":{"a":{"input":{"x":1.0,"y":2.50}}}}`,
+			draft: `{"id":"` + id + `","title":"T","isDeployed":true,"tasks":{"a":{"input":{"x":1,"y":25e-1}}}}`,
+			want:  []string{"Changes: none"},
+		},
+		{
+			// The live GET carries fields the draft never does, some empty
+			// (description, input, throttle, guide, version, ...): they are
+			// not changes the deploy makes, so they must not read as removed.
+			name: "fields only the live response carries are no change",
+			live: `{"id":"` + id + `","title":"T","isDeployed":true,"description":"","input":{},"result":null,"trigger":{},` +
+				`"throttle":{"isLimitHit":false,"limitEvents":[]},"version":1,"workflowLimit":{"isActive":false},"guide":null,` +
+				`"unacknowledgedSkippedScheduleAt":null,"tasks":{"a":{"input":{"x":1}}}}`,
+			draft: `{"id":"` + id + `","title":"T","isDeployed":true,"tasks":{"a":{"input":{"x":1}}}}`,
+			want:  []string{"Changes: none"},
+		},
 		{
 			name:     "changed draft",
 			draft:    `{"id":"` + id + `","title":"T","isDeployed":true,"owner":"u1","modificationInfo":{"lastModifiedBy":"u2"},"lastExecution":{"id":"e"},"tasks":{"a":{"input":{"x":2}},"b":{"action":"y"}}}`,
@@ -533,6 +557,10 @@ func TestDeployWorkflow_DryRunShowsChanges(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := deployWorkflowCmd
+			live := tc.live
+			if live == "" {
+				live = plainLive
+			}
 			authoringServer(t, map[string]http.HandlerFunc{
 				automationBase + "/workflows/" + id:            jsonReply(200, live),
 				automationBase + "/workflows/" + id + "/draft": jsonReply(200, tc.draft),

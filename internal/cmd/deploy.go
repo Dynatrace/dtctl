@@ -1,9 +1,12 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -88,7 +91,14 @@ Examples:
 				if err != nil {
 					return err
 				}
-				return deployDryRun(cmd, workflowID, wf, draft)
+				var liveRaw []byte
+				if wf.IsDeployed {
+					// Raw, so the comparison can decode its numbers exactly.
+					if liveRaw, err = handler.GetRaw(workflowID); err != nil {
+						return err
+					}
+				}
+				return deployDryRun(cmd, workflowID, wf, liveRaw, draft)
 			}
 
 			deployed, err := handler.DeployDraft(workflowID)
@@ -125,7 +135,7 @@ Examples:
 // field by field, or, on a first deploy, what goes live. The envelope's
 // payload carries the whole draft, so an agent sees exactly what would be
 // deployed without a second call.
-func deployDryRun(cmd *cobra.Command, workflowID string, live, draft *workflow.Workflow) error {
+func deployDryRun(cmd *cobra.Command, workflowID string, live *workflow.Workflow, liveRaw []byte, draft *workflow.Workflow) error {
 	report := newDryRunReport(cmd).
 		Linef("Dry run: would deploy the draft of workflow %q", draft.Title).
 		Detail("id", "%s", workflowID).
@@ -155,7 +165,16 @@ func deployDryRun(cmd *cobra.Command, workflowID string, live, draft *workflow.W
 		report.Field("Trigger", "%s", trigger)
 	} else {
 		report.Field("Replaces", "the live workflow %q", live.Title)
-		left, err := deployComparable(live)
+		// The live workflow goes through the same struct as the draft, decoded
+		// with exact numbers: compared raw, every field the struct drops or
+		// omits when empty (throttle, guide, version, ...) reads as removed.
+		dec := json.NewDecoder(bytes.NewReader(liveRaw))
+		dec.UseNumber()
+		var liveExact workflow.Workflow
+		if err := dec.Decode(&liveExact); err != nil {
+			return fmt.Errorf("parse live workflow: %w", err)
+		}
+		left, err := deployComparable(&liveExact)
 		if err != nil {
 			return err
 		}
@@ -163,7 +182,7 @@ func deployDryRun(cmd *cobra.Command, workflowID string, live, draft *workflow.W
 		if err != nil {
 			return err
 		}
-		result, err := diff.NewDiffer(diff.DiffOptions{Format: diff.DiffFormatSemantic}).Compare(left, right, "live", "draft")
+		result, err := diff.NewDiffer(diff.DiffOptions{Format: diff.DiffFormatSemantic, ExactNumbers: true}).Compare(left, right, "live", "draft")
 		if err != nil {
 			return err
 		}
@@ -194,22 +213,52 @@ func deployDryRun(cmd *cobra.Command, workflowID string, live, draft *workflow.W
 // deployed.
 var deployReadOnlyFields = []string{"id", "isDeployed", "owner", "ownerType", "isPrivate", "triggerType", "modificationInfo", "lastExecution"}
 
-// deployComparable is w as plain JSON values without its read-only fields. A
-// draft is decoded with exact numbers and the live workflow is not, so both go
-// through the same plain decode to compare equal where they are.
+// deployComparable is w as plain JSON values without its read-only
+// fields. Numbers stay exact (json.Number, written canonically), so a change
+// beyond float64 precision, 9007199254740992 to 9007199254740993, is a change.
 func deployComparable(w *workflow.Workflow) (map[string]interface{}, error) {
 	raw, err := json.Marshal(w)
 	if err != nil {
 		return nil, err
 	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
 	var m map[string]interface{}
-	if err := json.Unmarshal(raw, &m); err != nil {
+	if err := dec.Decode(&m); err != nil {
 		return nil, err
 	}
 	for _, f := range deployReadOnlyFields {
 		delete(m, f)
 	}
+	canonicalNumbers(m)
 	return m, nil
+}
+
+// canonicalNumbers rewrites every json.Number in v in one spelling per value,
+// so 1, 1.0 and 1e0 compare equal and only a different value is a change.
+func canonicalNumbers(v interface{}) interface{} {
+	switch t := v.(type) {
+	case map[string]interface{}:
+		for k, e := range t {
+			t[k] = canonicalNumbers(e)
+		}
+	case []interface{}:
+		for i, e := range t {
+			t[i] = canonicalNumbers(e)
+		}
+	case json.Number:
+		r, ok := new(big.Rat).SetString(t.String())
+		if !ok {
+			return t
+		}
+		if r.IsInt() {
+			return json.Number(r.Num().String())
+		}
+		if f, exact := r.Float64(); exact {
+			return json.Number(strconv.FormatFloat(f, 'g', -1, 64))
+		}
+	}
+	return v
 }
 
 // deployPreviewValue renders one changed value on a line: strings quoted,
