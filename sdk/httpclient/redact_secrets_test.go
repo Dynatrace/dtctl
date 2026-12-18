@@ -95,3 +95,39 @@ func TestRedactSecrets_BodyFields(t *testing.T) {
 		})
 	}
 }
+
+func TestRedactSecrets_Arrays(t *testing.T) {
+	cases := []struct {
+		name, in, want string
+	}{
+		{"single", `{"passwords":["x"]}`, `{"passwords":["[REDACTED]"]}`},
+		{"multiple", `{"clientSecrets":["s1","s2"],"n":1}`, `{"clientSecrets":["[REDACTED]","[REDACTED]"],"n":1}`},
+		{"plural token name", `{"tokens":["t1"],"nextPageTokens":["p1"]}`, `{"tokens":["[REDACTED]"],"nextPageTokens":["p1"]}`},
+		{"empty", `{"secrets":[],"x":["a"]}`, `{"secrets":[],"x":["a"]}`},
+		{"empty string element", `{"secrets":["","s"]}`, `{"secrets":["","[REDACTED]"]}`},
+		{"non-secret array", `{"names":["a","b"],"tags":[{"k":"v"}]}`, `{"names":["a","b"],"tags":[{"k":"v"}]}`},
+		{
+			"object elements keep their own members",
+			`{"secrets":[{"name":"db","value":"v1","password":"p1"},"s2"]}`,
+			`{"secrets":[{"name":"db","value":"v1","password":"[REDACTED]"},"[REDACTED]"]}`,
+		},
+		{"nested arrays", `{"apiKeys":[["k1"],["k2"]]}`, `{"apiKeys":[["[REDACTED]"],["[REDACTED]"]]}`},
+		{"secret array inside non-secret array", `[{"tokens":["t1"]},"plain"]`, `[{"tokens":["[REDACTED]"]},"plain"]`},
+		{
+			"whitespace and newlines",
+			"{\n  \"passwords\" :\n  [\n    \"p1\",\n    \"p2\"\n  ],\n  \"user\": \"u\"\n}",
+			"{\n  \"passwords\" :\n  [\n    \"[REDACTED]\",\n    \"[REDACTED]\"\n  ],\n  \"user\": \"u\"\n}",
+		},
+		{"escaped quotes", `{"secrets":["a\"],\"b","c\\"],"k":"v"}`, `{"secrets":["[REDACTED]","[REDACTED]"],"k":"v"}`},
+		{"escaped quote in a key", `{"a\"b":["x"],"secrets":["y"]}`, `{"a\"b":["x"],"secrets":["[REDACTED]"]}`},
+		{"truncated", `{"secrets":["s1","s2`, `{"secrets":["[REDACTED]","s2`},
+		{"bracket inside a string", `{"note":"[","secrets":["s1"]}`, `{"note":"[","secrets":["[REDACTED]"]}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := RedactSecrets(tc.in); got != tc.want {
+				t.Errorf("got  %s\nwant %s", got, tc.want)
+			}
+		})
+	}
+}
