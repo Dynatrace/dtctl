@@ -65,6 +65,9 @@ type Config struct {
 	// token-ref rather than context name because that is the binding a local
 	// config actually borrows — it is free to rename its context.
 	globalBindings map[string]globalBinding
+	// globalProfiles comes from the global config. A local config resolves
+	// profile names against it instead of its own.
+	globalProfiles map[string]Profile
 	// rawEnvironments maps context name to the environment URL as written in an
 	// auto-discovered local config, for every context whose URL carries a '$' —
 	// whether or not the reference was adopted. SaveTo writes these back so
@@ -553,7 +556,8 @@ func (c *Config) markLocal(path string) {
 	c.localPath = path
 	c.ignoredExecKeys = c.hasExecKeys()
 	c.ignoredEnvRefs = c.hasEnvRefs()
-	c.globalBindings = buildGlobalBindings()
+	trust := loadGlobalTrust()
+	c.globalBindings, c.globalProfiles = trust.bindings, trust.profiles
 }
 
 // globalBinding is what the global config records for one token-ref: the hosts
@@ -568,11 +572,32 @@ type globalBinding struct {
 	// usage ledger. A local config inherits the opt-in from there; it cannot
 	// grant it itself (see UsageTrackingOn).
 	tracked []string
+	// profiles maps a bound host to the first profile a global context with
+	// this token-ref and host names.
+	profiles map[string]string
 }
 
 // allows reports whether host is one of the hosts this token-ref is bound to.
 func (b globalBinding) allows(host string) bool {
 	return slices.Contains(b.hosts, host)
+}
+
+// globalTrust is what an auto-discovered local config may borrow from the
+// global config, read once at load.
+type globalTrust struct {
+	bindings map[string]globalBinding
+	profiles map[string]Profile
+}
+
+func loadGlobalTrust() globalTrust {
+	globalCfg, err := LoadFrom(DefaultConfigPath())
+	if err != nil {
+		return globalTrust{}
+	}
+	return globalTrust{
+		bindings: bindingsOf(globalCfg),
+		profiles: globalCfg.Profiles,
+	}
 }
 
 // buildGlobalBindings loads the global config (best-effort, ignoring errors)
@@ -585,6 +610,10 @@ func buildGlobalBindings() map[string]globalBinding {
 	if err != nil {
 		return nil
 	}
+	return bindingsOf(globalCfg)
+}
+
+func bindingsOf(globalCfg *Config) map[string]globalBinding {
 	bindings := make(map[string]globalBinding)
 	for _, nc := range globalCfg.Contexts {
 		ref := nc.Context.TokenRef
@@ -599,6 +628,12 @@ func buildGlobalBindings() map[string]globalBinding {
 		}
 		if nc.Context.UsageTracking && !slices.Contains(b.tracked, host) {
 			b.tracked = append(b.tracked, host)
+		}
+		if p := strings.TrimSpace(nc.Context.Profile); p != "" && b.profiles[host] == "" {
+			if b.profiles == nil {
+				b.profiles = make(map[string]string)
+			}
+			b.profiles[host] = p
 		}
 		if !seen {
 			bindings[ref] = b
