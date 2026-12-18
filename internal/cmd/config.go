@@ -455,6 +455,10 @@ func newConfigSetCredentialsCmd() *cobra.Command {
 			name := args[0]
 			token, _ := cmd.Flags().GetString("token")
 			global, _ := cmd.Flags().GetBool("global")
+			token, err := secretFlagValue(cmdContext(cmd), "token", token)
+			if err != nil {
+				return err
+			}
 
 			cfg, err := newConfigIfMissing(loadConfigForWrite(cmdContext(cmd), global))
 			if err != nil {
@@ -483,10 +487,11 @@ func newConfigSetCredentialsCmd() *cobra.Command {
 			return nil
 		},
 	}
-	c.Flags().String("token", "", "API token")
+	c.Flags().String("token", "", "API token; '-' reads it from stdin, a single-quoted '${VAR}' stores a reference resolved at runtime")
 	c.Flags().Bool("global", false, "write to the global config instead of a discovered .dtctl.yaml")
 	stability.MarkStable(c)
 	markFlagRequiredNonEmpty(c, "token")
+	markSecretFlag(c, "token")
 	return c
 }
 

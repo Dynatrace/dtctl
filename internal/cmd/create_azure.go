@@ -46,9 +46,14 @@ func newCreateAzureConnectionCmd() *cobra.Command {
 
 Examples:
   dtctl create azure connection --name "siwek" --type "federatedIdentityCredential"
-  dtctl create azure connection --name "siwek" --type "clientSecret" --directory-id "$TENANT_ID" --application-id "$CLIENT_ID" --client-secret "$CLIENT_SECRET"`,
+  printf %s "$CLIENT_SECRET" | dtctl create azure connection --name "siwek" --type "clientSecret" --directory-id "$TENANT_ID" --application-id "$CLIENT_ID" --client-secret -`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			secret, err := secretFlagValue(cmdContext(cmd), "client-secret", createAzureConnectionClientSecret)
+			if err != nil {
+				return err
+			}
+			createAzureConnectionClientSecret = secret
 			if createAzureConnectionName == "" || createAzureConnectionType == "" {
 				missing := make([]string, 0, 2)
 				if createAzureConnectionName == "" {
@@ -127,10 +132,11 @@ Examples:
 	c.Flags().StringVar(&createAzureConnectionType, "type", "", "Azure connection type: federatedIdentityCredential or clientSecret (required)")
 	c.Flags().StringVar(&createAzureConnectionDirectoryID, "directory-id", "", "Directory (tenant) ID — clientSecret type only")
 	c.Flags().StringVar(&createAzureConnectionApplicationID, "application-id", "", "Application (client) ID — clientSecret type only")
-	c.Flags().StringVar(&createAzureConnectionClientSecret, "client-secret", "", "Client secret value — clientSecret type only; prefer passing via env var to keep out of shell history (note: expanded value can still be visible in process arguments)")
+	c.Flags().StringVar(&createAzureConnectionClientSecret, "client-secret", "", "Client secret value, or '-' to read it from stdin (clientSecret type only)")
 	stability.MarkFlagStable(c, "directory-id")
 	stability.MarkFlagStable(c, "application-id")
 	stability.MarkFlagStable(c, "client-secret")
+	markSecretFlag(c, "client-secret")
 	c.Flags().StringVar(&createAzureConnectionIssuer, "issuer", "", "Token issuer URL for federatedIdentityCredential (default: auto-detected from tenant host)")
 	stability.MarkStable(c)
 	registerFlagCompletion(c, "type", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {

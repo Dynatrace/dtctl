@@ -343,6 +343,20 @@ func TestParse_CheckScopesReadsNoInput(t *testing.T) {
 	}
 }
 
+func TestParse_RequiresInputForSecretFromStdin(t *testing.T) {
+	for command, want := range map[string]bool{
+		"create azure connection --name x --type clientSecret --client-secret -":      true,
+		"create azure connection --name x --type clientSecret --client-secret s3cr3t": false,
+		"update azure connection c-1 --client-secret -":                               true,
+	} {
+		t.Run(command, func(t *testing.T) {
+			got, err := Parse(context.Background(), ParseRequest{Command: command})
+			require.NoError(t, err)
+			assert.Equal(t, want, got.RequiresInput)
+		})
+	}
+}
+
 // TestParse_RequiresInputForConfirmationPrompts: a command that asks for
 // confirmation reads Request.Stdin, and cancels itself with exit 0 when there
 // is no answer, so Parse reports it unless the run skips the prompt.

@@ -101,6 +101,13 @@ dtctl config set-credentials my-token \
   --token "dt0s16.XXXXXXXX.YYYYYYYY"
 ```
 
+A token on the command line is visible to other local users in the process
+list and stays in your shell history, so dtctl warns about it. Pass `--token -`
+to read it from stdin instead (`printenv DT_API_TOKEN | dtctl config
+set-credentials my-token --token -`), or a single-quoted `'${DT_API_TOKEN}'`
+reference that dtctl resolves at runtime. `auth login --client-secret` and the
+Azure `--client-secret` flags accept `-` the same way.
+
 ### Creating a Platform Token
 
 1. Go to [https://myaccount.dynatrace.com/platformTokens](https://myaccount.dynatrace.com/platformTokens) (Account Management > **My platform tokens**)
