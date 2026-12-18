@@ -233,6 +233,9 @@ var nonSecretTokenNames = map[string]bool{
 // tokenName and tokenRef do not.
 func isSecretFieldName(name string) bool {
 	n := strings.ToLower(strings.NewReplacer("_", "", "-", "", ".", "").Replace(name))
+	if len(n) > 1 && strings.HasSuffix(n, "s") {
+		n = strings.TrimSuffix(n, "s")
+	}
 	switch {
 	case strings.Contains(n, "secret"), strings.Contains(n, "password"), strings.Contains(n, "passphrase"):
 		return true
@@ -257,13 +260,85 @@ func RedactSecrets(s string) string {
 	s = dynatraceTokenSecret.ReplaceAllString(s, "$1.[REDACTED]")
 	s = authSchemeValue.ReplaceAllString(s, "$1$2[REDACTED]")
 	s = formSecretField.ReplaceAllString(s, "$1$2=[REDACTED]")
-	return jsonStringField.ReplaceAllStringFunc(s, func(m string) string {
+	s = jsonStringField.ReplaceAllStringFunc(s, func(m string) string {
 		sub := jsonStringField.FindStringSubmatch(m)
 		if !isSecretFieldName(sub[1]) || sub[3] == "" {
 			return m
 		}
 		return `"` + sub[1] + `"` + sub[2] + `"[REDACTED]"`
 	})
+	return redactSecretArrays(s)
+}
+
+// redactSecretArrays redacts the string elements of arrays held by a member
+// with a secret name, including arrays nested in them but not objects. It is a
+// single pass that tolerates truncated or non-JSON text.
+func redactSecretArrays(s string) string {
+	var sb strings.Builder
+	var stack []bool // one entry per open container: true for a secret array
+	last := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '"':
+			end := i + 1
+			for end < len(s) && s[end] != '"' {
+				if s[end] == '\\' {
+					end++
+				}
+				end++
+			}
+			if end >= len(s) {
+				return finishRedaction(&sb, s, last)
+			}
+			if len(stack) > 0 && stack[len(stack)-1] && end > i+1 {
+				sb.WriteString(s[last : i+1])
+				sb.WriteString("[REDACTED]")
+				last = end
+			} else if j := arrayAfterMember(s, end+1); j > 0 && isSecretFieldName(s[i+1:end]) {
+				stack = append(stack, true)
+				end = j
+			}
+			i = end
+		case '[':
+			stack = append(stack, len(stack) > 0 && stack[len(stack)-1])
+		case '{':
+			stack = append(stack, false)
+		case ']', '}':
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+			}
+		}
+	}
+	return finishRedaction(&sb, s, last)
+}
+
+// arrayAfterMember returns the index of the '[' opening the value of the member
+// whose name ends just before i, or 0 when the value is not an array.
+func arrayAfterMember(s string, i int) int {
+	i = skipSpace(s, i)
+	if i >= len(s) || s[i] != ':' {
+		return 0
+	}
+	i = skipSpace(s, i+1)
+	if i >= len(s) || s[i] != '[' {
+		return 0
+	}
+	return i
+}
+
+func skipSpace(s string, i int) int {
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r') {
+		i++
+	}
+	return i
+}
+
+func finishRedaction(sb *strings.Builder, s string, last int) string {
+	if last == 0 {
+		return s
+	}
+	sb.WriteString(s[last:])
+	return sb.String()
 }
 
 // EnableVerboseLogging enables request/response debug logging.
