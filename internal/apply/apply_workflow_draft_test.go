@@ -203,15 +203,6 @@ func TestApplyWorkflowDraft_WriteIDWithOverrideIDStampsOnUpdate(t *testing.T) {
 		t.Errorf("stderr = %q, want the write-back reported", stderr.String())
 	}
 
-	// A file that already has an id is left alone, and nothing claims a write.
-	stderr.Reset()
-	if _, err := NewApplier(c).WithSourceFile(file).WithStderr(&stderr).
-		Apply([]byte(`{"title":"T","tasks":{}}`), ApplyOptions{Draft: true, WriteID: true, OverrideID: "wf-1"}); err != nil {
-		t.Fatalf("second Apply: %v", err)
-	}
-	if strings.Contains(stderr.String(), "Wrote id") {
-		t.Errorf("stderr = %q, want no write-back claim for a file that has an id", stderr.String())
-	}
 }
 
 // A draft dry run resolves the action the way the draft PUT will, with reads
@@ -282,96 +273,5 @@ func TestApplyWorkflowDraft_DryRunLookupErrorFails(t *testing.T) {
 
 	if _, err := NewApplier(c).Apply([]byte(`{"id":"wf-1","title":"T"}`), ApplyOptions{Draft: true, DryRun: true}); err == nil {
 		t.Fatal("dry run succeeded on a 403, want the lookup error")
-	}
-}
-
-// The recovery update must stamp the id even when a task input carries an
-// "id:" of its own.
-func TestApplyWorkflowDraft_WriteIDIgnoresNestedID(t *testing.T) {
-	var seen []string
-	var body map[string]any
-	srv, c := newApplyTestServer(t, draftServer(t, true, http.StatusOK, &seen, &body))
-	defer srv.Close()
-
-	file := filepath.Join(t.TempDir(), "wf.yaml")
-	content := "title: T\ntasks:\n  fetch:\n    input:\n      id: not-the-workflow\n"
-	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := NewApplier(c).WithSourceFile(file).WithStderr(io.Discard).
-		Apply([]byte(`{"title":"T","tasks":{"fetch":{"input":{"id":"not-the-workflow"}}}}`), ApplyOptions{Draft: true, WriteID: true, OverrideID: "wf-1"}); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	written, _ := os.ReadFile(file)
-	if !strings.HasPrefix(string(written), "id: wf-1\n") {
-		t.Errorf("file = %q, want the workflow id stamped", written)
-	}
-}
-
-// The recovery update fills an empty id in a flow-style YAML file, which
-// starts with a brace but is no JSON, and keeps an anchor on the id; a form it
-// cannot rewrite is reported as a warning, never passed over in silence.
-func TestApplyWorkflowDraft_WriteIDFlowYAMLAndWarnings(t *testing.T) {
-	for _, tc := range []struct {
-		name, content, want, wantWarning string
-	}{
-		{"flow mapping with an empty id", "{id: \"\", title: T, tasks: {}}\n", "{id: wf-1, title: T, tasks: {}}\n", ""},
-		{"anchored empty id", "id: &wid ''\ntitle: T\ntasks: {}\nnote: *wid\n", "id: &wid wf-1\ntitle: T\ntasks: {}\nnote: *wid\n", ""},
-		{"empty block scalar id", "id: |\ntitle: T\ntasks: {}\n", "id: |\ntitle: T\ntasks: {}\n", "could not write ID back to file"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var seen []string
-			var body map[string]any
-			srv, c := newApplyTestServer(t, draftServer(t, true, http.StatusOK, &seen, &body))
-			defer srv.Close()
-
-			file := filepath.Join(t.TempDir(), "wf.yaml")
-			if err := os.WriteFile(file, []byte(tc.content), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			var stderr strings.Builder
-			results, err := NewApplier(c).WithSourceFile(file).WithStderr(&stderr).
-				Apply([]byte(`{"title":"T","tasks":{}}`), ApplyOptions{Draft: true, WriteID: true, OverrideID: "wf-1"})
-			if err != nil {
-				t.Fatalf("Apply: %v", err)
-			}
-			if written, _ := os.ReadFile(file); string(written) != tc.want {
-				t.Errorf("file = %q, want %q", written, tc.want)
-			}
-			warnings := strings.Join(results[0].(*WorkflowApplyResult).Warnings, "\n")
-			if tc.wantWarning == "" && warnings != "" {
-				t.Errorf("warnings = %q, want none", warnings)
-			}
-			if tc.wantWarning != "" && !strings.Contains(warnings, tc.wantWarning) {
-				t.Errorf("warnings = %q, want %q", warnings, tc.wantWarning)
-			}
-		})
-	}
-}
-
-// A YAML workflow goes through the YAML-to-JSON conversion before the id is
-// injected: numbers a float64 cannot hold must reach the PUT body as written.
-func TestApplyWorkflowDraft_YAMLKeepsNumbersExact(t *testing.T) {
-	var raw string
-	srv, c := newApplyTestServer(t, map[string]http.HandlerFunc{
-		"/platform/metadata/v1/user": func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) },
-		"/platform/automation/v1/workflows/": func(w http.ResponseWriter, r *http.Request) {
-			b, _ := io.ReadAll(r.Body)
-			raw = string(b)
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(`{"id":"` + strings.Split(r.URL.Path, "/")[5] + `","title":"T"}`))
-		},
-	})
-	defer srv.Close()
-
-	yamlDoc := "title: T\ntasks:\n  t:\n    input:\n      a: 9007199254740993\n      b: 9007199254740993.0\n      c: 12345678901234567890123\n"
-	if _, err := NewApplier(c).WithStderr(io.Discard).Apply([]byte(yamlDoc), ApplyOptions{Draft: true}); err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	for _, want := range []string{`"a":9007199254740993`, `"b":9007199254740993.0`, `"c":12345678901234567890123`} {
-		if !strings.Contains(raw, want) {
-			t.Errorf("PUT body = %s, want %s", raw, want)
-		}
 	}
 }

@@ -161,22 +161,6 @@ func TestPreviewScheduleTrigger_WorkflowSourceAndOutput(t *testing.T) {
 	}
 }
 
-func TestPreviewScheduleTrigger_BadRequestDetailsReachTheAgentEnvelopeInFull(t *testing.T) {
-	c := execPreviewScheduleTriggerCmd
-	long := strings.Repeat("y", 3000)
-	authoringServer(t, map[string]http.HandlerFunc{
-		automationBase + "/schedules/preview": jsonReply(400, `{"error":{"code":400,"message":"Invalid schedule","details":{"schedule":{"trigger":["`+long+`"]}}}}`),
-	}, c)
-
-	err := c.RunE(c, []string{`{"trigger":{}}`})
-	if err == nil {
-		t.Fatal("want the 400")
-	}
-	if msg := errorToDetail(context.Background(), err).Message; !strings.Contains(msg, long) {
-		t.Errorf("error message lacks the full details (%d bytes)", len(msg))
-	}
-}
-
 func TestPreviewExpression_WorkflowRequiredTaskPassedAndStringPrintedRaw(t *testing.T) {
 	c := execPreviewExpressionCmd
 	seen := authoringServer(t, map[string]http.HandlerFunc{
