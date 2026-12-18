@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/bucket"
+	"github.com/Dynatrace/dtctl/internal/resources/bucket"
 	"github.com/Dynatrace/dtctl/test/integration"
 )
 

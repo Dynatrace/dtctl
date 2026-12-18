@@ -151,7 +151,7 @@ POST   /platform/document/v1/documents:emptyTrash      # Empty entire trash
 ### Command Structure
 
 ```go
-// cmd/trash.go
+// internal/cmd/trash.go
 var trashCmd = &cobra.Command{
     Use:     "trash",
     Aliases: []string{"deleted"},
@@ -220,7 +220,7 @@ func init() {
 ### Data Structures
 
 ```go
-// pkg/resources/document/trash.go
+// internal/resources/document/trash.go
 package document
 
 type TrashedDocument struct {
@@ -268,7 +268,7 @@ type EmptyTrashOptions struct {
 ### Handler Implementation
 
 ```go
-// pkg/resources/document/trash.go
+// internal/resources/document/trash.go
 
 type TrashHandler struct {
     client *client.Client
@@ -423,7 +423,7 @@ func (h *TrashHandler) getCurrentUser() (string, error) {
 ### Confirmation Prompts
 
 ```go
-// cmd/trash.go
+// internal/cmd/trash.go
 
 func runRestoreTrash(cmd *cobra.Command, args []string) error {
     force, _ := cmd.Flags().GetBool("force")
@@ -470,7 +470,7 @@ func runDeleteTrash(cmd *cobra.Command, args []string) error {
 ### Safety Checks
 
 ```go
-// pkg/safety/trash.go
+// internal/safety/trash.go
 
 func (c *SafetyChecker) CheckTrashOperation(op Operation, docCount int) error {
     switch c.context.SafetyLevel {
@@ -569,7 +569,7 @@ dtctl empty trash --older-than 25d --dry-run
 ### Table Format
 
 ```go
-// pkg/output/trash.go
+// internal/output/trash.go
 
 func (p *TablePrinter) PrintTrash(docs []document.TrashedDocument) error {
     table := tablewriter.NewWriter(p.writer)
@@ -697,7 +697,7 @@ func (h *TrashHandler) Restore(id string, opts RestoreOptions) error {
 ### Unit Tests
 
 ```go
-// pkg/resources/document/trash_test.go
+// internal/resources/document/trash_test.go
 
 func TestTrashHandler_List(t *testing.T) {
     tests := []struct {

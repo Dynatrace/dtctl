@@ -113,7 +113,7 @@ variable is scrubbed from a session-backed run, like the floor is.
 
 ### Embedded and service callers
 
-When dtctl is embedded (`pkg/engine`, `cmd.Session`) the floor is a
+When dtctl is embedded (`pkg/engine`) the floor is a
 per-request field, and it defaults to `stable` rather than
 `experimental`. A request is unattended automation: nobody reads the
 `[Experimental]` badge on its behalf. Widen it deliberately, and prefer
@@ -131,6 +131,43 @@ Environment variables do not reach a session-backed run: `DTCTL_MIN_STABILITY`
 and `DTCTL_DEVELOPMENT` are scrubbed, because which commands exist is the
 request's decision and not the host process's. See
 `docs/dev/SERVICE_ENGINE_DESIGN.md`.
+
+## The Go API
+
+dtctl is also a Go module. These packages can be imported:
+
+| Import path | What it is | Promise |
+|---|---|---|
+| `github.com/Dynatrace/dtctl/pkg/engine` | Runs dtctl command lines in-process, for a service that embeds dtctl. | Go compatibility from 1.0 |
+| `github.com/Dynatrace/dtctl/sdk/...` | The SDK, a module of its own: sessions, credentials, the HTTP client and the platform API clients. | Supported, at v0: no compatibility promise |
+
+Every other package is under `internal/`, which Go does not let another
+module import: the command tree (`internal/cmd`) and everything behind it
+can change in any release. Two directories outside it hold a package without
+being supported: `skills/dtctl` (the embedded agent skill, kept there
+because `go:embed` cannot reach outside its package's directory) and
+`test/integration` (the integration-test harness).
+
+From 1.0, the exported names of `pkg/engine` follow Go's
+compatibility rules: a name is not removed or changed incompatibly without a
+new major version of the module (`/v2`). There is no experimental
+tier in the Go API: a name that is not ready to keep belongs under
+`internal/`.
+
+`pkg/engine`'s API uses no type from the SDK, so an SDK change cannot change
+the engine's API (guard: `TestEngineAPIUsesNoSDKType`). For the agent-mode
+envelope, it has its own `engine.Envelope`, which holds the envelope's stable
+fields.
+
+The SDK has its own version line, tagged `sdk/vX.Y.Z` when a release
+changes it. It is part of dtctl and maintained with it, but stays at v0: a
+breaking change bumps its minor version and is announced in
+`sdk/CHANGELOG.md`.
+
+The Go API carries the call, not what the command prints. What
+`engine.Execute` returns in `Result.Stdout` is the CLI's output for that
+command line, so it carries that command's tier in this file, and a request's
+`MinStability` keeps a host on `stable` commands.
 
 ## What `stable` promises before 1.0
 

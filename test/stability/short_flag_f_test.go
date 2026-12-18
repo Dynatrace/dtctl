@@ -6,7 +6,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/Dynatrace/dtctl/cmd"
+	"github.com/Dynatrace/dtctl/internal/cmd"
 )
 
 // TestShortFlagFMeansFile walks the complete command tree — every development

@@ -203,7 +203,7 @@ The first four change dtctl-wide conventions and need maintainer sign-off.
 
 ### 1. A `feature-management` command group (`fm`), with `--project` and a context default (needs sign-off)
 
-Every FM resource is a subcommand of a `feature-management` group on each verb, with `fm` as the alias, following dtctl's long-name-canonical convention (`extension-config` / `ext-config`), like the `aws` / `azure` / `gcp` groups (`cmd/get_providers.go`). Names like `project`, `release-stage`, `sdk-key` and `override` mean nothing outside FM and would otherwise claim generic nouns at the top of every verb.
+Every FM resource is a subcommand of a `feature-management` group on each verb, with `fm` as the alias, following dtctl's long-name-canonical convention (`extension-config` / `ext-config`), like the `aws` / `azure` / `gcp` groups (`internal/cmd/get_providers.go`). Names like `project`, `release-stage`, `sdk-key` and `override` mean nothing outside FM and would otherwise claim generic nouns at the top of every verb.
 
 Every path is project-scoped. The project is a persistent `--project` flag on the `fm` groups with a per-context default, the kubectl `--namespace` model: it is ambient. Features and stages vary per command, so they stay explicit per command: a feature is a positional, and a stage is always `--stage` (`-s`), never defaulted (`feature-targeting <feature> --stage <s>`, `sdk-key <key> --stage <s>`). `--stage` is optional on `get` and lists every stage. Resolution is `--project`, then the context default, then an error that says how to set one. Project commands take the project as their argument instead and ignore the default, so a fresh context can list and create projects.
 
@@ -292,7 +292,7 @@ The `sdk/api/featuremanagement` Go API stays stable across releases even while t
 
 Tracked in [AI-1674](https://dt-rnd.atlassian.net/browse/AI-1674).
 
-`pkg/auth/resource_scopes.go` gets one entry per resource, keyed by the canonical group-qualified name (`feature-management/project`, `feature-management/feature`, ...), the same as `kind`, mapping to the matching `feature-management:<resource>:read|write|delete` scopes. A targeting rule delete is a targeting update, so it needs `release-stage-targetings:write` (`feature-management/feature-targeting-rule` shares the `feature-management/feature-targeting` scopes), and overrides need only `projects:read`, `features:read` and `release-stages:read`.
+`internal/auth/resource_scopes.go` gets one entry per resource, keyed by the canonical group-qualified name (`feature-management/project`, `feature-management/feature`, ...), the same as `kind`, mapping to the matching `feature-management:<resource>:read|write|delete` scopes. A targeting rule delete is a targeting update, so it needs `release-stage-targetings:write` (`feature-management/feature-targeting-rule` shares the `feature-management/feature-targeting` scopes), and overrides need only `projects:read`, `features:read` and `release-stages:read`.
 
 The scope catalog, `--check-scopes`, the agent-mode preflight and `engine.Parse` look up the group-qualified name for leaves under the `fm` group, since today they use the leaf name alone; tests cover nested FM commands in each.
 
@@ -311,7 +311,7 @@ Jira: [AI-1675](https://dt-rnd.atlassian.net/browse/AI-1675)
 **Goal**: `get` and `describe` for every resource.
 
 - `sdk/api/featuremanagement`, one package for the whole surface, types generated from the public OpenAPI document.
-- `pkg/resources/featuremanagement` handlers, `get` / `describe` for project, release-stage, feature (with `flags[]`), feature-targeting (with its rules), context-attribute, sdk-key (secret masked unless `--reveal`) and override.
+- `internal/resources/featuremanagement` handlers, `get` / `describe` for project, release-stage, feature (with `flags[]`), feature-targeting (with its rules), context-attribute, sdk-key (secret masked unless `--reveal`) and override.
 - `--project` and the context default (decision 1).
 - The `kind` marker on `get -o yaml` / `-o json` output (decision 4).
 - Scopes, resolver, golden tests with synthetic data, docs.

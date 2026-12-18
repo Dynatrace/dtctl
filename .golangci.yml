@@ -77,7 +77,7 @@ linters:
       - linters:
           - staticcheck
         text: "SA4010"
-        path: cmd/get_documents\.go
+        path: internal/cmd/get_documents\.go
       # SA5011: staticcheck does not model t.Fatal/t.Fatalf as terminating,
       # so it reports spurious nil-pointer dereference warnings after nil-guard
       # checks in test code. The pattern `if x == nil { t.Fatal(...) }; x.Field`

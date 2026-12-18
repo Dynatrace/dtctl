@@ -208,7 +208,7 @@ Error: pre-apply hook failed: signal: segmentation fault
 Add a `Hooks` struct to both `Preferences` (global) and `Context` (per-context):
 
 ```go
-// pkg/config/config.go
+// internal/config/config.go
 
 type Hooks struct {
     PreApply string `yaml:"pre-apply,omitempty"`
@@ -234,7 +234,7 @@ type Context struct {
 Per-context hooks take precedence over global hooks:
 
 ```go
-// pkg/config/config.go
+// internal/config/config.go
 
 func (c *Config) GetPreApplyHook() string {
     // Per-context hook wins
@@ -254,7 +254,7 @@ A standalone package that knows nothing about dtctl internals -- it just runs
 a command with stdin/args and returns the result:
 
 ```go
-// pkg/hook/hook.go
+// internal/hook/hook.go
 package hook
 
 import (
@@ -322,7 +322,7 @@ type detection, before dry-run branching or API dispatch. This is the point
 where the processed JSON and resource type are both available.
 
 ```go
-// pkg/apply/applier.go
+// internal/apply/applier.go
 
 type Applier struct {
     client        *client.Client
@@ -383,7 +383,7 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 A typed error so the command layer can format it appropriately:
 
 ```go
-// pkg/apply/errors.go
+// internal/apply/errors.go
 
 type HookRejectedError struct {
     Command  string
@@ -408,7 +408,7 @@ func (e *HookRejectedError) Error() string {
 ### Command Layer Changes
 
 ```go
-// cmd/apply.go
+// internal/cmd/apply.go
 
 func init() {
     // ... existing flags ...
@@ -581,7 +581,7 @@ contexts:
 ### Unit Tests
 
 ```go
-// pkg/hook/hook_test.go
+// internal/hook/hook_test.go
 
 func TestRunPreApply_Success(t *testing.T) {
     // Hook that exits 0
@@ -639,7 +639,7 @@ func TestRunPreApply_ReceivesArgs(t *testing.T) {
 ### Integration Tests
 
 ```go
-// pkg/apply/applier_hook_test.go
+// internal/apply/applier_hook_test.go
 
 func TestApply_HookRejects(t *testing.T) {
     applier := apply.NewApplier(mockClient).
@@ -689,7 +689,7 @@ func TestApply_HookRunsOnDryRun(t *testing.T) {
 ### Config Tests
 
 ```go
-// pkg/config/config_test.go
+// internal/config/config_test.go
 
 func TestGetPreApplyHook_ContextOverridesGlobal(t *testing.T) {
     cfg := &Config{
@@ -814,16 +814,16 @@ can't be done externally.
 
 ## Implementation Checklist
 
-1. Add `Hooks` struct to `pkg/config/config.go` (in `Preferences` and `Context`)
+1. Add `Hooks` struct to `internal/config/config.go` (in `Preferences` and `Context`)
 2. Add `GetPreApplyHook()` method to `Config` with context-over-global precedence
-3. Create `pkg/hook/hook.go` with `RunPreApply()`
-4. Create `pkg/hook/hook_test.go`
-5. Add `HookRejectedError` to `pkg/apply/`
+3. Create `internal/hook/hook.go` with `RunPreApply()`
+4. Create `internal/hook/hook_test.go`
+5. Add `HookRejectedError` to `internal/apply/`
 6. Add `preApplyHook`/`sourceFile` fields and builder methods to `Applier`
 7. Wire hook execution into `Applier.Apply()` after type detection
 8. Add `NoHooks` to `ApplyOptions`
-9. Add `--no-hooks` flag to `cmd/apply.go`
-10. Wire config → applier in `cmd/apply.go` RunE
+9. Add `--no-hooks` flag to `internal/cmd/apply.go`
+10. Wire config → applier in `internal/cmd/apply.go` RunE
 11. Handle `HookRejectedError` in agent mode output
 12. Add tests for config, hook executor, and applier integration
 13. Update `docs/dev/IMPLEMENTATION_STATUS.md`

@@ -18,13 +18,13 @@ are lifted:
 - `logs workflow-execution --follow`, `exec analyzer --timeout` and
   `exec slo --timeout`.
 
-`cmd/stability_pre_1_0.go` keeps `pre10Since` for the next accepted break.
+`internal/cmd/stability_pre_1_0.go` keeps `pre10Since` for the next accepted break.
 
 ## Stay `experimental` for now
 
 No accepted breaking change targets these, so nothing forces a demotion; they
 simply have not been promoted. Only the breakpoint family records its reason in
-the code (`cmd/breakpoint_helpers.go`); the reasons below for the rest come from
+the code (`internal/cmd/breakpoint_helpers.go`); the reasons below for the rest come from
 the PR that introduced each command and the changes since. Each stays
 experimental until a maintainer promotes it with `MarkStable`.
 

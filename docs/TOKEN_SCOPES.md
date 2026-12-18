@@ -6,7 +6,7 @@ This document lists the Dynatrace platform token scopes required for each safety
 >
 > **Ownership checks are also client-side**: The `readwrite-mine` safety level and `--mine` flag work by comparing the resource owner ID with your user ID locally. The Dynatrace API does not enforce ownership restrictions—if your token has write access, you can modify any resource that is shared with a user. The ownership check is a convenience feature to prevent accidental modifications to shared resources.
 >
-> **Machine-readable source of truth**: The per-level lists and the per-resource scopes below are derived from a single canonical table (`pkg/auth/resource_scopes.go`); `GetScopesForSafetyLevel` and the command catalog both read from it, so they cannot drift. `dtctl commands -o json` exposes that table as a top-level `resource_scopes` object plus per-command `required_scopes_by_resource`, and `dtctl commands [filter] --required-scopes` prints the minimal scope union for a command set. Prefer these over hand-copying this document when provisioning tokens programmatically.
+> **Machine-readable source of truth**: The per-level lists and the per-resource scopes below are derived from a single canonical table (`internal/auth/resource_scopes.go`); `GetScopesForSafetyLevel` and the command catalog both read from it, so they cannot drift. `dtctl commands -o json` exposes that table as a top-level `resource_scopes` object plus per-command `required_scopes_by_resource`, and `dtctl commands [filter] --required-scopes` prints the minimal scope union for a command set. Prefer these over hand-copying this document when provisioning tokens programmatically.
 
 ## Quick Reference
 

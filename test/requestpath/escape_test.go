@@ -9,7 +9,7 @@
 // something else, and the API answers about that something else.
 //
 // It lives in test/ rather than beside either module because the pattern spans
-// both: sdk/api/* holds most of it, pkg/exec and pkg/resources hold the rest.
+// both: sdk/api/* holds most of it, internal/exec and internal/resources hold the rest.
 //
 // It matches a literal format string, which is how nearly every handler spells
 // its path. A handler that builds the format from a constant instead is not

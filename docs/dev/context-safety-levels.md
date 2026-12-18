@@ -216,8 +216,8 @@ dtctl config describe-context <name>
 ### Logging In
 
 `dtctl auth login` is the other writer of a context's level, and the browser
-flow requests the OAuth scopes of the level (`pkg/auth`, `GetScopesForSafetyLevel`).
-The rules live in `loginSafetyLevels` in `cmd/auth.go`:
+flow requests the OAuth scopes of the level (`internal/auth`, `GetScopesForSafetyLevel`).
+The rules live in `loginSafetyLevels` in `internal/cmd/auth.go`:
 
 - `--safety-level` given: the flag is saved. An empty value is a usage error.
 - Not given, context exists: the stored level is kept, and a context that
@@ -348,6 +348,6 @@ contexts:
 - [TOKEN_SCOPES.md](../TOKEN_SCOPES.md) - **Required API token scopes for each safety level**
 - [QUICK_START.md](../QUICK_START.md) - Configuration examples and usage
 - `config-example.yaml` - Example configuration with safety levels
-- `pkg/config/config.go` - Config structure definition
-- `pkg/safety/checker.go` - Safety validation logic
-- `cmd/config.go` - Context management commands
+- `internal/config/config.go` - Config structure definition
+- `internal/safety/checker.go` - Safety validation logic
+- `internal/cmd/config.go` - Context management commands

@@ -7,10 +7,10 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/cmd"
-	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/internal/cmd"
+	"github.com/Dynatrace/dtctl/internal/config"
+	"github.com/Dynatrace/dtctl/internal/stability"
 	"github.com/Dynatrace/dtctl/pkg/engine"
-	"github.com/Dynatrace/dtctl/pkg/stability"
 )
 
 // The tests here pin the third narrowing axis — the stability floor — as a

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/diff"
+	"github.com/Dynatrace/dtctl/internal/diff"
 )
 
 func TestDiff_TwoFiles(t *testing.T) {

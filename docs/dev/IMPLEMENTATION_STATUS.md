@@ -33,7 +33,7 @@ This document tracks the current implementation status of dtctl. For future plan
 - [x] **Embeddable invocation** (`cmd.Run` + `RunOptions`): in-process entrypoint that never terminates the process, restores a pristine command tree per invocation, and serializes invocations (the command tree is package state). See [SERVICE_ENGINE_DESIGN.md](SERVICE_ENGINE_DESIGN.md)
 - [x] Per-invocation tenant (`cmd.Session`): one environment URL + token + safety level via a synthetic in-memory config; host config file, contexts, keyring, and credential env vars detached
 - [x] Capability gate (`cmd.Capabilities`): every subprocess spawn (plugins, shell aliases, apply hooks, editors, browser opens) is opt-in; embedded callers grant nothing
-- [x] Virtual filesystem seam (`pkg/vfs`): user-supplied file paths resolve against the host disk (CLI) or per-request virtual files (embedded), including `apply --write-id` writebacks
+- [x] Virtual filesystem seam (`internal/vfs`): user-supplied file paths resolve against the host disk (CLI) or per-request virtual files (embedded), including `apply --write-id` writebacks
 - [x] Per-invocation streams: stdout/stderr/stdin redirect to caller-supplied writers, byte-identical to CLI output (enforced by a CLI-vs-engine equality test)
 - [x] Environment surface mask (`RunOptions.BlockedCommands`): host-only commands removed per invocation, with the stable agent error code `unsupported_in_service`
 
@@ -401,7 +401,7 @@ See [FUTURE_FEATURES.md](FUTURE_FEATURES.md) for the complete implementation pla
 - [x] Unit tests for core packages
 - [x] Integration tests
 - [x] E2E tests
-- [x] Golden (snapshot) tests for all output formatters (`pkg/output/golden_test.go`, 139 golden files)
+- [x] Golden (snapshot) tests for all output formatters (`internal/output/golden_test.go`, 139 golden files)
 - [ ] Improve test coverage (target: 80%+)
 
 ### Code Quality

@@ -5,10 +5,10 @@
 **Audience:** anyone extending API discovery, the passthrough, or the native-coverage map.
 
 > **Implementation:** `sdk/api/apispec/` (registry + specification parsing, scope
-> classification), `pkg/resources/api/` (CLI handler, display projections,
-> `Classify`, the coverage map), `cmd/get_apis.go`, `cmd/describe_api.go`,
-> `cmd/exec_api.go`, `cmd/check_scopes.go` (per-call scope verdict),
-> `pkg/commands/listing.go` (unadvertised resources).
+> classification), `internal/resources/api/` (CLI handler, display projections,
+> `Classify`, the coverage map), `internal/cmd/get_apis.go`, `internal/cmd/describe_api.go`,
+> `internal/cmd/exec_api.go`, `internal/cmd/check_scopes.go` (per-call scope verdict),
+> `internal/commands/listing.go` (unadvertised resources).
 
 ## Overview
 
@@ -272,7 +272,7 @@ design pushes callers away from it at four points:
 
 1. **Unadvertised.** `exec api` is `Hidden`, so it is absent from `--help`,
    completion, and the compact catalogs an agent bootstraps from — but
-   `pkg/commands` lists it under `dtctl commands --full`. Cobra's two states are
+   `internal/commands` lists it under `dtctl commands --full`. Cobra's two states are
    both wrong for an escape hatch: visible puts it next to the native commands it
    must not replace, and hidden makes it undiscoverable, which pushes a caller who
    genuinely needs it toward something worse. The `unadvertisedResources` map is
@@ -294,7 +294,7 @@ proposed for a state-of-the-art, publicly supported API.
 
 ### The coverage map
 
-`pkg/resources/api/coverage.go` maps a base path to `{Resource, Command}`.
+`internal/resources/api/coverage.go` maps a base path to `{Resource, Command}`.
 `Resource` is the label in the DTCTL column; `Command` is what a caller should
 type — and it is deliberately **not** derived from `Resource`, because not every
 wrapped API is reached through `get <resource>` (`dtctl query`,
@@ -401,7 +401,7 @@ The passthrough obeys the [service engine](SERVICE_ENGINE_DESIGN.md) invariants:
   `/dev/stdin`.
 - `--raw` spilling is gated on `HostDiskSpill`; an embedded caller gets the bytes.
 - No `os.Exit`, no subprocess, credentials only via `LoadConfig()`/`Setup*`.
-- Output goes through `pkg/output`/`fmt`, so the stream seam catches it.
+- Output goes through `internal/output`/`fmt`, so the stream seam catches it.
 
 `exec api` is **not** in `unsupportedCommands`: it is a plain HTTP call against the
 request's own environment, which is exactly what a service embedding dtctl wants
@@ -413,11 +413,11 @@ to be able to do.
 |---|---|---|
 | Spec parsing | `sdk/api/apispec/apispec_test.go` | YAML+JSON, `$ref` resolution, path templating, the collection-root normalization |
 | Scope classification | `sdk/api/apispec/classify_test.go` | scope verb → access |
-| Gate | `pkg/resources/api/classify_test.go` | both floors, escalation table, message wording |
-| Command behavior | `cmd/exec_api_test.go` | method-does-not-decide-the-gate, unresolved → delete, no undercutting, path/method refusals, vfs + stdin seams, dry-run leakage, output protocol |
-| Discovery commands | `cmd/api_discovery_test.go` | listing, `--uncovered`, `--ops-count`, refused-index messaging |
-| Conventions | `cmd/api_coverage_test.go` | coverage commands exist, unadvertised-but-documented, no profile grants it, discovery survives a restricted profile |
-| Output | `pkg/output/golden_test.go` | 11 golden files across both resources and six formats |
+| Gate | `internal/resources/api/classify_test.go` | both floors, escalation table, message wording |
+| Command behavior | `internal/cmd/exec_api_test.go` | method-does-not-decide-the-gate, unresolved → delete, no undercutting, path/method refusals, vfs + stdin seams, dry-run leakage, output protocol |
+| Discovery commands | `internal/cmd/api_discovery_test.go` | listing, `--uncovered`, `--ops-count`, refused-index messaging |
+| Conventions | `internal/cmd/api_coverage_test.go` | coverage commands exist, unadvertised-but-documented, no profile grants it, discovery survives a restricted profile |
+| Output | `internal/output/golden_test.go` | 11 golden files across both resources and six formats |
 | Live | `test/e2e/api_test.go` (`integration`) | index parses, entries round-trip, specs parse or fail typed, no verdict looser than its floor, coverage claims vs. the live index |
 
 `TestExecAPIMethodDoesNotDecideTheGate` is the one to keep working: same API, same
