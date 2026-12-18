@@ -1,6 +1,7 @@
 package diff
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -387,5 +388,31 @@ func TestCompareData_RefusesMoreThanOneDocument(t *testing.T) {
 	_, err := d.CompareData([]byte("a: 1\n"), []byte("a: 1\n---\nb: 2\n"), "left", "right")
 	if err == nil || !strings.Contains(err.Error(), "input contains 2 YAML documents") {
 		t.Fatalf("err = %v, want a refusal of the second document", err)
+	}
+}
+
+// Two integers above 2^53 round to the same float64: only ExactNumbers tells
+// them apart.
+func TestCompare_ExactNumbers(t *testing.T) {
+	left := map[string]interface{}{"ts": json.Number("9007199254740992")}
+	right := map[string]interface{}{"ts": json.Number("9007199254740993")}
+
+	plain, err := NewDiffer(DiffOptions{}).Compare(left, right, "a", "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain.HasChanges {
+		t.Errorf("without ExactNumbers the float64 values are equal, got changes %+v", plain.Changes)
+	}
+
+	exact, err := NewDiffer(DiffOptions{ExactNumbers: true}).Compare(left, right, "a", "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exact.HasChanges || len(exact.Changes) != 1 {
+		t.Fatalf("with ExactNumbers want one change, got %+v", exact.Changes)
+	}
+	if got := exact.Changes[0].NewValue; got != json.Number("9007199254740993") {
+		t.Errorf("new value = %#v, want the exact number", got)
 	}
 }

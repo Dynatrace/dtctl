@@ -240,3 +240,26 @@ func TestFormatWorkflowAPIErrorCapsTheBody(t *testing.T) {
 		t.Errorf("Error() carries the body: %d bytes", len(err.Error()))
 	}
 }
+
+func TestWorkflowExecutor_ExecuteDraft_PostsDraftRunWithoutMonitor(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/platform/automation/v1/workflows/wf-123/draft/run" {
+			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		if r.URL.Query().Has("monitor") {
+			t.Fatalf("draft runs are always monitored; monitor must not be sent: %s", r.URL.RawQuery)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"exec-1","workflow":"wf-123","state":"RUNNING"}`))
+	}))
+	defer server.Close()
+
+	c, err := client.NewForTesting(server.URL, "test-token")
+	if err != nil {
+		t.Fatalf("failed to create client: %v", err)
+	}
+	res, err := NewWorkflowExecutor(c).ExecuteDraft("wf-123", WorkflowExecutionRequest{Monitor: true})
+	if err != nil || res.ID != "exec-1" {
+		t.Fatalf("ExecuteDraft() = %+v, %v", res, err)
+	}
+}

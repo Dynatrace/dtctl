@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/Dynatrace/dtctl/internal/resources/workflow"
 	"github.com/Dynatrace/dtctl/internal/safety"
 	"github.com/Dynatrace/dtctl/internal/stability"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // minAutomationChunkSize is the smallest allowed --chunk-size for listing any
@@ -54,6 +56,9 @@ Examples:
   # Get a specific workflow
   dtctl get workflow <workflow-id>
 
+  # Get the draft of a workflow (an undeployed workflow is its own draft)
+  dtctl get workflow <workflow-id> --draft
+
   # Output as JSON
   dtctl get workflows -o json
 
@@ -67,6 +72,17 @@ Examples:
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := rejectFiltersWithID(cmd, args, "mine", "search", "type", "limit"); err != nil {
 				return err
+			}
+			draft, _ := cmd.Flags().GetBool("draft")
+			if draft {
+				if len(args) == 0 {
+					return &invalidInputError{err: fmt.Errorf("--draft requires a workflow id")}
+				}
+				for _, f := range []string{"watch"} {
+					if cmd.Flags().Changed(f) {
+						return &invalidInputError{err: fmt.Errorf("--draft cannot be combined with --%s", f)}
+					}
+				}
 			}
 			workflowType, err := enumFlagValue(cmd, "type", workflowTypes)
 			if err != nil {
@@ -83,6 +99,19 @@ Examples:
 
 			// Get specific workflow if ID provided
 			if len(args) > 0 {
+				if draft {
+					wf, err := handler.GetDraft(args[0])
+					if err != nil {
+						return err
+					}
+					if ap != nil {
+						ap.SetSuggestions([]string{
+							fmt.Sprintf("Run 'dtctl exec workflow %s --draft' to run the draft", args[0]),
+							fmt.Sprintf("Run 'dtctl deploy workflow %s' to make the draft live", args[0]),
+						})
+					}
+					return printer.Print(wf)
+				}
 				wf, err := handler.Get(args[0])
 				if err != nil {
 					return err
@@ -168,6 +197,8 @@ Examples:
 	c.Flags().String("search", "", "Show only workflows whose title contains this text")
 	c.Flags().String("type", "", "Filter by workflow type: "+strings.ToLower(strings.Join(workflowTypes, " or ")))
 	c.Flags().Int64("limit", 0, "Maximum number of workflows to return (0 = unlimited)")
+	c.Flags().Bool("draft", false, "get the workflow's draft instead of the live workflow (requires an id)")
+	stability.MarkFlag(c, "draft", stability.Experimental, "0.50.0")
 	addWorkflowAdminAccessFlag(c)
 	stability.MarkStable(c)
 	markResolvesUserWithFlag(c, "mine")
@@ -314,6 +345,12 @@ Examples:
 
   # Delete without confirmation
   dtctl delete workflow "My Workflow" -y
+
+  # Delete only the draft of a deployed workflow, keeping the live workflow
+  dtctl delete workflow "My Workflow" --draft
+
+Deleting the draft of a workflow that is not deployed deletes the workflow:
+it has nothing to revert to.
 `,
 		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -351,19 +388,63 @@ Examples:
 				return err
 			}
 
+			draft, _ := cmd.Flags().GetBool("draft")
+			// On an undeployed workflow the server deletes the whole workflow
+			// when its draft is deleted, so --draft is a full delete there.
+			draftOnly := draft && wf.IsDeployed
+
+			// A deployed workflow without a draft has nothing to delete: say so
+			// before the preview or the prompt, not after the user confirmed.
+			if draftOnly {
+				if _, err := handler.GetDraft(workflowID); err != nil {
+					if errors.Is(err, httpclient.ErrNotFound) {
+						return fmt.Errorf("workflow %q (%s) has no draft, so there is nothing to delete; the live workflow is unchanged: %w", wf.Title, workflowID, err)
+					}
+					return err
+				}
+			}
+
 			if dryRun(cmdContext(cmd)) {
+				if draftOnly {
+					return newDryRunReport(cmd).
+						Linef("Dry run: would delete the draft of workflow %q (%s); the live workflow is kept", wf.Title, workflowID).
+						Detail("id", "%s", workflowID).Print()
+				}
+				if draft {
+					return newDryRunReport(cmd).
+						Linef("Dry run: would delete workflow %q (%s): it is not deployed, so deleting its draft deletes the workflow", wf.Title, workflowID).
+						Detail("id", "%s", workflowID).Print()
+				}
 				return deleteDryRun(cmd, "workflow", wf.Title, workflowID)
 			}
 
 			// Confirm deletion unless --force or --plain
 			if !forceDelete && !plainMode(cmdContext(cmd)) {
-				if !confirmDeletion(cmdContext(cmd), "workflow", wf.Title, workflowID) {
-					fmt.Fprintln(currentStdout(cmdContext(cmd)), "Deletion cancelled")
-					return nil
+				switch {
+				case draftOnly:
+					if !confirm(cmdContext(cmd), fmt.Sprintf("Delete the draft of workflow %q? The live workflow is kept.", wf.Title)) {
+						fmt.Fprintln(currentStdout(cmdContext(cmd)), "Deletion cancelled")
+						return nil
+					}
+				case draft:
+					if !confirm(cmdContext(cmd), fmt.Sprintf("Workflow %q is not deployed; deleting its draft deletes the workflow. Continue?", wf.Title)) {
+						fmt.Fprintln(currentStdout(cmdContext(cmd)), "Deletion cancelled")
+						return nil
+					}
+				default:
+					if !confirmDeletion(cmdContext(cmd), "workflow", wf.Title, workflowID) {
+						fmt.Fprintln(currentStdout(cmdContext(cmd)), "Deletion cancelled")
+						return nil
+					}
 				}
 			}
 
-			if err := handler.Delete(workflowID); err != nil {
+			if draft {
+				err = handler.DeleteDraft(workflowID)
+			} else {
+				err = handler.Delete(workflowID)
+			}
+			if err != nil {
 				return err
 			}
 
@@ -371,23 +452,35 @@ Examples:
 			if agentMode(cmdContext(cmd)) {
 				printer := newPrinterCtx(cmdContext(cmd))
 				ap := enrichAgent(printer, "delete", "workflow")
+				status := "deleted"
+				suggestions := []string{"Deleted. Verify with 'dtctl get workflows'"}
+				if draftOnly {
+					status = "draft_deleted"
+					suggestions = []string{fmt.Sprintf("Draft deleted; the live workflow is kept. Verify with 'dtctl get workflow %s'", workflowID)}
+				} else if draft {
+					suggestions = []string{"The workflow was not deployed, so deleting its draft deleted the whole workflow"}
+				}
 				if ap != nil {
-					ap.SetSuggestions([]string{
-						"Deleted. Verify with 'dtctl get workflows'",
-					})
+					ap.SetSuggestions(suggestions)
 				}
 				return printer.Print(map[string]string{
 					"id":     workflowID,
 					"title":  wf.Title,
-					"status": "deleted",
+					"status": status,
 				})
 			}
 
+			if draftOnly {
+				output.FprintSuccess(currentStderr(cmdContext(cmd)), "Draft of workflow %q deleted", wf.Title)
+				return nil
+			}
 			output.FprintSuccess(currentStderr(cmdContext(cmd)), "Workflow %q deleted", wf.Title)
 			return nil
 		},
 	}
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
+	c.Flags().Bool("draft", false, "delete only the draft of a deployed workflow, keeping the live workflow (an undeployed workflow is deleted entirely)")
+	stability.MarkFlag(c, "draft", stability.Experimental, "0.50.0")
 	markPrompts(c, "yes", "dry-run")
 	addWorkflowAdminAccessFlag(c)
 	stability.MarkStable(c)

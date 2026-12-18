@@ -20,6 +20,7 @@ Dynatrace Automation workflows let you orchestrate multi-step processes, from sc
 | apply | workflow | `dtctl apply workflow` | Apply a configuration to create or update resources | yes | write |
 | create | workflow | `dtctl create workflow` | Create resources from files | yes | write |
 | delete | workflow | `dtctl delete workflow` | Delete resources | yes | delete |
+| deploy | workflow | `dtctl deploy workflow` | [Experimental] Deploy drafts to make them live | yes | write |
 | describe | workflow | `dtctl describe workflow` | Show details of a specific resource | no | read |
 | edit | workflow | `dtctl edit workflow` | Edit a resource | yes | write |
 | exec | workflow | `dtctl exec workflow` | Execute workflows, functions, analyzers, SLOs, and code-level profiling | yes | run |
@@ -143,6 +144,30 @@ Delete a workflow (permanent; dtctl prompts for confirmation in interactive mode
 ```bash
 dtctl delete workflow workflow-123
 ```
+
+## Author workflows with drafts
+
+A deployed workflow can have a draft that you edit, verify and run before it goes live; an undeployed workflow is its own draft. These commands are experimental (since 0.50.0).
+
+```bash
+# Create or update the draft (an unknown or missing id creates an undeployed workflow)
+dtctl apply workflow -f wf.yaml --draft --write-id
+
+# Check the pieces without running anything
+dtctl verify event-trigger --workflow wf.yaml
+dtctl exec preview-schedule-trigger --workflow wf.yaml
+dtctl exec preview-expression '{{ input()["name"] }}' --workflow wf.yaml
+
+# Run the draft, read it back, then make it live
+dtctl exec workflow <id> --draft
+dtctl get workflow <id> --draft
+dtctl deploy workflow <id>
+
+# Drop only the draft; the live workflow is kept
+dtctl delete workflow <id> --draft
+```
+
+`delete workflow --draft` on a workflow that is not deployed deletes the workflow, because it has nothing to revert to; dtctl says so in the confirmation and in agent output. `dtctl describe api automation --raw` prints the Automation OpenAPI specification the workflow document follows (`WorkflowDraftRequest`).
 
 ## Notes
 

@@ -44,7 +44,7 @@ func TestNormalize(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := normalize(tt.data, tt.ignoreMetadata, tt.ignoreOrder)
+			got := normalize(tt.data, tt.ignoreMetadata, tt.ignoreOrder, false)
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("normalize() = %v, want %v", got, tt.want)
 			}
@@ -346,7 +346,7 @@ func TestDeepCopy(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := deepCopy(tt.data)
+			got := deepCopy(tt.data, false)
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("deepCopy() = %v, want %v", got, tt.want)
 			}
@@ -416,7 +416,7 @@ func TestRemovePath_EdgeCases(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			// Make a copy to avoid modifying test data
-			dataCopy := deepCopy(tt.data)
+			dataCopy := deepCopy(tt.data, false)
 			removePath(dataCopy, tt.path)
 			if !reflect.DeepEqual(dataCopy, tt.want) {
 				t.Errorf("removePath() result = %v, want %v", dataCopy, tt.want)
