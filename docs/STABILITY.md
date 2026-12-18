@@ -250,7 +250,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 275 stable, 27 experimental, 61 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 1241
+- entries below (commands + flags): 1242
 
 ## Surface
 
@@ -1259,6 +1259,7 @@ restore workflow                                  stable
 serve                                             development  (opt-in key: serve)
 serve http                                        development
   --addr                                          development
+  --allow-any-environment                         development
   --idle-timeout                                  development
   --max-duration                                  development
   --max-queued                                    development

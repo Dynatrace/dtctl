@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -15,6 +18,7 @@ import (
 
 	"github.com/Dynatrace/dtctl/internal/cmd"
 	"github.com/Dynatrace/dtctl/pkg/engine"
+	"github.com/Dynatrace/dtctl/sdk/urls"
 )
 
 // executeRequest is the POST /v1/execute body. Command/argv, files, and stdin
@@ -65,7 +69,18 @@ type errorResponse struct {
 //
 // maxRequestBytes bounds the request body (virtual files travel inline).
 // limits controls queue depth, duration, and output caps for each execution.
+//
+// Every /v1/execute request must be a JSON POST that carries no Origin header:
+// a browser adds Origin to the cross-site requests a web page can make, and a
+// page can POST a JSON body as text/plain without a CORS preflight, so these two
+// checks are what keep an open web page from driving the server.
 func Handler(maxRequestBytes int64, limits engine.Limits) http.Handler {
+	return newHandler(maxRequestBytes, limits, nil)
+}
+
+// newHandler is Handler with an optional check on each request's environment
+// URL; checkEnvironment nil accepts any.
+func newHandler(maxRequestBytes int64, limits engine.Limits, checkEnvironment func(string) error) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -74,6 +89,14 @@ func Handler(maxRequestBytes int64, limits engine.Limits) http.Handler {
 	mux.HandleFunc("/v1/execute", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeError(w, http.StatusMethodNotAllowed, "use POST")
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" {
+			writeError(w, http.StatusForbidden, "requests from a browser page (Origin "+origin+") are refused")
+			return
+		}
+		if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+			writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
@@ -88,6 +111,13 @@ func Handler(maxRequestBytes int64, limits engine.Limits) http.Handler {
 			}
 			writeError(w, http.StatusBadRequest, "invalid JSON body: "+err.Error())
 			return
+		}
+
+		if checkEnvironment != nil && req.EnvironmentURL != "" {
+			if err := checkEnvironment(req.EnvironmentURL); err != nil {
+				writeError(w, http.StatusBadRequest, "environmentUrl: "+err.Error())
+				return
+			}
 		}
 
 		files := make(map[string][]byte, len(req.Files))
@@ -149,6 +179,38 @@ func Handler(maxRequestBytes int64, limits engine.Limits) http.Handler {
 	return mux
 }
 
+// hostGuard refuses a request whose Host header is not a name of the loopback
+// listener. A DNS-rebinding page reaches 127.0.0.1 under its own host name, so
+// the Host header is what tells it apart from a local client. A listener on a
+// wildcard or non-loopback address was exposed deliberately; it is left to the
+// proxy in front of it, as the command's help says.
+func hostGuard(addr string, next http.Handler) http.Handler {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil || !isLoopbackHost(host) {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reqHost, reqPort, err := net.SplitHostPort(r.Host)
+		if err != nil {
+			reqHost, reqPort = r.Host, ""
+		}
+		if !isLoopbackHost(strings.Trim(reqHost, "[]")) || (reqPort != "" && reqPort != port) {
+			writeError(w, http.StatusMisdirectedRequest, "Host "+r.Host+" is not this server")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// isLoopbackHost reports whether host names the loopback interface.
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 func writeError(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -161,6 +223,9 @@ type ServeOptions struct {
 	WriteTimeout time.Duration
 	IdleTimeout  time.Duration
 	Limits       engine.Limits
+	// AllowAnyEnvironment accepts an environmentUrl that is not a bare
+	// Dynatrace origin, for running against a local stand-in.
+	AllowAnyEnvironment bool
 }
 
 // newServer builds an *http.Server without starting it — extracted for testability.
@@ -210,6 +275,12 @@ resolve against the request's "files", and files written back (e.g. by
 apply --write-id) are returned in the response. Requests execute one at a time
 per process.
 
+Requests must be JSON (Content-Type: application/json) and carry no Origin
+header, so a web page open in a browser cannot drive the server; on a loopback
+address the Host header must name the loopback too, which stops DNS rebinding.
+"environmentUrl" must be a Dynatrace environment origin unless
+--allow-any-environment is given.
+
 This is a reference implementation: it performs no authentication of its own
 (the per-request token only authenticates against Dynatrace) and binds to
 localhost by default. Put your own authentication and TLS in front before
@@ -238,6 +309,8 @@ exposing it, or embed pkg/engine directly.`,
 		},
 	}
 	c.Flags().StringVar(&addr, "addr", "127.0.0.1:7211", "listen address")
+	c.Flags().BoolVar(&opts.AllowAnyEnvironment, "allow-any-environment", false,
+		"accept an environmentUrl that is not a Dynatrace environment origin (for a local stand-in)")
 	c.Flags().Int64Var(&maxRequestBytes, "max-request-bytes", 10<<20,
 		"maximum request body size in bytes (virtual files travel inline)")
 	c.Flags().DurationVar(&opts.ReadTimeout, "read-timeout", 30*time.Second,
@@ -268,7 +341,15 @@ func runHTTP(ctx context.Context, addr string, maxRequestBytes int64, opts Serve
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	server := newServer(addr, Handler(maxRequestBytes, opts.Limits), opts)
+	// A request names its own environment, and the server sends it there: only a
+	// Dynatrace origin, so a caller cannot point the server at other hosts on
+	// this machine's network.
+	checkEnvironment := urls.IsDynatraceEnvironmentOrigin
+	if opts.AllowAnyEnvironment {
+		checkEnvironment = nil
+	}
+	handler := hostGuard(addr, newHandler(maxRequestBytes, opts.Limits, checkEnvironment))
+	server := newServer(addr, handler, opts)
 
 	errc := make(chan error, 1)
 	go func() {
