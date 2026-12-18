@@ -186,3 +186,54 @@ func TestVerboseLoggingRedactsSDKKeySecrets(t *testing.T) {
 		t.Errorf("want the public identifier kept in the URL, request body and response body (3), got %d:\n%s", n, got)
 	}
 }
+
+func TestIsSensitiveHeader(t *testing.T) {
+	for _, name := range []string{
+		"Authorization", "authorization", "Proxy-Authorization", "Api-Token", "api-token",
+		"X-API-Key", "Cookie", "Set-Cookie",
+	} {
+		if !IsSensitiveHeader(name) {
+			t.Errorf("IsSensitiveHeader(%q) = false, want true", name)
+		}
+	}
+	for _, name := range []string{"Content-Type", "User-Agent", "Accept"} {
+		if IsSensitiveHeader(name) {
+			t.Errorf("IsSensitiveHeader(%q) = true, want false", name)
+		}
+	}
+}
+
+func TestVerboseLoggingRedactsSensitiveHeaders(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Set-Cookie", "session=resp-secret")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	c, err := New(srv.URL, WithToken("dt0c01.auth-secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	c.EnableVerboseLogging(2, &log)
+	if _, err := c.HTTP().R().
+		SetHeader("Proxy-Authorization", "Basic proxy-secret").
+		SetHeader("Api-Token", "api-token-secret").
+		SetHeader("X-Api-Key", "x-api-key-secret").
+		SetHeader("Cookie", "session=cookie-secret").
+		Get("/x"); err != nil {
+		t.Fatal(err)
+	}
+
+	got := log.String()
+	for _, secret := range []string{"auth-secret", "proxy-secret", "api-token-secret", "x-api-key-secret", "cookie-secret", "resp-secret"} {
+		if strings.Contains(got, secret) {
+			t.Errorf("verbose log contains %q:\n%s", secret, got)
+		}
+	}
+	for _, name := range []string{"Authorization", "Proxy-Authorization", "Api-Token", "X-Api-Key", "Cookie", "Set-Cookie"} {
+		if !strings.Contains(got, name+": [REDACTED]") {
+			t.Errorf("want %s redacted in verbose log:\n%s", name, got)
+		}
+	}
+}

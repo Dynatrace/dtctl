@@ -195,12 +195,19 @@ func (c *Client) BaseURL() string {
 	return c.baseURL
 }
 
-// sensitiveHeaders lists headers that should always be redacted in debug output.
 var sensitiveHeaders = map[string]bool{
-	"authorization": true,
-	"x-api-key":     true,
-	"cookie":        true,
-	"set-cookie":    true,
+	"authorization":       true,
+	"proxy-authorization": true,
+	"api-token":           true,
+	"x-api-key":           true,
+	"cookie":              true,
+	"set-cookie":          true,
+}
+
+// IsSensitiveHeader reports whether a header's value must be redacted in
+// debug output. Matching is case-insensitive.
+func IsSensitiveHeader(name string) bool {
+	return sensitiveHeaders[strings.ToLower(name)]
 }
 
 // sdkKeySecret matches a Feature Management SDK key,
@@ -356,7 +363,7 @@ func (c *Client) EnableVerboseLogging(level int, w io.Writer) {
 		if level >= 2 {
 			sb.WriteString("HEADERS:\n")
 			for k, v := range req.Header {
-				if sensitiveHeaders[strings.ToLower(k)] {
+				if IsSensitiveHeader(k) {
 					sb.WriteString(fmt.Sprintf("    %s: [REDACTED]\n", k))
 				} else {
 					sb.WriteString(fmt.Sprintf("    %s: %s\n", k, strings.Join(v, ", ")))
@@ -378,7 +385,7 @@ func (c *Client) EnableVerboseLogging(level int, w io.Writer) {
 		if level >= 2 {
 			sb.WriteString("HEADERS:\n")
 			for k, v := range resp.Header() {
-				if sensitiveHeaders[strings.ToLower(k)] {
+				if IsSensitiveHeader(k) {
 					sb.WriteString(fmt.Sprintf("    %s: [REDACTED]\n", k))
 				} else {
 					sb.WriteString(fmt.Sprintf("    %s: %s\n", k, strings.Join(v, ", ")))
