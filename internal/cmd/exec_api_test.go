@@ -386,6 +386,24 @@ func TestExecAPIDryRunShowsTheVerdictWithoutSendingOrLeaking(t *testing.T) {
 	require.False(t, env.called(http.MethodPost, "/platform/widget/v1/widgets"))
 }
 
+func TestExecAPIDryRunRedactsCredentialsInPathAndBody(t *testing.T) {
+	const (
+		publicID = "dt01.server_us_AbCd123456"
+		secret   = "0123456789abcdef0123456789abcdef_0123456789"
+	)
+	env := newMockEnvironmentAt(t, "readonly")
+
+	code, out, errOut := runAPI(t, []string{
+		"exec", "api", "/platform/widget/v1/widgets?sdkKey=" + publicID + "." + secret,
+		"-X", "POST", "-d", `{"sdkKey":"` + publicID + "." + secret + `"}`, "--dry-run",
+	}, RunOptions{})
+
+	require.Zero(t, code, errOut)
+	require.Contains(t, out, publicID+".[REDACTED]")
+	require.NotContains(t, out, secret)
+	require.False(t, env.called(http.MethodPost, "/platform/widget/v1/widgets"))
+}
+
 // TestExecAPIOutputProtocolIsDeclaredNotSniffed pins the contract that makes the
 // passthrough usable from a program: a JSON body goes through the envelope like
 // every other command, anything else is passed through byte-for-byte even under
