@@ -21,7 +21,7 @@ func (a *Applier) applySLO(data []byte, opts ApplyOptions) (ApplyResult, error) 
 	id, hasID := s["id"].(string)
 	if !hasID || id == "" {
 		// Create new SLO
-		if err := a.checkSafetyIfNamed(opts, safety.OperationCreate); err != nil {
+		if err := a.checkSafety(safety.OperationCreate, safety.OwnershipUnknown); err != nil {
 			return nil, err
 		}
 		result, err := handler.Create(data)
@@ -46,7 +46,7 @@ func (a *Applier) applySLO(data []byte, opts ApplyOptions) (ApplyResult, error) 
 		}
 
 		// SLO doesn't exist, create it
-		if err := a.checkSafetyIfNamed(opts, safety.OperationCreate); err != nil {
+		if err := a.checkSafety(safety.OperationCreate, safety.OwnershipUnknown); err != nil {
 			return nil, err
 		}
 		result, err := handler.Create(data)
@@ -64,7 +64,7 @@ func (a *Applier) applySLO(data []byte, opts ApplyOptions) (ApplyResult, error) 
 	}
 
 	// Update existing SLO
-	if err := a.checkSafetyIfNamed(opts, safety.OperationUpdate); err != nil {
+	if err := a.checkSafety(safety.OperationUpdate, safety.OwnershipUnknown); err != nil {
 		return nil, err
 	}
 	if err := handler.Update(id, existing.Version, data); err != nil {

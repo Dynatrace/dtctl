@@ -332,8 +332,9 @@ func TestApply_ExplicitResource_RefusesStoredDocumentOfAnotherKind(t *testing.T)
 	}
 }
 
-// SLO and bucket apply run no safety check of their own; `apply slo` and
-// `apply bucket` do, while `apply -f` keeps its behavior.
+// SLO and bucket apply are refused in a readonly context, whether the command
+// names the type (`apply slo`) or detects it (`apply -f`) — threat model E8,
+// upstream issue #940.
 func TestApply_ExplicitResource_SafetyForSLOAndBucket(t *testing.T) {
 	cases := []struct {
 		resource ResourceType
@@ -356,9 +357,11 @@ func TestApply_ExplicitResource_SafetyForSLOAndBucket(t *testing.T) {
 			})
 			t.Cleanup(srv.Close)
 			a := NewApplier(c).WithSafetyChecker(safety.NewChecker("test", &config.Context{SafetyLevel: config.SafetyLevelReadOnly}))
-			_, err := a.Apply([]byte(tc.payload), ApplyOptions{Resource: tc.resource})
-			if err == nil || !strings.Contains(strings.ToLower(err.Error()), "readonly") {
-				t.Errorf("err = %v, want a readonly refusal", err)
+			for _, named := range []ResourceType{tc.resource, ""} {
+				_, err := a.Apply([]byte(tc.payload), ApplyOptions{Resource: named})
+				if err == nil || !strings.Contains(strings.ToLower(err.Error()), "readonly") {
+					t.Errorf("resource %q: err = %v, want a readonly refusal", named, err)
+				}
 			}
 		})
 	}

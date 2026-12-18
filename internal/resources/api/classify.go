@@ -148,6 +148,12 @@ func Classify(method, requestPath string, apiName string, op *Operation) Classif
 	c.Resolved = c.Access != apispec.AccessUnknown
 
 	c.SafetyOp = stricter(methodFloor(method), accessFloor(method, c.Access))
+	if runsCode(c.Scopes) {
+		// A scope that grants running something says the request executes
+		// code, whatever its method: a GET can run an app function. Executing
+		// is at least a create, as `dtctl exec function` gates it.
+		c.SafetyOp = stricter(c.SafetyOp, safety.OperationCreate)
+	}
 
 	if escalated, why := escalateDestructive(method, requestPath, c.SafetyOp); why != "" {
 		c.SafetyOp = escalated
@@ -267,6 +273,47 @@ var destructivePatterns = []destructivePattern{
 		why: "revoking an SDK key cuts off every application using it, so it " +
 			"requires the same dangerously-unrestricted context as 'dtctl delete fm sdk-key'",
 	},
+	{
+		// Any method on /platform/app-engine/app-functions/v1/apps/<app>/api/<fn>
+		// — the endpoint behind `dtctl exec function <app>/<fn>`. A GET runs the
+		// function as surely as a POST does, and the function acts with the
+		// app's permissions, so the method floor of a read must not decide.
+		path: regexp.MustCompile(`^/platform/app-engine/app-functions/v[0-9]+/apps/[^/]+/api(/|$)`),
+		op:   safety.OperationCreate,
+		why: "calling an app function runs the app's code in the environment, so it " +
+			"is gated as a create, like 'dtctl exec function'",
+	},
+	{
+		// POST /platform/app-engine/app-functions/v1/deferred-execution — runs a
+		// named app function later; gated like running it now.
+		methods: []string{"POST"},
+		path:    regexp.MustCompile(`^/platform/app-engine/app-functions/v[0-9]+/deferred-execution$`),
+		op:      safety.OperationCreate,
+		why: "a deferred execution runs an app function, so it is gated as a " +
+			"create, like 'dtctl exec function'",
+	},
+	{
+		// POST /platform/app-engine/function-executor/v1/executions — runs ad-hoc
+		// code, the endpoint behind `dtctl exec function --code`. The code can call
+		// any API the token reaches, so it is gated like that command: as a delete.
+		methods: []string{"POST"},
+		path:    regexp.MustCompile(`^/platform/app-engine/function-executor/v[0-9]+/executions$`),
+		op:      safety.OperationDelete,
+		why: "ad-hoc code can call any API the token reaches, so it is gated as a " +
+			"delete, like 'dtctl exec function --code'",
+	},
+}
+
+// runsCode reports whether a declared scope set grants running or executing
+// something (app-engine:functions:run, an `:execute` scope).
+func runsCode(scopes []string) bool {
+	for _, s := range scopes {
+		switch apispec.ScopeVerb(s) {
+		case "run", "execute":
+			return true
+		}
+	}
+	return false
 }
 
 // escalateDestructive raises the gate for a curated set of irreversible

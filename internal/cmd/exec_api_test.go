@@ -120,6 +120,21 @@ func TestExecAPIDoesNotUndercutTheCommandItShadows(t *testing.T) {
 	require.False(t, env.called(http.MethodDelete, path))
 }
 
+// TestExecAPIAppFunctionIsNotARead pins threat model E9: `exec function`
+// gates a named app function as a create, so a readonly context must not run
+// one through the passthrough with a GET, which the method alone would call a
+// read.
+func TestExecAPIAppFunctionIsNotARead(t *testing.T) {
+	const path = "/platform/app-engine/app-functions/v1/apps/my.app/api/report"
+	env := newMockEnvironmentAt(t, "readonly")
+
+	code, _, errOut := runAPI(t, []string{"exec", "api", path}, RunOptions{})
+
+	require.NotZero(t, code)
+	require.Contains(t, errOut, "app function")
+	require.False(t, env.called(http.MethodGet, path))
+}
+
 // TestExecAPIEncodedSpellingDoesNotDefeatTheGate mirrors
 // TestExecAPIDoesNotUndercutTheCommandItShadows for a percent-encoded spelling:
 // the server router decodes before routing, so `foo%3Atruncate` truncates the
