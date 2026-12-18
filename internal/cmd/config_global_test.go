@@ -158,3 +158,15 @@ func TestSetContextUsageTrackingRefusesLocalConfig(t *testing.T) {
 		t.Errorf("global config should carry usage-tracking: true (err %v):\n%s", err, globalData)
 	}
 }
+
+func TestConfigSetEditorWarnsWhenItLandsInALocalConfig(t *testing.T) {
+	chdirWithLocalConfig(t)
+
+	code, stderr := runCommandLine(t, "config", "set", "preferences.editor", "nano")
+	if code != 0 {
+		t.Fatalf("config set: exit %d\n%s", code, stderr)
+	}
+	if !strings.Contains(stderr, "cannot set the editor") {
+		t.Errorf("no warning that edit commands ignore a local editor preference:\n%s", stderr)
+	}
+}

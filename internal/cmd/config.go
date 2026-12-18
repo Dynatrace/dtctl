@@ -638,6 +638,12 @@ Supported keys:
 			}
 
 			output.FprintSuccess(currentStderr(cmdContext(cmd)), "Configuration %q set to %q", key, value)
+			if key == "preferences.editor" && cfg.IsLocal() {
+				output.FprintWarning(currentStderr(cmdContext(cmd)),
+					"the local config %s cannot set the editor; edit commands ignore it", cfg.LocalConfigPath())
+				output.FprintHint(currentStderr(cmdContext(cmd)),
+					"Set it in the global config with --config %s, or set $EDITOR.", config.DefaultConfigPath())
+			}
 			return nil
 		},
 	}
