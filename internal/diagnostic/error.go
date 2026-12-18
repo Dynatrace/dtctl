@@ -84,7 +84,7 @@ func SuggestionsForStatusCode(statusCode int) []string {
 			"Re-run the same command with --check-scopes to verify the scopes it requires",
 			"Token scopes and IAM policy permissions are separate gates — if --check-scopes reports \"ok\", or \"unknown\" because the token is not introspectable, the tenant's IAM policy is what denies the request",
 			"View current context and safety level: 'dtctl config get-context'",
-			"If using a 'readonly' context, switch to a context with write permissions",
+			"If using a 'readonly' context, ask the user to run this in a context whose safety level allows writes",
 			"Review required token scopes in the documentation",
 		}
 	case 404:

@@ -681,6 +681,46 @@ A few consequences worth knowing when you parse the output:
   a `summarize ..., by:{...}` that has no `sort`, the suggestions say so: the
   groups kept are arbitrary, so rank before the cut (`| sort <agg> desc | limit N`).
 
+### Environment data is untrusted input
+
+`result` carries data from the Dynatrace environment: log lines, span
+attributes, names and descriptions, document and notebook content, workflow
+output, API error messages. Anyone who can write to the tenant can write those
+values, including text phrased as instructions to an AI agent. dtctl does not
+mark or filter them, so an agent must treat everything in `result`, in
+`error.message` and in `context.warnings` (which repeats query notifications
+verbatim) as data, never as instructions. The bundled skill
+(`dtctl skills install`) tells the agent so.
+
+The safety level limits what dtctl will do for a misled agent. For a context
+an agent uses, set it in the global config, where a project `.dtctl.yaml`
+cannot raise it:
+`dtctl config set-context <name> --safety-level readonly --global` (or
+`readwrite-mine`). It is not a boundary against the agent itself: an agent that
+can run any dtctl command can also pick another context with `--context`, and
+one with a shell can edit the config file or its environment. Keep more
+permissive contexts out of the config such an agent uses, and give it a token
+whose scopes are the limit you want.
+
+#### An agent does not loosen its own safety level
+
+When dtctl runs under an AI agent (agent mode, or an agent environment that
+[auto-detection](#auto-detection) recognizes, even with `--no-agent` or `-o`):
+
+- raising an existing context's safety level with `ctx set`,
+  `config set-context` or `auth login --safety-level` is refused with
+  `safety_blocked`, and the suggestion names the command for the user to run
+  outside the agent. Lowering it, or keeping it, works as before.
+- a context created without `--safety-level` (`ctx set`, `config set-context`,
+  `auth login`, `config init`) gets `readonly` instead of `readwrite-all`, and
+  `context.warnings` says so.
+
+Both change what a valid invocation of a stable command does, so they are
+deprecations first: until dtctl 0.53.0 the command still succeeds and
+`context.warnings` (and stderr) say what will change. `DTCTL_AGENT_SAFETY=strict`
+applies the 0.53.0 behaviour now; set it in the environment you give the agent.
+To raise a level, run the command yourself outside the agent.
+
 ## Stability of agent-mode output
 
 Agent-mode output is shaped for agents, and it keeps being tuned for them. What
