@@ -246,7 +246,6 @@ var statusColors = map[string]string{
 // cell formats one value for its column, status-colored unless the column is
 // literal.
 func (f tableFieldInfo) cell(value reflect.Value) string {
-	// Sanitize before coloring.
 	if f.literal {
 		return SanitizeTerminal(formatValue(value))
 	}
