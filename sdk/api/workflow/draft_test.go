@@ -3,9 +3,12 @@ package workflow
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 func TestDraftEndpoints(t *testing.T) {
@@ -59,6 +62,28 @@ func TestPutDraft_UpdateIsNotCreated(t *testing.T) {
 	_, created, err := NewHandler(newTestClient(t, mux)).PutDraft(context.Background(), "wf", []byte(`{}`))
 	if err != nil || created {
 		t.Fatalf("created=%v err=%v, want an update", created, err)
+	}
+}
+
+// Field errors are keyed by field, so they live in APIError.Details; they must
+// arrive whole, however long.
+func TestDraft_ErrorDetailsAreNotTruncated(t *testing.T) {
+	long := strings.Repeat("x", 2000)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/platform/automation/v1/workflows/wf/draft/deploy", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{
+			"code": 400, "message": "Validation failed",
+			"details": map[string]any{"tasks": map[string]any{"a": map[string]any{"input": long}}},
+		}})
+	})
+	_, err := NewHandler(newTestClient(t, mux)).DeployDraft(context.Background(), "wf")
+	var apiErr *httpclient.APIError
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("err = %v, want an APIError", err)
+	}
+	if !strings.Contains(apiErr.Details, long) {
+		t.Errorf("details truncated: %d bytes", len(apiErr.Details))
 	}
 }
 

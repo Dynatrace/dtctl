@@ -167,7 +167,7 @@ dtctl deploy workflow <id>
 dtctl delete workflow <id> --draft
 ```
 
-`delete workflow --draft` on a workflow that is not deployed deletes the workflow, because it has nothing to revert to; dtctl says so in the confirmation and in agent output. `dtctl describe api automation --raw` prints the Automation OpenAPI specification the workflow document follows (`WorkflowDraftRequest`).
+`delete workflow --draft` on a workflow that is not deployed deletes the workflow, because it has nothing to revert to; dtctl says so in the confirmation and in agent output. `dtctl describe api automation --raw` prints the Automation OpenAPI specification the workflow document follows (`WorkflowDraftRequest`). Errors from drafts, `deploy` and the previews keep the API's field errors in full.
 
 ## Notes
 
