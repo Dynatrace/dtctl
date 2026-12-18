@@ -209,12 +209,41 @@ var sensitiveHeaders = map[string]bool{
 // the credential.
 var sdkKeySecret = regexp.MustCompile(`(dt[0-9]{2}\.(?:web|mobile|server)_[a-z]{2}_[a-zA-Z0-9]{10,})\.[a-f0-9]{32,}_[a-f0-9]{10,}`)
 
+var jsonStringField = regexp.MustCompile(`"([A-Za-z0-9_.\-]+)"(\s*:\s*)"((?:[^"\\]|\\.)*)"`)
+
+var formSecretField = regexp.MustCompile(`(?i)\b(client_secret|refresh_token|access_token|id_token|code_verifier|password)=([^&\s"]+)`)
+
+// isSecretFieldName reports whether a JSON member name names a credential.
+// A bare "token" counts; tokenName and tokenRef do not.
+func isSecretFieldName(name string) bool {
+	n := strings.ToLower(strings.NewReplacer("_", "", "-", "", ".", "").Replace(name))
+	switch {
+	case strings.Contains(n, "secret"), strings.Contains(n, "password"), strings.Contains(n, "passphrase"):
+		return true
+	case strings.HasSuffix(n, "privatekey"), strings.HasSuffix(n, "apikey"):
+		return true
+	}
+	switch n {
+	case "token", "accesstoken", "refreshtoken", "idtoken", "apitoken", "bearertoken", "authtoken", "credential", "credentials":
+		return true
+	}
+	return false
+}
+
 // RedactSecrets removes credentials that travel in URLs and bodies rather
 // than headers from debug output. A Feature Management SDK key keeps its
 // public identifier, so a log still says which key was involved. Every
 // verbose logger applies it to the URL and both bodies.
 func RedactSecrets(s string) string {
-	return sdkKeySecret.ReplaceAllString(s, "$1.[REDACTED]")
+	s = sdkKeySecret.ReplaceAllString(s, "$1.[REDACTED]")
+	s = formSecretField.ReplaceAllString(s, "$1=[REDACTED]")
+	return jsonStringField.ReplaceAllStringFunc(s, func(m string) string {
+		sub := jsonStringField.FindStringSubmatch(m)
+		if !isSecretFieldName(sub[1]) || sub[3] == "" {
+			return m
+		}
+		return `"` + sub[1] + `"` + sub[2] + `"[REDACTED]"`
+	})
 }
 
 // EnableVerboseLogging enables request/response debug logging.
