@@ -470,3 +470,27 @@ func TestHandler_RefusesBrowserDrivenRequests(t *testing.T) {
 	resp.Body.Close()
 	require.Equal(t, http.StatusBadRequest, resp.StatusCode, "a non-Dynatrace environmentUrl must be refused")
 }
+
+func TestHostGuard_EphemeralPortAcceptsAnyPort(t *testing.T) {
+	h := hostGuard("127.0.0.1:0", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req.Host = "127.0.0.1:54321"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusNoContent, rec.Code)
+}
+
+func TestHostGuard_AcceptsLoopbackSpellings(t *testing.T) {
+	h := hostGuard("127.0.0.1:7211", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	for _, host := range []string{"127.0.0.1:7211", "127.0.0.1", "localhost:7211", "LOCALHOST", "[::1]:7211", "[::1]"} {
+		req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusNoContent, rec.Code, host)
+	}
+}

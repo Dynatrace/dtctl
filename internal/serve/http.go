@@ -187,7 +187,7 @@ func hostGuard(addr string, next http.Handler) http.Handler {
 		if err != nil {
 			reqHost, reqPort = r.Host, ""
 		}
-		if !isLoopbackHost(strings.Trim(reqHost, "[]")) || (reqPort != "" && reqPort != port) {
+		if !isLoopbackHost(strings.Trim(reqHost, "[]")) || (reqPort != "" && port != "0" && reqPort != port) {
 			writeError(w, http.StatusMisdirectedRequest, "Host "+r.Host+" is not this server")
 			return
 		}
@@ -218,6 +218,9 @@ type ServeOptions struct {
 	// AllowAnyEnvironment accepts an environmentUrl that is not a bare
 	// Dynatrace origin, for running against a local stand-in.
 	AllowAnyEnvironment bool
+	// AllowAnyHost accepts any Host header on a loopback listener, for a
+	// reverse proxy in front that forwards the original Host.
+	AllowAnyHost bool
 }
 
 // newServer builds an *http.Server without starting it — extracted for testability.
@@ -269,7 +272,8 @@ per process.
 
 Requests must be JSON (Content-Type: application/json) and carry no Origin
 header, so a web page open in a browser cannot drive the server; on a loopback
-address the Host header must name the loopback too, which stops DNS rebinding.
+address the Host header must name the loopback too, which stops DNS rebinding
+(--allow-any-host lifts this for a reverse proxy that forwards its own Host).
 "environmentUrl" must be a Dynatrace environment origin unless
 --allow-any-environment is given.
 
@@ -303,6 +307,8 @@ exposing it, or embed pkg/engine directly.`,
 	c.Flags().StringVar(&addr, "addr", "127.0.0.1:7211", "listen address")
 	c.Flags().BoolVar(&opts.AllowAnyEnvironment, "allow-any-environment", false,
 		"accept an environmentUrl that is not a Dynatrace environment origin (for a local stand-in)")
+	c.Flags().BoolVar(&opts.AllowAnyHost, "allow-any-host", false,
+		"accept any Host header on a loopback address (for a reverse proxy that forwards the original Host)")
 	c.Flags().Int64Var(&maxRequestBytes, "max-request-bytes", 10<<20,
 		"maximum request body size in bytes (virtual files travel inline)")
 	c.Flags().DurationVar(&opts.ReadTimeout, "read-timeout", 30*time.Second,
@@ -338,7 +344,10 @@ func runHTTP(ctx context.Context, addr string, maxRequestBytes int64, opts Serve
 	if opts.AllowAnyEnvironment {
 		checkEnvironment = nil
 	}
-	handler := hostGuard(addr, newHandler(maxRequestBytes, opts.Limits, checkEnvironment))
+	handler := newHandler(maxRequestBytes, opts.Limits, checkEnvironment)
+	if !opts.AllowAnyHost {
+		handler = hostGuard(addr, handler)
+	}
 	server := newServer(addr, handler, opts)
 
 	errc := make(chan error, 1)
