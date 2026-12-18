@@ -12,9 +12,10 @@ func SanitizeTerminal(s string) string {
 	return sanitize(s, false)
 }
 
-// sanitizeKeepSGR is SanitizeTerminal that keeps SGR color sequences.
+// sanitizeKeepSGR is SanitizeTerminal that keeps SGR color sequences while
+// color is enabled.
 func sanitizeKeepSGR(s string) string {
-	return sanitize(s, true)
+	return sanitize(s, ColorEnabled())
 }
 
 func sanitize(s string, keepSGR bool) string {

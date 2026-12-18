@@ -14,7 +14,7 @@ func PrintSuccess(format string, args ...interface{}) {
 
 // FprintSuccess prints a success message to the given writer.
 func FprintSuccess(w io.Writer, format string, args ...interface{}) {
-	msg := fmt.Sprintf(format, args...)
+	msg := sanitizeKeepSGR(fmt.Sprintf(format, args...))
 	prefix := Colorize(Bold+Green, "OK")
 	fmt.Fprintf(w, "%s %s\n", prefix, msg)
 }
@@ -27,7 +27,7 @@ func PrintWarning(format string, args ...interface{}) {
 
 // FprintWarning prints a warning message to the given writer.
 func FprintWarning(w io.Writer, format string, args ...interface{}) {
-	msg := fmt.Sprintf(format, args...)
+	msg := sanitizeKeepSGR(fmt.Sprintf(format, args...))
 	prefix := Colorize(Bold+Yellow, "Warning:")
 	fmt.Fprintf(w, "%s %s\n", prefix, msg)
 }
@@ -53,7 +53,7 @@ func PrintHint(format string, args ...interface{}) {
 
 // FprintHint prints a hint message to the given writer.
 func FprintHint(w io.Writer, format string, args ...interface{}) {
-	msg := fmt.Sprintf(format, args...)
+	msg := sanitizeKeepSGR(fmt.Sprintf(format, args...))
 	label := Colorize(Cyan, "Hint:")
 	fmt.Fprintf(w, "  %s %s\n", label, msg)
 }
@@ -68,7 +68,7 @@ func PrintInfo(format string, args ...interface{}) {
 
 // FprintInfo prints an informational message to the given writer.
 func FprintInfo(w io.Writer, format string, args ...interface{}) {
-	fmt.Fprintf(w, format+"\n", args...)
+	fmt.Fprintln(w, sanitizeKeepSGR(fmt.Sprintf(format, args...)))
 }
 
 // doctorTagWidth is the fixed visual width for doctor status tags.

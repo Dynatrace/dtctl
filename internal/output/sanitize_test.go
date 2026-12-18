@@ -24,6 +24,9 @@ func TestSanitizeTerminal(t *testing.T) {
 }
 
 func TestSanitizeKeepSGR(t *testing.T) {
+	t.Setenv("FORCE_COLOR", "1")
+	ResetColorCache()
+	t.Cleanup(ResetColorCache)
 	in := "\x1b[1;31mError\x1b[0m \x1b[2Kgone \x1b]0;title\x07"
 	got := sanitizeKeepSGR(in)
 	if !strings.HasPrefix(got, "\x1b[1;31mError\x1b[0m ") {
@@ -39,5 +42,38 @@ func TestFprintDescribeKV_SanitizesValue(t *testing.T) {
 	FprintDescribeKV(&b, "Name:", 8, "%s", "ok\x1b[1Aspoof")
 	if strings.Contains(b.String(), "\x1b[1A") {
 		t.Errorf("cursor movement reached the output: %q", b.String())
+	}
+}
+
+func TestSanitizeKeepSGR_ColorDisabled(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	ResetColorCache()
+	t.Cleanup(ResetColorCache)
+	if got := sanitizeKeepSGR("\x1b[8mhidden"); strings.Contains(got, "\x1b[8m") {
+		t.Errorf("SGR survived with color disabled: %q", got)
+	}
+}
+
+func TestFprintWarning_SanitizesMessage(t *testing.T) {
+	var b bytes.Buffer
+	FprintWarning(&b, "%s", "ok\x1b[2Jspoof")
+	if strings.Contains(b.String(), "\x1b[2J") {
+		t.Errorf("control sequence reached the output: %q", b.String())
+	}
+}
+
+func TestTablePrinter_SanitizesMapKeysAndFlatRows(t *testing.T) {
+	var b bytes.Buffer
+	p := &TablePrinter{writer: &b}
+	rows := []map[string]interface{}{{"k\x1b[2J": "v"}}
+	if err := p.PrintList(rows); err != nil {
+		t.Fatal(err)
+	}
+	fr := &FlatRows{Columns: []string{"name"}, Rows: [][]interface{}{{"x\x1b[1Ay"}}}
+	if err := p.Print(fr); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(b.String(), "\x1b[2J") || strings.Contains(b.String(), "\x1b[1A") {
+		t.Errorf("control sequence reached the output: %q", b.String())
 	}
 }

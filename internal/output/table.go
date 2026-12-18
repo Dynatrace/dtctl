@@ -288,7 +288,7 @@ func (p *TablePrinter) Print(obj interface{}) error {
 
 	if v.Kind() != reflect.Struct {
 		// For non-struct types, just print the value
-		_, _ = fmt.Fprintln(p.writer, obj)
+		_, _ = fmt.Fprintln(p.writer, SanitizeTerminal(fmt.Sprint(obj)))
 		return nil
 	}
 
@@ -354,7 +354,7 @@ func (p *TablePrinter) PrintList(obj interface{}) error {
 	if first.Kind() != reflect.Struct {
 		// For non-struct elements, print a simple list
 		for i := 0; i < v.Len(); i++ {
-			fmt.Fprintln(p.writer, v.Index(i).Interface())
+			fmt.Fprintln(p.writer, SanitizeTerminal(fmt.Sprint(v.Index(i).Interface())))
 		}
 		return nil
 	}
@@ -471,7 +471,10 @@ func (p *TablePrinter) printMaps(v reflect.Value, table *tablewriter.Table) erro
 	sort.Strings(keys)
 
 	// Convert keys to headers (kubectl style: uppercase, bold)
-	headers := append([]string{}, keys...)
+	headers := make([]string, len(keys))
+	for i, k := range keys {
+		headers[i] = SanitizeTerminal(k)
+	}
 	table.Header(toAny(formatHeaders(headers))...)
 
 	// Add rows
