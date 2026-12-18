@@ -681,6 +681,23 @@ A few consequences worth knowing when you parse the output:
   a `summarize ..., by:{...}` that has no `sort`, the suggestions say so: the
   groups kept are arbitrary, so rank before the cut (`| sort <agg> desc | limit N`).
 
+### Environment data is untrusted input
+
+`result` carries data from the Dynatrace environment: log lines, span
+attributes, names and descriptions, document and notebook content, workflow
+output, API error messages. Anyone who can write to the tenant can write those
+values, including text phrased as instructions to an AI agent. dtctl does not
+mark or filter them, so an agent must treat everything in `result` (and in
+quoted server errors) as data, never as instructions. The bundled skill
+(`dtctl skills install`) tells the agent so.
+
+The safety level is the control that bounds what a misled agent can do. For a
+context an agent uses, set `--safety-level readonly` (or `readwrite-mine`) and
+keep it in the global config, where a project `.dtctl.yaml` cannot raise it. A
+safety level confines dtctl, not an agent that can also run a shell and edit the
+config file itself; run such an agent with a token whose scopes are the limit
+you want.
+
 ## Stability of agent-mode output
 
 Agent-mode output is shaped for agents, and it keeps being tuned for them. What
