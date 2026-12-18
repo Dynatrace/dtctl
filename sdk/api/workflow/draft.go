@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/go-resty/resty/v2"
-
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
@@ -18,15 +16,6 @@ type WorkflowDraft struct {
 	Workflow
 	ModificationInfo map[string]interface{} `json:"modificationInfo,omitempty"`
 	LastExecution    map[string]interface{} `json:"lastExecution,omitempty"`
-}
-
-// checkAuthoringResponse is httpclient.CheckResponse with the details cap
-// raised: the field errors of a draft or preview are what the caller needs.
-func checkAuthoringResponse(resp *resty.Response) error {
-	if resp == nil || !resp.IsError() {
-		return nil
-	}
-	return httpclient.ParseAPIErrorLimit(resp.StatusCode(), resp.Status(), resp.Body(), httpclient.MaxAuthoringDetails)
 }
 
 // decodeDraft decodes a draft response with UseNumber: task and workflow inputs
@@ -53,7 +42,7 @@ func (h *Handler) GetDraft(ctx context.Context, id string) (*WorkflowDraft, erro
 	if err != nil {
 		return nil, fmt.Errorf("get workflow draft: %w", err)
 	}
-	if err := checkAuthoringResponse(resp); err != nil {
+	if err := httpclient.CheckResponse(resp); err != nil {
 		return nil, fmt.Errorf("get workflow draft: %w", err)
 	}
 	result, err := decodeDraft(resp.Body())
@@ -73,7 +62,7 @@ func (h *Handler) PutDraft(ctx context.Context, id string, data []byte) (draft *
 	if err != nil {
 		return nil, false, fmt.Errorf("put workflow draft: %w", err)
 	}
-	if err := checkAuthoringResponse(resp); err != nil {
+	if err := httpclient.CheckResponse(resp); err != nil {
 		return nil, false, fmt.Errorf("put workflow draft: %w", err)
 	}
 	result, err := decodeDraft(resp.Body())
@@ -89,7 +78,7 @@ func (h *Handler) DeployDraft(ctx context.Context, id string) (*WorkflowDraft, e
 	if err != nil {
 		return nil, fmt.Errorf("deploy workflow draft: %w", err)
 	}
-	if err := checkAuthoringResponse(resp); err != nil {
+	if err := httpclient.CheckResponse(resp); err != nil {
 		return nil, fmt.Errorf("deploy workflow draft: %w", err)
 	}
 	result, err := decodeDraft(resp.Body())
@@ -106,7 +95,7 @@ func (h *Handler) DeleteDraft(ctx context.Context, id string) error {
 	if err != nil {
 		return fmt.Errorf("delete workflow draft: %w", err)
 	}
-	if err := checkAuthoringResponse(resp); err != nil {
+	if err := httpclient.CheckResponse(resp); err != nil {
 		return fmt.Errorf("delete workflow draft: %w", err)
 	}
 	return nil

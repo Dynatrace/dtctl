@@ -33,16 +33,6 @@ func CheckResponse(resp *resty.Response) error {
 // in Details. It is what [CheckResponse] uses, for callers that hold only the
 // status and body.
 func ParseAPIError(statusCode int, fallbackMsg string, body []byte) *APIError {
-	return ParseAPIErrorLimit(statusCode, fallbackMsg, body, MaxBodyDetails)
-}
-
-// MaxAuthoringDetails is the cap [ParseAPIErrorLimit] callers use where the
-// details are the answer rather than a diagnostic: the field errors of a
-// workflow draft or a preview, which can list every failing path.
-const MaxAuthoringDetails = 64 * 1024
-
-// ParseAPIErrorLimit is [ParseAPIError] with its own cap on Details, in bytes.
-func ParseAPIErrorLimit(statusCode int, fallbackMsg string, body []byte, limit int) *APIError {
 	msg := fallbackMsg
 	details := ""
 
@@ -77,10 +67,10 @@ func ParseAPIErrorLimit(statusCode int, fallbackMsg string, body []byte, limit i
 			msg = envelope.Message
 		}
 	}
-	details = truncateTo(details, limit)
+	details = TruncateBody(details)
 	// Nothing parsed out: keep the raw body (capped) so no explanation is lost.
 	if details == "" {
-		details = truncateTo(strings.TrimSpace(string(body)), limit)
+		details = TruncateBody(strings.TrimSpace(string(body)))
 	}
 
 	return NewAPIError(statusCode, msg, details)
@@ -146,14 +136,10 @@ const MaxBodyDetails = 1024
 // TruncateBody caps s at [MaxBodyDetails] bytes (without splitting a rune) and
 // marks the cut. Use it for any response body that goes into [APIError.Details].
 func TruncateBody(s string) string {
-	return truncateTo(s, MaxBodyDetails)
-}
-
-func truncateTo(s string, limit int) string {
-	if len(s) <= limit {
+	if len(s) <= MaxBodyDetails {
 		return s
 	}
-	cut := limit
+	cut := MaxBodyDetails
 	for cut > 0 && !utf8.RuneStart(s[cut]) {
 		cut--
 	}

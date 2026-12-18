@@ -1,8 +1,6 @@
 package output
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
@@ -77,7 +75,7 @@ func ApplyJQ(filter string, input interface{}) (interface{}, error) {
 		return nil, fmt.Errorf("invalid --jq filter: %w", err)
 	}
 
-	generic, err := toJQInput(input)
+	generic, err := toGeneric(input)
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply --jq filter: %w", err)
 	}
@@ -221,7 +219,7 @@ func CompileJQ(filter string) (*CompiledJQ, error) {
 // reader (Parquet/CSV typed columns, time values) run cleanly through gojq, which
 // only accepts nil/bool/int/float64/string/[]any/map[string]any inputs.
 func (c *CompiledJQ) RunRecord(rec map[string]interface{}) ([]interface{}, error) {
-	generic, err := toJQInput(rec)
+	generic, err := toGeneric(rec)
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply --jq filter: %w", err)
 	}
@@ -238,23 +236,4 @@ func (c *CompiledJQ) RunRecord(rec map[string]interface{}) ([]interface{}, error
 		out = append(out, v)
 	}
 	return out, nil
-}
-
-// toJQInput is toGeneric for gojq: numbers stay json.Number, which gojq
-// accepts and computes with exactly, so an integer above 2^53 (a task input
-// in a workflow draft, a large id) passes through --jq as the token it was
-// instead of being rounded through float64, and comes out of the JSON and YAML
-// printers unchanged.
-func toJQInput(v interface{}) (interface{}, error) {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return nil, err
-	}
-	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.UseNumber()
-	var generic interface{}
-	if err := dec.Decode(&generic); err != nil {
-		return nil, err
-	}
-	return generic, nil
 }

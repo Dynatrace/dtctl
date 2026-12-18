@@ -5,10 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math/big"
 	"sort"
-	"strconv"
-	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -181,11 +178,6 @@ func orderedJSONFromYAML(buf *bytes.Buffer, value any, node *yaml.Node) error {
 		}
 		buf.WriteByte(']')
 		return nil
-	case float64:
-		if tok, ok := exactYAMLNumber(v, node); ok {
-			buf.WriteString(tok)
-			return nil
-		}
 	}
 	raw, err := json.Marshal(value)
 	if err != nil {
@@ -268,83 +260,4 @@ func mergeSources(n *yaml.Node) []*yaml.Node {
 		return out
 	}
 	return nil
-}
-
-// exactYAMLNumber returns the exact value of the YAML number token behind v as
-// a JSON number when decoding it into a float64 lost precision: an integer
-// beyond 64 bits (12345678901234567890123), or a literal that a float64 cannot
-// hold (9007199254740993.0). Writing f instead would silently change the value
-// that is applied. A token that is already a JSON number is kept as written;
-// any other YAML spelling (+9007199254740993.0, 9_007_199_254_740_993.0,
-// 9007199254740993.) is written as its exact value. A token that a float64
-// holds exactly keeps the usual encoding (1.50 stays 1.5), and one with no
-// exact value (.inf, .nan) keeps the decoded value.
-func exactYAMLNumber(f float64, node *yaml.Node) (string, bool) {
-	if node == nil || node.Kind != yaml.ScalarNode {
-		return "", false
-	}
-	exact, ok := yamlNumberValue(node)
-	if !ok {
-		return "", false
-	}
-	decoded, ok := new(big.Rat).SetString(strconv.FormatFloat(f, 'g', -1, 64))
-	if !ok || exact.Cmp(decoded) == 0 {
-		return "", false
-	}
-	// Only a value that rounds to what yaml.v3 decoded is the same number.
-	if rounded, _ := exact.Float64(); rounded != f {
-		return "", false
-	}
-	if tok := node.Value; tok[0] != '+' && json.Valid([]byte(tok)) {
-		return tok, true
-	}
-	return ExactDecimal(exact), true
-}
-
-// yamlNumberValue is the exact value of an !!int or !!float scalar. yaml.v3
-// decodes one into a float64 only through its decimal float syntax (an
-// integer that fits no 64-bit type, or a float), so a decimal reading with
-// YAML's sign and digit-group underscores is the whole job.
-func yamlNumberValue(node *yaml.Node) (*big.Rat, bool) {
-	if tag := node.ShortTag(); tag != "!!int" && tag != "!!float" {
-		return nil, false
-	}
-	tok := strings.ReplaceAll(strings.TrimPrefix(node.Value, "+"), "_", "")
-	if tok == "" || strings.ContainsAny(tok, "xXoObB/") {
-		return nil, false
-	}
-	return new(big.Rat).SetString(tok)
-}
-
-// ExactDecimal writes r, a value read from a decimal literal, as a JSON number
-// with as many fraction digits as it needs and no more: one spelling per
-// value, so 0.1, 0.10 and 1e-1 all come out as 0.1. A value no decimal
-// literal yields (1/3) is rounded; callers pass only decimal values.
-func ExactDecimal(r *big.Rat) string {
-	if r.IsInt() {
-		return r.Num().String()
-	}
-	// A decimal literal's denominator is 2^a·5^b; it needs max(a, b) digits.
-	d := new(big.Int).Set(r.Denom())
-	digits := 0
-	two, five, zero := big.NewInt(2), big.NewInt(5), new(big.Int)
-	for m := new(big.Int); ; digits++ {
-		m.Mod(d, two)
-		if m.Cmp(zero) != 0 {
-			break
-		}
-		d.Quo(d, two)
-	}
-	fives := 0
-	for m := new(big.Int); ; fives++ {
-		m.Mod(d, five)
-		if m.Cmp(zero) != 0 {
-			break
-		}
-		d.Quo(d, five)
-	}
-	if fives > digits {
-		digits = fives
-	}
-	return r.FloatString(digits)
 }

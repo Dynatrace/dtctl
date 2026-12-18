@@ -456,18 +456,12 @@ func (fr *FlatRows) cells(format func(interface{}) string) [][]string {
 }
 
 // toonGeneric is toGeneric for the TOON encoders: values that know their own
-// ordered TOON form keep it, everything else round-trips through JSON. An
-// integer is kept as an int64, so one above 2^53 is printed as it is rather
-// than rounded through float64 (one beyond int64 still is).
+// ordered TOON form keep it, everything else round-trips through JSON.
 func toonGeneric(v interface{}) (interface{}, error) {
 	if fr, ok := v.(*FlatRows); ok {
 		return fr.toonValue(), nil
 	}
-	generic, err := toJQInput(v)
-	if err != nil {
-		return nil, err
-	}
-	return intsFromNumbers(generic), nil
+	return toGeneric(v)
 }
 
 // orderedObject is a JSON/YAML object that keeps its keys in insertion order.

@@ -37,20 +37,18 @@ type WorkflowExecutionResponse struct {
 
 // Execute executes a workflow
 func (e *WorkflowExecutor) Execute(workflowID string, req WorkflowExecutionRequest) (*WorkflowExecutionResponse, error) {
-	return e.run(fmt.Sprintf("/platform/automation/v1/workflows/%s/run", httpclient.PathSegment(workflowID)), req, req.Monitor, httpclient.MaxBodyDetails)
+	return e.run(fmt.Sprintf("/platform/automation/v1/workflows/%s/run", httpclient.PathSegment(workflowID)), req, req.Monitor)
 }
 
 // ExecuteDraft runs the draft of a workflow (or an undeployed workflow)
 // without deploying it. Draft runs are always monitored by the server, so the
-// monitor parameter is never sent. A draft that fails validation is rejected
-// with the field errors of every failing path, which the author needs whole,
-// so its error details get the authoring cap rather than the diagnostic one.
+// monitor parameter is never sent.
 func (e *WorkflowExecutor) ExecuteDraft(workflowID string, req WorkflowExecutionRequest) (*WorkflowExecutionResponse, error) {
-	return e.run(fmt.Sprintf("/platform/automation/v1/workflows/%s/draft/run", httpclient.PathSegment(workflowID)), req, false, httpclient.MaxAuthoringDetails)
+	return e.run(fmt.Sprintf("/platform/automation/v1/workflows/%s/draft/run", httpclient.PathSegment(workflowID)), req, false)
 }
 
-// run posts a run request; detailsLimit caps the error details in bytes.
-func (e *WorkflowExecutor) run(path string, req WorkflowExecutionRequest, monitor bool, detailsLimit int) (*WorkflowExecutionResponse, error) {
+// run posts a run request.
+func (e *WorkflowExecutor) run(path string, req WorkflowExecutionRequest, monitor bool) (*WorkflowExecutionResponse, error) {
 	var result WorkflowExecutionResponse
 
 	httpReq := e.client.HTTP().R().
@@ -68,7 +66,7 @@ func (e *WorkflowExecutor) run(path string, req WorkflowExecutionRequest, monito
 	}
 
 	if resp.IsError() {
-		return nil, formatWorkflowAPIErrorLimit("workflow execution failed", resp.StatusCode(), resp.String(), detailsLimit)
+		return nil, formatWorkflowAPIError("workflow execution failed", resp.StatusCode(), resp.String())
 	}
 
 	return &result, nil
@@ -131,15 +129,9 @@ func (e *WorkflowExecutor) GetStatus(executionID string) (*ExecutionStatus, erro
 }
 
 func formatWorkflowAPIError(prefix string, statusCode int, body string) error {
-	return formatWorkflowAPIErrorLimit(prefix, statusCode, body, httpclient.MaxBodyDetails)
-}
-
-// formatWorkflowAPIErrorLimit is formatWorkflowAPIError with its own cap on
-// the details, in bytes.
-func formatWorkflowAPIErrorLimit(prefix string, statusCode int, body string, limit int) error {
 	// Same parsing as CheckResponse: envelope message plus details, else the
 	// capped body in Details. The body never enters the message.
-	return fmt.Errorf("%s: %w", prefix, httpclient.ParseAPIErrorLimit(statusCode, http.StatusText(statusCode), []byte(body), limit))
+	return fmt.Errorf("%s: %w", prefix, httpclient.ParseAPIError(statusCode, http.StatusText(statusCode), []byte(body)))
 }
 
 // WaitOptions configures the wait behavior
