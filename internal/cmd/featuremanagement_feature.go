@@ -176,7 +176,7 @@ func printFMFeatureDescribe(w io.Writer, f *featuremanagement.Feature) {
 			fmt.Fprintf(w, "  %s%s\n", colors.swatch(v.Key), colors.paint(v.Key, 0))
 			continue
 		}
-		fmt.Fprintf(w, "  %s%s  %s\n", colors.swatch(v.Key), colors.paint(v.Key, variantWidth), v.Name)
+		fmt.Fprintf(w, "  %s%s  %s\n", colors.swatch(v.Key), colors.paint(v.Key, variantWidth), output.SanitizeTerminal(v.Name))
 	}
 
 	fmt.Fprintln(w)
@@ -198,12 +198,12 @@ func printFMFeatureDescribe(w io.Writer, f *featuremanagement.Feature) {
 		if fl.Description != "" {
 			header += ": " + fl.Description
 		}
-		fmt.Fprintf(w, "  %s\n", header)
+		fmt.Fprintf(w, "  %s\n", output.SanitizeTerminal(header))
 		if t, ok := fl.Schema["type"].(string); ok {
-			fmt.Fprintf(w, "    Schema: %s\n", t)
+			fmt.Fprintf(w, "    Schema: %s\n", output.SanitizeTerminal(t))
 		}
 		for _, key := range flagVariantOrder(f.Variants, fl) {
-			fmt.Fprintf(w, "    %s%s%s  %s\n", colors.swatch(key), colors.paint(key, 0), ":"+strings.Repeat(" ", max(0, variantWidth-len(key))), flagValue(fl.Variants[key]))
+			fmt.Fprintf(w, "    %s%s%s  %s\n", colors.swatch(key), colors.paint(key, 0), ":"+strings.Repeat(" ", max(0, variantWidth-len(key))), output.SanitizeTerminal(flagValue(fl.Variants[key])))
 		}
 	}
 }
@@ -270,7 +270,7 @@ func fmDisplayOrder(v featuremanagement.Variant) int {
 // paint pads key to width and colors it. Padding comes first so the escape
 // codes don't count toward the column; a key with no color stays plain.
 func (c fmVariantColors) paint(key string, width int) string {
-	s := fmt.Sprintf("%-*s", width, key)
+	s := fmt.Sprintf("%-*s", width, output.SanitizeTerminal(key))
 	if color, ok := c[key]; ok {
 		return output.Colorize(color.code(), s)
 	}

@@ -55,7 +55,7 @@ Examples:
 				if err != nil {
 					return err
 				}
-				fmt.Fprintln(currentStdout(cmdContext(cmd)), md)
+				fmt.Fprintln(currentStdout(cmdContext(cmd)), output.SanitizeTerminal(md))
 				return nil
 			}
 
@@ -136,8 +136,8 @@ func printAnalyzerDescribe(ctx context.Context, d *analyzer.AnalyzerDescription)
 	printSchemaSection(ctx, "Output", d.ResultSchema)
 
 	fmt.Fprintln(currentStdout(ctx))
-	fmt.Fprintf(currentStdout(ctx), "  Run it:  dtctl exec analyzer %s --query <dql>\n", d.Name)
-	fmt.Fprintf(currentStdout(ctx), "  Docs:    dtctl describe analyzer %s --doc\n", d.Name)
+	fmt.Fprintf(currentStdout(ctx), "  Run it:  dtctl exec analyzer %s --query <dql>\n", output.SanitizeTerminal(d.Name))
+	fmt.Fprintf(currentStdout(ctx), "  Docs:    dtctl describe analyzer %s --doc\n", output.SanitizeTerminal(d.Name))
 }
 
 // printSchemaSection prints a flattened schema. "Input" splits into required and
@@ -177,7 +177,7 @@ func printSchemaFields(ctx context.Context, title string, fields []analyzer.Sche
 		if f.Composite {
 			desc = "(composite — see -o json or --doc)"
 		}
-		fmt.Fprintf(currentStdout(ctx), "  %-*s  %-9s  %s\n", nameW, f.Name, f.Type, desc)
+		fmt.Fprintf(currentStdout(ctx), "  %-*s  %-9s  %s\n", nameW, output.SanitizeTerminal(f.Name), output.SanitizeTerminal(f.Type), output.SanitizeTerminal(desc))
 	}
 }
 

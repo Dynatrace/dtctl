@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Dynatrace/dtctl/internal/output"
 	"github.com/Dynatrace/dtctl/internal/resources/copilot"
 	"github.com/Dynatrace/dtctl/internal/safety"
 	"github.com/Dynatrace/dtctl/internal/stability"
@@ -259,7 +260,7 @@ Examples:
 			// Check output format
 			if humanView(cmdContext(cmd)) {
 				// Default: print summary and explanation
-				fmt.Fprintf(currentStdout(cmdContext(cmd)), "Summary: %s\n\n%s\n", result.Summary, result.Explanation)
+				fmt.Fprintf(currentStdout(cmdContext(cmd)), "Summary: %s\n\n%s\n", output.SanitizeTerminal(result.Summary), output.SanitizeTerminal(result.Explanation))
 				return nil
 			}
 

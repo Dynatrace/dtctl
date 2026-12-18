@@ -46,6 +46,18 @@ func TestFprintDescribeKV_SanitizesValue(t *testing.T) {
 	}
 }
 
+func TestFprintDescribeKVAndSection_SanitizeLabels(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	ResetColorCache()
+	t.Cleanup(ResetColorCache)
+	var b bytes.Buffer
+	FprintDescribeKV(&b, "k\x1b[2J:", 8, "%s", "v")
+	FprintDescribeSection(&b, "s\x1b[2J:")
+	if strings.Contains(b.String(), "\x1b[2J") {
+		t.Errorf("control sequence reached the output: %q", b.String())
+	}
+}
+
 func TestSanitizeKeepSGR_ColorDisabled(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	ResetColorCache()

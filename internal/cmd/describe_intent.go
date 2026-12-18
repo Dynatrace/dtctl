@@ -88,7 +88,7 @@ Examples:
 				// Show usage example
 				fmt.Fprintln(currentStdout(cmdContext(cmd)))
 				output.FprintDescribeSection(currentStdout(cmdContext(cmd)), "Usage:")
-				fmt.Fprintf(currentStdout(cmdContext(cmd)), "  dtctl open intent %s --data <key>=<value>\n", intent.FullName)
+				fmt.Fprintf(currentStdout(cmdContext(cmd)), "  dtctl open intent %s --data <key>=<value>\n", output.SanitizeTerminal(intent.FullName))
 				fmt.Fprintf(currentStdout(cmdContext(cmd)), "  dtctl find intents --data <key>=<value>\n")
 
 				return nil
@@ -112,16 +112,16 @@ func describeIntentProperty(w io.Writer, propName string, prop appengine.IntentP
 	if propType == "" {
 		propType = "(type not declared)"
 	}
-	fmt.Fprintf(w, "  - %s: %s%s\n", propName, propType, required)
+	fmt.Fprintf(w, "  - %s: %s%s\n", output.SanitizeTerminal(propName), output.SanitizeTerminal(propType), required)
 	if prop.Format != "" {
-		fmt.Fprintf(w, "    Format: %s\n", prop.Format)
+		fmt.Fprintf(w, "    Format: %s\n", output.SanitizeTerminal(prop.Format))
 	}
 
 	keyIsName := len(prop.AcceptedKeys) == 1 && prop.AcceptedKeys[0] == propName
 	switch {
 	case keyIsName:
 		if pattern := prop.KeyPattern(propName, propName); pattern != "" {
-			fmt.Fprintf(w, "    Pattern: %s\n", pattern)
+			fmt.Fprintf(w, "    Pattern: %s\n", output.SanitizeTerminal(pattern))
 		}
 	case len(prop.AcceptedKeys) == 0:
 		fmt.Fprintf(w, "    Accepted keys: none (empty schemas; no payload can satisfy it)\n")
@@ -129,15 +129,15 @@ func describeIntentProperty(w io.Writer, propName string, prop appengine.IntentP
 		fmt.Fprintf(w, "    Accepted keys:\n")
 		for _, key := range prop.AcceptedKeys {
 			if pattern := prop.KeyPattern(propName, key); pattern != "" {
-				fmt.Fprintf(w, "      - %s  (pattern: %s)\n", key, pattern)
+				fmt.Fprintf(w, "      - %s  (pattern: %s)\n", output.SanitizeTerminal(key), output.SanitizeTerminal(pattern))
 			} else {
-				fmt.Fprintf(w, "      - %s\n", key)
+				fmt.Fprintf(w, "      - %s\n", output.SanitizeTerminal(key))
 			}
 		}
 	}
 
 	if prop.Description != "" {
-		fmt.Fprintf(w, "    Description: %s\n", prop.Description)
+		fmt.Fprintf(w, "    Description: %s\n", output.SanitizeTerminal(prop.Description))
 	}
 }
 

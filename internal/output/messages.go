@@ -98,7 +98,7 @@ func DescribeSection(header string) {
 
 // FprintDescribeSection prints a bold section header to the given writer.
 func FprintDescribeSection(w io.Writer, header string) {
-	fmt.Fprintf(w, "%s\n", Colorize(Bold, header))
+	fmt.Fprintf(w, "%s\n", Colorize(Bold, SanitizeTerminal(header)))
 }
 
 // DescribeKV prints a key-value line with a bold label, right-padded to width.
@@ -114,6 +114,7 @@ func DescribeKV(label string, width int, format string, args ...interface{}) {
 // FprintDescribeKV prints a key-value line with a bold label to the given writer.
 func FprintDescribeKV(w io.Writer, label string, width int, format string, args ...interface{}) {
 	value := sanitizeKeepSGR(fmt.Sprintf(format, args...))
+	label = SanitizeTerminal(label)
 	boldLabel := Colorize(Bold, label)
 	// Pad with spaces after the (non-ANSI) label to reach the desired width
 	padding := width - len(label)

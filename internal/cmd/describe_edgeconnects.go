@@ -52,7 +52,7 @@ Examples:
 					fmt.Fprintln(currentStdout(cmdContext(cmd)))
 					output.FprintDescribeSection(currentStdout(cmdContext(cmd)), "Host Patterns:")
 					for _, pattern := range ec.HostPatterns {
-						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  - %s\n", pattern)
+						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  - %s\n", output.SanitizeTerminal(pattern))
 					}
 				}
 
