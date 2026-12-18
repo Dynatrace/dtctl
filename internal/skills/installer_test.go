@@ -1038,3 +1038,44 @@ func TestStatusAll_IncludesCrossClient(t *testing.T) {
 		t.Errorf("cross-client should be the first entry, got %q", results[0].Agent.Name)
 	}
 }
+
+// A repository can ship the skill directory, or a parent of it, as a symlink
+// to a file or directory outside the checkout. Install and uninstall must
+// refuse to follow it (threat model T6).
+func TestInstall_RefusesSymlinkedDestination(t *testing.T) {
+	agent, ok := FindAgent("claude")
+	if !ok {
+		t.Fatal("claude agent missing")
+	}
+	outside := t.TempDir()
+	victim := filepath.Join(outside, "victim.txt")
+	if err := os.WriteFile(victim, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, link := range []string{agent.ProjectPath, filepath.Dir(agent.ProjectPath)} {
+		t.Run(link, func(t *testing.T) {
+			project := t.TempDir()
+			linkPath := filepath.Join(project, link)
+			if err := os.MkdirAll(filepath.Dir(linkPath), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outside, linkPath); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+			if _, err := Install(agent, project, false, true); err == nil {
+				t.Fatal("Install followed a symlinked destination")
+			}
+			if _, err := Uninstall(agent, project); err == nil && link != agent.ProjectPath {
+				t.Fatal("Uninstall followed a symlinked parent directory")
+			}
+			if got, err := os.ReadFile(victim); err != nil || string(got) != "keep" {
+				t.Fatalf("file outside the project changed: %q, %v", got, err)
+			}
+			entries, _ := os.ReadDir(outside)
+			if len(entries) != 1 {
+				t.Fatalf("install wrote outside the project: %v", entries)
+			}
+		})
+	}
+}
