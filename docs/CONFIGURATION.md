@@ -306,7 +306,9 @@ Commit the file to version control without secrets -- each developer or CI syste
 > config may still define
 > contexts, tokens, and other preferences. As an additional safeguard, an alias
 > can never shadow a built-in command (e.g. `get`, `apply`, `version`)
-> regardless of where it is defined.
+> regardless of where it is defined. When dtctl runs a plugin, it does not hand
+> a discovered `.dtctl.yaml` to the plugin as `DTCTL_CONFIG`, so a dtctl the
+> plugin runs treats the file as untrusted too.
 
 #### Trusting a prepared workspace with `DTCTL_CONFIG`
 
