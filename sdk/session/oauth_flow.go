@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -505,15 +506,21 @@ func (f *OAuthFlow) stopCallbackServer() {
 }
 
 func (f *OAuthFlow) handleCallback(w http.ResponseWriter, r *http.Request) {
-	if errMsg := r.URL.Query().Get("error"); errMsg != "" {
-		errDesc := r.URL.Query().Get("error_description")
-		f.sendError(w, fmt.Errorf("authentication failed: %s - %s", errMsg, errDesc))
+	// Only a callback carrying this flow's state may end the login. Any page
+	// open in the browser can request the loopback URL, so a callback with a
+	// missing or wrong state is answered and otherwise ignored: the login keeps
+	// waiting for the real redirect. The SSO repeats the state on error
+	// redirects too (RFC 6749 §4.1.2.1), so an error is honored only after the
+	// state matches.
+	state := r.URL.Query().Get("state")
+	if subtle.ConstantTimeCompare([]byte(state), []byte(f.state)) != 1 {
+		f.writeErrorPage(w, fmt.Errorf("invalid state parameter; this request was ignored and the login is still waiting"))
 		return
 	}
 
-	state := r.URL.Query().Get("state")
-	if state != f.state {
-		f.sendError(w, fmt.Errorf("invalid state parameter"))
+	if errMsg := r.URL.Query().Get("error"); errMsg != "" {
+		errDesc := r.URL.Query().Get("error_description")
+		f.sendError(w, fmt.Errorf("authentication failed: %s - %s", errMsg, errDesc))
 		return
 	}
 
@@ -600,11 +607,17 @@ func (f *OAuthFlow) sendSuccess(w http.ResponseWriter) {
 }
 
 func (f *OAuthFlow) sendError(w http.ResponseWriter, err error) {
+	f.writeErrorPage(w, err)
+	f.publishResult(&authResult{err: err})
+}
+
+// writeErrorPage answers a callback with an error page without ending the
+// login.
+func (f *OAuthFlow) writeErrorPage(w http.ResponseWriter, err error) {
 	w.Header().Set("Content-Type", "text/html")
 	w.WriteHeader(http.StatusBadRequest)
 	htmlContent := strings.ReplaceAll(errorHTML, "{{ERROR}}", html.EscapeString(err.Error()))
 	w.Write([]byte(htmlContent))
-	f.publishResult(&authResult{err: err})
 }
 
 func (f *OAuthFlow) publishResult(result *authResult) {

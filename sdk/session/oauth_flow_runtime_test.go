@@ -122,7 +122,7 @@ func TestOAuthFlowCallbackHandlerBranches(t *testing.T) {
 
 	t.Run("error query parameter", func(t *testing.T) {
 		flow := newFlow(t)
-		req := httptest.NewRequest(http.MethodGet, callbackPath+"?error=access_denied&error_description=nope", nil)
+		req := httptest.NewRequest(http.MethodGet, callbackPath+"?state="+url.QueryEscape(flow.state)+"&error=access_denied&error_description=nope", nil)
 		rr := httptest.NewRecorder()
 		flow.handleCallback(rr, req)
 		if rr.Code != http.StatusBadRequest {
@@ -134,15 +134,25 @@ func TestOAuthFlowCallbackHandlerBranches(t *testing.T) {
 		}
 	})
 
-	t.Run("invalid state", func(t *testing.T) {
-		flow := newFlow(t)
-		req := httptest.NewRequest(http.MethodGet, callbackPath+"?state=bad&code=abc", nil)
-		rr := httptest.NewRecorder()
-		flow.handleCallback(rr, req)
-		if rr.Code != http.StatusBadRequest {
-			t.Fatalf("unexpected code: %d", rr.Code)
-		}
-	})
+	// Any page in the browser can request the loopback callback. One without
+	// this flow's state must not end the login, with an error or otherwise
+	// (threat model D1).
+	for _, query := range []string{"?state=bad&code=abc", "?error=access_denied", "?state=bad&error=access_denied", ""} {
+		t.Run("foreign callback is ignored "+query, func(t *testing.T) {
+			flow := newFlow(t)
+			req := httptest.NewRequest(http.MethodGet, callbackPath+query, nil)
+			rr := httptest.NewRecorder()
+			flow.handleCallback(rr, req)
+			if rr.Code != http.StatusBadRequest {
+				t.Fatalf("unexpected code: %d", rr.Code)
+			}
+			select {
+			case res := <-flow.resultChan:
+				t.Fatalf("foreign callback ended the login: %#v", res)
+			default:
+			}
+		})
+	}
 
 	t.Run("missing code", func(t *testing.T) {
 		flow := newFlow(t)
