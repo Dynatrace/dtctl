@@ -49,9 +49,16 @@ func tryPluginDispatch(ctx context.Context, args []string) (int, bool) {
 	// the command words on belongs to the plugin and must not be reflected
 	// (a plugin's own --config must not change DTCTL_CONFIG).
 	leading := args[:len(args)-len(words)-len(rest)]
-	code, err := execForward(ctx, inv.Path, inv.Args, pluginEnv(leading))
+	err := pluginProfileError(ctx, args, inv.CommandWords)
+	code := exitCodeForError(err)
+	if err == nil {
+		code, err = execForward(ctx, inv.Path, inv.Args, pluginEnv(leading))
+		if err != nil {
+			err = fmt.Errorf("plugin %s: %w", inv.Path, err)
+			code = 1
+		}
+	}
 	if err != nil {
-		err = fmt.Errorf("plugin %s: %w", inv.Path, err)
 		if pluginAgentMode(leading) {
 			// Mirror the root error path: machine consumers read the
 			// structured envelope from stdout.
@@ -59,9 +66,29 @@ func tryPluginDispatch(ctx context.Context, args []string) (int, bool) {
 		} else {
 			fmt.Fprintf(currentStderr(ctx), "Error: %v\n", err)
 		}
-		return 1, true
+		return code, true
 	}
 	return code, true
+}
+
+// pluginProfileError refuses a plugin the active profile does not grant. A
+// profile grants plugins with "plugin" (all) or the plugin's command words.
+func pluginProfileError(ctx context.Context, args, commandWords []string) error {
+	prof, err := resolveActiveProfile(ctx, args)
+	if err != nil {
+		return err
+	}
+	if prof == nil {
+		return nil
+	}
+	path := strings.Join(commandWords, " ")
+	for _, candidate := range []string{"plugin", path} {
+		if prof.Allows(candidate) && !prof.AllowsOnlyAsAncestor(candidate) {
+			return nil
+		}
+	}
+	session := currentSession(ctx)
+	return &ProfileError{Command: path, Profile: prof.Name, Pinned: session != nil && session.Profile != nil}
 }
 
 // splitPluginArgs separates dtctl's own leading flags from the command words
