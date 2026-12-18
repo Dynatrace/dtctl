@@ -1038,3 +1038,75 @@ func TestStatusAll_IncludesCrossClient(t *testing.T) {
 		t.Errorf("cross-client should be the first entry, got %q", results[0].Agent.Name)
 	}
 }
+
+func TestInstall_RefusesSymlinkedDestination(t *testing.T) {
+	agent, ok := FindAgent("claude")
+	if !ok {
+		t.Fatal("claude agent missing")
+	}
+	outside := t.TempDir()
+	victim := filepath.Join(outside, "victim.txt")
+	if err := os.WriteFile(victim, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, link := range []string{agent.ProjectPath, filepath.Dir(agent.ProjectPath)} {
+		t.Run(link, func(t *testing.T) {
+			project := t.TempDir()
+			linkPath := filepath.Join(project, link)
+			if err := os.MkdirAll(filepath.Dir(linkPath), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outside, linkPath); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+			if _, err := Install(agent, project, false, true); err == nil {
+				t.Fatal("Install followed a symlinked destination")
+			}
+			if _, err := Uninstall(agent, project); err == nil && link != agent.ProjectPath {
+				t.Fatal("Uninstall followed a symlinked parent directory")
+			}
+			if got, err := os.ReadFile(victim); err != nil || string(got) != "keep" {
+				t.Fatalf("file outside the project changed: %q, %v", got, err)
+			}
+			entries, _ := os.ReadDir(outside)
+			if len(entries) != 1 {
+				t.Fatalf("install wrote outside the project: %v", entries)
+			}
+		})
+	}
+}
+
+func TestInstall_GlobalFollowsHomeSymlinks(t *testing.T) {
+	agent, ok := FindAgent("claude")
+	if !ok {
+		t.Fatal("claude agent missing")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	dotfiles := t.TempDir()
+	if err := os.Symlink(dotfiles, filepath.Join(home, ".claude")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if _, err := Install(agent, t.TempDir(), true, false); err != nil {
+		t.Fatalf("Install refused a symlinked home directory: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dotfiles, "skills", "dtctl", skillFileName)); err != nil {
+		t.Fatalf("skill not installed through the home symlink: %v", err)
+	}
+}
+
+func TestUninstall_SkipsPathThroughFile(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", t.TempDir())
+	project := t.TempDir()
+	if err := os.WriteFile(filepath.Join(project, ".claude"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	agent, _ := FindAgent("claude")
+	removed, err := Uninstall(agent, project)
+	if err != nil || len(removed) != 0 {
+		t.Fatalf("Uninstall = %v, %v; want nothing removed and no error", removed, err)
+	}
+}
