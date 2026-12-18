@@ -307,6 +307,11 @@ Commit the file to version control without secrets -- each developer or CI syste
 > contexts, tokens, and other preferences. As an additional safeguard, an alias
 > can never shadow a built-in command (e.g. `get`, `apply`, `version`)
 > regardless of where it is defined.
+>
+> A local config also cannot raise the safety level of account commands:
+> they are held to the safety level of the global contexts that name the same
+> `account-uuid`, and to `readonly` when none does. A local `development:`
+> block is ignored and the global opt-ins apply.
 
 #### Trusting a prepared workspace with `DTCTL_CONFIG`
 

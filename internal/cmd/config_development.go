@@ -37,6 +37,10 @@ func setDevelopmentKey(cfg *config.Config, key, value string) error {
 		return fmt.Errorf("unknown development feature %q; this build has: %s",
 			feature, strings.Join(known, ", "))
 	}
+	if on && cfg.IsLocal() {
+		return fmt.Errorf("development features are read only from the global config, not from local config %q; "+
+			"run with --config %s", cfg.LocalConfigPath(), config.DefaultConfigPath())
+	}
 	cfg.SetDevelopmentFeature(feature, on)
 	return nil
 }

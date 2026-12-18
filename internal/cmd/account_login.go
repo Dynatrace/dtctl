@@ -59,10 +59,8 @@ Dynatrace Account Management console (myaccount.dynatrace.com).`,
 				return fmt.Errorf("account UUID required for environment %q: pass --account-uuid, set DTCTL_ACCOUNT_UUID, or add account-uuid to the current context", extractEnvironmentID(ctx.Environment))
 			}
 
-			// Request the scopes of the level dtctl enforces for the context,
-			// which for a project .dtctl.yaml is clamped to what the global
-			// config grants its token, not the level the context declares.
-			oauthConfig := auth.AccountOAuthConfig(env, cfg.EffectiveSafetyLevelFor(ctx), accountUUID)
+			// Scopes follow the account-level cap, not the context's level.
+			oauthConfig := auth.AccountOAuthConfig(env, cfg.EffectiveAccountSafetyLevel(accountUUID), accountUUID)
 
 			// Ensure token storage is available (mirrors auth login).
 			if keyringErr := authCheckKeyringFunc(); keyringErr != nil {
