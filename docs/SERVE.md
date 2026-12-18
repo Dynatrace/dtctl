@@ -64,6 +64,8 @@ dtctl serve http --addr 0.0.0.0:8080 --max-request-bytes 33554432
 | Flag | Default | Meaning |
 |------|---------|---------|
 | `--addr` | `127.0.0.1:7211` | listen address |
+| `--allow-any-environment` | `false` | accept an `environmentUrl` that is not a Dynatrace environment origin (for a local stand-in) |
+| `--allow-any-host` | `false` | accept any `Host` header on a loopback address (for a reverse proxy that forwards the original `Host`) |
 | `--max-request-bytes` | `10485760` (10 MiB) | maximum request body size (virtual files travel inline) |
 | `--read-timeout` | `30s` | time allowed to read the full request including body |
 | `--write-timeout` | `6m` | time allowed to write the response; must exceed `--max-duration`, since the write deadline is set when the request header is read and so covers execution *and* the response write |
@@ -148,9 +150,12 @@ that **never ran**:
 
 | Status | Cause |
 |--------|-------|
-| `400` | malformed JSON body, or a request shape dtctl cannot run (no command, missing `environmentUrl` or `token`, unparsable command string) |
+| `400` | malformed JSON body, or a request shape dtctl cannot run (no command, missing `environmentUrl` or `token`, an `environmentUrl` that is not a Dynatrace environment origin, unparsable command string) |
+| `403` | the request carries an `Origin` header, so a browser page sent it |
 | `405` | anything other than `POST` on `/v1/execute` |
 | `413` | request body exceeds `--max-request-bytes` |
+| `415` | `Content-Type` is not `application/json` |
+| `421` | on a loopback address, the `Host` header names a different host or port (see `--allow-any-host`) |
 | `503` | the server is shedding load: `MaxQueued` requests are already waiting for the execution slot. Retry with backoff |
 | `504` | the request's `MaxDuration` budget (or the caller's own context) elapsed before or while queued |
 
