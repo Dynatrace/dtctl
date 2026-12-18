@@ -307,6 +307,10 @@ Commit the file to version control without secrets -- each developer or CI syste
 > contexts, tokens, and other preferences. As an additional safeguard, an alias
 > can never shadow a built-in command (e.g. `get`, `apply`, `version`)
 > regardless of where it is defined.
+>
+> A local config also cannot choose where query results are spilled to disk:
+> `spill.dir` in a local config is ignored and the managed spill directory
+> applies.
 
 #### Trusting a prepared workspace with `DTCTL_CONFIG`
 

@@ -286,6 +286,10 @@ func (c *Config) EffectiveSpillConfig() SpillConfig {
 			merged.TTL = ov.TTL
 		}
 	}
+	if c.IsLocal() {
+		// A repository must not choose where query results are written.
+		merged.Dir = ""
+	}
 	return merged
 }
 
