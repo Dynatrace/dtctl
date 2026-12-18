@@ -19,6 +19,7 @@ import (
 	resapi "github.com/Dynatrace/dtctl/internal/resources/api"
 	"github.com/Dynatrace/dtctl/internal/safety"
 	"github.com/Dynatrace/dtctl/internal/stability"
+	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // execAPICmd sends a request to an arbitrary platform API endpoint.
@@ -361,7 +362,7 @@ func printAPIDryRun(cmd *cobra.Command, cfg *config.Config, method, requestPath 
 	const w = 14
 	report := newDryRunReport(cmd).
 		KV("Method:", w, "%s", method).
-		KV("Path:", w, "%s", requestPath)
+		KV("Path:", w, "%s", httpclient.RedactSecrets(requestPath))
 	if len(headers) > 0 {
 		report.KV("Headers:", w, "%s", strings.Join(redactedHeaderLines(headers), ", "))
 	}
@@ -412,6 +413,8 @@ func redactedHeaderLines(headers map[string]string) []string {
 	for name, value := range headers {
 		if sensitive[name] {
 			value = "<redacted>"
+		} else {
+			value = httpclient.RedactSecrets(value)
 		}
 		out = append(out, name+": "+value)
 	}

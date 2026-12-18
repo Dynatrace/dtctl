@@ -268,20 +268,6 @@ func bearerOf(req *resty.Request) string {
 	return strings.TrimPrefix(req.RawRequest.Header.Get("Authorization"), "Bearer ")
 }
 
-// sensitiveHeaders lists headers that should always be redacted in debug output
-var sensitiveHeaders = []string{"authorization", "x-api-key", "cookie", "set-cookie"}
-
-// isSensitiveHeader checks if a header name should be redacted
-func isSensitiveHeader(name string) bool {
-	lower := strings.ToLower(name)
-	for _, h := range sensitiveHeaders {
-		if lower == h {
-			return true
-		}
-	}
-	return false
-}
-
 // SetVerbosity sets the verbosity level for logging
 // Level 0: normal (no debug output)
 // Level 1: show request/response summary
@@ -299,7 +285,7 @@ func (c *Client) SetVerbosity(level int) {
 		if level >= 2 {
 			sb.WriteString("HEADERS:\n")
 			for k, v := range req.Header {
-				if isSensitiveHeader(k) {
+				if httpclient.IsSensitiveHeader(k) {
 					sb.WriteString(fmt.Sprintf("    %s: [REDACTED]\n", k))
 				} else {
 					sb.WriteString(fmt.Sprintf("    %s: %s\n", k, strings.Join(v, ", ")))
@@ -321,7 +307,7 @@ func (c *Client) SetVerbosity(level int) {
 		if level >= 2 {
 			sb.WriteString("HEADERS:\n")
 			for k, v := range resp.Header() {
-				if isSensitiveHeader(k) {
+				if httpclient.IsSensitiveHeader(k) {
 					sb.WriteString(fmt.Sprintf("    %s: [REDACTED]\n", k))
 				} else {
 					sb.WriteString(fmt.Sprintf("    %s: %s\n", k, strings.Join(v, ", ")))
