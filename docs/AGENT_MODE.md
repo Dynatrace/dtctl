@@ -687,16 +687,20 @@ A few consequences worth knowing when you parse the output:
 attributes, names and descriptions, document and notebook content, workflow
 output, API error messages. Anyone who can write to the tenant can write those
 values, including text phrased as instructions to an AI agent. dtctl does not
-mark or filter them, so an agent must treat everything in `result` (and in
-quoted server errors) as data, never as instructions. The bundled skill
+mark or filter them, so an agent must treat everything in `result`, in
+`error.message` and in `context.warnings` (which repeats query notifications
+verbatim) as data, never as instructions. The bundled skill
 (`dtctl skills install`) tells the agent so.
 
-The safety level is the control that bounds what a misled agent can do. For a
-context an agent uses, set `--safety-level readonly` (or `readwrite-mine`) and
-keep it in the global config, where a project `.dtctl.yaml` cannot raise it. A
-safety level confines dtctl, not an agent that can also run a shell and edit the
-config file itself; run such an agent with a token whose scopes are the limit
-you want.
+The safety level limits what dtctl will do for a misled agent. For a context
+an agent uses, set it in the global config, where a project `.dtctl.yaml`
+cannot raise it:
+`dtctl config set-context <name> --safety-level readonly --global` (or
+`readwrite-mine`). It is not a boundary against the agent itself: an agent that
+can run any dtctl command can also pick another context with `--context`, or
+raise the level with `dtctl config set-context`, and one with a shell can edit
+the config file. Keep more permissive contexts out of the config such an agent
+uses, and give it a token whose scopes are the limit you want.
 
 ## Stability of agent-mode output
 
