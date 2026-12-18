@@ -34,6 +34,8 @@ type applyTypeSpec struct {
 	// adminScope, when set, gives the type --admin-access, which needs this
 	// scope.
 	adminScope string
+	// draft gives the type --draft: apply to the draft, not the live resource.
+	draft bool
 	// resolvesUser marks the types whose apply finds the current user (an
 	// ownership check on update, or a detector's default actor).
 	resolvesUser bool
@@ -53,7 +55,7 @@ var applyTypeSpecs = []applyTypeSpec{
 	{resource: apply.ResourceSegment, name: "segment", aliases: []string{"segments", "seg"}, noun: "a filter segment", example: "segment.yaml", resolvesUser: true},
 	{resource: apply.ResourceSettings, name: "settings", aliases: []string{"setting"}, noun: "a settings object", example: "setting.yaml", adminScope: auth.SettingsAdminScope},
 	{resource: apply.ResourceSLO, name: "slo", aliases: []string{"slos"}, noun: "an SLO", example: "slo.yaml"},
-	{resource: apply.ResourceWorkflow, name: "workflow", aliases: []string{"workflows", "wf"}, noun: "a workflow", example: "workflow.yaml", writeID: true, adminScope: auth.WorkflowAdminScope, resolvesUser: true},
+	{resource: apply.ResourceWorkflow, name: "workflow", aliases: []string{"workflows", "wf"}, noun: "a workflow", example: "workflow.yaml", writeID: true, adminScope: auth.WorkflowAdminScope, resolvesUser: true, draft: true},
 }
 
 // applyTypedCmds are the singleton tree's `apply <type>` subcommands.
@@ -105,6 +107,9 @@ func newApplyTypedCmd(spec applyTypeSpec) *cobra.Command {
 	if spec.adminScope != "" {
 		addApplyTypedAdminAccessFlag(c, spec.noun, spec.adminScope)
 	}
+	if spec.draft {
+		c.Flags().Bool("draft", false, "create or update the workflow's draft instead of the live workflow; an unknown or missing id creates an undeployed workflow")
+	}
 	stability.Mark(c, stability.Experimental, applyTypedSince)
 	if spec.scopesAny {
 		markScopesAny(c)
@@ -147,6 +152,14 @@ Files containing an array are applied element by element, each as %s.
 A document whose own "type" field names another kind is refused rather than
 stored as a %s.
 `, spec.name)
+	}
+	if spec.draft {
+		b.WriteString(`
+With --draft the file goes to the workflow's draft; the live workflow is left
+as it is. The action is "created" when no draft existed before (also for a
+workflow that is deployed), "updated" when an existing draft was replaced. An
+unknown or missing id creates an undeployed workflow.
+`)
 	}
 	if spec.docType {
 		b.WriteString(`

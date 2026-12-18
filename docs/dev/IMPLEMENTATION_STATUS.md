@@ -52,6 +52,7 @@ This document tracks the current implementation status of dtctl. For future plan
 - [x] `wait` - Wait for conditions on resources (polling with exponential backoff)
 - [x] `history` - Show version history (snapshots)
 - [x] `restore` - Restore to previous version
+- [x] `deploy workflow` - Deploy a workflow's draft (experimental); with `apply/get/exec/delete workflow --draft`, `verify event-trigger`, `exec preview-schedule-trigger` and `exec preview-expression` (`exec preview-event-trigger` waits for its endpoint, CORE-340)
 - [x] `share/unshare` - Share documents of any type with users, groups, or the whole environment (`--environment link,public`, experimental)
 - [x] `claim environment-share` - Claim an environment share by ID or `#share=` URL; returns the document ID/type/access (experimental)
 - [x] `alias` - Manage command aliases (set, list, delete, import, export)

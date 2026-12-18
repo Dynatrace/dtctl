@@ -49,6 +49,9 @@ Examples:
   # Verify an OpenPipeline matcher expression
   dtctl verify openpipeline-matcher 'matchesValue(content, "error")'
 
+  # Verify the event trigger of a workflow file
+  dtctl verify event-trigger --workflow workflow.yaml
+
   # Verify an OpenPipeline DQL processor script
   dtctl verify openpipeline-dql-processor 'fieldsAdd severity = "INFO"'
 
@@ -72,6 +75,7 @@ func init() {
 	rootCmd.AddCommand(verifyCmd)
 	verifyCmd.AddCommand(verifyOpenPipelineMatcherCmd)
 	verifyCmd.AddCommand(verifyOpenPipelineDQLProcessorCmd)
+	verifyCmd.AddCommand(verifyEventTriggerCmd)
 }
 
 // Declared stable: the invocation and output contract of this command is
