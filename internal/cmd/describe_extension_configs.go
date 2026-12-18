@@ -68,7 +68,7 @@ Examples:
 							fmt.Fprintln(currentStdout(cmdContext(cmd)))
 							output.FprintDescribeSection(currentStdout(cmdContext(cmd)), "Feature Sets:")
 							for _, f := range fs {
-								fmt.Fprintf(currentStdout(cmdContext(cmd)), "  - %v\n", f)
+								fmt.Fprintf(currentStdout(cmdContext(cmd)), "  - %s\n", output.SanitizeTerminal(fmt.Sprint(f)))
 							}
 						}
 					}
@@ -77,7 +77,7 @@ Examples:
 					output.FprintDescribeSection(currentStdout(cmdContext(cmd)), "Value:")
 					valueJSON, err := json.MarshalIndent(json.RawMessage(config.Value), "  ", "  ")
 					if err == nil {
-						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %s\n", string(valueJSON))
+						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %s\n", output.SanitizeTerminal(string(valueJSON)))
 					}
 				}
 				return nil

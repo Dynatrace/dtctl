@@ -169,7 +169,7 @@ Examples:
 					if err != nil {
 						return fmt.Errorf("failed to format schema: %w", err)
 					}
-					fmt.Fprintln(currentStdout(cmdContext(cmd)), string(indented))
+					fmt.Fprintln(currentStdout(cmdContext(cmd)), output.SanitizeTerminal(string(indented)))
 					return nil
 				}
 				enrichAgent(printer, "describe", "extension")
@@ -189,13 +189,13 @@ Examples:
 					}
 					output.FprintDescribeSection(currentStdout(cmdContext(cmd)), fmt.Sprintf("Active Gate Groups (%d):", len(groups.Items)))
 					for _, g := range groups.Items {
-						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %s  (available: %d)\n", g.GroupName, g.AvailableActiveGates)
+						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %s  (available: %d)\n", output.SanitizeTerminal(g.GroupName), g.AvailableActiveGates)
 						for _, ag := range g.ActiveGates {
 							var errList []interface{}
 							_ = json.Unmarshal(ag.Errors, &errList)
 							if len(errList) > 0 {
 								errBytes, _ := json.Marshal(errList)
-								fmt.Fprintf(currentStdout(cmdContext(cmd)), "    - id: %d  errors: %s\n", ag.ID, string(errBytes))
+								fmt.Fprintf(currentStdout(cmdContext(cmd)), "    - id: %d  errors: %s\n", ag.ID, output.SanitizeTerminal(string(errBytes)))
 							} else {
 								fmt.Fprintf(currentStdout(cmdContext(cmd)), "    - id: %d\n", ag.ID)
 							}
@@ -263,17 +263,17 @@ Examples:
 					fmt.Fprintln(currentStdout(cmdContext(cmd)))
 					output.FprintDescribeSection(currentStdout(cmdContext(cmd)), "Feature Sets:")
 					for _, fs := range details.FeatureSets {
-						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  - %s\n", fs)
+						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  - %s\n", output.SanitizeTerminal(fs))
 						if featureSetMetrics {
 							if detail, ok := details.FeatureSetDetails[fs]; ok {
 								for _, m := range detail.Metrics {
 									switch {
 									case m.Metadata != nil && m.Metadata.DisplayName != "" && m.Metadata.Unit != "":
-										fmt.Fprintf(currentStdout(cmdContext(cmd)), "      %s - %s (%s)\n", m.Key, m.Metadata.DisplayName, m.Metadata.Unit)
+										fmt.Fprintf(currentStdout(cmdContext(cmd)), "      %s - %s (%s)\n", output.SanitizeTerminal(m.Key), output.SanitizeTerminal(m.Metadata.DisplayName), output.SanitizeTerminal(m.Metadata.Unit))
 									case m.Metadata != nil && m.Metadata.DisplayName != "":
-										fmt.Fprintf(currentStdout(cmdContext(cmd)), "      %s - %s\n", m.Key, m.Metadata.DisplayName)
+										fmt.Fprintf(currentStdout(cmdContext(cmd)), "      %s - %s\n", output.SanitizeTerminal(m.Key), output.SanitizeTerminal(m.Metadata.DisplayName))
 									default:
-										fmt.Fprintf(currentStdout(cmdContext(cmd)), "      %s\n", m.Key)
+										fmt.Fprintf(currentStdout(cmdContext(cmd)), "      %s\n", output.SanitizeTerminal(m.Key))
 									}
 								}
 							}
@@ -288,7 +288,7 @@ Examples:
 						if v.DisplayName != "" {
 							displayName = v.DisplayName
 						}
-						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  - %s (%s)\n", displayName, v.Type)
+						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  - %s (%s)\n", output.SanitizeTerminal(displayName), output.SanitizeTerminal(v.Type))
 					}
 				}
 				if activeVersion != "" {
@@ -302,7 +302,7 @@ Examples:
 						if activeVersion == v.Version {
 							marker = "* "
 						}
-						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %s%s\n", marker, v.Version)
+						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %s%s\n", marker, output.SanitizeTerminal(v.Version))
 					}
 				}
 				if len(configSummaries) > 0 {
@@ -313,12 +313,12 @@ Examples:
 						if scope == "" {
 							scope = "(environment)"
 						}
-						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  - %s  scope=%s\n", cfg.ObjectID, scope)
+						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  - %s  scope=%s\n", output.SanitizeTerminal(cfg.ObjectID), output.SanitizeTerminal(scope))
 						if cfg.Enabled != nil {
 							fmt.Fprintf(currentStdout(cmdContext(cmd)), "    enabled: %v\n", *cfg.Enabled)
 						}
 						if cfg.Description != "" {
-							fmt.Fprintf(currentStdout(cmdContext(cmd)), "    description: %v\n", cfg.Description)
+							fmt.Fprintf(currentStdout(cmdContext(cmd)), "    description: %s\n", output.SanitizeTerminal(cfg.Description))
 						}
 					}
 				}
@@ -377,7 +377,7 @@ func printAssetsTable(ctx context.Context, result *extension.AssetResult, full b
 				if a.Enabled != nil {
 					enabled = fmt.Sprintf("enabled=%v", *a.Enabled)
 				}
-				fmt.Fprintf(currentStdout(ctx), "  %-50s  %-20s  %s\n", a.Name, a.EventType, enabled)
+				fmt.Fprintf(currentStdout(ctx), "  %-50s  %-20s  %s\n", output.SanitizeTerminal(a.Name), output.SanitizeTerminal(a.EventType), enabled)
 			}
 		}
 	}
@@ -393,7 +393,7 @@ func printAssetsTable(ctx context.Context, result *extension.AssetResult, full b
 			if full {
 				printAssetContent(ctx, n.NodeType, n.Content)
 			} else {
-				fmt.Fprintf(currentStdout(ctx), "  %-35s  %-45s  %s\n", n.NodeType, n.NodeIDFieldName, n.Description)
+				fmt.Fprintf(currentStdout(ctx), "  %-35s  %-45s  %s\n", output.SanitizeTerminal(n.NodeType), output.SanitizeTerminal(n.NodeIDFieldName), output.SanitizeTerminal(n.Description))
 			}
 		}
 
@@ -405,7 +405,7 @@ func printAssetsTable(ctx context.Context, result *extension.AssetResult, full b
 			fmt.Fprintf(currentStdout(ctx), "  %-35s  %-15s  %s\n", "FROM", "EDGE_TYPE", "TO")
 		}
 		for _, e := range result.Smartscape.Edges {
-			fmt.Fprintf(currentStdout(ctx), "  %-35s  %-15s  %s\n", e.SourceType, e.EdgeType, e.TargetType)
+			fmt.Fprintf(currentStdout(ctx), "  %-35s  %-15s  %s\n", output.SanitizeTerminal(e.SourceType), output.SanitizeTerminal(e.EdgeType), output.SanitizeTerminal(e.TargetType))
 		}
 	}
 }
@@ -414,10 +414,10 @@ func printAssetsTable(ctx context.Context, result *extension.AssetResult, full b
 func printAssetContent(ctx context.Context, label string, content interface{}) {
 	indented, err := json.MarshalIndent(content, "  ", "  ")
 	if err != nil {
-		fmt.Fprintf(currentStdout(ctx), "  %s\n  (could not format content)\n", label)
+		fmt.Fprintf(currentStdout(ctx), "  %s\n  (could not format content)\n", output.SanitizeTerminal(label))
 		return
 	}
-	fmt.Fprintf(currentStdout(ctx), "  %s\n  %s\n", label, indented)
+	fmt.Fprintf(currentStdout(ctx), "  %s\n  %s\n", output.SanitizeTerminal(label), output.SanitizeTerminal(string(indented)))
 }
 
 // buildFeatureSetsOutput shapes the featureSets field for JSON/YAML output.

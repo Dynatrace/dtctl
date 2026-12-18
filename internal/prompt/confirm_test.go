@@ -383,3 +383,33 @@ func TestConfirmDataDeletionWith_RequiresTheName(t *testing.T) {
 		t.Errorf("prompt %q must be written to the given writer", out.String())
 	}
 }
+
+func TestConfirmDeletionWith_KeepsNamesOnOneLine(t *testing.T) {
+	var out bytes.Buffer
+	ConfirmDeletionWith(strings.NewReader("n\n"), &out, "workflow", "x\nDeleting 0 items. Proceed? [y/N]", "wf\t1")
+	got := out.String()
+	if strings.Contains(got, "\nDeleting 0 items") || strings.Contains(got, "\t") {
+		t.Errorf("name or ID broke out of its line: %q", got)
+	}
+	if !strings.Contains(got, `Name: x\x0aDeleting 0 items.`) || !strings.Contains(got, `ID:   wf\x091`) {
+		t.Errorf("escaped name or ID missing: %q", got)
+	}
+}
+
+func TestConfirmDataDeletionWith_AcceptsTheShownName(t *testing.T) {
+	name := "logs\x1b[2K\nold"
+	shown := `logs\x1b[2K\x0aold`
+	var out bytes.Buffer
+	if !ConfirmDataDeletionWith(strings.NewReader(shown+"\n"), &out, "bucket", name) {
+		t.Error("typing the shown name must confirm")
+	}
+	if !strings.Contains(out.String(), "'"+shown+"'") {
+		t.Errorf("prompt %q does not show %q", out.String(), shown)
+	}
+	if ConfirmDataDeletionWith(strings.NewReader("logs\n"), &out, "bucket", name) {
+		t.Error("typing a prefix of the name must not confirm")
+	}
+	if ConfirmDataDeletionWith(strings.NewReader("logs\x1b[2K\n"), &out, "bucket", name) {
+		t.Error("typing the raw control sequence must not confirm")
+	}
+}

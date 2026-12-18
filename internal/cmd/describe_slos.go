@@ -74,7 +74,7 @@ Examples:
 						if c.TimeframeTo != "" {
 							timeframe = fmt.Sprintf("%s to %s", c.TimeframeFrom, c.TimeframeTo)
 						}
-						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  - Timeframe: %s\n", timeframe)
+						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  - Timeframe: %s\n", output.SanitizeTerminal(timeframe))
 						fmt.Fprintf(currentStdout(cmdContext(cmd)), "    Target:    %.2f%%\n", c.Target)
 						if c.Warning != nil {
 							fmt.Fprintf(currentStdout(cmdContext(cmd)), "    Warning:   %.2f%%\n", *c.Warning)
@@ -88,7 +88,7 @@ Examples:
 					output.FprintDescribeSection(currentStdout(cmdContext(cmd)), "Custom SLI:")
 					sliJSON, err := json.MarshalIndent(s.CustomSli, "  ", "  ")
 					if err == nil {
-						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %s\n", string(sliJSON))
+						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %s\n", output.SanitizeTerminal(string(sliJSON)))
 					}
 				}
 

@@ -101,13 +101,13 @@ func printWorkflowDescribeTable(w io.Writer, wf *workflow.Workflow, execList *wo
 				if a, exists := taskMap["action"]; exists {
 					action = fmt.Sprintf("%v", a)
 				}
-				fmt.Fprintf(w, "  - %s", name)
+				fmt.Fprintf(w, "  - %s", output.SanitizeTerminal(name))
 				if action != "" {
-					fmt.Fprintf(w, " (%s)", action)
+					fmt.Fprintf(w, " (%s)", output.SanitizeTerminal(action))
 				}
 				fmt.Fprintln(w)
 			} else {
-				fmt.Fprintf(w, "  - %s\n", name)
+				fmt.Fprintf(w, "  - %s\n", output.SanitizeTerminal(name))
 			}
 		}
 	}
@@ -127,8 +127,8 @@ func printWorkflowDescribeTable(w io.Writer, wf *workflow.Workflow, execList *wo
 	for i := 0; i < limit; i++ {
 		exec := execList.Results[i]
 		fmt.Fprintf(w, "  - %s  %-10s  %s  %s\n",
-			exec.ID[:8]+"...",
-			exec.State,
+			output.SanitizeTerminal(exec.ID[:8])+"...",
+			output.SanitizeTerminal(exec.State),
 			exec.StartedAt.Format("2006-01-02 15:04"),
 			formatDuration(exec.Runtime))
 	}
@@ -155,7 +155,7 @@ func printWorkflowDefinitionFields(w io.Writer, width int, wf *workflow.Workflow
 
 	fmt.Fprintln(w)
 	output.FprintDescribeSection(w, "Input:")
-	fmt.Fprintf(w, "  %s\n", string(inputJSON))
+	fmt.Fprintf(w, "  %s\n", output.SanitizeTerminal(string(inputJSON)))
 }
 
 func triggerSummary(trigger map[string]interface{}) string {
@@ -273,7 +273,7 @@ Examples:
 					// Print tasks
 					for _, t := range tasks {
 						duration := formatDuration(t.Runtime)
-						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %-*s  %-10s  %s\n", maxNameLen, t.Name, t.State, duration)
+						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %-*s  %-10s  %s\n", maxNameLen, output.SanitizeTerminal(t.Name), output.SanitizeTerminal(t.State), duration)
 					}
 				}
 

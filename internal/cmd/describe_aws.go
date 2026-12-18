@@ -159,7 +159,7 @@ func printAWSMonitoringConfigStatus(ctx context.Context, c *client.Client, confi
 
 	smartscapeResult, err := executor.ExecuteQuery(smartscapeQuery)
 	if err != nil {
-		fmt.Fprintf(currentStdout(ctx), "  Smartscape updates: query failed (%v)\n", err)
+		fmt.Fprintf(currentStdout(ctx), "  Smartscape updates: query failed (%s)\n", output.SanitizeTerminal(err.Error()))
 	} else {
 		records := exec.ExtractQueryRecords(smartscapeResult)
 		if latest, ok := exec.ExtractLatestPointFromTimeseries(records, "sum(dt.sfm.da.aws.smartscape.updates.count)"); ok {
@@ -175,7 +175,7 @@ func printAWSMonitoringConfigStatus(ctx context.Context, c *client.Client, confi
 
 	metricsResult, err := executor.ExecuteQuery(metricsQuery)
 	if err != nil {
-		fmt.Fprintf(currentStdout(ctx), "  Metrics ingest: query failed (%v)\n", err)
+		fmt.Fprintf(currentStdout(ctx), "  Metrics ingest: query failed (%s)\n", output.SanitizeTerminal(err.Error()))
 	} else {
 		records := exec.ExtractQueryRecords(metricsResult)
 		if latest, ok := exec.ExtractLatestPointFromTimeseries(records, "sum(dt.sfm.da.aws.metric.data_points.count)"); ok {
@@ -191,7 +191,7 @@ func printAWSMonitoringConfigStatus(ctx context.Context, c *client.Client, confi
 
 	eventsResult, err := executor.ExecuteQuery(eventsQuery)
 	if err != nil {
-		fmt.Fprintf(currentStdout(ctx), "  Events: query failed (%v)\n", err)
+		fmt.Fprintf(currentStdout(ctx), "  Events: query failed (%s)\n", output.SanitizeTerminal(err.Error()))
 		return
 	}
 
@@ -205,7 +205,7 @@ func printAWSMonitoringConfigStatus(ctx context.Context, c *client.Client, confi
 	if latestStatus == "" {
 		latestStatus = "UNKNOWN"
 	}
-	fmt.Fprintf(currentStdout(ctx), "  Latest event status: %s\n", latestStatus)
+	fmt.Fprintf(currentStdout(ctx), "  Latest event status: %s\n", output.SanitizeTerminal(latestStatus))
 
 	fmt.Fprintln(currentStdout(ctx))
 	output.FprintDescribeSection(currentStdout(ctx), "Recent events:")
@@ -216,7 +216,7 @@ func printAWSMonitoringConfigStatus(ctx context.Context, c *client.Client, confi
 		if content == "" {
 			content = "-"
 		}
-		fmt.Fprintf(currentStdout(ctx), "%-35s  %s\n", timestamp, content)
+		fmt.Fprintf(currentStdout(ctx), "%-35s  %s\n", output.SanitizeTerminal(timestamp), output.SanitizeTerminal(content))
 	}
 }
 

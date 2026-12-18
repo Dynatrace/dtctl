@@ -508,10 +508,10 @@ func printBreakpointRooksSection(ctx context.Context, title string, rooks []brea
 			label = rook.ID
 		}
 		if rook.ID != "" && rook.ID != label {
-			_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "  - %s (%s)\n", label, rook.ID)
+			_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "  - %s (%s)\n", output.SanitizeTerminal(label), output.SanitizeTerminal(rook.ID))
 			continue
 		}
-		_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "  - %s\n", label)
+		_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "  - %s\n", output.SanitizeTerminal(label))
 	}
 }
 
@@ -523,10 +523,10 @@ func printBreakpointTipsSection(ctx context.Context, title string, tips []breakp
 	output.FprintDescribeSection(currentStdoutOr(ctx, rootCmd.OutOrStdout()), title+":")
 	for _, tip := range tips {
 		if tip.DocsLink != "" {
-			_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "  - %s (%s)\n", tip.Description, tip.DocsLink)
+			_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "  - %s (%s)\n", output.SanitizeTerminal(tip.Description), output.SanitizeTerminal(tip.DocsLink))
 			continue
 		}
-		_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "  - %s\n", tip.Description)
+		_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "  - %s\n", output.SanitizeTerminal(tip.Description))
 	}
 }
 
@@ -537,12 +537,12 @@ func printBreakpointIssuesSection(ctx context.Context, title string, issues []br
 	_, _ = fmt.Fprintln(currentStdoutOr(ctx, rootCmd.OutOrStdout()))
 	output.FprintDescribeSection(currentStdoutOr(ctx, rootCmd.OutOrStdout()), title+":")
 	for _, issue := range issues {
-		_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "  - %s\n", issue.Title)
+		_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "  - %s\n", output.SanitizeTerminal(issue.Title))
 		if issue.Description != "" {
-			_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "    Description: %s\n", issue.Description)
+			_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "    Description: %s\n", output.SanitizeTerminal(issue.Description))
 		}
 		if issue.DocsLink != "" {
-			_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "    Docs:        %s\n", issue.DocsLink)
+			_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "    Docs:        %s\n", output.SanitizeTerminal(issue.DocsLink))
 		}
 		if len(issue.Rooks) > 0 {
 			_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "    Rooks:       %d\n", len(issue.Rooks))
@@ -551,13 +551,13 @@ func printBreakpointIssuesSection(ctx context.Context, title string, issues []br
 				if label == "/" || label == "" {
 					label = rook.ID
 				}
-				_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "      - %s\n", label)
+				_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "      - %s\n", output.SanitizeTerminal(label))
 			}
 		}
 		if len(issue.Controllers) > 0 {
 			_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "    Controllers: %d\n", len(issue.Controllers))
 			for _, controller := range issue.Controllers {
-				_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "      - %s\n", controller)
+				_, _ = fmt.Fprintf(currentStdoutOr(ctx, rootCmd.OutOrStdout()), "      - %s\n", output.SanitizeTerminal(controller))
 			}
 		}
 	}

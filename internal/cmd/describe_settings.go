@@ -88,7 +88,7 @@ Examples:
 					output.FprintDescribeSection(currentStdout(cmdContext(cmd)), "Value:")
 					valueJSON, err := json.MarshalIndent(obj.Value, "  ", "  ")
 					if err == nil {
-						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %s\n", string(valueJSON))
+						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %s\n", output.SanitizeTerminal(string(valueJSON)))
 					}
 				}
 
@@ -170,7 +170,7 @@ Examples:
 					output.FprintDescribeSection(currentStdout(cmdContext(cmd)), "Scopes:")
 					for _, s := range scopesRaw {
 						if scope, ok := s.(string); ok {
-							fmt.Fprintf(currentStdout(cmdContext(cmd)), "  - %s\n", scope)
+							fmt.Fprintf(currentStdout(cmdContext(cmd)), "  - %s\n", output.SanitizeTerminal(scope))
 						}
 					}
 				}
