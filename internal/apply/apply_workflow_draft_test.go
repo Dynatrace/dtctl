@@ -284,3 +284,53 @@ func TestApplyWorkflowDraft_DryRunLookupErrorFails(t *testing.T) {
 		t.Fatal("dry run succeeded on a 403, want the lookup error")
 	}
 }
+
+// The recovery update must stamp the id even when a task input carries an
+// "id:" of its own.
+func TestApplyWorkflowDraft_WriteIDIgnoresNestedID(t *testing.T) {
+	var seen []string
+	var body map[string]any
+	srv, c := newApplyTestServer(t, draftServer(t, true, http.StatusOK, &seen, &body))
+	defer srv.Close()
+
+	file := filepath.Join(t.TempDir(), "wf.yaml")
+	content := "title: T\ntasks:\n  fetch:\n    input:\n      id: not-the-workflow\n"
+	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewApplier(c).WithSourceFile(file).WithStderr(io.Discard).
+		Apply([]byte(`{"title":"T","tasks":{"fetch":{"input":{"id":"not-the-workflow"}}}}`), ApplyOptions{Draft: true, WriteID: true, OverrideID: "wf-1"}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	written, _ := os.ReadFile(file)
+	if !strings.HasPrefix(string(written), "id: wf-1\n") {
+		t.Errorf("file = %q, want the workflow id stamped", written)
+	}
+}
+
+// A YAML workflow goes through the YAML-to-JSON conversion before the id is
+// injected: numbers a float64 cannot hold must reach the PUT body as written.
+func TestApplyWorkflowDraft_YAMLKeepsNumbersExact(t *testing.T) {
+	var raw string
+	srv, c := newApplyTestServer(t, map[string]http.HandlerFunc{
+		"/platform/metadata/v1/user": func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) },
+		"/platform/automation/v1/workflows/": func(w http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+			raw = string(b)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"` + strings.Split(r.URL.Path, "/")[5] + `","title":"T"}`))
+		},
+	})
+	defer srv.Close()
+
+	yamlDoc := "title: T\ntasks:\n  t:\n    input:\n      a: 9007199254740993\n      b: 9007199254740993.0\n      c: 12345678901234567890123\n"
+	if _, err := NewApplier(c).WithStderr(io.Discard).Apply([]byte(yamlDoc), ApplyOptions{Draft: true}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	for _, want := range []string{`"a":9007199254740993`, `"b":9007199254740993.0`, `"c":12345678901234567890123`} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("PUT body = %s, want %s", raw, want)
+		}
+	}
+}

@@ -279,3 +279,28 @@ func TestWriteIDToFile_UsesTheAppliersEnv(t *testing.T) {
 		t.Error("the id write-back created a file on the host's disk")
 	}
 }
+
+// Only a top-level id is the resource's identity. A nested "id:" (a task
+// input, a list item) must not suppress the write-back, or the file stays
+// without an id and the next apply creates another resource.
+func TestInjectIDIntoYAML_OnlyTopLevelIDCounts(t *testing.T) {
+	for _, tc := range []struct {
+		name, in, want string
+	}{
+		{"nested id in a task input", "title: T\ntasks:\n  fetch:\n    input:\n      id: other\n", "id: wf-1\ntitle: T\ntasks:\n  fetch:\n    input:\n      id: other\n"},
+		{"id in a list item", "title: T\nitems:\n  - id: x\n", "id: wf-1\ntitle: T\nitems:\n  - id: x\n"},
+		{"top-level id", "title: T\nid: existing\n", ""},
+		{"document start marker", "# c\n---\ntitle: T\n", "# c\n---\nid: wf-1\ntitle: T\n"},
+		{"unparseable is left alone", "title: [unclosed\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := injectIDIntoYAML([]byte(tc.in), "wf-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

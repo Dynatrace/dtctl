@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/big"
 	"sort"
+	"strconv"
 
 	"gopkg.in/yaml.v3"
 )
@@ -178,6 +180,11 @@ func orderedJSONFromYAML(buf *bytes.Buffer, value any, node *yaml.Node) error {
 		}
 		buf.WriteByte(']')
 		return nil
+	case float64:
+		if tok, ok := exactYAMLNumber(v, node); ok {
+			buf.WriteString(tok)
+			return nil
+		}
 	}
 	raw, err := json.Marshal(value)
 	if err != nil {
@@ -260,4 +267,33 @@ func mergeSources(n *yaml.Node) []*yaml.Node {
 		return out
 	}
 	return nil
+}
+
+// exactYAMLNumber returns the YAML number token behind v when decoding it into
+// a float64 lost precision and the token is itself a JSON number: an integer
+// beyond int64 (12345678901234567890123), or a literal that a float64 cannot
+// hold (9007199254740993.0). Writing f instead would silently change the value
+// that is applied. A token that a float64 holds exactly keeps the usual
+// encoding (1.50 stays 1.5), and one that is no JSON number (0x1f, 1_000, +5,
+// .inf) keeps the decoded value.
+func exactYAMLNumber(f float64, node *yaml.Node) (string, bool) {
+	if node == nil || node.Kind != yaml.ScalarNode {
+		return "", false
+	}
+	if tag := node.ShortTag(); tag != "!!int" && tag != "!!float" {
+		return "", false
+	}
+	tok := node.Value
+	if tok == "" || (tok[0] != '-' && (tok[0] < '0' || tok[0] > '9')) || !json.Valid([]byte(tok)) {
+		return "", false
+	}
+	exact, ok := new(big.Rat).SetString(tok)
+	if !ok {
+		return "", false
+	}
+	decoded, ok := new(big.Rat).SetString(strconv.FormatFloat(f, 'g', -1, 64))
+	if !ok || exact.Cmp(decoded) == 0 {
+		return "", false
+	}
+	return tok, true
 }

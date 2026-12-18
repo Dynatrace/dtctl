@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // writeIDToFile injects the given id into the top of a YAML or JSON source file
@@ -101,21 +103,18 @@ func injectIDIntoJSON(content []byte, id string) ([]byte, error) {
 // injectIDIntoYAML inserts "id: <id>" as the first non-comment, non-blank line.
 // Returns nil if the file already has an "id:" key.
 func injectIDIntoYAML(content []byte, id string) ([]byte, error) {
+	if yamlHasIDKey(content) {
+		return nil, nil // already has id
+	}
 	lines := strings.Split(string(content), "\n")
 
-	// Check for existing id key (simple scan — no full YAML parse needed)
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "id:") || strings.HasPrefix(trimmed, "id :") {
-			return nil, nil // already has id
-		}
-	}
-
-	// Find insertion point: first non-comment, non-blank line
+	// Find insertion point: first non-comment, non-blank line that is not a
+	// directive or the document start marker (an id above "---" would be a
+	// document of its own).
 	insertAt := 0
 	for i, line := range lines {
 		trimmed := strings.TrimSpace(line)
-		if trimmed != "" && !strings.HasPrefix(trimmed, "#") {
+		if trimmed != "" && !strings.HasPrefix(trimmed, "#") && !strings.HasPrefix(trimmed, "%") && trimmed != "---" {
 			insertAt = i
 			break
 		}
@@ -129,6 +128,35 @@ func injectIDIntoYAML(content []byte, id string) ([]byte, error) {
 	newLines = append(newLines, lines[insertAt:]...)
 
 	return []byte(strings.Join(newLines, "\n")), nil
+}
+
+// yamlHasIDKey checks whether the YAML document has a top-level "id" key. An
+// "id:" nested anywhere else (a task input, a list item) is not the
+// resource's identity, so it must not stop the write-back: the file would stay
+// without an id and the next apply would create another resource. Like
+// jsonHasIDKey, a document it cannot parse counts as having one, so a file
+// that cannot be read is never rewritten.
+func yamlHasIDKey(content []byte) bool {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(content, &doc); err != nil {
+		return true
+	}
+	root := &doc
+	if root.Kind == yaml.DocumentNode {
+		if len(root.Content) == 0 {
+			return false // empty document
+		}
+		root = root.Content[0]
+	}
+	if root.Kind != yaml.MappingNode {
+		return true
+	}
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if k := root.Content[i]; k.Kind == yaml.ScalarNode && k.Value == "id" {
+			return true
+		}
+	}
+	return false
 }
 
 // jsonHasIDKey checks whether the JSON object has a top-level "id" key.
