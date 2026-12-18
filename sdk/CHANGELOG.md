@@ -2,52 +2,46 @@
 
 All notable changes to the dtctl SDK (`github.com/Dynatrace/dtctl/sdk`).
 
-From the first release after 0.49.0, release-please writes each entry from the
-conventional commits that changed `sdk/`, and lists breaking changes under
-"BREAKING CHANGES". Don't edit those entries by hand. The SDK has no GitHub
+From the first release after 0.49.0, release-please drafts each entry in the
+release PR from the conventional commits that changed `sdk/`, and a maintainer
+rewrites it in the format below before the release. The SDK has no GitHub
 Release of its own, so this file is its release notes.
 
-The entries from "0.3.0 to 0.49.0" down were written by hand, in the
-[Keep a Changelog](https://keepachangelog.com/) format.
+Entries follow the [Keep a Changelog](https://keepachangelog.com/) format.
 
-## [0.50.0](https://github.com/Dynatrace/dtctl/compare/sdk/v0.49.0...sdk/v0.50.0) (2026-12-18)
+## [0.50.0] - 2026-12-18
 
+### Changed
 
-### ⚠ BREAKING CHANGES
+- **The SDK has its own version line.** It is no longer tagged in lockstep with the dtctl CLI: it is released, from the same release PR, only when `sdk/` changed, and the root module requires the matching `sdk/vX.Y.Z`. It stays at v0, so a breaking change bumps the minor version and is listed here. `sdk.Version` reports the SDK's own version; it had been stuck at `0.2.0`. dtctl's own `pkg/*` packages are now internal, so the SDK is the supported way to reach platform APIs from Go (see `README.md`).
 
-* github.com/Dynatrace/dtctl/cmd and every github.com/Dynatrace/dtctl/pkg/* package except pkg/engine can no longer be imported. Use pkg/engine to run commands, or the sdk module's packages (sdk/api/*, sdk/session, sdk/agentmode) for platform APIs.
+- `sdk/api/appengine` — Listing functions returns each app's functions sorted by name, instead of in a different order on every call.
 
-### Features
+- `sdk/httpclient`, `sdk/session` — Verbose request logs (level 2+) redact Feature Management SDK key secrets in URLs and bodies, keeping the key's public identifier so a log still says which key was involved.
 
-* **actions:** promote get/describe actions to experimental ([04caa96](https://github.com/Dynatrace/dtctl/commit/04caa966941731271a3d40f27df9fe3239005ebc))
-* add Feature Management commands ([#915](https://github.com/Dynatrace/dtctl/issues/915)) ([52b370b](https://github.com/Dynatrace/dtctl/commit/52b370b53e002b2a044073806e6234233b4e8f39))
-* **engine:** add Envelope and keep the engine's API free of sdk types ([740ee58](https://github.com/Dynatrace/dtctl/commit/740ee580fb4b033660c0b6920681615b99bdc92e))
-* **get:** page lists with --page-key and fetch only the printed page ([aaef8f2](https://github.com/Dynatrace/dtctl/commit/aaef8f2611f4d3cd1169e43fe439e23ef110eac1))
-* **sdk:** add anomaly-detector reads and snapshot decoding ([2ffbe2f](https://github.com/Dynatrace/dtctl/commit/2ffbe2f3a6f7d45817631ec6377c7d701f980e3b))
+### Added
 
+- `sdk/api/featuremanagement` — Client for the public Feature Management API (`/platform/feature-management/v0.1`): projects, release stages, features and their flags, targeting, context attributes, SDK keys and overrides, read and write. Methods are named after the API's operationIds (`ListProjects`, `GetProject`), and the hand-written types take the shape generated code would, so generated code can replace them without renaming anything a caller uses.
 
-### Bug Fixes
+- `sdk/session` — `Context.FeatureManagement` (`FeatureManagementSettings`) holds a context's default Feature Management project, stored under `feature-management:` in the config. `Config.FMProject` returns it for the current context, or `""`.
 
-* **engine:** decode paging and format, and see sdk types in type arguments ([ac6df88](https://github.com/Dynatrace/dtctl/commit/ac6df88f680fc5179118bd86433540ad47def5de))
-* **release:** never tag an old sdk version at a later commit, write the sdk changelog ([88d0721](https://github.com/Dynatrace/dtctl/commit/88d0721cdb0032d407761192e47cc9e096ee01be))
-* **sdk:** keep the snapshot decoder out of the livedebugger client ([3777482](https://github.com/Dynatrace/dtctl/commit/37774823fdf000356289b3d6e10ccf026ba0dbed))
-* **sdk:** register the livedebugger protos under dtctl's own names ([29f799b](https://github.com/Dynatrace/dtctl/commit/29f799be281d8d160e3f9cab3d61861fdfbd5501))
-* **segment:** keep the 404 when a segment is not found ([58a5883](https://github.com/Dynatrace/dtctl/commit/58a588332baf18fa421a2431f45c366751bf6475))
+- `sdk/httpclient` — `KeyPager`, `KeyPage`, `Cursor` and `PageResult`: key-based paging that fetches the next page only while it still needs items, checks the context before every request, and returns a `Cursor` where it stopped, so a list can be continued later. `RedactSecrets` removes the credentials that travel in URLs and bodies from debug output.
 
+- `sdk/api/document`, `sdk/api/slo`, `sdk/api/iam`, `sdk/api/settings`, `sdk/api/extension`, `sdk/api/hub` — A page variant of each key-paged list: `ListPage` (documents, trash, SLOs, extensions), `ListUsersPage`, `ListGroupsPage`, `ListObjectsPage`, `ListMonitoringConfigurationsPage`, `ListExtensionsPage` and `ListExtensionReleasesPage`. Each takes a `Cursor` and a limit and returns one page; a limit below the chunk size asks the API for pages of that size. The existing `List` functions run on them and send the same requests as before.
 
-### Refactoring
+- `sdk/api/anomalydetector` — Lists and gets custom Davis anomaly detectors (settings objects of `builtin:davis.anomaly-detectors`), decoded into their common fields, on top of `sdk/api/settings`. `FromSettingsObject` decodes a single object.
 
-* keep the public Go API to pkg/engine ([c459e95](https://github.com/Dynatrace/dtctl/commit/c459e95351f8d247beb6956aef60bda9340542d1)), closes [#807](https://github.com/Dynatrace/dtctl/issues/807)
+- `sdk/api/livedebugger/snapshot` — `DecodeRecords(records, simplify)` decodes the protobuf `snapshot.data` of Live Debugger snapshot records returned by DQL. It is a package of its own, so importing `sdk/api/livedebugger` does not link the protobuf types. Those are generated into `sdk/proto/livedebugger` under the proto package `dtctl.sdk.livedebugger`, so a program that links them with dtctl 0.49.0 or older, which registers the same messages under `com.rookout`, does not panic at startup.
 
+- `sdk/agentmode` — `ResponseContext` gains `Truncated`, `NextPageKey`, `Next` and `Format`, the envelope fields a host needs to tell a bounded result, follow a paged list and parse an `-o auto` result.
 
-### Build
+### Fixed
 
-* **release:** give the sdk its own version line ([f115f11](https://github.com/Dynatrace/dtctl/commit/f115f112864ecd8fc135aa6ffcb7640f089e6336))
+- `sdk/api/segment` — A 404 wraps the `*httpclient.APIError` in `ErrNotFound` instead of replacing it, so callers see the status again (`errors.As`). `errors.Is(err, ErrNotFound)` still holds.
 
+### Dependencies
 
-### Chores
-
-* **deps:** bump golang.org/x/net to v0.64.0 and Go to 1.26.12 ([f7d53f1](https://github.com/Dynatrace/dtctl/commit/f7d53f105a926d320931b4f3a645547848be1c35))
+- Go 1.26.12 and `golang.org/x/net` v0.64.0, fixing `govulncheck` findings. `google.golang.org/protobuf` v1.36.12 is a direct dependency.
 
 ## 0.3.0 to 0.49.0
 
