@@ -15,6 +15,7 @@ func TestSanitizeTerminal(t *testing.T) {
 		"c1\u009b31m":                    `c1\x9b31m`,
 		"del\x7f":                        `del\x7f`,
 		"ünïcödé ✓":                      "ünïcödé ✓",
+		"bidi\u202egpj.exe":              `bidi\u202egpj.exe`,
 	}
 	for in, want := range cases {
 		if got := SanitizeTerminal(in); got != want {
@@ -74,6 +75,20 @@ func TestTablePrinter_SanitizesMapKeysAndFlatRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(b.String(), "\x1b[2J") || strings.Contains(b.String(), "\x1b[1A") {
+		t.Errorf("control sequence reached the output: %q", b.String())
+	}
+}
+
+func TestWatchPrinter_SanitizesTableRow(t *testing.T) {
+	var b bytes.Buffer
+	type row struct {
+		Name string `table:"NAME"`
+	}
+	p := &WatchPrinter{writer: &b, basePrinter: &TablePrinter{writer: &b}}
+	if err := p.printTableRow(row{Name: "x\x1b[2Jy"}, "+", "", &TablePrinter{writer: &b}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(b.String(), "\x1b[2J") {
 		t.Errorf("control sequence reached the output: %q", b.String())
 	}
 }

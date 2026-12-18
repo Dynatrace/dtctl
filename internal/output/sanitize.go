@@ -36,6 +36,8 @@ func sanitize(s string, keepSGR bool) string {
 		switch {
 		case r == utf8.RuneError && size == 1:
 			fmt.Fprintf(&b, `\x%02x`, s[i])
+		case isBidiControl(r):
+			fmt.Fprintf(&b, `\u%04x`, r)
 		case isControl(r):
 			fmt.Fprintf(&b, `\x%02x`, r)
 		default:
@@ -50,9 +52,15 @@ func isControl(r rune) bool {
 	return (r < 0x20 && r != '\t' && r != '\n') || r == 0x7f || (r >= 0x80 && r <= 0x9f)
 }
 
+// isBidiControl reports the embedding, override and isolate characters, which
+// reorder the text around them and can make a name read as another.
+func isBidiControl(r rune) bool {
+	return (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)
+}
+
 func hasControl(s string) bool {
 	for _, r := range s {
-		if isControl(r) || r == utf8.RuneError {
+		if isControl(r) || isBidiControl(r) || r == utf8.RuneError {
 			return true
 		}
 	}
