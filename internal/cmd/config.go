@@ -455,6 +455,9 @@ func newConfigSetCredentialsCmd() *cobra.Command {
 			name := args[0]
 			token, _ := cmd.Flags().GetString("token")
 			global, _ := cmd.Flags().GetBool("global")
+			if err := refusePlaintextTokenInLocalConfig(cmdContext(cmd), global, token); err != nil {
+				return err
+			}
 
 			cfg, err := newConfigIfMissing(loadConfigForWrite(cmdContext(cmd), global))
 			if err != nil {
@@ -488,6 +491,25 @@ func newConfigSetCredentialsCmd() *cobra.Command {
 	stability.MarkStable(c)
 	markFlagRequiredNonEmpty(c, "token")
 	return c
+}
+
+// refusePlaintextTokenInLocalConfig keeps a literal token out of a project
+// .dtctl.yaml when no keyring will hold it. dtctl ignores inline tokens there anyway.
+func refusePlaintextTokenInLocalConfig(ctx context.Context, global bool, token string) error {
+	if global || config.IsEnvReference(token) || config.IsKeyringAvailable() {
+		return nil
+	}
+	if cfgFile(ctx) != "" || getenv(ctx, config.EnvConfig) != "" {
+		return nil
+	}
+	local := config.FindLocalConfig()
+	if local == "" {
+		return nil
+	}
+	return &invalidInputError{err: fmt.Errorf(
+		"refusing to write a plaintext token into the project config %s (no OS keyring is available): "+
+			"pass --global to store it in the global config, or a single-quoted '${VAR}' reference "+
+			"to resolve it from the environment at runtime", local)}
 }
 
 // configDeleteCredentialsCmd removes a stored credential
