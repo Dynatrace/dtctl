@@ -304,3 +304,36 @@ func TestInjectIDIntoYAML_OnlyTopLevelIDCounts(t *testing.T) {
 		})
 	}
 }
+
+// An empty or null top-level id is one the apply ignores: write-back fills it
+// in place (a second "id" key would make the file invalid), so the next apply
+// updates instead of creating another resource. Anything else is kept.
+func TestInjectID_FillsEmptyID(t *testing.T) {
+	for _, tc := range []struct {
+		name, in, want string
+	}{
+		{"yaml empty string", "title: T\nid: \"\"\n", "title: T\nid: wf-1\n"},
+		{"yaml single-quoted empty", "id: ''\ntitle: T\n", "id: wf-1\ntitle: T\n"},
+		{"yaml bare key", "id:\ntitle: T\n", "id: wf-1\ntitle: T\n"},
+		{"yaml tilde", "id: ~\ntitle: T\n", "id: wf-1\ntitle: T\n"},
+		{"yaml null keeps its comment", "id: null # set by apply\ntitle: T\n", "id: wf-1 # set by apply\ntitle: T\n"},
+		{"yaml after document marker", "--- \nid: \"\"\n", "--- \nid: wf-1\n"},
+		{"yaml non-empty id kept", "id: existing\ntitle: T\n", ""},
+		{"yaml nested empty id is no identity", "title: T\ninput:\n  id: \"\"\n", "id: wf-1\ntitle: T\ninput:\n  id: \"\"\n"},
+		{"yaml flow mapping left alone", "{id: \"\", title: T}\n", ""},
+		{"json empty string", "{\n  \"title\": \"T\",\n  \"id\": \"\"\n}\n", "{\n  \"title\": \"T\",\n  \"id\": \"wf-1\"\n}\n"},
+		{"json null", "{\"id\" : null, \"title\": \"T\"}", "{\"id\" : \"wf-1\", \"title\": \"T\"}"},
+		{"json nested empty id is no identity", "{\"input\": {\"id\": \"\"}}", "{\n\"id\": \"wf-1\",\"input\": {\"id\": \"\"}}"},
+		{"json non-empty id kept", "{\"id\": \"x\"}", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := injectIDIntoFileContent([]byte(tc.in), "wf-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

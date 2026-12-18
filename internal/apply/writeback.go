@@ -66,9 +66,21 @@ func isJSONContent(content []byte) bool {
 	return len(content) > 0 && content[0] == '{'
 }
 
-// injectIDIntoJSON inserts "id": "<id>" as the first key in a JSON object.
-// Returns nil if the file already has an "id" key.
+// injectIDIntoJSON inserts "id": "<id>" as the first key in a JSON object, or
+// fills a top-level "id" that is "" or null in place. Returns nil if the file
+// already has an id.
 func injectIDIntoJSON(content []byte, id string) ([]byte, error) {
+	if start, end, ok := jsonEmptyIDValue(content); ok {
+		quoted, err := json.Marshal(id)
+		if err != nil {
+			return nil, err
+		}
+		var buf bytes.Buffer
+		buf.Write(content[:start])
+		buf.Write(quoted)
+		buf.Write(content[end:])
+		return buf.Bytes(), nil
+	}
 	if jsonHasIDKey(content) {
 		return nil, nil
 	}
@@ -100,13 +112,23 @@ func injectIDIntoJSON(content []byte, id string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// injectIDIntoYAML inserts "id: <id>" as the first non-comment, non-blank line.
-// Returns nil if the file already has an "id:" key.
+// injectIDIntoYAML inserts "id: <id>" as the first non-comment, non-blank line,
+// or fills a top-level "id:" that is empty or null in place. Returns nil if the
+// file already has an id.
 func injectIDIntoYAML(content []byte, id string) ([]byte, error) {
+	lines := strings.Split(string(content), "\n")
+	if line, col, comment, ok := yamlEmptyIDLine(content); ok && line < len(lines) && col <= len(lines[line]) {
+		// Keep what precedes the key on its line: indentation, or "--- ".
+		idLine := lines[line][:col] + "id: " + id
+		if comment != "" {
+			idLine += " " + comment
+		}
+		lines[line] = idLine
+		return []byte(strings.Join(lines, "\n")), nil
+	}
 	if yamlHasIDKey(content) {
 		return nil, nil // already has id
 	}
-	lines := strings.Split(string(content), "\n")
 
 	// Find insertion point: first non-comment, non-blank line that is not a
 	// directive or the document start marker (an id above "---" would be a
@@ -157,6 +179,72 @@ func yamlHasIDKey(content []byte) bool {
 		}
 	}
 	return false
+}
+
+// yamlEmptyIDLine finds a top-level "id:" whose value is empty or null
+// ("id:", "id: \"\"", "id: ~", "id: null"): an id the apply ignores, so the
+// write-back has to fill it, not leave it and not add a second key. It
+// reports the key's 0-based line and column and the comment that follows on
+// it. A flow mapping or a value on lines of its own is left alone.
+func yamlEmptyIDLine(content []byte) (line, col int, comment string, ok bool) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(content, &doc); err != nil || doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return 0, 0, "", false
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode || root.Style&yaml.FlowStyle != 0 {
+		return 0, 0, "", false
+	}
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		k, v := root.Content[i], root.Content[i+1]
+		if k.Kind != yaml.ScalarNode || k.Value != "id" {
+			continue
+		}
+		if v.Kind != yaml.ScalarNode || v.Value != "" && v.ShortTag() != "!!null" ||
+			v.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 || v.Line != 0 && v.Line != k.Line {
+			return 0, 0, "", false
+		}
+		if v.ShortTag() != "!!null" && v.ShortTag() != "!!str" {
+			return 0, 0, "", false
+		}
+		comment = v.LineComment
+		if comment == "" {
+			comment = k.LineComment
+		}
+		return k.Line - 1, k.Column - 1, comment, true
+	}
+	return 0, 0, "", false
+}
+
+// jsonEmptyIDValue finds a top-level "id" whose value is "" or null and
+// reports the byte range of that value.
+func jsonEmptyIDValue(content []byte) (start, end int, ok bool) {
+	dec := json.NewDecoder(bytes.NewReader(content))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return 0, 0, false
+	}
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return 0, 0, false
+		}
+		afterKey := int(dec.InputOffset())
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return 0, 0, false
+		}
+		if key, _ := keyTok.(string); key != "id" {
+			continue
+		}
+		v := bytes.TrimSpace(value)
+		if !bytes.Equal(v, []byte(`""`)) && !bytes.Equal(v, []byte("null")) {
+			return 0, 0, false
+		}
+		end = int(dec.InputOffset())
+		start = afterKey + bytes.Index(content[afterKey:end], v)
+		return start, start + len(v), true
+	}
+	return 0, 0, false
 }
 
 // jsonHasIDKey checks whether the JSON object has a top-level "id" key.

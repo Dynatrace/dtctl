@@ -24,6 +24,10 @@ type DiffOptions struct {
 	ContextLines   int
 	Colorize       bool
 	Semantic       bool
+	// ExactNumbers keeps json.Number values exact through normalization
+	// instead of decoding them into float64, so two integers above 2^53 that
+	// round to the same float64 still compare different.
+	ExactNumbers bool
 }
 
 type DiffFormat string
@@ -92,8 +96,8 @@ func (d *Differ) WithVFS(env vfs.Env) *Differ {
 }
 
 func (d *Differ) Compare(left, right interface{}, leftLabel, rightLabel string) (*DiffResult, error) {
-	leftNorm := normalize(left, d.options.IgnoreMetadata, d.options.IgnoreOrder)
-	rightNorm := normalize(right, d.options.IgnoreMetadata, d.options.IgnoreOrder)
+	leftNorm := normalize(left, d.options.IgnoreMetadata, d.options.IgnoreOrder, d.options.ExactNumbers)
+	rightNorm := normalize(right, d.options.IgnoreMetadata, d.options.IgnoreOrder, d.options.ExactNumbers)
 
 	changes := computeDiff("", nil, leftNorm, rightNorm)
 
