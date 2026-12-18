@@ -56,14 +56,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Same action and `version: latest` as the release job, so a PR sees what the
-      # next release would: an invalid config, or a property GoReleaser has since
-      # deprecated. `check` exits non-zero on a deprecation too (exit 2), on
-      # purpose. Not filtered on .goreleaser.yaml changes, because a new GoReleaser
-      # release can deprecate a property without this repo touching the file.
+      # Same action and version as the release jobs, so a PR sees what the next
+      # release would: an invalid config, or a deprecated property. `check` exits
+      # non-zero on a deprecation too (exit 2), on purpose.
       - name: Run goreleaser check
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: latest
+          version: v2.20.6
           args: check
 
