@@ -132,7 +132,8 @@ Examples:
 			if logs == "" {
 				fmt.Fprintln(currentStderr(cmdContext(cmd)), "No logs available.")
 			} else {
-				fmt.Fprint(currentStdout(cmdContext(cmd)), logs)
+				out := currentStdout(cmdContext(cmd))
+				fmt.Fprint(out, logForTerminal(logs, writerIsTerminal(out)))
 			}
 			if taskErr != nil {
 				return taskErr
@@ -160,6 +161,8 @@ func followExecutionLogs(parentCtx context.Context, handler *workflow.ExecutionH
 	ctx, stop := signal.NotifyContext(parentCtx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	out := currentStdout(parentCtx)
+	tty := writerIsTerminal(out)
 	var printed string
 	// A task log that cannot be fetched mid-stream is warned about, once per
 	// distinct failure, and the stream goes on: the fetch is retried on the
@@ -205,7 +208,7 @@ func followExecutionLogs(parentCtx context.Context, handler *workflow.ExecutionH
 		}
 
 		// Print only new content
-		fmt.Fprint(currentStdout(parentCtx), nextFollowChunk(printed, logs))
+		fmt.Fprint(out, logForTerminal(nextFollowChunk(printed, logs), tty))
 		if !strings.HasPrefix(printed, logs) {
 			printed = logs
 		}
@@ -232,7 +235,7 @@ func followExecutionLogs(parentCtx context.Context, handler *workflow.ExecutionH
 			default:
 				logs, _ = handler.GetExecutionLog(executionID)
 			}
-			fmt.Fprint(currentStdout(parentCtx), nextFollowChunk(printed, logs))
+			fmt.Fprint(out, logForTerminal(nextFollowChunk(printed, logs), tty))
 
 			fmt.Fprintf(currentStderr(parentCtx), "\n--- Execution %s (state: %s) ---\n", executionID, exec.State)
 
@@ -249,6 +252,15 @@ func followExecutionLogs(parentCtx context.Context, handler *workflow.ExecutionH
 		case <-time.After(followPollInterval):
 		}
 	}
+}
+
+// logForTerminal escapes control sequences in a log written to a terminal. A
+// pipe or file gets the log byte for byte.
+func logForTerminal(logs string, tty bool) string {
+	if tty {
+		return output.SanitizeTerminal(logs)
+	}
+	return logs
 }
 
 // nextFollowChunk returns what --follow prints when the log text it already
