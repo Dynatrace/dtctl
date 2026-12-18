@@ -282,7 +282,7 @@ func TestDeployWorkflow(t *testing.T) {
 	c := deployWorkflowCmd
 	seen := authoringServer(t, map[string]http.HandlerFunc{
 		automationBase + "/workflows/11111111-1111-4111-8111-111111111111":              jsonReply(200, `{"id":"11111111-1111-4111-8111-111111111111","title":"T","isDeployed":false}`),
-		automationBase + "/workflows/11111111-1111-4111-8111-111111111111/draft":        jsonReply(200, `{"id":"11111111-1111-4111-8111-111111111111","title":"T2","tasks":{"a":{},"b":{}}}`),
+		automationBase + "/workflows/11111111-1111-4111-8111-111111111111/draft":        jsonReply(200, `{"id":"11111111-1111-4111-8111-111111111111","title":"T2","tasks":{"a":{"action":"dynatrace.automations:run-javascript","input":{"script":"x()","n":0.10}},"b":{}},"trigger":{"schedule":{"rule":"r1"}}}`),
 		automationBase + "/workflows/11111111-1111-4111-8111-111111111111/draft/deploy": jsonReply(200, `{"id":"11111111-1111-4111-8111-111111111111","title":"T","isDeployed":true}`),
 	}, c)
 
@@ -303,7 +303,15 @@ func TestDeployWorkflow(t *testing.T) {
 	if !readDraft {
 		t.Errorf("--dry-run must read the draft, saw %+v", *seen)
 	}
-	for _, want := range []string{`"T2"`, "Tasks: 2", "first deploy"} {
+	for _, want := range []string{`"T2"`, "Tasks: 2", "first deploy",
+		// The configuration that goes live, not only the task names.
+		`+ tasks.a.action: "dynatrace.automations:run-javascript"`,
+		`+ tasks.a.input.n: 0.1`,
+		`+ tasks.a.input.script: "x()"`,
+		`+ tasks.b: {}`,
+		`+ trigger.schedule.rule: "r1"`,
+		`+ title: "T2"`,
+	} {
 		if !strings.Contains(dryOut, want) {
 			t.Errorf("dry run output lacks %q:\n%s", want, dryOut)
 		}
@@ -531,6 +539,14 @@ func TestDeployWorkflow_DryRunShowsChanges(t *testing.T) {
 			live:  `{"id":"` + id + `","title":"T","isDeployed":true,"tasks":{"a":{"input":{"x":1.0,"y":2.50}}}}`,
 			draft: `{"id":"` + id + `","title":"T","isDeployed":true,"tasks":{"a":{"input":{"x":1,"y":25e-1}}}}`,
 			want:  []string{"Changes: none"},
+		},
+		{
+			// Neither 0.1 nor 2.675 is a float64; equal values are no change,
+			// and a change past float64 precision still is one.
+			name:  "same fraction spelled differently",
+			live:  `{"id":"` + id + `","title":"T","isDeployed":true,"tasks":{"a":{"input":{"x":0.1,"y":2.675,"z":0.3}}}}`,
+			draft: `{"id":"` + id + `","title":"T","isDeployed":true,"tasks":{"a":{"input":{"x":0.10,"y":2675e-3,"z":0.30000000000000001}}}}`,
+			want:  []string{"Changes: 1 modified", "~ tasks.a.input.z: 0.3 → 0.30000000000000001"},
 		},
 		{
 			// The live GET carries fields the draft never does, some empty

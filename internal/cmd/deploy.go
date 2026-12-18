@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math/big"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -18,6 +17,7 @@ import (
 	"github.com/Dynatrace/dtctl/internal/resources/workflow"
 	"github.com/Dynatrace/dtctl/internal/safety"
 	"github.com/Dynatrace/dtctl/internal/stability"
+	"github.com/Dynatrace/dtctl/internal/util/format"
 )
 
 // deployCmd represents the deploy command
@@ -163,6 +163,18 @@ func deployDryRun(cmd *cobra.Command, workflowID string, live *workflow.Workflow
 			trigger = "none (runs on demand)"
 		}
 		report.Field("Trigger", "%s", trigger)
+		// Everything the deploy puts live, one setting a line, so the
+		// preview shows the configuration and not only the task names.
+		content, err := deployComparable(draft)
+		if err != nil {
+			return err
+		}
+		var leaves []deployLeaf
+		collectDeployLeaves("", content, &leaves)
+		report.Field("Goes live", "%d settings", len(leaves))
+		for _, l := range leaves {
+			report.Linef("  + %s: %s", l.path, deployPreviewValue(l.value))
+		}
 	} else {
 		report.Field("Replaces", "the live workflow %q", live.Title)
 		// The live workflow goes through the same struct as the draft, decoded
@@ -235,7 +247,8 @@ func deployComparable(w *workflow.Workflow) (map[string]interface{}, error) {
 }
 
 // canonicalNumbers rewrites every json.Number in v in one spelling per value,
-// so 1, 1.0 and 1e0 compare equal and only a different value is a change.
+// so 1, 1.0 and 1e0, or 0.1 and 0.10, compare equal and only a different
+// value is a change.
 func canonicalNumbers(v interface{}) interface{} {
 	switch t := v.(type) {
 	case map[string]interface{}:
@@ -254,11 +267,42 @@ func canonicalNumbers(v interface{}) interface{} {
 		if r.IsInt() {
 			return json.Number(r.Num().String())
 		}
-		if f, exact := r.Float64(); exact {
-			return json.Number(strconv.FormatFloat(f, 'g', -1, 64))
-		}
+		// A JSON number is a decimal literal, so its value has an exact
+		// shortest decimal: 0.1, 0.10 and 1e-1 are all 0.1.
+		return json.Number(format.ExactDecimal(r))
 	}
 	return v
+}
+
+// deployLeaf is one setting a first deploy puts live.
+type deployLeaf struct {
+	path  string
+	value interface{}
+}
+
+// collectDeployLeaves flattens v into its settings, in key order: a non-empty
+// object is descended into (paths spelled as the diff spells them,
+// tasks.a.input.x), anything else, a list included, is one setting.
+func collectDeployLeaves(path string, v interface{}, out *[]deployLeaf) {
+	m, ok := v.(map[string]interface{})
+	if !ok || len(m) == 0 {
+		if path != "" {
+			*out = append(*out, deployLeaf{path: path, value: v})
+		}
+		return
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		p := k
+		if path != "" {
+			p = path + "." + k
+		}
+		collectDeployLeaves(p, m[k], out)
+	}
 }
 
 // deployPreviewValue renders one changed value on a line: strings quoted,
