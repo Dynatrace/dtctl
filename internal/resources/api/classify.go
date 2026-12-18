@@ -148,6 +148,10 @@ func Classify(method, requestPath string, apiName string, op *Operation) Classif
 	c.Resolved = c.Access != apispec.AccessUnknown
 
 	c.SafetyOp = stricter(methodFloor(method), accessFloor(method, c.Access))
+	if runsCode(c.Scopes) {
+		// Running code is at least a create, whatever the method.
+		c.SafetyOp = stricter(c.SafetyOp, safety.OperationCreate)
+	}
 
 	if escalated, why := escalateDestructive(method, requestPath, c.SafetyOp); why != "" {
 		c.SafetyOp = escalated
@@ -267,6 +271,39 @@ var destructivePatterns = []destructivePattern{
 		why: "revoking an SDK key cuts off every application using it, so it " +
 			"requires the same dangerously-unrestricted context as 'dtctl delete fm sdk-key'",
 	},
+	{
+		// Any method runs the app function, a GET included.
+		path: regexp.MustCompile(`^/platform/app-engine/app-functions/v[0-9]+/apps/[^/]+/api(/|$)`),
+		op:   safety.OperationCreate,
+		why: "calling an app function runs the app's code in the environment, so it " +
+			"is gated as a create, like 'dtctl exec function'",
+	},
+	{
+		methods: []string{"POST"},
+		path:    regexp.MustCompile(`^/platform/app-engine/app-functions/v[0-9]+/deferred-execution$`),
+		op:      safety.OperationCreate,
+		why: "a deferred execution runs an app function, so it is gated as a " +
+			"create, like 'dtctl exec function'",
+	},
+	{
+		// Ad-hoc code can do anything, as with `exec function --code`.
+		methods: []string{"POST"},
+		path:    regexp.MustCompile(`^/platform/app-engine/function-executor/v[0-9]+/executions$`),
+		op:      safety.OperationDelete,
+		why: "ad-hoc code can call any API the token reaches, so it is gated as a " +
+			"delete, like 'dtctl exec function --code'",
+	},
+}
+
+// runsCode reports whether a scope grants running or executing something.
+func runsCode(scopes []string) bool {
+	for _, s := range scopes {
+		switch apispec.ScopeVerb(s) {
+		case "run", "execute":
+			return true
+		}
+	}
+	return false
 }
 
 // escalateDestructive raises the gate for a curated set of irreversible
