@@ -100,6 +100,17 @@ func (c *Config) resolveProfile(envProfile string) (*Profile, error) {
 		if ctx, err := c.CurrentContextObj(); err == nil {
 			name = strings.TrimSpace(ctx.Profile)
 			source = fmt.Sprintf("context %q", c.CurrentContext)
+			// An auto-discovered local config borrows a credential the global
+			// config owns, and with it the profile the global config bound to
+			// that credential: the local file can neither drop that binding nor
+			// replace it with a wider one. Its own binding applies only where
+			// the global config binds none.
+			if c.IsLocal() {
+				if b, ok := c.globalBindings[ctx.TokenRef]; ok && b.profile != "" {
+					name = b.profile
+					source = fmt.Sprintf("the global context bound to token-ref %q", ctx.TokenRef)
+				}
+			}
 		}
 	}
 
@@ -118,8 +129,16 @@ func (c *Config) resolveProfile(envProfile string) (*Profile, error) {
 
 // lookupProfile resolves a profile name to its definition. User-defined profiles
 // take precedence over built-in presets of the same name.
+//
+// An auto-discovered local config resolves names against the global config's
+// profiles instead of its own, so it cannot redefine a profile (built-in or
+// user-defined) that the user bound to restrict an agent.
 func (c *Config) lookupProfile(name string) (Profile, bool) {
-	if p, ok := c.Profiles[name]; ok {
+	defs := c.Profiles
+	if c.IsLocal() {
+		defs = c.globalProfiles
+	}
+	if p, ok := defs[name]; ok {
 		p.Name = name
 		return p, true
 	}

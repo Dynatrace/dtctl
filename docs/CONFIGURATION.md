@@ -306,7 +306,15 @@ Commit the file to version control without secrets -- each developer or CI syste
 > config may still define
 > contexts, tokens, and other preferences. As an additional safeguard, an alias
 > can never shadow a built-in command (e.g. `get`, `apply`, `version`)
-> regardless of where it is defined. When dtctl runs a plugin, it does not hand
+> regardless of where it is defined.
+>
+> A local config also cannot loosen what the global config set for a
+> credential it borrows: the command profile the global config binds to the
+> token-ref applies, and profile names resolve against the global config's
+> `profiles:` and the built-in presets only. Account commands are held to the
+> safety level of the global contexts that name the same `account-uuid`, and
+> to `readonly` when none does. A local `development:` block and `spill.dir`
+> are ignored: the global opt-ins and the managed spill directory apply. When dtctl runs a plugin, it does not hand
 > a discovered `.dtctl.yaml` to the plugin as `DTCTL_CONFIG`, so a dtctl the
 > plugin runs treats the file as untrusted too.
 

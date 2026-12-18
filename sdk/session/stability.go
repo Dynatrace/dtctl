@@ -222,7 +222,14 @@ func (c *Config) EnabledDevelopmentFeatures() map[string]bool {
 // EnabledDevelopmentFeatures with the environment value injected explicitly.
 func (c *Config) enabledDevelopmentFeatures(envValue string) map[string]bool {
 	enabled := make(map[string]bool)
-	for key, on := range c.Development {
+	// An auto-discovered local config cannot opt into development-tier
+	// commands (the account plane among them): it inherits the global config's
+	// opt-ins instead. DTCTL_DEVELOPMENT below still applies.
+	declared := c.Development
+	if c.IsLocal() {
+		declared = c.globalDevelopment
+	}
+	for key, on := range declared {
 		if on {
 			enabled[normalizeFeatureKey(key)] = true
 		}

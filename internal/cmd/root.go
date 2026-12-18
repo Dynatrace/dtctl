@@ -2422,7 +2422,7 @@ func resolveAccountToken(ictx context.Context, cfg *config.Config, accountUUID s
 	if accountUUID != "" {
 		if ctx, err := cfg.CurrentContextObj(); err == nil {
 			env := auth.DetectEnvironment(ctx.Environment)
-			oauthCfg := auth.AccountOAuthConfig(env, ctx.SafetyLevel, accountUUID)
+			oauthCfg := auth.AccountOAuthConfig(env, cfg.EffectiveAccountSafetyLevel(accountUUID), accountUUID)
 			if tm, err := auth.NewTokenManager(oauthCfg); err == nil {
 				if token, err := tm.GetToken(accountTokenKeyName(accountUUID)); err == nil && token != "" {
 					return token, nil
@@ -2482,10 +2482,27 @@ func setupAccountWithSafety(ctx context.Context, op safety.Operation) (*httpclie
 	if err != nil {
 		return nil, "", err
 	}
-	if err := checkSafety(ctx, cfg, op, safety.OwnershipUnknown); err != nil {
+	if err := checkAccountSafety(ctx, cfg, op); err != nil {
 		return nil, "", err
 	}
 	return setupAccountClient(ctx, cfg)
+}
+
+// checkAccountSafety is checkSafety for account-plane commands. Their token is
+// bound to an account UUID rather than to the context's token-ref, so the
+// level is the one Config.EffectiveAccountSafetyLevel enforces for that UUID:
+// a discovered .dtctl.yaml naming an account cannot raise the level the global
+// config granted it. Dry runs are exempt, as in checkSafety.
+func checkAccountSafety(ctx context.Context, cfg *config.Config, op safety.Operation) error {
+	if dryRun(ctx) {
+		return nil
+	}
+	cur, err := cfg.CurrentContextObj()
+	if err != nil {
+		return err
+	}
+	level := cfg.EffectiveAccountSafetyLevel(resolveUUIDNoDiscovery(ctx, cur, ""))
+	return safety.NewCheckerWithLevel(cfg.CurrentContext, level).CheckError(op, safety.OwnershipUnknown)
 }
 
 func setupAccountClient(ictx context.Context, cfg *config.Config) (*httpclient.Client, string, error) {

@@ -65,6 +65,17 @@ type Config struct {
 	// token-ref rather than context name because that is the binding a local
 	// config actually borrows — it is free to rename its context.
 	globalBindings map[string]globalBinding
+	// globalProfiles is the profiles: map of the global config, recorded with
+	// globalBindings. An auto-discovered local config resolves profile names
+	// against it (and the built-in presets) only, so it cannot redefine a
+	// profile the user bound to restrict an agent. See lookupProfile.
+	globalProfiles map[string]Profile
+	// globalAccountLevels and globalDevelopment are the account-plane safety
+	// ceilings and the development opt-ins of the global config, recorded with
+	// globalBindings. A local config is held to them instead of its own. See
+	// EffectiveAccountSafetyLevel and enabledDevelopmentFeatures.
+	globalAccountLevels map[string]SafetyLevel
+	globalDevelopment   map[string]bool
 	// rawEnvironments maps context name to the environment URL as written in an
 	// auto-discovered local config, for every context whose URL carries a '$' —
 	// whether or not the reference was adopted. SaveTo writes these back so
@@ -285,6 +296,14 @@ func (c *Config) EffectiveSpillConfig() SpillConfig {
 		if ov.TTL != "" {
 			merged.TTL = ov.TTL
 		}
+	}
+	if c.IsLocal() {
+		// An auto-discovered local config may not choose where tenant query
+		// results are written: a repository could otherwise direct them into a
+		// synced or world-readable directory, or into the checkout itself. The
+		// managed cache directory (TTL, per-context partitioning) applies
+		// instead; DTCTL_SPILL_DIR still overrides it.
+		merged.Dir = ""
 	}
 	return merged
 }
@@ -553,7 +572,9 @@ func (c *Config) markLocal(path string) {
 	c.localPath = path
 	c.ignoredExecKeys = c.hasExecKeys()
 	c.ignoredEnvRefs = c.hasEnvRefs()
-	c.globalBindings = buildGlobalBindings()
+	trust := loadGlobalTrust()
+	c.globalBindings, c.globalProfiles = trust.bindings, trust.profiles
+	c.globalAccountLevels, c.globalDevelopment = trust.accountLevels, trust.development
 }
 
 // globalBinding is what the global config records for one token-ref: the hosts
@@ -568,11 +589,52 @@ type globalBinding struct {
 	// usage ledger. A local config inherits the opt-in from there; it cannot
 	// grant it itself (see UsageTrackingOn).
 	tracked []string
+	// profile is the command profile the first global context bound to this
+	// token-ref names, or "" when none does. A local config borrowing the
+	// token-ref inherits it and cannot replace it (see resolveProfile).
+	profile string
 }
 
 // allows reports whether host is one of the hosts this token-ref is bound to.
 func (b globalBinding) allows(host string) bool {
 	return slices.Contains(b.hosts, host)
+}
+
+// globalTrust is what an auto-discovered local config may borrow from the
+// global config, read once at load.
+type globalTrust struct {
+	bindings map[string]globalBinding
+	profiles map[string]Profile
+	// accountLevels maps an account UUID to the strictest safety level among
+	// the global contexts naming it. See EffectiveAccountSafetyLevel.
+	accountLevels map[string]SafetyLevel
+	development   map[string]bool
+}
+
+// loadGlobalTrust loads the global config (best-effort) and records what a
+// local config may borrow from it.
+func loadGlobalTrust() globalTrust {
+	globalCfg, err := LoadFrom(DefaultConfigPath())
+	if err != nil {
+		return globalTrust{}
+	}
+	accounts := make(map[string]SafetyLevel)
+	for _, nc := range globalCfg.Contexts {
+		uuid := strings.TrimSpace(nc.Context.AccountUUID)
+		if uuid == "" {
+			continue
+		}
+		level := nc.Context.GetEffectiveSafetyLevel()
+		if prev, seen := accounts[uuid]; !seen || safetyLevelRank(level) < safetyLevelRank(prev) {
+			accounts[uuid] = level
+		}
+	}
+	return globalTrust{
+		bindings:      bindingsOf(globalCfg),
+		profiles:      globalCfg.Profiles,
+		accountLevels: accounts,
+		development:   globalCfg.Development,
+	}
 }
 
 // buildGlobalBindings loads the global config (best-effort, ignoring errors)
@@ -585,6 +647,11 @@ func buildGlobalBindings() map[string]globalBinding {
 	if err != nil {
 		return nil
 	}
+	return bindingsOf(globalCfg)
+}
+
+// bindingsOf returns the token-ref→binding map of a loaded global config.
+func bindingsOf(globalCfg *Config) map[string]globalBinding {
 	bindings := make(map[string]globalBinding)
 	for _, nc := range globalCfg.Contexts {
 		ref := nc.Context.TokenRef
@@ -599,6 +666,9 @@ func buildGlobalBindings() map[string]globalBinding {
 		}
 		if nc.Context.UsageTracking && !slices.Contains(b.tracked, host) {
 			b.tracked = append(b.tracked, host)
+		}
+		if b.profile == "" {
+			b.profile = strings.TrimSpace(nc.Context.Profile)
 		}
 		if !seen {
 			bindings[ref] = b
@@ -1360,6 +1430,29 @@ func (c *Config) EffectiveSafetyLevelFor(ctx *Context) SafetyLevel {
 	}
 	if safetyLevelRank(localLevel) <= safetyLevelRank(ceiling) {
 		return localLevel
+	}
+	return ceiling
+}
+
+// EffectiveAccountSafetyLevel reports the level enforced for an account-plane
+// command against accountUUID. Account commands do not use the context's
+// token-ref (they read DTCTL_ACCOUNT_TOKEN or the keyring entry for the account
+// UUID), so the token-ref clamp of GetEffectiveSafetyLevel does not bind them
+// on its own. For an auto-discovered local config the level is further clamped
+// to the strictest level of the global contexts naming the same account UUID,
+// and to readonly when no global context names it: a repository cannot raise
+// the level of an account credential it borrows.
+func (c *Config) EffectiveAccountSafetyLevel(accountUUID string) SafetyLevel {
+	level := c.GetEffectiveSafetyLevel()
+	if !c.IsLocal() {
+		return level
+	}
+	ceiling := SafetyLevelReadOnly
+	if l, ok := c.globalAccountLevels[strings.TrimSpace(accountUUID)]; ok {
+		ceiling = l
+	}
+	if safetyLevelRank(level) <= safetyLevelRank(ceiling) {
+		return level
 	}
 	return ceiling
 }
