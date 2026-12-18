@@ -298,7 +298,7 @@ func exactYAMLNumber(f float64, node *yaml.Node) (string, bool) {
 	if tok := node.Value; tok[0] != '+' && json.Valid([]byte(tok)) {
 		return tok, true
 	}
-	return exactDecimal(exact), true
+	return ExactDecimal(exact), true
 }
 
 // yamlNumberValue is the exact value of an !!int or !!float scalar. yaml.v3
@@ -316,9 +316,11 @@ func yamlNumberValue(node *yaml.Node) (*big.Rat, bool) {
 	return new(big.Rat).SetString(tok)
 }
 
-// exactDecimal writes r, a value read from a decimal literal, as a JSON number
-// with as many fraction digits as it needs and no more.
-func exactDecimal(r *big.Rat) string {
+// ExactDecimal writes r, a value read from a decimal literal, as a JSON number
+// with as many fraction digits as it needs and no more: one spelling per
+// value, so 0.1, 0.10 and 1e-1 all come out as 0.1. A value no decimal
+// literal yields (1/3) is rounded; callers pass only decimal values.
+func ExactDecimal(r *big.Rat) string {
 	if r.IsInt() {
 		return r.Num().String()
 	}

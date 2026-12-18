@@ -308,6 +308,47 @@ func TestApplyWorkflowDraft_WriteIDIgnoresNestedID(t *testing.T) {
 	}
 }
 
+// The recovery update fills an empty id in a flow-style YAML file, which
+// starts with a brace but is no JSON, and keeps an anchor on the id; a form it
+// cannot rewrite is reported as a warning, never passed over in silence.
+func TestApplyWorkflowDraft_WriteIDFlowYAMLAndWarnings(t *testing.T) {
+	for _, tc := range []struct {
+		name, content, want, wantWarning string
+	}{
+		{"flow mapping with an empty id", "{id: \"\", title: T, tasks: {}}\n", "{id: wf-1, title: T, tasks: {}}\n", ""},
+		{"anchored empty id", "id: &wid ''\ntitle: T\ntasks: {}\nnote: *wid\n", "id: &wid wf-1\ntitle: T\ntasks: {}\nnote: *wid\n", ""},
+		{"empty block scalar id", "id: |\ntitle: T\ntasks: {}\n", "id: |\ntitle: T\ntasks: {}\n", "could not write ID back to file"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var seen []string
+			var body map[string]any
+			srv, c := newApplyTestServer(t, draftServer(t, true, http.StatusOK, &seen, &body))
+			defer srv.Close()
+
+			file := filepath.Join(t.TempDir(), "wf.yaml")
+			if err := os.WriteFile(file, []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var stderr strings.Builder
+			results, err := NewApplier(c).WithSourceFile(file).WithStderr(&stderr).
+				Apply([]byte(`{"title":"T","tasks":{}}`), ApplyOptions{Draft: true, WriteID: true, OverrideID: "wf-1"})
+			if err != nil {
+				t.Fatalf("Apply: %v", err)
+			}
+			if written, _ := os.ReadFile(file); string(written) != tc.want {
+				t.Errorf("file = %q, want %q", written, tc.want)
+			}
+			warnings := strings.Join(results[0].(*WorkflowApplyResult).Warnings, "\n")
+			if tc.wantWarning == "" && warnings != "" {
+				t.Errorf("warnings = %q, want none", warnings)
+			}
+			if tc.wantWarning != "" && !strings.Contains(warnings, tc.wantWarning) {
+				t.Errorf("warnings = %q, want %q", warnings, tc.wantWarning)
+			}
+		})
+	}
+}
+
 // A YAML workflow goes through the YAML-to-JSON conversion before the id is
 // injected: numbers a float64 cannot hold must reach the PUT body as written.
 func TestApplyWorkflowDraft_YAMLKeepsNumbersExact(t *testing.T) {
