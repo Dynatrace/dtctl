@@ -145,7 +145,8 @@ func TestShowDiff_NonJSONContent(t *testing.T) {
 
 // An export whose id was removed, applied with --id, still uploads its
 // content. A raw file with the same fields reads the same way: the two cannot
-// be told apart, and the export wins.
+// be told apart, and the export wins. The export is at the live version, which
+// it must be to update the document.
 func TestApply_ExportWithoutIDUsesIDFlag(t *testing.T) {
 	var got []byte
 	var gotType string
@@ -172,7 +173,7 @@ func TestApply_ExportWithoutIDUsesIDFlag(t *testing.T) {
 	})
 	defer srv.Close()
 
-	export := `{"type":"acme:note","owner":"o","isPrivate":false,"version":1,"content":"# T\n","contentType":"text/markdown"}`
+	export := `{"type":"acme:note","owner":"o","isPrivate":false,"version":3,"content":"# T\n","contentType":"text/markdown"}`
 	for _, opts := range []ApplyOptions{{OverrideID: "note-1"}, {Type: "acme:note", OverrideID: "note-1"}} {
 		got, gotType = nil, ""
 		if _, err := NewApplier(c).Apply([]byte(export), opts); err != nil {
@@ -181,6 +182,50 @@ func TestApply_ExportWithoutIDUsesIDFlag(t *testing.T) {
 		if string(got) != "# T\n" || gotType != "text/markdown" {
 			t.Errorf("Apply(%+v) uploaded %q (%s), want the Markdown (text/markdown)", opts, got, gotType)
 		}
+	}
+}
+
+// TestExtractDocumentPayload_Envelope pins which files are envelopes, whose
+// root "version" is the document's (locked on, and written back by
+// --write-version): exactly those whose stored content leaves the root keys
+// out. So the version is never part of the content an update stores.
+func TestExtractDocumentPayload_Envelope(t *testing.T) {
+	tests := []struct {
+		name, docType, data, wantContent string
+		wantEnvelope                     bool
+	}{
+		{"export with object content", "dashboard",
+			`{"id":"d","type":"dashboard","owner":"o","isPrivate":false,"version":3,"content":{"version":21,"tiles":{}}}`,
+			`{"version":21,"tiles":{}}`, true},
+		{"export with string content", "markdown",
+			`{"id":"m","type":"markdown","owner":"o","isPrivate":false,"version":3,"content":"# T\n","contentType":"text/markdown"}`,
+			"# T\n", true},
+		// Stored as the object under "content" however it was written, so the
+		// root "version" is not the content's.
+		{"hand-written file with object content", "acme:config",
+			`{"content":{"setting":1},"version":7}`,
+			`{"setting":1}`, true},
+		{"custom body with string content", "acme:config",
+			`{"content":"hello","version":7}`,
+			`{"content":"hello","version":7}`, false},
+		{"content-only dashboard", "dashboard",
+			`{"version":21,"tiles":{}}`,
+			`{"version":21,"tiles":{}}`, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var doc map[string]interface{}
+			if err := json.Unmarshal([]byte(tt.data), &doc); err != nil {
+				t.Fatal(err)
+			}
+			p, err := ExtractDocumentPayload([]byte(tt.data), doc, tt.docType)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.Envelope != tt.wantEnvelope || string(p.Content) != tt.wantContent {
+				t.Errorf("Envelope = %v, content %q; want %v, %q", p.Envelope, p.Content, tt.wantEnvelope, tt.wantContent)
+			}
+		})
 	}
 }
 

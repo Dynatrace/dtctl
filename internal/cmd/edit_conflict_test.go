@@ -1,0 +1,319 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/Dynatrace/dtctl/internal/config"
+)
+
+// editServer describes the document doc-1 an edit test serves.
+type editServer struct {
+	docType string
+	// read is the version until the marker file exists, the editor's sign
+	// that someone changed the document while it was open; after is the
+	// version from then on.
+	read, after int
+	marker      string
+	// race refuses every update as a change that landed after the check.
+	race bool
+	// noVersion serves the content without its version.
+	noVersion bool
+}
+
+// editDocServer serves an editServer. An update is accepted only at the
+// version the document is at then, and the optimistic-locking-version of
+// every update is recorded.
+type editDocServer struct {
+	*httptest.Server
+	mu      sync.Mutex
+	patches []string
+}
+
+func newEditDocServer(t *testing.T, cfg editServer) *editDocServer {
+	t.Helper()
+	s := &editDocServer{}
+	live := func() int {
+		if _, err := os.Stat(cfg.marker); err == nil {
+			return cfg.after
+		}
+		return cfg.read
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/platform/document/v1/documents/doc-1/metadata", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"id": "doc-1", "name": "Doc", "type": cfg.docType, "version": live(), "owner": "owner-a",
+			"modificationInfo": map[string]interface{}{"lastModifiedBy": "user-b", "lastModifiedTime": "2026-10-20T10:02:00Z"},
+		})
+	})
+	mux.HandleFunc("/platform/document/v1/documents/doc-1", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			metadata := map[string]interface{}{"id": "doc-1", "name": "Doc", "type": cfg.docType, "version": live()}
+			if cfg.noVersion {
+				delete(metadata, "version")
+			}
+			meta, _ := json.Marshal(metadata)
+			const boundary = "resp-boundary"
+			w.Header().Set("Content-Type", "multipart/form-data; boundary="+boundary)
+			fmt.Fprintf(w, "--%s\r\nContent-Disposition: form-data; name=\"metadata\"\r\nContent-Type: application/json\r\n\r\n%s"+
+				"\r\n--%s\r\nContent-Disposition: form-data; name=\"content\"\r\nContent-Type: application/json\r\n\r\n"+
+				`{"version":21,"title":"Old"}`+
+				"\r\n--%s--\r\n", boundary, meta, boundary, boundary)
+			return
+		}
+		lock := r.URL.Query().Get("optimistic-locking-version")
+		s.mu.Lock()
+		s.patches = append(s.patches, lock)
+		s.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if cfg.race || lock != fmt.Sprint(live()) {
+			w.WriteHeader(http.StatusConflict)
+			fmt.Fprint(w, `{"error":{"code":409,"message":"Document version mismatch"}}`)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]interface{}{"id": "doc-1", "name": "Doc", "type": cfg.docType, "version": live() + 1})
+	})
+	mux.HandleFunc("/platform/metadata/v1/user", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	s.Server = httptest.NewServer(mux)
+	t.Cleanup(s.Close)
+	return s
+}
+
+func (s *editDocServer) updates() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.patches...)
+}
+
+// fakeEditorEnv makes the test binary run as the editor (see TestMain). Its
+// value is the marker file to create, or "-" for none.
+const fakeEditorEnv = "CMD_TEST_FAKE_EDITOR"
+
+// runFakeEditor is the editor fakeEditor launches: it changes the title in
+// path, and creates the marker file named by fakeEditorEnv, if any. It is Go,
+// not a shell script, so that it runs on every platform the tests run on.
+func runFakeEditor(path string) int {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), "Old", "New")), 0o600); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if marker := os.Getenv(fakeEditorEnv); marker != "-" {
+		if err := os.WriteFile(marker, nil, 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+	}
+	return 0
+}
+
+// fakeEditor sets $EDITOR to the test binary, which then changes the title,
+// and, if changeLive, also creates marker: someone changed the document while
+// it was open.
+func fakeEditor(t *testing.T, marker string, changeLive bool) {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.ContainsAny(exe, " \t") {
+		t.Skipf("the test binary's path %q has a space, and $EDITOR is split on spaces", exe)
+	}
+	t.Setenv("EDITOR", exe)
+	if !changeLive {
+		marker = "-"
+	}
+	t.Setenv(fakeEditorEnv, marker)
+}
+
+// useTempDir points the temp directory at dir, on every platform.
+func useTempDir(t *testing.T, dir string) {
+	t.Helper()
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, dir)
+	}
+}
+
+// editTempFiles lists the temp files an edit of resource left in dir.
+func editTempFiles(t *testing.T, dir, resource string) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, "dtctl-"+resource+"-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+// TestEdit_VersionLock covers edit's save end to end: over the version the
+// editor opened when nothing changed meanwhile, refused as a conflict that
+// keeps the edit when something did, and over the live version with
+// --overwrite.
+func TestEdit_VersionLock(t *testing.T) {
+	for _, resource := range []struct{ name, docType string }{
+		{"dashboard", "dashboard"}, {"notebook", "notebook"}, {"document", "acme:config"},
+	} {
+		t.Run(resource.name, func(t *testing.T) {
+			tests := []struct {
+				name       string
+				changeLive bool
+				overwrite  bool
+				race       bool
+				wantLocks  []string
+				wantErr    bool
+			}{
+				{name: "unchanged while open", wantLocks: []string{"3"}},
+				{name: "changed while open", changeLive: true, wantLocks: nil, wantErr: true},
+				{name: "changed while open, --overwrite", changeLive: true, overwrite: true, wantLocks: []string{"4"}},
+				{name: "changed after the check", race: true, wantLocks: []string{"3"}, wantErr: true},
+			}
+			for _, tt := range tests {
+				t.Run(tt.name, func(t *testing.T) {
+					tmp := t.TempDir()
+					useTempDir(t, tmp)
+					marker := filepath.Join(t.TempDir(), "changed")
+					srv := newEditDocServer(t, editServer{docType: resource.docType, read: 3, after: 4, marker: marker, race: tt.race})
+					setupDocumentCmdTest(t, srv.URL, config.SafetyLevelReadWriteAll)
+					gFlags.plainMode = true
+					fakeEditor(t, marker, tt.changeLive)
+
+					args := []string{"edit", resource.name, "doc-1"}
+					if tt.overwrite {
+						args = append(args, "--overwrite")
+					}
+					rootCmd.SetArgs(args)
+					err := rootCmd.Execute()
+
+					if got := srv.updates(); strings.Join(got, ",") != strings.Join(tt.wantLocks, ",") {
+						t.Errorf("optimistic-locking-version sent = %v, want %v", got, tt.wantLocks)
+					}
+					kept := editTempFiles(t, tmp, resource.name)
+					if !tt.wantErr {
+						if err != nil {
+							t.Fatalf("edit: %v", err)
+						}
+						if len(kept) != 0 {
+							t.Errorf("temp files left = %v, want none", kept)
+						}
+						return
+					}
+
+					if err == nil {
+						t.Fatal("expected the edit to be refused")
+					}
+					detail := errorToDetail(context.Background(), err)
+					if detail.Code != "conflict" || detail.StatusCode != http.StatusConflict {
+						t.Errorf("error code = %q, status = %d; want conflict, 409", detail.Code, detail.StatusCode)
+					}
+					if code := exitCodeForError(err); code != 1 {
+						t.Errorf("exit code = %d, want 1", code)
+					}
+					if len(kept) != 1 {
+						t.Fatalf("temp files left = %v, want the edit kept", kept)
+					}
+					if !strings.Contains(err.Error(), filepath.Base(kept[0])) {
+						t.Errorf("error = %q, want the kept file's path", err)
+					}
+					data, readErr := os.ReadFile(kept[0])
+					if readErr != nil || !strings.Contains(string(data), "New") {
+						t.Errorf("kept file = %q (%v), want the edit", data, readErr)
+					}
+					if tt.race {
+						return
+					}
+
+					var conflict *EditConflictError
+					if !errors.As(err, &conflict) {
+						t.Fatalf("error %T is not an EditConflictError", err)
+					}
+					want := fmt.Sprintf("%s \"doc-1\" changed while it was open in the editor (you opened version 3, it is at version 4 now, last modified by user-b at 2026-10-20T10:02:00Z)", resource.name)
+					if !strings.Contains(detail.Message, want) {
+						t.Errorf("message = %q, want it to contain %q", detail.Message, want)
+					}
+					// The way back is a fresh edit: the kept file is content,
+					// which apply or update could misread as an envelope.
+					if len(detail.Suggestions) != 2 || !strings.Contains(detail.Suggestions[0], "'dtctl edit "+resource.name+" doc-1' again") {
+						t.Errorf("suggestions = %v, want the edit conflict's own advice", detail.Suggestions)
+					}
+					for _, s := range append(detail.Suggestions, detail.Message) {
+						if strings.Contains(s, "update document") || strings.Contains(s, "apply") {
+							t.Errorf("advice %q sends the kept content through update or apply", s)
+						}
+					}
+				})
+			}
+		})
+	}
+}
+
+// TestEdit_NoReadVersion: content served without its version cannot lock the
+// edit, so the edit is refused before the editor opens, and --overwrite edits
+// it over the live version anyway.
+func TestEdit_NoReadVersion(t *testing.T) {
+	for _, overwrite := range []bool{false, true} {
+		t.Run(fmt.Sprintf("overwrite=%v", overwrite), func(t *testing.T) {
+			tmp := t.TempDir()
+			useTempDir(t, tmp)
+			marker := filepath.Join(t.TempDir(), "changed")
+			srv := newEditDocServer(t, editServer{docType: "dashboard", read: 3, after: 4, marker: marker, noVersion: true})
+			setupDocumentCmdTest(t, srv.URL, config.SafetyLevelReadWriteAll)
+			gFlags.plainMode = true
+			fakeEditor(t, marker, false)
+
+			args := []string{"edit", "dashboard", "doc-1"}
+			if overwrite {
+				args = append(args, "--overwrite")
+			}
+			rootCmd.SetArgs(args)
+			err := rootCmd.Execute()
+
+			if overwrite {
+				if err != nil {
+					t.Fatalf("edit --overwrite: %v", err)
+				}
+				if got := srv.updates(); len(got) != 1 || got[0] != "3" {
+					t.Errorf("optimistic-locking-version sent = %v, want [3] (the live version)", got)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "came without its version") {
+				t.Fatalf("edit: error = %v, want the refusal", err)
+			}
+			if got := srv.updates(); len(got) != 0 {
+				t.Errorf("updates sent = %v, want none", got)
+			}
+			if kept := editTempFiles(t, tmp, "dashboard"); len(kept) != 0 {
+				t.Errorf("temp files = %v, want none: the editor should not have opened", kept)
+			}
+		})
+	}
+}
+
+// TestEditOverwriteFlag: every edit command offers --overwrite, off by default.
+func TestEditOverwriteFlag(t *testing.T) {
+	for _, resource := range []string{"dashboard", "notebook", "document"} {
+		c, _, err := rootCmd.Find([]string{"edit", resource})
+		if err != nil {
+			t.Fatalf("find edit %s: %v", resource, err)
+		}
+		f := c.Flags().Lookup("overwrite")
+		if f == nil || f.Value.Type() != "bool" || f.DefValue != "false" {
+			t.Errorf("edit %s --overwrite = %+v, want a bool flag, off by default", resource, f)
+		}
+	}
+}

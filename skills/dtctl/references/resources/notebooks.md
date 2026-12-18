@@ -41,6 +41,8 @@ dtctl apply -f notebook.yaml --create-snapshot --plain
 dtctl delete notebook <id> --plain
 ```
 
+An export carries its document version (root `version`; `content.version` is the schema version). If the notebook changed since, the apply fails with `conflict`: export it again and redo the edits on the new export. Pass `--overwrite` only when replacing the other change is intended. To edit and apply the same file again, pass `--write-version`: after each successful apply dtctl sets the file's root `version` to the new one (`result.version`). Don't use it on files kept in git.
+
 ## Creating Notebooks
 
 Write a YAML file and apply with `dtctl apply -f notebook.yaml --plain`.

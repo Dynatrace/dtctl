@@ -122,6 +122,29 @@ Version history (--create-snapshot):
   rather than updated. The API keeps at most 50 snapshots per document and rejects
   more than 5 snapshots per document per minute, so avoid it in tight apply loops.
 
+Version check (documents, --overwrite):
+  A document exported with 'dtctl get <dashboard|notebook|document> -o yaml'
+  carries the version it was exported at. Applying it updates the document only
+  if that is still the live version; if someone changed the document since, the
+  apply is refused (a conflict) rather than undoing their change. Export the
+  document again and redo your edits, or pass --overwrite to replace the live
+  version anyway:
+
+    dtctl apply -f dashboard.yaml --overwrite
+
+  To edit and apply the same file again, pass --write-version: after each
+  successful write it sets the file's root "version" to the new one (only that
+  value changes). Use it on a working copy, not on a file kept in git.
+
+    dtctl apply -f dashboard.yaml --write-version
+
+  Only an export's root "version" counts, also when --id aims the file at
+  another document. A file without one, and a file that holds only the
+  content, are applied over the live version, as before. A
+  version belongs to one document in one environment: leave it out of files
+  kept in git, used as templates with --id, or applied to several environments,
+  since every apply writes a new version.
+
 Array input (bulk apply):
   Files containing an array of resources (e.g., from 'dtctl get settings --schema ...
   -o yaml') are applied element-by-element. Partial failures do not abort the batch;
@@ -202,8 +225,13 @@ resources in sync with their file definitions.
 	c.Flags().StringArray("label", []string{}, "document classification label (repeatable); replaces the document's labels, overriding any in the payload (labels cannot be cleared, only replaced)")
 	c.Flags().Bool("create-snapshot", false, "snapshot the document's current state before updating it, so the previous version stays available via 'dtctl history'/'dtctl restore' (documents only)")
 	c.Flags().String("snapshot-description", "", "description for the snapshot created by --create-snapshot (max 128 characters)")
+	c.Flags().Bool("write-version", false, "after a document is written, set the root \"version\" in the file to its new version, so the file can be applied again (documents only)")
+	markWritesTo(c, "write-version", "file")
+	c.Flags().Bool("overwrite", false, "update a document even if the file was exported at another version than the live one, replacing the changes made since (documents only)")
 	addApplyAdminAccessFlag(c)
 	stability.MarkStable(c)
+	stability.MarkFlagStable(c, "overwrite")
+	stability.MarkFlagStable(c, "write-version")
 	markScopesInputDependent(c)
 	markFlagRequiredNonEmpty(c, "file")
 	return c
@@ -233,6 +261,8 @@ func runApply(cmd *cobra.Command, resource apply.ResourceType) error {
 	labels, _ := cmd.Flags().GetStringArray("label")
 	createSnapshot, _ := cmd.Flags().GetBool("create-snapshot")
 	snapshotDescription, _ := cmd.Flags().GetString("snapshot-description")
+	overwrite, _ := cmd.Flags().GetBool("overwrite")
+	writeVersion, _ := cmd.Flags().GetBool("write-version")
 
 	if err := validateSnapshotFlags(cmd); err != nil {
 		return err
@@ -242,6 +272,9 @@ func runApply(cmd *cobra.Command, resource apply.ResourceType) error {
 	// write back to (and a file literally named "-" is not the input).
 	if file == "-" && writeID {
 		return &suggest.FlagError{Flag: "write-id", Message: "--write-id cannot be used with -f - (stdin): there is no file to write the ID back to; save the input to a file first"}
+	}
+	if file == "-" && writeVersion {
+		return &suggest.FlagError{Flag: "write-version", Message: "--write-version cannot be used with -f - (stdin): there is no file to write the version back to; save the input to a file first"}
 	}
 
 	// Read the file
@@ -321,6 +354,8 @@ func runApply(cmd *cobra.Command, resource apply.ResourceType) error {
 		Labels:              labels,
 		CreateSnapshot:      createSnapshot,
 		SnapshotDescription: snapshotDescription,
+		Overwrite:           overwrite,
+		WriteVersion:        writeVersion,
 		AdminAccess:         adminAccessRequested(cmd),
 		Resource:            resource,
 	}

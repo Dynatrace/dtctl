@@ -48,6 +48,8 @@ dtctl apply -f template.yaml --id $DASHBOARD_ID
 
 `--write-id` is a no-op when the file already contains an `id` field.
 
+A dashboard, notebook or document exported with `dtctl get dashboard <id> -o yaml` (or `get notebook`, `get document`) also carries its document `version`, and an apply of that file is refused if the document changed since. Every apply writes a new version, so a file kept in git, used as a template with `--id`, or applied to several environments should not carry one: remove the root `version` (not `content.version`) before committing it, or the second apply conflicts with the first.
+
 ## Pipeline Integration
 
 ```bash

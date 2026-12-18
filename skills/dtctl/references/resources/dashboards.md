@@ -46,6 +46,8 @@ dtctl apply -f dashboard.yaml --create-snapshot --plain
 dtctl delete dashboard <id> --plain
 ```
 
+An export carries its document version (root `version`; `content.version` is the schema version). If the dashboard changed since, the apply fails with `conflict`: export it again and redo the edits on the new export. Pass `--overwrite` only when replacing the other change is intended. To edit and apply the same file again, pass `--write-version`: after each successful apply dtctl sets the file's root `version` to the new one (`result.version`). Don't use it on files kept in git.
+
 ## Creating Dashboards
 
 Write a YAML file and apply with `dtctl apply -f dashboard.yaml --plain`.
