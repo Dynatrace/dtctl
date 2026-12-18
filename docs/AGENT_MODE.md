@@ -681,6 +681,12 @@ A few consequences worth knowing when you parse the output:
   a `summarize ..., by:{...}` that has no `sort`, the suggestions say so: the
   groups kept are arbitrary, so rank before the cut (`| sort <agg> desc | limit N`).
 
+- **Mutations can be audited locally.** With the experimental audit log turned
+  on (`dtctl config set audit-log on`), every mutating command appends a line to
+  a local file recording the command, context, outcome, and whether agent mode
+  was on and which agent was detected. See
+  [Audit Log](CONFIGURATION.md#audit-log-experimental).
+
 ## Stability of agent-mode output
 
 Agent-mode output is shaped for agents, and it keeps being tuned for them. What

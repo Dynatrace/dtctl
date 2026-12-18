@@ -148,6 +148,7 @@ func updateDocumentRunE(cmd *cobra.Command, _ []string) error {
 
 	// The file name tells a .md body from a JSON/YAML document that wraps one.
 	applier := newApplier(cmdContext(cmd), c).WithSourceFile(sourceName(file))
+	noteMutation(cmdContext(cmd), cfg, auditOperationApply)
 	if !dryRunFlag {
 		checker, err := NewSafetyChecker(cfg)
 		if err != nil {

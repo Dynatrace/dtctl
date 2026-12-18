@@ -9,7 +9,7 @@
 Browser-based SSO login with automatic token refresh:
 
 ```bash
-dtctl auth login --context my-env --environment "https://abc12345.apps.dynatrace.com"
+dtctl auth login --context my-env --environment "https://env.example.invalid"
 ```
 
 Tokens are stored securely in your OS keyring.
@@ -46,7 +46,7 @@ export DTCTL_TOKEN_STORAGE=file   # no keyring on a build agent
 
 dtctl auth login \
   --context ci \
-  --environment "https://abc12345.apps.dynatrace.com" \
+  --environment "https://env.example.invalid" \
   --scopes storage:logs:read
 ```
 
@@ -94,7 +94,7 @@ For CI/CD or headless environments, use a platform API token:
 
 ```bash
 dtctl config set-context my-env \
-  --environment "https://abc12345.apps.dynatrace.com" \
+  --environment "https://env.example.invalid" \
   --token-ref my-token
 
 dtctl config set-credentials my-token \
@@ -141,7 +141,7 @@ Setup script:
 ```bash
 set -e
 DTCTL_VERSION=0.40.0
-DT_ENVIRONMENT_URL=https://abc12345.apps.dynatrace.com
+DT_ENVIRONMENT_URL=https://env.example.invalid
 
 curl -fsSL "https://github.com/Dynatrace/dtctl/releases/download/v${DTCTL_VERSION}/dtctl_${DTCTL_VERSION}_linux_amd64.tar.gz" | tar -xz -C /usr/local/bin dtctl
 dtctl config set-context web --environment "$DT_ENVIRONMENT_URL" --token-ref t --safety-level readonly
@@ -441,7 +441,7 @@ preferences:
 contexts:
   - name: production
     context:
-      environment: https://abc12345.apps.dynatrace.com
+      environment: https://env.example.invalid
       token-ref: prod-token
       hooks:
         pre-apply: "opa eval --bundle /policies -i /dev/stdin"
@@ -582,7 +582,7 @@ query-limits:                 # global defaults
 contexts:
   - name: production
     context:
-      environment: https://abc12345.apps.dynatrace.com
+      environment: https://env.example.invalid
       token-ref: production
       query-limits:
         scan-limit-gbytes: 50   # tighter ceiling here; other limits inherited
@@ -648,6 +648,42 @@ identity or tokens. It counts only queries dtctl ran on this machine; billing
 events (`dt.system.events`, `BILLING_USAGE_EVENT`) are the authoritative
 source. See [USAGE_TRACKING.md](USAGE_TRACKING.md) for the file location and
 format.
+
+## Audit Log (experimental)
+
+dtctl can keep a local record of the mutating commands it runs (everything that
+passes the safety check: `create`, `edit`, `apply`, `delete`, `update`,
+`restore`, `exec`, ...), so you can reconstruct afterwards what was changed from
+this machine, for example by an AI agent. It is off by default and experimental:
+the setting and the file format may change in any release.
+
+```bash
+dtctl config set audit-log on                        # adds audit-log: {enabled: true}
+dtctl config set audit-log.path ~/dtctl-audit.jsonl  # optional, overrides the default file
+DTCTL_AUDIT_LOG=on dtctl delete slo <id>             # env var overrides the config, on or off
+```
+
+Only the global config, `--config` or `DTCTL_CONFIG` can set it; a project-local
+`.dtctl.yaml` can neither turn it on or off nor move the file. The default file
+is `$XDG_STATE_HOME/dtctl/audit.jsonl` (`~/.local/state/dtctl/audit.jsonl` on
+Linux), created with mode 0600 in a 0700 directory. Each invocation appends one
+JSON line:
+
+```json
+{"time":"2026-01-02T03:04:05Z","version":"0.51.0","context":"prod","host":"env.example.invalid","safetyLevel":"readwrite-all","operations":["delete"],"command":"delete slo","args":["delete","slo","slo-1","-y"],"dryRun":false,"agentMode":true,"detectedAgent":"claude-code","outcome":"ok","exitCode":0}
+```
+
+`outcome` is `ok` or the error code the agent envelope would carry (such as
+`safety_blocked`). A refused or failed attempt is recorded too, and so is a dry
+run. `args` is the command line with every flag value replaced by `***`, except
+`--context`, `--output`, `--id`, `--name`, `--type` and file paths such as `-f`.
+The log never contains tokens or other credentials, request bodies, file
+contents, or values of other flags. Reads are not recorded.
+
+The log is local only: nothing is sent anywhere, and dtctl does not rotate or
+prune it. Writing is best effort; if the file cannot be written dtctl prints one
+warning and the command's result is unchanged. A dtctl embedded as a library or
+running as a service (`pkg/engine`, `dtctl serve`) never writes it.
 
 ## Command Aliases
 
@@ -740,7 +776,7 @@ surface with zero flags:
 
 ```bash
 dtctl config set-context prod-agent \
-  --environment https://abc12345.apps.dynatrace.com \
+  --environment https://env.example.invalid \
   --token-ref prod-token \
   --profile query \
   --safety-level readonly
@@ -788,7 +824,7 @@ profiles:
 contexts:
   - name: oncall-agent
     context:
-      environment: https://abc12345.apps.dynatrace.com
+      environment: https://env.example.invalid
       token-ref: oncall-token
       profile: triage
       safety-level: readonly

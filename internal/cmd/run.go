@@ -186,6 +186,7 @@ func Run(argv []string, opts RunOptions) (code int) {
 		headerPolicy: opts.HeaderPolicy,
 		caps:         granted,
 		concurrent:   opts.Concurrent,
+		audit:        &auditRecord{},
 	}
 	ctx = withInvocation(ctx, inv)
 	// Registered first, so it runs last: nothing the deferred cleanups below

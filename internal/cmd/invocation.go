@@ -104,6 +104,10 @@ type invocation struct {
 	// previewNoticeShown records which preview notices this invocation has
 	// printed, so each request sees them once, as a CLI process would.
 	previewNoticeShown map[string]bool
+
+	// audit collects what the safety gate saw, for the opt-in audit log
+	// entry written when the invocation ends.
+	audit *auditRecord
 }
 
 // envValue is an environment entry in an invocation's overlay. present==false
