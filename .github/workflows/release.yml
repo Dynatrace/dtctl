@@ -339,7 +339,8 @@ jobs:
       - name: Build with GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: latest
+          # Pinned deliberately; Dependabot does not bump it. Update both jobs and lint.yml.
+          version: v2.20.6
           args: build --clean ${{ steps.config.outputs.args }}
         env:
           # The release commit can also carry sdk/vX.Y.Z (tag-sdk), which is not a
@@ -489,7 +490,8 @@ jobs:
         id: goreleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: latest
+          # Pinned deliberately; Dependabot does not bump it. Update both jobs and lint.yml.
+          version: v2.20.6
           args: release --clean ${{ steps.config.outputs.args }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
