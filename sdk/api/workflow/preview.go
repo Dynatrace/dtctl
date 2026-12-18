@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-
-	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // EventTriggerValidation is the result of validating an event trigger. An
@@ -47,7 +45,7 @@ func (h *Handler) postPreview(ctx context.Context, op, path string, body, out in
 	if err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
-	if err := httpclient.CheckResponse(resp); err != nil {
+	if err := checkAuthoringResponse(resp); err != nil {
 		return fmt.Errorf("%s: %w", op, err)
 	}
 	if err := json.Unmarshal(resp.Body(), out); err != nil {
