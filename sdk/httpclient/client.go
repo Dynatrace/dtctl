@@ -209,12 +209,50 @@ var sensitiveHeaders = map[string]bool{
 // the credential.
 var sdkKeySecret = regexp.MustCompile(`(dt[0-9]{2}\.(?:web|mobile|server)_[a-z]{2}_[a-zA-Z0-9]{10,})\.[a-f0-9]{32,}_[a-f0-9]{10,}`)
 
+// jsonStringField matches a JSON object member whose value is a string,
+// capturing the key and the value.
+var jsonStringField = regexp.MustCompile(`"([A-Za-z0-9_.\-]+)"(\s*:\s*)"((?:[^"\\]|\\.)*)"`)
+
+// formSecretField matches a secret in a form-encoded body or query string,
+// as the OAuth token endpoint takes them.
+var formSecretField = regexp.MustCompile(`(?i)\b(client_secret|refresh_token|access_token|id_token|code_verifier|password)=([^&\s"]+)`)
+
+// isSecretFieldName reports whether a JSON member name names a credential:
+// anything with "secret", "password" or "passphrase" in it (clientSecret,
+// client_secret, secretAccessKey), the private and API key spellings, and the
+// bearer-token members of OAuth responses. A bare "token" counts too; names
+// that merely start with it (tokenName, tokenRef) do not.
+func isSecretFieldName(name string) bool {
+	n := strings.ToLower(strings.NewReplacer("_", "", "-", "", ".", "").Replace(name))
+	switch {
+	case strings.Contains(n, "secret"), strings.Contains(n, "password"), strings.Contains(n, "passphrase"):
+		return true
+	case strings.HasSuffix(n, "privatekey"), strings.HasSuffix(n, "apikey"):
+		return true
+	}
+	switch n {
+	case "token", "accesstoken", "refreshtoken", "idtoken", "apitoken", "bearertoken", "authtoken", "credential", "credentials":
+		return true
+	}
+	return false
+}
+
 // RedactSecrets removes credentials that travel in URLs and bodies rather
-// than headers from debug output. A Feature Management SDK key keeps its
-// public identifier, so a log still says which key was involved. Every
-// verbose logger applies it to the URL and both bodies.
+// than headers from debug output: the string value of any JSON member whose
+// name names a credential (see isSecretFieldName), OAuth secrets in a
+// form-encoded body, and Feature Management SDK keys, which keep their public
+// identifier so a log still says which key was involved. Every verbose logger
+// applies it to the URL and both bodies.
 func RedactSecrets(s string) string {
-	return sdkKeySecret.ReplaceAllString(s, "$1.[REDACTED]")
+	s = sdkKeySecret.ReplaceAllString(s, "$1.[REDACTED]")
+	s = formSecretField.ReplaceAllString(s, "$1=[REDACTED]")
+	return jsonStringField.ReplaceAllStringFunc(s, func(m string) string {
+		sub := jsonStringField.FindStringSubmatch(m)
+		if !isSecretFieldName(sub[1]) || sub[3] == "" {
+			return m
+		}
+		return `"` + sub[1] + `"` + sub[2] + `"[REDACTED]"`
+	})
 }
 
 // EnableVerboseLogging enables request/response debug logging.
