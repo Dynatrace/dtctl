@@ -7,7 +7,7 @@ conventional commits that changed `sdk/`, and lists breaking changes under
 "BREAKING CHANGES". Don't edit those entries by hand. The SDK has no GitHub
 Release of its own, so this file is its release notes.
 
-The entries below were written by hand, in the
+The entries from "0.3.0 to 0.49.0" down were written by hand, in the
 [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [0.50.0](https://github.com/Dynatrace/dtctl/compare/sdk/v0.49.0...sdk/v0.50.0) (2026-12-18)
