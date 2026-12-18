@@ -75,6 +75,11 @@ var hostFileAccessAllowlist = map[string]string{
 	"internal/usage/lock_unix.go":    "locks dtctl's own usage ledger (HostUsageLedger capability; `usage` is blocked in a service)",
 	"internal/usage/lock_windows.go": "locks dtctl's own usage ledger (HostUsageLedger capability; `usage` is blocked in a service)",
 
+	// The audit log is an append-only file dtctl keeps in its own XDG state
+	// directory (or a path the trusted config names). Writing needs the
+	// HostDiskAudit capability, never granted embedded.
+	"internal/audit/audit.go": "appends dtctl's own audit log (HostDiskAudit capability, never granted embedded)",
+
 	// Plugin discovery stats candidate executables on PATH; skills installation
 	// writes files into locally installed AI assistants' directories. Both are
 	// host state, gated by the PluginDispatch capability and the `skills` block.

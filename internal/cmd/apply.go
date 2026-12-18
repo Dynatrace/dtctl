@@ -289,6 +289,7 @@ func runApply(cmd *cobra.Command, resource apply.ResourceType) error {
 	// context) — it must be set regardless of whether hooks are
 	// configured, or the id never lands back in the file.
 	applier = applier.WithSourceFile(sourceName(file))
+	noteMutation(cmdContext(cmd), cfg, auditOperationApply)
 	if !dryRunFlag {
 		checker, err := NewSafetyChecker(cfg)
 		if err != nil {

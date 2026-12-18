@@ -611,7 +611,12 @@ Supported keys:
   - development.<feature>: Enable or disable a development-tier feature
     (value: on/off). Development features are unfinished, carry no stability
     guarantees, and are not registered at all until enabled. Run
-    'dtctl config list-development' to see them.`,
+    'dtctl config list-development' to see them.
+  - audit-log: Keep a local log of the mutating commands dtctl runs (value:
+    on/off). Experimental. Honored only from the global config, --config or
+    DTCTL_CONFIG; DTCTL_AUDIT_LOG=on|off overrides it.
+  - audit-log.path: Write the audit log to this file instead of
+    $XDG_STATE_HOME/dtctl/audit.jsonl. Experimental.`,
 		Args: exactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]
@@ -628,6 +633,15 @@ Supported keys:
 			case strings.HasPrefix(key, "development."):
 				if err := setDevelopmentKey(cfg, key, value); err != nil {
 					return err
+				}
+			case key == "audit-log" || key == "audit-log.path":
+				if err := setAuditLogKey(cfg, key, value); err != nil {
+					return err
+				}
+				if cfg.IsLocal() {
+					fmt.Fprintf(currentStderr(cmdContext(cmd)),
+						"warning: %s in the local config %s is ignored: only the global config, --config or DTCTL_CONFIG can set it\n",
+						key, cfg.LocalConfigPath())
 				}
 			default:
 				return fmt.Errorf("unknown configuration key %q", key)

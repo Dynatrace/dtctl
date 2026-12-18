@@ -155,7 +155,7 @@ func executeArgs(argv []string) int {
 // root is the cobra root; get is root's "get" subcommand (needed for
 // installGetListPaging). The serial path passes the package-level singletons;
 // the concurrent path passes a fresh tree from newCommandTree().
-func executeTree(root, get *cobra.Command, argv []string) int {
+func executeTree(root, get *cobra.Command, argv []string) (code int) {
 	// --- Stage 1: development-feature registration ---
 	// Attach the development-tier commands this invocation opted into and
 	// detach the rest, before anything else walks the tree. Registration
@@ -317,6 +317,7 @@ func executeTree(root, get *cobra.Command, argv []string) int {
 	if err == nil {
 		executed, err = root.ExecuteContextC(cmdContext(root))
 	}
+	defer func() { writeAuditEntry(cmdContext(root), executed, spanArgs, err, code) }()
 	if err != nil {
 		// cobra stops before the root's PersistentPreRunE when the arguments
 		// do not validate; the error is still reported under the invocation's
@@ -2153,6 +2154,7 @@ func CheckSafety(cfg *config.Config, op safety.Operation, ownership safety.Resou
 // holds that invariant by running every such command against a readonly
 // context and a mock environment whose writes fail.
 func checkSafety(ctx context.Context, cfg *config.Config, op safety.Operation, ownership safety.ResourceOwnership) error {
+	noteMutation(ctx, cfg, op)
 	if dryRun(ctx) {
 		return nil
 	}

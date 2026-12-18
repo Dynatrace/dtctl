@@ -23,6 +23,7 @@ type (
 	ContextOptions      = session.ContextOptions
 	Hooks               = session.Hooks
 	SpillConfig         = session.SpillConfig
+	AuditLogConfig      = session.AuditLogConfig
 	QueryLimits         = session.QueryLimits
 	SafetyLevel         = session.SafetyLevel
 	StabilityLevel      = session.StabilityLevel

@@ -39,6 +39,9 @@ type Config struct {
 	// "account": true). Development commands are not registered at all unless
 	// opted in here or via DTCTL_DEVELOPMENT; see stability.go.
 	Development map[string]bool `json:"development,omitempty" yaml:"development,omitempty"`
+	// AuditLog opts into a local record of the mutating commands dtctl runs.
+	// Honored only from a trusted config; see EffectiveAuditLog.
+	AuditLog AuditLogConfig `json:"audit-log,omitzero" yaml:"audit-log,omitempty"`
 
 	// localPath is the path of the auto-discovered local .dtctl.yaml this
 	// config was loaded from, if any. Empty when loaded from the global config
@@ -65,6 +68,9 @@ type Config struct {
 	// token-ref rather than context name because that is the binding a local
 	// config actually borrows — it is free to rename its context.
 	globalBindings map[string]globalBinding
+	// globalAuditLog is the global config's audit-log setting, which an
+	// auto-discovered local config reports instead of its own.
+	globalAuditLog AuditLogConfig
 	// rawEnvironments maps context name to the environment URL as written in an
 	// auto-discovered local config, for every context whose URL carries a '$' —
 	// whether or not the reference was adopted. SaveTo writes these back so
@@ -248,6 +254,24 @@ func (ctx *Context) setFMProject(project string) {
 		ctx.FeatureManagement = &FeatureManagementSettings{}
 	}
 	ctx.FeatureManagement.Project = project
+}
+
+// AuditLogConfig holds the opt-in local audit log settings. Path overrides the
+// default file under the XDG state directory.
+type AuditLogConfig struct {
+	Enabled bool   `json:"enabled,omitempty" yaml:"enabled,omitempty"`
+	Path    string `json:"path,omitempty" yaml:"path,omitempty"`
+}
+
+// EffectiveAuditLog returns the audit-log settings in force. The log lives on
+// the user's disk, so an auto-discovered local .dtctl.yaml can neither turn it
+// on or off nor redirect it: such a config reports the global config's
+// settings instead.
+func (c *Config) EffectiveAuditLog() AuditLogConfig {
+	if c.IsLocal() {
+		return c.globalAuditLog
+	}
+	return c.AuditLog
 }
 
 // SpillConfig holds the result-spill settings (D15). Threshold and TTL are kept
@@ -553,7 +577,14 @@ func (c *Config) markLocal(path string) {
 	c.localPath = path
 	c.ignoredExecKeys = c.hasExecKeys()
 	c.ignoredEnvRefs = c.hasEnvRefs()
-	c.globalBindings = buildGlobalBindings()
+	globalCfg, err := LoadFrom(DefaultConfigPath())
+	if err != nil {
+		globalCfg = nil
+	}
+	c.globalBindings = globalBindingsOf(globalCfg)
+	if globalCfg != nil {
+		c.globalAuditLog = globalCfg.AuditLog
+	}
 }
 
 // globalBinding is what the global config records for one token-ref: the hosts
@@ -583,6 +614,13 @@ func (b globalBinding) allows(host string) bool {
 func buildGlobalBindings() map[string]globalBinding {
 	globalCfg, err := LoadFrom(DefaultConfigPath())
 	if err != nil {
+		return nil
+	}
+	return globalBindingsOf(globalCfg)
+}
+
+func globalBindingsOf(globalCfg *Config) map[string]globalBinding {
+	if globalCfg == nil {
 		return nil
 	}
 	bindings := make(map[string]globalBinding)

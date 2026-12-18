@@ -32,6 +32,11 @@ type Capabilities struct {
 	// directory (internal/usage). The ledger is host state that outlives the
 	// request, so an embedded invocation records nothing.
 	HostUsageLedger bool
+	// HostDiskAudit allows the opt-in local audit log of mutating commands to
+	// be appended under the host's XDG state directory (internal/audit). The
+	// log is host state that outlives the request, so an embedded invocation
+	// records nothing.
+	HostDiskAudit bool
 	// LongRunningStreams allows commands that can run indefinitely: --watch on
 	// get subcommands and --follow on logs. The service engine leaves this
 	// false so a streaming request cannot hold the execution slot forever.
@@ -48,6 +53,7 @@ func AllCapabilities() Capabilities {
 		BrowserOpen:        true,
 		HostDiskSpill:      true,
 		HostUsageLedger:    true,
+		HostDiskAudit:      true,
 		LongRunningStreams: true,
 	}
 }
