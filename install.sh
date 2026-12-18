@@ -7,11 +7,11 @@
 # Environment variables:
 #   DTCTL_INSTALL_DIR  Override install directory (default: ~/.local/bin on Linux, /usr/local/bin on macOS)
 #   GITHUB_TOKEN       GitHub personal access token to avoid API rate-limiting (optional)
-#   DTCTL_REQUIRE_SIGNATURE=1
-#                      Abort unless cosign is installed and verifies the release
-#                      signature (default: verify it when cosign is on PATH)
-#
-# Without cosign only the checksum is checked, which does not detect a tampered release.
+#   DTCTL_REQUIRE_SIGNATURE
+#                      1 (default): require cosign and a verified release signature
+#                      0: check only the checksum, which does not detect a tampered release
+#                      Set it on the sh side of the pipe:
+#                        curl -fsSL .../install.sh | DTCTL_REQUIRE_SIGNATURE=0 sh
 
 set -e
 
@@ -33,6 +33,23 @@ case "$ARCH" in
     aarch64|arm64)   arch="arm64" ;;
     *)               echo "Error: unsupported architecture: $ARCH"; exit 1 ;;
 esac
+
+cosign_docs="https://docs.sigstore.dev/cosign/system_config/installation/"
+case "${DTCTL_REQUIRE_SIGNATURE-1}" in
+    1) require_signature=1 ;;
+    0) require_signature=0 ;;
+    *)
+        echo "Error: DTCTL_REQUIRE_SIGNATURE must be 1 (require a verified signature) or 0 (checksum only), got '${DTCTL_REQUIRE_SIGNATURE}'."
+        exit 1
+        ;;
+esac
+if [ "$require_signature" = "1" ] && ! command -v cosign >/dev/null 2>&1; then
+    echo "Error: cosign is required to verify the dtctl release signature, but it is not installed."
+    echo "  Install cosign: ${cosign_docs}"
+    echo "  Or skip the signature check (checksum only, does not detect a tampered release):"
+    echo "    curl -fsSL https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.sh | DTCTL_REQUIRE_SIGNATURE=0 sh"
+    exit 1
+fi
 
 # Default install directory
 if [ -n "$DTCTL_INSTALL_DIR" ]; then
@@ -84,7 +101,7 @@ release_url="https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/${t
 echo "Verifying ${asset}..."
 fetch "${release_url}/checksums.txt" "${tmpdir}/checksums.txt"
 
-if command -v cosign >/dev/null 2>&1; then
+if [ "$require_signature" = "1" ]; then
     fetch "${release_url}/checksums.txt.sigstore.json" "${tmpdir}/checksums.txt.sigstore.json"
     if ! cosign_out=$(cosign verify-blob "${tmpdir}/checksums.txt" \
         --bundle "${tmpdir}/checksums.txt.sigstore.json" \
@@ -95,12 +112,9 @@ if command -v cosign >/dev/null 2>&1; then
         exit 1
     fi
     echo "Signature of checksums.txt verified."
-elif [ "$DTCTL_REQUIRE_SIGNATURE" = "1" ]; then
-    echo "Error: DTCTL_REQUIRE_SIGNATURE=1 but cosign is not installed (https://docs.sigstore.dev/cosign/system_config/installation/)."
-    exit 1
 else
-    echo "Warning: cosign is not installed, so only the checksum is verified, not the release signature."
-    echo "         Install cosign, or set DTCTL_REQUIRE_SIGNATURE=1 to make this an error."
+    echo "Warning: DTCTL_REQUIRE_SIGNATURE=0, so only the checksum is verified, not the release signature."
+    echo "         A checksum does not detect a tampered release. Install cosign (${cosign_docs}) to verify it."
 fi
 
 expected=$(awk -v f="$asset" '$2 == f || $2 == "*"f { print $1 }' "${tmpdir}/checksums.txt")

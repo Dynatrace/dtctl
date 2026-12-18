@@ -5,12 +5,15 @@
     Downloads the latest dtctl release from GitHub and installs it to
     %LOCALAPPDATA%\dtctl. Adds the directory to the user PATH if needed.
 
-    The archive is always checked against the release's checksums.txt. When
-    cosign is on PATH, checksums.txt itself is verified against its Sigstore
-    bundle, which ties it to dtctl's release workflow. Set
-    DTCTL_REQUIRE_SIGNATURE=1 to abort when cosign is not installed.
+    The archive is always checked against the release's checksums.txt, and
+    checksums.txt is verified against its Sigstore bundle with cosign, which
+    ties it to dtctl's release workflow. cosign is required unless
+    DTCTL_REQUIRE_SIGNATURE is set to 0, which checks only the checksum and
+    does not detect a tampered release.
 .EXAMPLE
     irm https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.ps1 | iex
+.EXAMPLE
+    $env:DTCTL_REQUIRE_SIGNATURE='0'; irm https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.ps1 | iex
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -27,6 +30,21 @@ try {
 
 $repoOwner = 'dynatrace-oss'
 $repoName = 'dtctl'
+
+$cosignDocs = 'https://docs.sigstore.dev/cosign/system_config/installation/'
+$requireSignature = $env:DTCTL_REQUIRE_SIGNATURE
+if ($null -eq $requireSignature) { $requireSignature = '1' }
+if ($requireSignature -ne '1' -and $requireSignature -ne '0') {
+    Write-Error "DTCTL_REQUIRE_SIGNATURE must be 1 (require a verified signature) or 0 (checksum only), got '$requireSignature'."
+    exit 1
+}
+if ($requireSignature -eq '1' -and -not (Get-Command cosign -ErrorAction SilentlyContinue)) {
+    Write-Error ("cosign is required to verify the dtctl release signature, but it is not installed.`n" +
+        "  Install cosign: $cosignDocs`n" +
+        "  Or skip the signature check (checksum only, does not detect a tampered release):`n" +
+        "    `$env:DTCTL_REQUIRE_SIGNATURE='0'; irm https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.ps1 | iex")
+    exit 1
+}
 
 # Get latest release
 Write-Host "Fetching latest release..." -ForegroundColor Cyan
@@ -87,7 +105,7 @@ $releaseUrl = "https://github.com/$repoOwner/$repoName/releases/download/$tag"
 $checksumsFile = Join-Path $tempDir "dtctl-$tag-checksums.txt"
 Invoke-WebRequest -Uri "$releaseUrl/checksums.txt" -OutFile $checksumsFile -UseBasicParsing
 
-if (Get-Command cosign -ErrorAction SilentlyContinue) {
+if ($requireSignature -eq '1') {
     $bundleFile = "$checksumsFile.sigstore.json"
     Invoke-WebRequest -Uri "$releaseUrl/checksums.txt.sigstore.json" -OutFile $bundleFile -UseBasicParsing
     # cosign reports success on stderr, which Windows PowerShell 5.1 turns into a
@@ -106,12 +124,8 @@ if (Get-Command cosign -ErrorAction SilentlyContinue) {
     }
     Remove-Item $bundleFile -Force -ErrorAction SilentlyContinue
     Write-Host "Signature of checksums.txt verified." -ForegroundColor Green
-} elseif ($env:DTCTL_REQUIRE_SIGNATURE -eq '1') {
-    Remove-Item $tempZip, $checksumsFile -Force -ErrorAction SilentlyContinue
-    Write-Error "DTCTL_REQUIRE_SIGNATURE=1 but cosign is not installed (https://docs.sigstore.dev/cosign/system_config/installation/)."
-    exit 1
 } else {
-    Write-Warning "cosign is not installed, so only the checksum is verified, not the release signature. Install cosign, or set DTCTL_REQUIRE_SIGNATURE=1 to make this an error."
+    Write-Warning "DTCTL_REQUIRE_SIGNATURE=0, so only the checksum is verified, not the release signature. A checksum does not detect a tampered release. Install cosign ($cosignDocs) to verify it."
 }
 
 $expected = $null

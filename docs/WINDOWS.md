@@ -6,13 +6,19 @@ This guide covers the Windows-specific details of running dtctl: PowerShell inst
 
 ## Quick Install (PowerShell)
 
-Open PowerShell and run:
+Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), then open PowerShell and run:
 
 ```powershell
 irm https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.ps1 | iex
 ```
 
-This downloads the latest release, extracts it to `%LOCALAPPDATA%\dtctl`, and adds it to your PATH. Restart your terminal afterwards.
+This downloads the latest release, verifies its checksum and signature, extracts it to `%LOCALAPPDATA%\dtctl`, and adds it to your PATH. Restart your terminal afterwards.
+
+To install without cosign (checksum only, which does not detect a tampered release):
+
+```powershell
+$env:DTCTL_REQUIRE_SIGNATURE='0'; irm https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.ps1 | iex
+```
 
 ## Step-by-Step Install
 
