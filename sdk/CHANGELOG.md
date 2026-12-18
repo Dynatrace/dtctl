@@ -2,11 +2,6 @@
 
 All notable changes to the dtctl SDK (`github.com/Dynatrace/dtctl/sdk`).
 
-From the first release after 0.49.0, release-please drafts each entry in the
-release PR from the conventional commits that changed `sdk/`, and a maintainer
-rewrites it in the format below before the release. The SDK has no GitHub
-Release of its own, so this file is its release notes.
-
 Entries follow the [Keep a Changelog](https://keepachangelog.com/) format.
 
 ## [0.50.0] - 2026-12-18
