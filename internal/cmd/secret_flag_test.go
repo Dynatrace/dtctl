@@ -76,7 +76,9 @@ func TestRefusePlaintextTokenInLocalConfig(t *testing.T) {
 	if config.IsKeyringAvailable() {
 		t.Skip("keyring still reports available")
 	}
-	ctx := withInvocation(context.Background(), &invocation{})
+	// A concurrent invocation carries its own root flags, so a --config left
+	// in the process-level flags by another test does not leak in.
+	ctx := withInvocation(context.Background(), &invocation{concurrent: true})
 
 	err = refusePlaintextTokenInLocalConfig(ctx, false, "dt0c01.SECRET")
 	var inv *invalidInputError
