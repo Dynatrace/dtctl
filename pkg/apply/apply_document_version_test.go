@@ -174,6 +174,14 @@ func TestApply_DocumentVersion(t *testing.T) {
 			opts: ApplyOptions{Type: "acme:config", OverrideID: "cfg-1"},
 		},
 		{
+			// An object under "content" is what is stored, so the file is an
+			// envelope and its root version the document's.
+			name:      "custom document file with object content",
+			file:      `{"content":{"setting":1},"version":2}`,
+			opts:      ApplyOptions{Type: "acme:config", OverrideID: "cfg-1"},
+			wantStale: true,
+		},
+		{
 			name: "custom document body with its own non-numeric version",
 			file: `{"content":"hello","version":"1.2.0"}`,
 			opts: ApplyOptions{Type: "acme:config", OverrideID: "cfg-1"},

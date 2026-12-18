@@ -322,8 +322,9 @@ type DocumentPayload struct {
 	Warnings    []string
 	// Envelope says the file wraps the content under "content", the shape
 	// 'dtctl get document -o yaml' writes, so its root keys are the
-	// document's: its "version" is the document version. Otherwise the whole
-	// file is the content, and its root "version" is the content's own.
+	// document's: its "version" is the document version, and Content holds
+	// none of them. Otherwise the whole file is the content, and its root
+	// "version" is the content's own.
 	Envelope bool
 }
 

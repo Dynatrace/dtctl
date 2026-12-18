@@ -17,10 +17,12 @@ import (
 // Only an envelope carries one: a file that wraps the content under
 // "content", the shape 'dtctl get document -o yaml' writes, whose root
 // "version" is the document's. A file that is only the content (a dashboard
-// with its tiles at the root, or a custom document's body, which may have
-// "content" and "version" keys of its own) has no document version: its root
-// "version" is the content's own. Which one a file is, the payload extractor
-// decides (DocumentPayload.Envelope).
+// with its tiles at the root, or a custom document's body, which may have a
+// "content" that is not an object and a "version" of its own) has no document
+// version: its root "version" is the content's own. Which one a file is, the
+// payload extractor decides (DocumentPayload.Envelope), so the version is
+// never part of what the update stores: a file whose "content" is an object
+// is an envelope however it was written, and only that object is stored.
 // The version counts for whichever document the update targets, --id
 // included: a file that carries one says which version it overwrites.
 //
