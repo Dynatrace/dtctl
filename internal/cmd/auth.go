@@ -1210,8 +1210,20 @@ Non-interactive login (CI/CD):
 
 			// levels.saved is what the context stores from here on;
 			// levels.requested is what the login asks the identity provider for.
+			flagGiven := cmd.Flags().Changed("safety-level")
+			var existing *config.Context
+			if nc, err := cfg.GetContext(contextName); err == nil {
+				existing = &nc.Context
+			}
+			agentLevel, err := agentSafetyLevel(cmdContext(cmd), contextName, existing, safetyLevel, flagGiven)
+			if err != nil {
+				return err
+			}
+			if agentLevel != safetyLevel {
+				safetyLevel, flagGiven = agentLevel, true
+			}
 			globalContexts := globalContextsFor(cfg)
-			levels, err := loginSafetyLevels(cfg, globalContexts, contextName, tokenName, safetyLevel, cmd.Flags().Changed("safety-level"))
+			levels, err := loginSafetyLevels(cfg, globalContexts, contextName, tokenName, safetyLevel, flagGiven)
 			if err != nil {
 				return err
 			}

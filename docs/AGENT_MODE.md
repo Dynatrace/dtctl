@@ -697,10 +697,29 @@ an agent uses, set it in the global config, where a project `.dtctl.yaml`
 cannot raise it:
 `dtctl config set-context <name> --safety-level readonly --global` (or
 `readwrite-mine`). It is not a boundary against the agent itself: an agent that
-can run any dtctl command can also pick another context with `--context`, or
-raise the level with `dtctl config set-context`, and one with a shell can edit
-the config file. Keep more permissive contexts out of the config such an agent
-uses, and give it a token whose scopes are the limit you want.
+can run any dtctl command can also pick another context with `--context`, and
+one with a shell can edit the config file or its environment. Keep more
+permissive contexts out of the config such an agent uses, and give it a token
+whose scopes are the limit you want.
+
+#### An agent does not loosen its own safety level
+
+When dtctl runs under an AI agent (agent mode, or an agent environment that
+[auto-detection](#auto-detection) recognizes, even with `--no-agent` or `-o`):
+
+- raising an existing context's safety level with `ctx set`,
+  `config set-context` or `auth login --safety-level` is refused with
+  `safety_blocked`, and the suggestion names the command for the user to run
+  outside the agent. Lowering it, or keeping it, works as before.
+- a context created without `--safety-level` (`ctx set`, `config set-context`,
+  `auth login`, `config init`) gets `readonly` instead of `readwrite-all`, and
+  `context.warnings` says so.
+
+Both change what a valid invocation of a stable command does, so they are
+deprecations first: until dtctl 0.53.0 the command still succeeds and
+`context.warnings` (and stderr) say what will change. `DTCTL_AGENT_SAFETY=strict`
+applies the 0.53.0 behaviour now; set it in the environment you give the agent.
+To raise a level, run the command yourself outside the agent.
 
 ## Stability of agent-mode output
 

@@ -488,16 +488,17 @@ func setContext(ctx context.Context, name string, s contextSettings) error {
 	}
 
 	// Check if this is an update
-	isUpdate := false
-	for _, nc := range cfg.Contexts {
-		if nc.Name == name {
-			isUpdate = true
+	var existing *config.Context
+	for i := range cfg.Contexts {
+		if cfg.Contexts[i].Name == name {
+			existing = &cfg.Contexts[i].Context
 			if environment == "" {
-				environment = nc.Context.Environment
+				environment = existing.Environment
 			}
 			break
 		}
 	}
+	isUpdate := existing != nil
 
 	if !isUpdate && environment == "" {
 		return fmt.Errorf("--environment is required for new contexts")
@@ -539,8 +540,13 @@ func setContext(ctx context.Context, name string, s contextSettings) error {
 		return fmt.Errorf("usage tracking can only be turned on in the global config, not the local config %s; re-run with --global", cfg.LocalConfigPath())
 	}
 
+	level, err := agentSafetyLevel(ctx, name, existing, config.SafetyLevel(safetyLevel), safetyLevel != "")
+	if err != nil {
+		return err
+	}
+
 	opts := &config.ContextOptions{
-		SafetyLevel:         config.SafetyLevel(safetyLevel),
+		SafetyLevel:         level,
 		Description:         description,
 		Profile:             profile,
 		MinStability:        minStability,

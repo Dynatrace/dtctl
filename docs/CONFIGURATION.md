@@ -362,6 +362,17 @@ dtctl config describe-context prod
 
 Safety levels are client-side only, with one exception: a browser login requests the OAuth scopes of the level (see below). For actual security, configure your API tokens with minimum required scopes.
 
+### Safety levels under an AI agent
+
+When dtctl runs under an AI agent ([agent mode](AGENT_MODE.md#an-agent-does-not-loosen-its-own-safety-level),
+including an auto-detected agent environment with `--no-agent`), it refuses to
+raise an existing context's safety level (`ctx set`, `config set-context`,
+`auth login --safety-level`) and gives a context created without
+`--safety-level` the level `readonly`. Lowering a level is allowed. Until
+dtctl 0.53.0 both only print a warning; set `DTCTL_AGENT_SAFETY=strict` in the
+agent's environment to enforce them now. To raise a level, run the command
+yourself outside the agent.
+
 ### Safety levels and `auth login`
 
 The browser login requests the OAuth scopes of the context's safety level, so
