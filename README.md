@@ -41,14 +41,16 @@ brew install dynatrace-oss/tap/dtctl
 ```
 
 ```bash
-# Shell script (macOS/Linux)
+# Shell script (macOS/Linux), requires cosign
 curl -fsSL https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.sh | sh
 ```
 
 ```powershell
-# PowerShell (Windows)
+# PowerShell (Windows), requires cosign
 irm https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.ps1 | iex
 ```
+
+The install scripts verify the release signature with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/). To install without it (checksum only), see the [Installation Guide](docs/INSTALLATION.md#shell-script-macos-and-linux).
 
 Binary downloads, building from source, shell completion setup, and more in the **[Installation Guide](docs/INSTALLATION.md)**.
 
