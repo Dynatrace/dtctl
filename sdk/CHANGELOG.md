@@ -10,6 +10,45 @@ Release of its own, so this file is its release notes.
 The entries below were written by hand, in the
 [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.50.0](https://github.com/Dynatrace/dtctl/compare/sdk/v0.49.0...sdk/v0.50.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* github.com/Dynatrace/dtctl/cmd and every github.com/Dynatrace/dtctl/pkg/* package except pkg/engine can no longer be imported. Use pkg/engine to run commands, or the sdk module's packages (sdk/api/*, sdk/session, sdk/agentmode) for platform APIs.
+
+### Features
+
+* **actions:** promote get/describe actions to experimental ([04caa96](https://github.com/Dynatrace/dtctl/commit/04caa966941731271a3d40f27df9fe3239005ebc))
+* add Feature Management commands ([#915](https://github.com/Dynatrace/dtctl/issues/915)) ([52b370b](https://github.com/Dynatrace/dtctl/commit/52b370b53e002b2a044073806e6234233b4e8f39))
+* **engine:** add Envelope and keep the engine's API free of sdk types ([740ee58](https://github.com/Dynatrace/dtctl/commit/740ee580fb4b033660c0b6920681615b99bdc92e))
+* **get:** page lists with --page-key and fetch only the printed page ([aaef8f2](https://github.com/Dynatrace/dtctl/commit/aaef8f2611f4d3cd1169e43fe439e23ef110eac1))
+* **sdk:** add anomaly-detector reads and snapshot decoding ([2ffbe2f](https://github.com/Dynatrace/dtctl/commit/2ffbe2f3a6f7d45817631ec6377c7d701f980e3b))
+
+
+### Bug Fixes
+
+* **engine:** decode paging and format, and see sdk types in type arguments ([ac6df88](https://github.com/Dynatrace/dtctl/commit/ac6df88f680fc5179118bd86433540ad47def5de))
+* **release:** never tag an old sdk version at a later commit, write the sdk changelog ([88d0721](https://github.com/Dynatrace/dtctl/commit/88d0721cdb0032d407761192e47cc9e096ee01be))
+* **sdk:** keep the snapshot decoder out of the livedebugger client ([3777482](https://github.com/Dynatrace/dtctl/commit/37774823fdf000356289b3d6e10ccf026ba0dbed))
+* **sdk:** register the livedebugger protos under dtctl's own names ([29f799b](https://github.com/Dynatrace/dtctl/commit/29f799be281d8d160e3f9cab3d61861fdfbd5501))
+* **segment:** keep the 404 when a segment is not found ([58a5883](https://github.com/Dynatrace/dtctl/commit/58a588332baf18fa421a2431f45c366751bf6475))
+
+
+### Refactoring
+
+* keep the public Go API to pkg/engine ([c459e95](https://github.com/Dynatrace/dtctl/commit/c459e95351f8d247beb6956aef60bda9340542d1)), closes [#807](https://github.com/Dynatrace/dtctl/issues/807)
+
+
+### Build
+
+* **release:** give the sdk its own version line ([f115f11](https://github.com/Dynatrace/dtctl/commit/f115f112864ecd8fc135aa6ffcb7640f089e6336))
+
+
+### Chores
+
+* **deps:** bump golang.org/x/net to v0.64.0 and Go to 1.26.12 ([f7d53f1](https://github.com/Dynatrace/dtctl/commit/f7d53f105a926d320931b4f3a645547848be1c35))
+
 ## 0.3.0 to 0.49.0
 
 ### Changed
