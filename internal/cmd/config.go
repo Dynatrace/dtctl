@@ -256,6 +256,11 @@ to create the global binding this file needs.
 
 			// Create template config
 			template := createLocalConfigTemplate(contextName)
+			level, err := agentSafetyLevel(cmdContext(cmd), template.Contexts[0].Name, nil, template.Contexts[0].Context.SafetyLevel, false)
+			if err != nil {
+				return err
+			}
+			template.Contexts[0].Context.SafetyLevel = level
 
 			// Write to file
 			data, err := yaml.Marshal(template)
