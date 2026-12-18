@@ -209,12 +209,28 @@ var sensitiveHeaders = map[string]bool{
 // the credential.
 var sdkKeySecret = regexp.MustCompile(`(dt[0-9]{2}\.(?:web|mobile|server)_[a-z]{2}_[a-zA-Z0-9]{10,})\.[a-f0-9]{32,}_[a-f0-9]{10,}`)
 
+// dynatraceTokenSecret matches a Dynatrace access token or OAuth client
+// secret, dt0x00.{public id}.{secret}, wherever it appears.
+var dynatraceTokenSecret = regexp.MustCompile(`\b(dt0[a-z][0-9]{2}\.[A-Za-z0-9]{24})\.[A-Za-z0-9]{64}\b`)
+
+var authSchemeValue = regexp.MustCompile(`(?i)\b(Bearer|Api-Token)(\s+)[^\s"\\,]+`)
+
 var jsonStringField = regexp.MustCompile(`"([A-Za-z0-9_.\-]+)"(\s*:\s*)"((?:[^"\\]|\\.)*)"`)
 
-var formSecretField = regexp.MustCompile(`(?i)\b(client_secret|refresh_token|access_token|id_token|code_verifier|password)=([^&\s"]+)`)
+var formSecretField = regexp.MustCompile(`(?i)(^|[?&#;,\s"])(client_secret|refresh_token|access_token|id_token|code_verifier|password|token|api-token)=([^&\s"\\]+)`)
+
+// nonSecretTokenNames end in "token" but carry no credential.
+var nonSecretTokenNames = map[string]bool{
+	"requesttoken":      true,
+	"pagetoken":         true,
+	"nextpagetoken":     true,
+	"continuationtoken": true,
+	"messagetoken":      true,
+	"evaluationtoken":   true,
+}
 
 // isSecretFieldName reports whether a JSON member name names a credential.
-// A bare "token" counts; tokenName and tokenRef do not.
+// tokenName and tokenRef do not.
 func isSecretFieldName(name string) bool {
 	n := strings.ToLower(strings.NewReplacer("_", "", "-", "", ".", "").Replace(name))
 	switch {
@@ -222,9 +238,11 @@ func isSecretFieldName(name string) bool {
 		return true
 	case strings.HasSuffix(n, "privatekey"), strings.HasSuffix(n, "apikey"):
 		return true
+	case strings.HasSuffix(n, "token"):
+		return !nonSecretTokenNames[n]
 	}
 	switch n {
-	case "token", "accesstoken", "refreshtoken", "idtoken", "apitoken", "bearertoken", "authtoken", "credential", "credentials":
+	case "credential", "credentials", "authorization", "cookie":
 		return true
 	}
 	return false
@@ -236,7 +254,9 @@ func isSecretFieldName(name string) bool {
 // verbose logger applies it to the URL and both bodies.
 func RedactSecrets(s string) string {
 	s = sdkKeySecret.ReplaceAllString(s, "$1.[REDACTED]")
-	s = formSecretField.ReplaceAllString(s, "$1=[REDACTED]")
+	s = dynatraceTokenSecret.ReplaceAllString(s, "$1.[REDACTED]")
+	s = authSchemeValue.ReplaceAllString(s, "$1$2[REDACTED]")
+	s = formSecretField.ReplaceAllString(s, "$1$2=[REDACTED]")
 	return jsonStringField.ReplaceAllStringFunc(s, func(m string) string {
 		sub := jsonStringField.FindStringSubmatch(m)
 		if !isSecretFieldName(sub[1]) || sub[3] == "" {

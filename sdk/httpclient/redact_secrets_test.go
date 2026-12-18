@@ -46,6 +46,35 @@ func TestRedactSecrets_BodyFields(t *testing.T) {
 			in:   `{"clientSecret":"a\"b\\c"}`,
 			gone: []string{`a\"b`},
 		},
+		{
+			name: "dynatrace token under an unrecognized name",
+			in:   `{"headers":[{"name":"X-Key","value":"dt0c01.ABCDEFGHIJKLMNOPQRSTUVWX.` + strings.Repeat("A1", 32) + `"}]}`,
+			gone: []string{strings.Repeat("A1", 32)},
+			kept: []string{"dt0c01.ABCDEFGHIJKLMNOPQRSTUVWX.[REDACTED]"},
+		},
+		{
+			name: "auth scheme values and header-named fields",
+			in:   `{"input":{"headers":{"Authorization":"Bearer eyJ.x.y","Cookie":"sid=1"}},"note":"Api-Token tok-9"}`,
+			gone: []string{"eyJ.x.y", "sid=1", "tok-9"},
+		},
+		{
+			name: "credential names ending in token",
+			in:   `{"sessionToken":"st-1","personalAccessToken":"pat-1","requestToken":"rq-1","nextPageToken":"np-1"}`,
+			gone: []string{"st-1", "pat-1"},
+			kept: []string{`"requestToken":"rq-1"`, `"nextPageToken":"np-1"`},
+		},
+		{
+			name: "token query parameter",
+			in:   `/api/v2/metrics?Api-Token=qp-secret&from=now-1h&request-token=rq-2`,
+			gone: []string{"qp-secret"},
+			kept: []string{"from=now-1h", "request-token=rq-2"},
+		},
+		{
+			name: "form pattern keeps a JSON escape",
+			in:   `{"q":"password=abc\" or 1"}`,
+			gone: []string{"abc"},
+			kept: []string{`password=[REDACTED]\" or 1"`},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
