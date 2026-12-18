@@ -297,9 +297,9 @@ Commit the file to version control without secrets -- each developer or CI syste
 > **Security: local configs cannot run commands.** Because a `.dtctl.yaml` is
 > auto-discovered by walking up from your current directory, it is treated as
 > **untrusted** -- the same threat model as a checked-out repo, an unpacked
-> tarball, or a shared work dir. dtctl therefore **ignores command aliases and
-> apply hooks** found in an auto-discovered local `.dtctl.yaml`, printing a
-> warning to stderr when it does. These code-execution keys are honored **only**
+> tarball, or a shared work dir. dtctl therefore **ignores command aliases,
+> apply hooks and the `editor` preference** found in an auto-discovered local
+> `.dtctl.yaml`, printing a warning to stderr when it does. These code-execution keys are honored **only**
 > from the global config (`$XDG_CONFIG_HOME/dtctl/config`, see
 > [Config Search Order](#config-search-order) for the per-OS default) or a
 > config you point at explicitly with `--config` or `DTCTL_CONFIG`. A local

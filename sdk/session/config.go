@@ -616,12 +616,16 @@ func buildGlobalBindings() map[string]globalBinding {
 }
 
 // hasExecKeys reports whether the config defines any code-execution key:
-// a top-level alias, a global (preferences) apply hook, or a per-context hook.
+// a top-level alias, a global (preferences) apply hook, a per-context hook, or
+// the editor preference.
 func (c *Config) hasExecKeys() bool {
 	if len(c.Aliases) > 0 {
 		return true
 	}
 	if c.Preferences.Hooks.PreApply != "" || c.Preferences.Hooks.PostApply != "" {
+		return true
+	}
+	if c.Preferences.Editor != "" {
 		return true
 	}
 	for i := range c.Contexts {
@@ -642,9 +646,9 @@ func (c *Config) IsLocal() bool { return c.localPath != "" }
 // config was loaded from, or "" if it was not loaded from a local config.
 func (c *Config) LocalConfigPath() string { return c.localPath }
 
-// IgnoredExecKeys reports whether code-execution keys (aliases, apply hooks)
-// are present in the auto-discovered local config and are therefore ignored at
-// runtime. See markLocal.
+// IgnoredExecKeys reports whether code-execution keys (aliases, apply hooks,
+// the editor preference) are present in the auto-discovered local config and
+// are therefore ignored at runtime. See markLocal.
 func (c *Config) IgnoredExecKeys() bool { return c.ignoredExecKeys }
 
 // hasEnvRefs reports whether inline token values contain a literal '$'
@@ -1499,6 +1503,15 @@ func (c *Config) restoreRawEnvironments() *Config {
 		}
 	}
 	return &out
+}
+
+// GetEditor returns the editor preference. A local .dtctl.yaml cannot set it,
+// because dtctl runs the editor.
+func (c *Config) GetEditor() string {
+	if c.IsLocal() {
+		return ""
+	}
+	return c.Preferences.Editor
 }
 
 // GetPreApplyHook returns the effective pre-apply hook command.
