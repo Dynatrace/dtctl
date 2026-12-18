@@ -246,10 +246,11 @@ var statusColors = map[string]string{
 // cell formats one value for its column, status-colored unless the column is
 // literal.
 func (f tableFieldInfo) cell(value reflect.Value) string {
+	// Sanitize before coloring.
 	if f.literal {
-		return formatValue(value)
+		return SanitizeTerminal(formatValue(value))
 	}
-	return colorizeTableValue(formatValue(value))
+	return colorizeTableValue(SanitizeTerminal(formatValue(value)))
 }
 
 // colorizeTableValue applies semantic coloring to a table cell value.
@@ -478,7 +479,7 @@ func (p *TablePrinter) printMaps(v reflect.Value, table *tablewriter.Table) erro
 		var values []string
 		for _, key := range keys {
 			val := row[key]
-			values = append(values, colorizeTableValue(formatTableMapValue(val)))
+			values = append(values, colorizeTableValue(SanitizeTerminal(formatTableMapValue(val))))
 		}
 		_ = table.Append(toAny(values)...)
 	}
