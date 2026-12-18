@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -325,5 +326,35 @@ func TestPluginConfigPaths_TrustedPrecedence(t *testing.T) {
 	}
 	if trusted, local := pluginConfigPaths("", "/x/env.yaml"); trusted != "/x/env.yaml" || local != "" {
 		t.Errorf("inherited DTCTL_CONFIG: got (%q, %q)", trusted, local)
+	}
+}
+
+// A command profile restricts plugins too: an agent bound to the query
+// profile must not run an installed dtctl-<name> (threat model E4), unless the
+// profile grants "plugin" or the plugin's command words.
+func TestTryPluginDispatch_HonorsActiveProfile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a POSIX shell script as the plugin")
+	}
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "ran")
+	script := "#!/bin/sh\ntouch " + marker + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "dtctl-probeplug"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("DTCTL_PROFILE", "query")
+
+	var errOut bytes.Buffer
+	ctx := withInvocation(context.Background(), &invocation{stderr: &errOut, stdout: io.Discard, caps: Capabilities{PluginDispatch: true}})
+	code, handled := tryPluginDispatch(ctx, []string{"--plain", "probeplug"})
+	if !handled || code == 0 {
+		t.Fatalf("dispatch = (%d, %v), want a handled refusal", code, handled)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("plugin ran although the active profile does not grant it")
+	}
+	if !strings.Contains(errOut.String(), `not available in profile "query"`) {
+		t.Errorf("stderr = %q, want the profile refusal", errOut.String())
 	}
 }
