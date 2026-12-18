@@ -149,7 +149,20 @@ func pluginEnv(leading []string) []string {
 	if ctx := rawFlagValue(leading, "--context"); ctx != "" {
 		env = overrideEnv(env, "DTCTL_CONTEXT", ctx)
 	}
-	env = overrideEnv(env, "DTCTL_CONFIG", effectiveConfigPath(rawFlagValue(leading, "--config")))
+	trusted, local := pluginConfigPaths(rawFlagValue(leading, "--config"), os.Getenv(config.EnvConfig))
+	env = dropEnv(env, envLocalConfig)
+	if trusted != "" {
+		env = overrideEnv(env, config.EnvConfig, trusted)
+	} else {
+		// A discovered .dtctl.yaml is never handed on as DTCTL_CONFIG: that
+		// variable marks a config as trusted, and a nested dtctl (or any sdk
+		// consumer) would then honor the file's inline tokens, ${VAR}
+		// expansion, aliases, hooks and safety level. Without DTCTL_CONFIG the
+		// plugin rediscovers the file from the same working directory and
+		// loads it as local, under the same restrictions as this process.
+		env = dropEnv(env, config.EnvConfig)
+		env = overrideEnv(env, envLocalConfig, local)
+	}
 	agent := pluginAgentMode(leading)
 	if agent {
 		env = overrideEnv(env, "DTCTL_AGENT", "1")
@@ -168,17 +181,27 @@ func pluginAgentMode(leading []string) bool {
 		(aidetect.Detect().Detected && !hasRawFlag(leading, "--no-agent"))
 }
 
-// effectiveConfigPath resolves the config file path in effect for the plugin
-// contract: the explicit --config value, else a discovered local .dtctl.yaml,
-// else the default global path.
-func effectiveConfigPath(explicit string) string {
+// envLocalConfig names, for a plugin, the auto-discovered .dtctl.yaml in
+// effect. It is informational: unlike DTCTL_CONFIG it confers no trust, and
+// the sdk does not read it — a plugin using the sdk rediscovers the file.
+const envLocalConfig = "DTCTL_LOCAL_CONFIG"
+
+// pluginConfigPaths resolves the config file in effect for the plugin
+// contract, with the precedence config.Load uses: an explicit --config, then an
+// inherited DTCTL_CONFIG (both trusted, and returned as trusted), then a
+// discovered local .dtctl.yaml (returned as local, never as trusted), then
+// the default global path (trusted).
+func pluginConfigPaths(explicit, inherited string) (trusted, local string) {
 	if explicit != "" {
-		return explicit
+		return explicit, ""
 	}
-	if local := config.FindLocalConfig(); local != "" {
-		return local
+	if inherited != "" {
+		return inherited, ""
 	}
-	return config.DefaultConfigPath()
+	if found := config.FindLocalConfig(); found != "" {
+		return "", found
+	}
+	return config.DefaultConfigPath(), ""
 }
 
 // overrideEnv returns env with key set to value, replacing any existing

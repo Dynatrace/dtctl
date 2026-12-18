@@ -80,7 +80,7 @@ Examples:
 			}
 
 			// Open the editor (single gateway; enforces the Editor capability)
-			if err := launchEditor(cmdContext(cmd), cfg.Preferences.Editor, tmpfile.Name()); err != nil {
+			if err := launchEditor(cmdContext(cmd), cfg.GetEditor(), tmpfile.Name()); err != nil {
 				return err
 			}
 

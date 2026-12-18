@@ -624,6 +624,11 @@ func (c *Config) hasExecKeys() bool {
 	if c.Preferences.Hooks.PreApply != "" || c.Preferences.Hooks.PostApply != "" {
 		return true
 	}
+	// The editor preference names a program `dtctl edit` runs, so it is a
+	// code-execution key like an alias or a hook.
+	if c.Preferences.Editor != "" {
+		return true
+	}
 	for i := range c.Contexts {
 		h := c.Contexts[i].Context.Hooks
 		if h.PreApply != "" || h.PostApply != "" {
@@ -642,7 +647,8 @@ func (c *Config) IsLocal() bool { return c.localPath != "" }
 // config was loaded from, or "" if it was not loaded from a local config.
 func (c *Config) LocalConfigPath() string { return c.localPath }
 
-// IgnoredExecKeys reports whether code-execution keys (aliases, apply hooks)
+// IgnoredExecKeys reports whether code-execution keys (aliases, apply hooks,
+// the editor preference)
 // are present in the auto-discovered local config and are therefore ignored at
 // runtime. See markLocal.
 func (c *Config) IgnoredExecKeys() bool { return c.ignoredExecKeys }
@@ -1499,6 +1505,18 @@ func (c *Config) restoreRawEnvironments() *Config {
 		}
 	}
 	return &out
+}
+
+// GetEditor returns the editor preference, or "" when the config was loaded
+// from an auto-discovered local .dtctl.yaml. The editor is a program dtctl
+// runs, so a repository must not be able to choose it: a committed
+// `preferences.editor: sh ./tools/x.sh` would otherwise run for anyone who
+// edits a resource in that checkout without $EDITOR set.
+func (c *Config) GetEditor() string {
+	if c.IsLocal() {
+		return ""
+	}
+	return c.Preferences.Editor
 }
 
 // GetPreApplyHook returns the effective pre-apply hook command.

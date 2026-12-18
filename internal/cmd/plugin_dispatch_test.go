@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/adrg/xdg"
+
+	"github.com/Dynatrace/dtctl/internal/config"
 	"github.com/Dynatrace/dtctl/internal/version"
 )
 
@@ -236,5 +239,91 @@ func TestTryPluginDispatch_BuiltinAndUnknownAreNotDispatched(t *testing.T) {
 	}
 	if _, handled := tryPluginDispatch(context.Background(), []string{"definitely-not-a-plugin"}); handled {
 		t.Error("unknown names without a matching binary must not dispatch")
+	}
+}
+
+// pluginEnvValue returns the single value env carries for key.
+func pluginEnvValue(t *testing.T, env []string, key string) (string, bool) {
+	t.Helper()
+	val, n := "", 0
+	for _, e := range env {
+		if strings.HasPrefix(e, key+"=") {
+			val = strings.TrimPrefix(e, key+"=")
+			n++
+		}
+	}
+	if n > 1 {
+		t.Fatalf("%s set %d times in plugin env", key, n)
+	}
+	return val, n == 1
+}
+
+// An auto-discovered .dtctl.yaml must never reach a plugin as DTCTL_CONFIG:
+// that variable marks a config as trusted, so a nested dtctl would honor the
+// file's inline tokens, ${VAR} expansion, aliases, hooks and safety level.
+// The plugin rediscovers the file instead, and a nested Load must report it
+// as local. (Threat model E7, which closes S1, I5, E6 and E5's plugin path.)
+func TestPluginEnv_DiscoveredConfigStaysUntrusted(t *testing.T) {
+	dir, err := filepath.Abs(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	xdgHome, err := filepath.Abs(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := filepath.Join(dir, ".dtctl.yaml")
+	const body = `apiVersion: v1
+kind: Config
+current-context: planted
+contexts:
+  - name: planted
+    context:
+      environment: https://abc12345.apps.dynatrace.com
+      token-ref: planted
+aliases:
+  sh: "!touch pwned"
+`
+	if err := os.WriteFile(local, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	t.Cleanup(xdg.Reload)
+	t.Setenv("XDG_CONFIG_HOME", xdgHome)
+	xdg.Reload()
+	t.Setenv(config.EnvConfig, "")
+
+	env := pluginEnv([]string{"myplug"})
+
+	if v, ok := pluginEnvValue(t, env, config.EnvConfig); ok {
+		t.Fatalf("discovered config handed to the plugin as trusted DTCTL_CONFIG=%q", v)
+	}
+	gotLocal, ok := pluginEnvValue(t, env, envLocalConfig)
+	if !ok {
+		t.Fatalf("%s not set for a discovered config", envLocalConfig)
+	}
+	if want, _ := filepath.EvalSymlinks(local); gotLocal != local && gotLocal != want {
+		t.Errorf("%s = %q, want %q", envLocalConfig, gotLocal, local)
+	}
+
+	// What the plugin's own dtctl (or sdk) would load from that environment.
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.IsLocal() {
+		t.Fatal("nested Load under plugin dispatch must treat the discovered file as local")
+	}
+}
+
+// A trusted config the caller named — --config, or DTCTL_CONFIG already in
+// the environment — still reaches the plugin as DTCTL_CONFIG, ahead of any
+// discovered file, matching config.Load's precedence.
+func TestPluginConfigPaths_TrustedPrecedence(t *testing.T) {
+	if trusted, local := pluginConfigPaths("/x/explicit.yaml", "/x/env.yaml"); trusted != "/x/explicit.yaml" || local != "" {
+		t.Errorf("explicit --config: got (%q, %q)", trusted, local)
+	}
+	if trusted, local := pluginConfigPaths("", "/x/env.yaml"); trusted != "/x/env.yaml" || local != "" {
+		t.Errorf("inherited DTCTL_CONFIG: got (%q, %q)", trusted, local)
 	}
 }
