@@ -4,6 +4,11 @@
 .DESCRIPTION
     Downloads the latest dtctl release from GitHub and installs it to
     %LOCALAPPDATA%\dtctl. Adds the directory to the user PATH if needed.
+
+    The archive is always checked against the release's checksums.txt. When
+    cosign is on PATH, checksums.txt itself is verified against its Sigstore
+    bundle, which ties it to dtctl's release workflow. Set
+    DTCTL_REQUIRE_SIGNATURE=1 to abort when cosign is not installed.
 .EXAMPLE
     irm https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.ps1 | iex
 #>
@@ -75,6 +80,56 @@ $tempDir = Resolve-LongPath $env:TEMP
 $tempZip = Join-Path $tempDir "dtctl-$tag.zip"
 Write-Host "Downloading $($asset.name)..." -ForegroundColor Cyan
 Invoke-WebRequest -Uri $downloadUrl -OutFile $tempZip -UseBasicParsing
+
+# Verify the download before anything is extracted.
+Write-Host "Verifying $($asset.name)..." -ForegroundColor Cyan
+$releaseUrl = "https://github.com/$repoOwner/$repoName/releases/download/$tag"
+$checksumsFile = Join-Path $tempDir "dtctl-$tag-checksums.txt"
+Invoke-WebRequest -Uri "$releaseUrl/checksums.txt" -OutFile $checksumsFile -UseBasicParsing
+
+if (Get-Command cosign -ErrorAction SilentlyContinue) {
+    $bundleFile = "$checksumsFile.sigstore.json"
+    Invoke-WebRequest -Uri "$releaseUrl/checksums.txt.sigstore.json" -OutFile $bundleFile -UseBasicParsing
+    & cosign verify-blob $checksumsFile `
+        --bundle $bundleFile `
+        --certificate-identity-regexp '^https://github\.com/(Dynatrace|dynatrace-oss)/dtctl/\.github/workflows/release\.yml@' `
+        --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' *> $null
+    if ($LASTEXITCODE -ne 0) {
+        Remove-Item $tempZip, $checksumsFile, $bundleFile -Force -ErrorAction SilentlyContinue
+        Write-Error "The signature of checksums.txt for $tag did not verify; not installing."
+        exit 1
+    }
+    Remove-Item $bundleFile -Force -ErrorAction SilentlyContinue
+    Write-Host "Signature of checksums.txt verified." -ForegroundColor Green
+} elseif ($env:DTCTL_REQUIRE_SIGNATURE -eq '1') {
+    Remove-Item $tempZip, $checksumsFile -Force -ErrorAction SilentlyContinue
+    Write-Error "DTCTL_REQUIRE_SIGNATURE=1 but cosign is not installed (https://docs.sigstore.dev/cosign/system_config/installation/)."
+    exit 1
+} else {
+    Write-Warning "cosign is not installed, so only the checksum is verified, not the release signature. Install cosign, or set DTCTL_REQUIRE_SIGNATURE=1 to make this an error."
+}
+
+$expected = $null
+foreach ($line in Get-Content $checksumsFile) {
+    $parts = $line -split '\s+', 2
+    if ($parts.Count -eq 2 -and $parts[1].TrimStart('*') -eq $asset.name) {
+        $expected = $parts[0].ToLowerInvariant()
+    }
+}
+Remove-Item $checksumsFile -Force -ErrorAction SilentlyContinue
+if (-not $expected) {
+    Remove-Item $tempZip -Force -ErrorAction SilentlyContinue
+    Write-Error "$($asset.name) is not listed in checksums.txt; not installing."
+    exit 1
+}
+$actual = (Get-FileHash -Path $tempZip -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actual -ne $expected) {
+    Remove-Item $tempZip -Force -ErrorAction SilentlyContinue
+    Write-Error "Checksum mismatch for $($asset.name); not installing. Expected $expected, got $actual."
+    exit 1
+}
+Write-Host "Checksum verified." -ForegroundColor Green
+
 Write-Host "Extracting to $installDir..." -ForegroundColor Cyan
 Expand-Archive -Path $tempZip -DestinationPath $installDir -Force
 

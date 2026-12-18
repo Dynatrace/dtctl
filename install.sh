@@ -7,6 +7,14 @@
 # Environment variables:
 #   DTCTL_INSTALL_DIR  Override install directory (default: ~/.local/bin on Linux, /usr/local/bin on macOS)
 #   GITHUB_TOKEN       GitHub personal access token to avoid API rate-limiting (optional)
+#   DTCTL_REQUIRE_SIGNATURE=1
+#                      Abort unless cosign is installed and verifies the release
+#                      signature (default: verify it when cosign is on PATH)
+#
+# The archive is always checked against the release's checksums.txt. When cosign
+# is installed, checksums.txt itself is verified against its Sigstore bundle,
+# which ties it to dtctl's release workflow; without cosign, only the checksum
+# is checked, which detects a corrupted download but not a tampered release.
 
 set -e
 
@@ -65,6 +73,59 @@ if [ -n "$GITHUB_TOKEN" ]; then
 else
     curl -fsSL "$url" -o "${tmpdir}/${asset}"
 fi
+
+# fetch URL OUT: download a release file, with the token when one is set.
+fetch() {
+    if [ -n "$GITHUB_TOKEN" ]; then
+        curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" "$1" -o "$2"
+    else
+        curl -fsSL "$1" -o "$2"
+    fi
+}
+
+# Verify
+release_url="https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/${tag}"
+echo "Verifying ${asset}..."
+fetch "${release_url}/checksums.txt" "${tmpdir}/checksums.txt"
+
+if command -v cosign >/dev/null 2>&1; then
+    fetch "${release_url}/checksums.txt.sigstore.json" "${tmpdir}/checksums.txt.sigstore.json"
+    if ! cosign verify-blob "${tmpdir}/checksums.txt" \
+        --bundle "${tmpdir}/checksums.txt.sigstore.json" \
+        --certificate-identity-regexp '^https://github\.com/(Dynatrace|dynatrace-oss)/dtctl/\.github/workflows/release\.yml@' \
+        --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null 2>&1; then
+        echo "Error: the signature of checksums.txt for ${tag} did not verify; not installing."
+        exit 1
+    fi
+    echo "Signature of checksums.txt verified."
+elif [ "$DTCTL_REQUIRE_SIGNATURE" = "1" ]; then
+    echo "Error: DTCTL_REQUIRE_SIGNATURE=1 but cosign is not installed (https://docs.sigstore.dev/cosign/system_config/installation/)."
+    exit 1
+else
+    echo "Warning: cosign is not installed, so only the checksum is verified, not the release signature."
+    echo "         Install cosign, or set DTCTL_REQUIRE_SIGNATURE=1 to make this an error."
+fi
+
+expected=$(awk -v f="$asset" '$2 == f || $2 == "*"f { print $1 }' "${tmpdir}/checksums.txt")
+if [ -z "$expected" ]; then
+    echo "Error: ${asset} is not listed in checksums.txt; not installing."
+    exit 1
+fi
+if command -v sha256sum >/dev/null 2>&1; then
+    actual=$(sha256sum "${tmpdir}/${asset}" | awk '{ print $1 }')
+elif command -v shasum >/dev/null 2>&1; then
+    actual=$(shasum -a 256 "${tmpdir}/${asset}" | awk '{ print $1 }')
+else
+    echo "Error: neither sha256sum nor shasum is available to verify the download."
+    exit 1
+fi
+if [ "$actual" != "$expected" ]; then
+    echo "Error: checksum mismatch for ${asset}; not installing."
+    echo "  expected ${expected}"
+    echo "  actual   ${actual}"
+    exit 1
+fi
+echo "Checksum verified."
 
 # Extract
 echo "Extracting..."
