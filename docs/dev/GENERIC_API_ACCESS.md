@@ -225,9 +225,13 @@ passthrough would pass at `readwrite-all` while `dtctl delete bucket` demands
 the command it shadows.** That is the failure mode the table exists to prevent, and
 `TestExecAPIDoesNotUndercutTheCommandItShadows` is what keeps it prevented.
 
-It currently holds three entries (bucket deletion, bucket truncation, record
-deletion). Add one whenever an irreversible endpoint's destructiveness is invisible
-in its URL.
+Its entries cover bucket deletion, bucket truncation, record deletion, the
+Feature Management deletes, and code execution: an app-function call
+(`apps/<app>/api/<fn>`, any method, gated as a create like `dtctl exec
+function`), a deferred execution, and ad-hoc code (`function-executor/.../executions`,
+gated as a delete like `exec function --code`). Add one whenever an endpoint's
+effect is invisible in its URL or method. Independently of the table, a declared
+`:run` or `:execute` scope lifts any method to at least a create.
 
 **The table matches spellings, not just strings.** The server-side router
 percent-decodes and normalizes a path before routing, so
