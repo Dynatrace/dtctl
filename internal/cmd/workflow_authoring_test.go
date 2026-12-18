@@ -508,3 +508,85 @@ func TestApplySuggestions_DraftDryRun(t *testing.T) {
 		t.Errorf("suggestions = %v", got)
 	}
 }
+
+// On a deployed workflow the deploy preview lists what the draft changes,
+// field by field, and ignores the fields the server sets.
+func TestDeployWorkflow_DryRunShowsChanges(t *testing.T) {
+	const id = "11111111-1111-4111-8111-111111111111"
+	live := `{"id":"` + id + `","title":"T","isDeployed":true,"owner":"u1","tasks":{"a":{"input":{"x":1}}}}`
+	for _, tc := range []struct {
+		name, draft string
+		want        []string
+		dontWant    []string
+	}{
+		{
+			name:     "changed draft",
+			draft:    `{"id":"` + id + `","title":"T","isDeployed":true,"owner":"u1","modificationInfo":{"lastModifiedBy":"u2"},"lastExecution":{"id":"e"},"tasks":{"a":{"input":{"x":2}},"b":{"action":"y"}}}`,
+			want:     []string{"Changes: 1 modified, 1 added, 0 removed", "~ tasks.a.input.x: 1 → 2", `+ tasks.b: {"action":"y"}`, "the live workflow"},
+			dontWant: []string{"modificationInfo", "lastExecution", "isDeployed"},
+		},
+		{
+			name:  "draft equal to live",
+			draft: `{"id":"` + id + `","title":"T","isDeployed":true,"owner":"u1","modificationInfo":{"lastModifiedBy":"u2"},"tasks":{"a":{"input":{"x":1}}}}`,
+			want:  []string{"Changes: none"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := deployWorkflowCmd
+			authoringServer(t, map[string]http.HandlerFunc{
+				automationBase + "/workflows/" + id:            jsonReply(200, live),
+				automationBase + "/workflows/" + id + "/draft": jsonReply(200, tc.draft),
+			}, c)
+			_ = c.Flags().Set("dry-run", "true")
+			gFlags.dryRun = true
+			t.Cleanup(func() { gFlags.dryRun = false })
+
+			var runErr error
+			out := captureStdout(t, func() { runErr = c.RunE(c, []string{id}) })
+			if runErr != nil {
+				t.Fatalf("dry run: %v", runErr)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(out, w) {
+					t.Errorf("preview lacks %q:\n%s", w, out)
+				}
+			}
+			for _, w := range tc.dontWant {
+				if strings.Contains(out, w) {
+					t.Errorf("preview shows read-only field %q:\n%s", w, out)
+				}
+			}
+		})
+	}
+}
+
+// In agent mode the preview's payload is the whole draft that would go live.
+func TestDeployWorkflow_DryRunAgentPayloadIsTheDraft(t *testing.T) {
+	const id = "11111111-1111-4111-8111-111111111111"
+	c := deployWorkflowCmd
+	authoringServer(t, map[string]http.HandlerFunc{
+		automationBase + "/workflows/" + id:            jsonReply(200, `{"id":"`+id+`","title":"T","isDeployed":true,"tasks":{}}`),
+		automationBase + "/workflows/" + id + "/draft": jsonReply(200, `{"id":"`+id+`","title":"T","tasks":{"a":{"input":{"ts":9007199254740993}}}}`),
+	}, c)
+	_ = c.Flags().Set("dry-run", "true")
+	gFlags.dryRun = true
+	gFlags.agentMode = true
+	t.Cleanup(func() { gFlags.dryRun, gFlags.agentMode = false, false })
+
+	var runErr error
+	out := captureStdout(t, func() { runErr = c.RunE(c, []string{id}) })
+	if runErr != nil {
+		t.Fatalf("dry run: %v", runErr)
+	}
+	var env struct {
+		Result struct {
+			Payload json.RawMessage `json:"payload"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("envelope %q: %v", out, err)
+	}
+	if !strings.Contains(string(env.Result.Payload), `"ts":9007199254740993`) {
+		t.Errorf("payload = %s, want the draft with its exact numbers", env.Result.Payload)
+	}
+}

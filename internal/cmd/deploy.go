@@ -1,11 +1,15 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
+	"sort"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/internal/auth"
+	"github.com/Dynatrace/dtctl/internal/diff"
 	"github.com/Dynatrace/dtctl/internal/output"
 	"github.com/Dynatrace/dtctl/internal/resources/resolver"
 	"github.com/Dynatrace/dtctl/internal/resources/workflow"
@@ -84,25 +88,7 @@ Examples:
 				if err != nil {
 					return err
 				}
-				replaces := "nothing (first deploy)"
-				if wf.IsDeployed {
-					replaces = fmt.Sprintf("the live workflow %q", wf.Title)
-				}
-				report := newDryRunReport(cmd).
-					Linef("Dry run: would deploy the draft of workflow %q", draft.Title).
-					Field("Replaces", "%s", replaces).
-					Field("Tasks", "%d", len(draft.Tasks))
-				if by, _ := draft.ModificationInfo["lastModifiedBy"].(string); by != "" {
-					report.Field("Last modified by", "%s", by)
-				}
-				if at, _ := draft.ModificationInfo["lastModifiedTime"].(string); at != "" {
-					report.Field("Last modified", "%s", at)
-				}
-				return report.
-					Linef("Run 'dtctl get workflow %s --draft' to see the full draft", workflowID).
-					Detail("id", "%s", workflowID).
-					Detail("title", "%s", draft.Title).
-					Print()
+				return deployDryRun(cmd, workflowID, wf, draft)
 			}
 
 			deployed, err := handler.DeployDraft(workflowID)
@@ -133,6 +119,115 @@ Examples:
 	stability.Mark(c, stability.Experimental, "0.50.0")
 	markResolvesUser(c)
 	return c
+}
+
+// deployDryRun previews a deploy: what the draft changes in the live workflow,
+// field by field, or, on a first deploy, what goes live. The envelope's
+// payload carries the whole draft, so an agent sees exactly what would be
+// deployed without a second call.
+func deployDryRun(cmd *cobra.Command, workflowID string, live, draft *workflow.Workflow) error {
+	report := newDryRunReport(cmd).
+		Linef("Dry run: would deploy the draft of workflow %q", draft.Title).
+		Detail("id", "%s", workflowID).
+		Detail("title", "%s", draft.Title)
+	if raw, err := json.Marshal(draft); err == nil {
+		report.Payload(raw)
+	}
+	if by, _ := draft.ModificationInfo["lastModifiedBy"].(string); by != "" {
+		report.Field("Last modified by", "%s", by)
+	}
+	if at, _ := draft.ModificationInfo["lastModifiedTime"].(string); at != "" {
+		report.Field("Last modified", "%s", at)
+	}
+
+	if !live.IsDeployed {
+		report.Field("Replaces", "nothing (first deploy)")
+		names := make([]string, 0, len(draft.Tasks))
+		for name := range draft.Tasks {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		report.Field("Tasks", "%d (%s)", len(names), strings.Join(names, ", "))
+		trigger := draft.TriggerType
+		if trigger == "" {
+			trigger = "none (runs on demand)"
+		}
+		report.Field("Trigger", "%s", trigger)
+	} else {
+		report.Field("Replaces", "the live workflow %q", live.Title)
+		left, err := deployComparable(live)
+		if err != nil {
+			return err
+		}
+		right, err := deployComparable(draft)
+		if err != nil {
+			return err
+		}
+		result, err := diff.NewDiffer(diff.DiffOptions{Format: diff.DiffFormatSemantic}).Compare(left, right, "live", "draft")
+		if err != nil {
+			return err
+		}
+		if !result.HasChanges {
+			report.Field("Changes", "none (the draft equals the live workflow)")
+		} else {
+			report.Field("Changes", "%d modified, %d added, %d removed",
+				result.Summary.Modified, result.Summary.Added, result.Summary.Removed)
+			for _, ch := range result.Changes {
+				switch ch.Operation {
+				case diff.ChangeOpAdd:
+					report.Linef("  + %s: %s", ch.Path, deployPreviewValue(ch.NewValue))
+				case diff.ChangeOpRemove:
+					report.Linef("  - %s: %s", ch.Path, deployPreviewValue(ch.OldValue))
+				default:
+					report.Linef("  ~ %s: %s → %s", ch.Path, deployPreviewValue(ch.OldValue), deployPreviewValue(ch.NewValue))
+				}
+			}
+		}
+	}
+	return report.
+		Linef("Run 'dtctl get workflow %s --draft' to see the full draft", workflowID).
+		Print()
+}
+
+// deployReadOnlyFields are the fields the server sets and a deploy does not
+// change; they differ between a workflow and its draft without anything being
+// deployed.
+var deployReadOnlyFields = []string{"id", "isDeployed", "owner", "ownerType", "isPrivate", "triggerType", "modificationInfo", "lastExecution"}
+
+// deployComparable is w as plain JSON values without its read-only fields. A
+// draft is decoded with exact numbers and the live workflow is not, so both go
+// through the same plain decode to compare equal where they are.
+func deployComparable(w *workflow.Workflow) (map[string]interface{}, error) {
+	raw, err := json.Marshal(w)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]interface{}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, err
+	}
+	for _, f := range deployReadOnlyFields {
+		delete(m, f)
+	}
+	return m, nil
+}
+
+// deployPreviewValue renders one changed value on a line: strings quoted,
+// structures as compact JSON, cut at 200 characters (a script or a long query
+// would drown the preview; the payload and 'get workflow --draft' have it
+// whole).
+func deployPreviewValue(v interface{}) string {
+	var s string
+	if str, ok := v.(string); ok {
+		s = fmt.Sprintf("%q", str)
+	} else {
+		s = compactJSON(v)
+	}
+	const limit = 200
+	if r := []rune(s); len(r) > limit {
+		s = string(r[:limit]) + "…"
+	}
+	return s
 }
 
 func init() {
