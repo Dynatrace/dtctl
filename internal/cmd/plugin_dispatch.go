@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -49,7 +50,7 @@ func tryPluginDispatch(ctx context.Context, args []string) (int, bool) {
 	// the command words on belongs to the plugin and must not be reflected
 	// (a plugin's own --config must not change DTCTL_CONFIG).
 	leading := args[:len(args)-len(words)-len(rest)]
-	err := pluginProfileError(ctx, args, inv.CommandWords)
+	err := pluginProfileError(ctx, leading, inv.CommandWords)
 	code := exitCodeForError(err)
 	if err == nil {
 		code, err = execForward(ctx, inv.Path, inv.Args, pluginEnv(leading))
@@ -73,8 +74,10 @@ func tryPluginDispatch(ctx context.Context, args []string) (int, bool) {
 
 // pluginProfileError refuses a plugin the active profile does not grant. A
 // profile grants plugins with "plugin" (all) or the plugin's command words.
-func pluginProfileError(ctx context.Context, args, commandWords []string) error {
-	prof, err := resolveActiveProfile(ctx, args)
+// leading holds only dtctl's own flags: a plugin's --config or --context must
+// not pick the profile. An unusable config keeps DTCTL_PROFILE in force.
+func pluginProfileError(ctx context.Context, leading, commandWords []string) error {
+	prof, err := surfaceConfig(ctx, leading).ResolveProfile()
 	if err != nil {
 		return err
 	}
@@ -82,7 +85,11 @@ func pluginProfileError(ctx context.Context, args, commandWords []string) error 
 		return nil
 	}
 	path := strings.Join(commandWords, " ")
-	for _, candidate := range []string{"plugin", path} {
+	candidates := []string{"plugin"}
+	if !slices.ContainsFunc(commandWords, func(w string) bool { return strings.ContainsFunc(w, unicode.IsSpace) }) {
+		candidates = append(candidates, path)
+	}
+	for _, candidate := range candidates {
 		if prof.Allows(candidate) && !prof.AllowsOnlyAsAncestor(candidate) {
 			return nil
 		}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Dynatrace/dtctl/internal/config"
 	"github.com/Dynatrace/dtctl/internal/version"
 )
 
@@ -264,5 +265,83 @@ func TestTryPluginDispatch_HonorsActiveProfile(t *testing.T) {
 	}
 	if !strings.Contains(errOut.String(), `not available in profile "query"`) {
 		t.Errorf("stderr = %q, want the profile refusal", errOut.String())
+	}
+}
+
+func TestTryPluginDispatch_ProfileCannotBeEscaped(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("relies on exec failing with ENOEXEC instead of replacing the test process")
+	}
+	dir := t.TempDir()
+	// Not a runnable program, so a dispatch that slips past the profile fails
+	// to launch instead of replacing the test process.
+	for _, name := range []string{"dtctl-probeplug", "dtctl-query x"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("not a program\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
+	cfg := config.NewConfig()
+	cfg.SetContextWithOptions("prod", "https://prod.example.invalid", "", &config.ContextOptions{Profile: "query"})
+	cfg.SetContextWithOptions("dev", "https://dev.example.invalid", "", nil)
+	cfg.CurrentContext = "prod"
+	cfgPath := filepath.Join(dir, "config.yaml")
+	if err := cfg.SaveTo(cfgPath); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(config.EnvConfig, cfgPath)
+	missing := filepath.Join(dir, "missing.yaml")
+
+	for _, tc := range []struct {
+		name, envProfile string
+		args             []string
+	}{
+		{"plugin's own --context", "", []string{"probeplug", "--context", "dev"}},
+		{"plugin's own --config", "query", []string{"probeplug", "--config", missing}},
+		{"missing config", "query", []string{"--config", missing, "probeplug"}},
+		{"whitespace in a word", "query", []string{"query x"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(config.ProfileEnvVar, tc.envProfile)
+			var errOut bytes.Buffer
+			ctx := withInvocation(context.Background(), &invocation{stderr: &errOut, stdout: io.Discard, caps: Capabilities{PluginDispatch: true}})
+			code, handled := tryPluginDispatch(ctx, append([]string{"--plain"}, tc.args...))
+			if !handled || code == 0 {
+				t.Fatalf("dispatch = (%d, %v), want a handled refusal", code, handled)
+			}
+			if !strings.Contains(errOut.String(), `not available in profile "query"`) {
+				t.Errorf("stderr = %q, want the profile refusal", errOut.String())
+			}
+		})
+	}
+}
+
+func TestPluginProfileError_GrantedPlugins(t *testing.T) {
+	cfg := config.NewConfig()
+	cfg.Profiles = map[string]config.Profile{
+		"all":   {Commands: []string{"query", "plugin"}},
+		"named": {Commands: []string{"query", "foo bar"}},
+	}
+	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+	if err := cfg.SaveTo(cfgPath); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(config.EnvConfig, cfgPath)
+
+	for _, tc := range []struct {
+		profile string
+		words   []string
+		allowed bool
+	}{
+		{"all", []string{"anything"}, true},
+		{"named", []string{"foo", "bar"}, true},
+		{"named", []string{"foo"}, false},
+		{"named", []string{"other"}, false},
+	} {
+		t.Setenv(config.ProfileEnvVar, tc.profile)
+		err := pluginProfileError(context.Background(), nil, tc.words)
+		if got := err == nil; got != tc.allowed {
+			t.Errorf("profile %q, plugin %v: allowed = %v, want %v (err %v)", tc.profile, tc.words, got, tc.allowed, err)
+		}
 	}
 }
