@@ -40,7 +40,9 @@ func PrintHumanError(format string, args ...interface{}) {
 
 // FprintHumanError prints a human-readable error message to the given writer.
 func FprintHumanError(w io.Writer, format string, args ...interface{}) {
-	msg := fmt.Sprintf(format, args...)
+	// An error message often quotes the server, so it may carry control
+	// sequences someone wrote into the tenant.
+	msg := sanitizeKeepSGR(fmt.Sprintf(format, args...))
 	prefix := Colorize(Bold+Red, "Error:")
 	fmt.Fprintf(w, "%s %s\n", prefix, msg)
 }
@@ -113,7 +115,7 @@ func DescribeKV(label string, width int, format string, args ...interface{}) {
 
 // FprintDescribeKV prints a key-value line with a bold label to the given writer.
 func FprintDescribeKV(w io.Writer, label string, width int, format string, args ...interface{}) {
-	value := fmt.Sprintf(format, args...)
+	value := sanitizeKeepSGR(fmt.Sprintf(format, args...))
 	boldLabel := Colorize(Bold, label)
 	// Pad with spaces after the (non-ANSI) label to reach the desired width
 	padding := width - len(label)

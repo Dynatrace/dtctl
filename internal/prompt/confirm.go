@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"github.com/Dynatrace/dtctl/internal/output"
 )
 
 // Confirm prompts the user for yes/no confirmation
@@ -19,7 +21,7 @@ func Confirm(message string) bool {
 // invocation's input and output instead of the process's. It buffers in
 // per call, so pass a *bufio.Reader when confirming more than once on one in.
 func ConfirmWith(in io.Reader, out io.Writer, message string) bool {
-	fmt.Fprintf(out, "%s [y/N]: ", message)
+	fmt.Fprintf(out, "%s [y/N]: ", output.SanitizeTerminal(message))
 
 	reader := bufio.NewReader(in)
 	response, err := reader.ReadString('\n')
@@ -39,9 +41,11 @@ func ConfirmDeletion(resourceType, name, id string) bool {
 
 // ConfirmDeletionWith is ConfirmDeletion on the given streams.
 func ConfirmDeletionWith(in io.Reader, out io.Writer, resourceType, name, id string) bool {
-	fmt.Fprintf(out, "\nYou are about to delete the following %s:\n", resourceType)
-	fmt.Fprintf(out, "  Name: %s\n", name)
-	fmt.Fprintf(out, "  ID:   %s\n", id)
+	// The name and ID come from the environment: a control sequence in them
+	// could rewrite what the user is asked to confirm.
+	fmt.Fprintf(out, "\nYou are about to delete the following %s:\n", output.SanitizeTerminal(resourceType))
+	fmt.Fprintf(out, "  Name: %s\n", output.SanitizeTerminal(name))
+	fmt.Fprintf(out, "  ID:   %s\n", output.SanitizeTerminal(id))
 	fmt.Fprintln(out)
 
 	return ConfirmWith(in, out, "Are you sure you want to delete this resource?")
@@ -57,10 +61,10 @@ func ConfirmDataDeletion(resourceType, name string) bool {
 // ConfirmDataDeletionWith is ConfirmDataDeletion on the given streams.
 func ConfirmDataDeletionWith(in io.Reader, out io.Writer, resourceType, name string) bool {
 	fmt.Fprintf(out, "\n⚠️  WARNING: This operation is IRREVERSIBLE and will delete all data\n")
-	fmt.Fprintf(out, "  Resource Type: %s\n", resourceType)
-	fmt.Fprintf(out, "  Name:          %s\n", name)
+	fmt.Fprintf(out, "  Resource Type: %s\n", output.SanitizeTerminal(resourceType))
+	fmt.Fprintf(out, "  Name:          %s\n", output.SanitizeTerminal(name))
 	fmt.Fprintln(out)
-	fmt.Fprintf(out, "Type the %s name '%s' to confirm: ", resourceType, name)
+	fmt.Fprintf(out, "Type the %s name '%s' to confirm: ", output.SanitizeTerminal(resourceType), output.SanitizeTerminal(name))
 
 	reader := bufio.NewReader(in)
 	response, err := reader.ReadString('\n')
