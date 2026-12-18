@@ -141,10 +141,16 @@ jobs:
 
       - name: Check that a changed sdk/ is released
         if: ${{ steps.release.outputs.pr != '' }}
+        # A step's env is evaluated even when its `if` skips it, so it must not
+        # call fromJSON: on a run that opens no release PR (every run that
+        # creates a release) the output is empty and fromJSON('') fails the job.
         env:
-          BASE: ${{ fromJSON(steps.release.outputs.pr).baseBranchName || github.event.repository.default_branch }}
+          PR: ${{ steps.release.outputs.pr }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
+          BASE=$(jq -r '.baseBranchName // empty' <<<"$PR")
+          BASE=${BASE:-$DEFAULT_BRANCH}
           req=$(sed -nE 's#^[[:space:]]*github\.com/Dynatrace/dtctl/sdk[[:space:]]+(v[^[:space:]]+)[[:space:]]*//.*#\1#p' go.mod)
           new=$(jq -r '.sdk' .release-please-manifest.json)
           old=$(git show "origin/$BASE:.release-please-manifest.json" | jq -r '.sdk')
