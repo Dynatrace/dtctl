@@ -39,21 +39,49 @@ import (
 func resolveCloudObjectByIDOrName[T any](kind, schema, identifier string,
 	byID func(string) (*T, error), list func() ([]T, error),
 	idOf, nameOf, schemaOf func(*T) string) (*T, error) {
+	res, err := resolveCloudObject(kind, schema, identifier, byID, list, idOf, nameOf, schemaOf, false)
+	if err != nil {
+		return nil, err
+	}
+	return res.item, nil
+}
+
+// cloudObjectResolution is the outcome of resolveCloudObject: either the
+// resolved item or, for a delete that allowed the write-only-token path, the
+// 403 error from the ID lookup.
+type cloudObjectResolution[T any] struct {
+	item *T
+	// forbiddenIDErr is set when the caller allowed a direct delete after the
+	// ID lookup was forbidden; the supplied identifier may be an object ID the
+	// token cannot read.
+	forbiddenIDErr error
+}
+
+// resolveCloudObject implements the shared ID-first rule. With
+// allowForbiddenID, a 403 from the ID lookup is returned in forbiddenIDErr
+// instead of as an error, so a delete command can try the supplied identifier
+// directly without falling back to a name lookup. Any 403 from the list call
+// (after a 404/400 ID lookup) is still returned as an error.
+func resolveCloudObject[T any](kind, schema, identifier string,
+	byID func(string) (*T, error), list func() ([]T, error),
+	idOf, nameOf, schemaOf func(*T) string, allowForbiddenID bool) (cloudObjectResolution[T], error) {
 	if !unsafeIDSpelling(identifier) {
 		item, err := byID(identifier)
 		switch {
 		case err == nil && schemaOf(item) == schema:
-			return item, nil
+			return cloudObjectResolution[T]{item: item}, nil
 		case err == nil:
 			// Another schema's object; this identifier is not one of ours.
+		case allowForbiddenID && errors.Is(err, httpclient.ErrForbidden):
+			return cloudObjectResolution[T]{forbiddenIDErr: err}, nil
 		case !errors.Is(err, httpclient.ErrNotFound) && !errors.Is(err, httpclient.ErrBadRequest):
-			return nil, err
+			return cloudObjectResolution[T]{}, err
 		}
 	}
 
 	items, err := list()
 	if err != nil {
-		return nil, err
+		return cloudObjectResolution[T]{}, err
 	}
 	var matches []*T
 	for i := range items {
@@ -63,9 +91,9 @@ func resolveCloudObjectByIDOrName[T any](kind, schema, identifier string,
 	}
 	switch len(matches) {
 	case 0:
-		return nil, fmt.Errorf("%s with name or ID %q not found", kind, identifier)
+		return cloudObjectResolution[T]{}, fmt.Errorf("%s with name or ID %q not found", kind, identifier)
 	case 1:
-		return matches[0], nil
+		return cloudObjectResolution[T]{item: matches[0]}, nil
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "ambiguous %s name %q - multiple matches found:\n", kind, identifier)
@@ -73,7 +101,7 @@ func resolveCloudObjectByIDOrName[T any](kind, schema, identifier string,
 		fmt.Fprintf(&b, "  %d. %s (ID: %s)\n", i+1, nameOf(m), idOf(m))
 	}
 	b.WriteString("\nPlease use the exact ID to specify which resource you want.")
-	return nil, errors.New(b.String())
+	return cloudObjectResolution[T]{}, errors.New(b.String())
 }
 
 // enableMonitoringHint is the next step create <cloud> monitoring prints: the
@@ -145,4 +173,46 @@ func resolveGCPMonitoringConfig(identifier string, h *gcpmonitoringconfig.Handle
 		func(c *gcpmonitoringconfig.GCPMonitoringConfig) string { return c.ObjectID },
 		func(c *gcpmonitoringconfig.GCPMonitoringConfig) string { return c.Value.Description },
 		func(*gcpmonitoringconfig.GCPMonitoringConfig) string { return gcpmonitoringconfig.ExtensionName })
+}
+
+// resolveAWSMonitoringConfigForDelete resolves identifier for a delete command
+// with the write-only-token path: a token that may delete but not read gets
+// 403 from the ID lookup. A real delete may still succeed with the supplied
+// identifier as an object ID, so that identifier and the original authorization
+// error are returned for the command to try DELETE directly (never a name
+// lookup); if the DELETE fails, the command returns the authorization error
+// because the identifier was not confirmed as an ID. A dry run returns the 403
+// unchanged because it must not send a DELETE.
+func resolveAWSMonitoringConfigForDelete(identifier string, dryRun bool, h *awsmonitoringconfig.Handler) (objectID string, authErr, err error) {
+	return resolveMonitoringConfigForDelete("AWS monitoring config", awsmonitoringconfig.ExtensionName, identifier, dryRun, h.Get, h.List,
+		func(c *awsmonitoringconfig.AWSMonitoringConfig) string { return c.ObjectID },
+		func(c *awsmonitoringconfig.AWSMonitoringConfig) string { return c.Value.Description },
+		func(*awsmonitoringconfig.AWSMonitoringConfig) string { return awsmonitoringconfig.ExtensionName })
+}
+
+func resolveAzureMonitoringConfigForDelete(identifier string, dryRun bool, h *azuremonitoringconfig.Handler) (objectID string, authErr, err error) {
+	return resolveMonitoringConfigForDelete("Azure monitoring config", azuremonitoringconfig.ExtensionName, identifier, dryRun, h.Get, h.List,
+		func(c *azuremonitoringconfig.AzureMonitoringConfig) string { return c.ObjectID },
+		func(c *azuremonitoringconfig.AzureMonitoringConfig) string { return c.Value.Description },
+		func(*azuremonitoringconfig.AzureMonitoringConfig) string { return azuremonitoringconfig.ExtensionName })
+}
+
+func resolveGCPMonitoringConfigForDelete(identifier string, dryRun bool, h *gcpmonitoringconfig.Handler) (objectID string, authErr, err error) {
+	return resolveMonitoringConfigForDelete("GCP monitoring config", gcpmonitoringconfig.ExtensionName, identifier, dryRun, h.Get, h.List,
+		func(c *gcpmonitoringconfig.GCPMonitoringConfig) string { return c.ObjectID },
+		func(c *gcpmonitoringconfig.GCPMonitoringConfig) string { return c.Value.Description },
+		func(*gcpmonitoringconfig.GCPMonitoringConfig) string { return gcpmonitoringconfig.ExtensionName })
+}
+
+func resolveMonitoringConfigForDelete[T any](kind, schema, identifier string, dryRun bool,
+	byID func(string) (*T, error), list func() ([]T, error),
+	idOf, nameOf, schemaOf func(*T) string) (objectID string, authErr, err error) {
+	res, err := resolveCloudObject(kind, schema, identifier, byID, list, idOf, nameOf, schemaOf, !dryRun)
+	if err != nil {
+		return "", nil, err
+	}
+	if res.forbiddenIDErr != nil {
+		return identifier, res.forbiddenIDErr, nil
+	}
+	return idOf(res.item), nil, nil
 }

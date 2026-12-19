@@ -406,11 +406,12 @@ func TestResolveCloudMonitoringConfigAmbiguousName(t *testing.T) {
 }
 
 type monitoringCommandCase struct {
-	name  string
-	cloud string
-	verb  string
-	cmd   *cobra.Command
-	flags map[string]string
+	name   string
+	cloud  string
+	verb   string
+	cmd    *cobra.Command
+	flags  map[string]string
+	dryRun bool
 }
 
 func monitoringCommandCases() []monitoringCommandCase {
@@ -476,14 +477,14 @@ func runMonitoringCommand(t *testing.T, tc monitoringCommandCase, identifier str
 		resetCloudFlagVars()
 		resetMonitoringEditFlags()
 	})
-	gFlags.dryRun = false
 	resetCloudFlagVars()
 	resetMonitoringEditFlags()
 	// resetCmdFlags visits inherited persistent flags once a command's flag set
 	// has been merged, so restoring the cloud flags also resets --output and
-	// --agent to their defaults. Keep the output shape setupPlatformCmdTest
-	// asked for.
+	// --agent and --dry-run to their defaults. Keep the output shape
+	// setupPlatformCmdTest asked for and the dry-run mode this case chose.
 	gFlags.outputFormat, gFlags.agentMode = format, agent
+	gFlags.dryRun = tc.dryRun
 	for name, value := range tc.flags {
 		require.NoError(t, tc.cmd.Flags().Set(name, value))
 	}
@@ -683,6 +684,120 @@ func TestCloudMonitoringCommandsSelectSameConfigForCollidingIdentifier(t *testin
 	}
 }
 
+// A token with extensions:configurations:write but not
+// extensions:configurations:read gets 403 from the ID read, yet DELETE by ID
+// must still work. The command tries the supplied identifier directly, without
+// falling back to a name lookup.
+func TestCloudMonitoringDeleteAllowsWriteOnlyTokenByID(t *testing.T) {
+	for _, tc := range monitoringCommandCases() {
+		if tc.verb != "delete" {
+			continue
+		}
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newMonitoringResolutionServer(t)
+			srv.errorMessage = "missing extensions:configurations:read"
+			srv.setIDStatus(tc.cloud, testMonIDConflict, http.StatusForbidden)
+			setupPlatformCmdTest(t, srv.Server, "json")
+
+			out, runErr := runMonitoringCommand(t, tc, testMonIDConflict)
+			require.NoError(t, runErr, "stdout:\n%s", out)
+
+			base := monitoringCommandBase(t, tc)
+			require.Equal(t, []string{
+				"GET " + base + "/" + testMonIDConflict,
+				"DELETE " + base + "/" + testMonIDConflict,
+			}, srv.calls(), "write-only token must go from the forbidden ID read straight to DELETE")
+		})
+	}
+}
+
+// When the direct DELETE after a forbidden ID read fails, the identifier was
+// not confirmed as an object ID. The command must return the original
+// authorization error, not the DELETE failure or "not found", and must not
+// attempt a name lookup.
+func TestCloudMonitoringDeleteWriteOnlyTokenKeepsAuthErrorWhenDeleteFails(t *testing.T) {
+	for _, tc := range monitoringCommandCases() {
+		if tc.verb != "delete" {
+			continue
+		}
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newMonitoringResolutionServer(t)
+			srv.errorMessage = "missing extensions:configurations:read"
+			srv.setIDStatus(tc.cloud, testMonNameA, http.StatusForbidden)
+			setupPlatformCmdTest(t, srv.Server, "json")
+
+			_, runErr := runMonitoringCommand(t, tc, testMonNameA)
+			require.Error(t, runErr)
+			var apiErr *httpclient.APIError
+			require.ErrorAs(t, runErr, &apiErr)
+			require.Equal(t, http.StatusForbidden, apiErr.StatusCode)
+			require.Contains(t, runErr.Error(), "missing extensions:configurations:read")
+
+			base := monitoringCommandBase(t, tc)
+			require.Equal(t, []string{
+				"GET " + base + "/" + testMonNameA,
+				"DELETE " + base + "/" + testMonNameA,
+			}, srv.calls(), "a failed direct DELETE must not fall back to the name list")
+		})
+	}
+}
+
+// A dry run must never send the direct DELETE that the write-only-token path
+// uses for a real delete.
+func TestCloudMonitoringDeleteDryRunDoesNotDeleteOnForbiddenRead(t *testing.T) {
+	for _, tc := range monitoringCommandCases() {
+		if tc.verb != "delete" {
+			continue
+		}
+		tc.dryRun = true
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newMonitoringResolutionServer(t)
+			srv.errorMessage = "missing extensions:configurations:read"
+			srv.setIDStatus(tc.cloud, testMonIDConflict, http.StatusForbidden)
+			setupPlatformCmdTest(t, srv.Server, "json")
+
+			_, runErr := runMonitoringCommand(t, tc, testMonIDConflict)
+			require.Error(t, runErr)
+			var apiErr *httpclient.APIError
+			require.ErrorAs(t, runErr, &apiErr)
+			require.Equal(t, http.StatusForbidden, apiErr.StatusCode)
+
+			base := monitoringCommandBase(t, tc)
+			require.Equal(t, []string{"GET " + base + "/" + testMonIDConflict}, srv.calls(),
+				"a dry run must not send DELETE")
+		})
+	}
+}
+
+// Only a forbidden ID lookup may take the direct-DELETE path. When the ID
+// lookup is 404 and the name list is 403, the identifier is not a confirmed
+// ID and the command must report the list error without sending DELETE.
+func TestCloudMonitoringDeleteDoesNotDirectDeleteWhenListIsForbidden(t *testing.T) {
+	for _, tc := range monitoringCommandCases() {
+		if tc.verb != "delete" {
+			continue
+		}
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newMonitoringResolutionServer(t)
+			srv.errorMessage = "missing extensions:configurations:read"
+			srv.setListStatus(tc.cloud, http.StatusForbidden)
+			setupPlatformCmdTest(t, srv.Server, "json")
+
+			_, runErr := runMonitoringCommand(t, tc, testMonNameA)
+			require.Error(t, runErr)
+			var apiErr *httpclient.APIError
+			require.ErrorAs(t, runErr, &apiErr)
+			require.Equal(t, http.StatusForbidden, apiErr.StatusCode)
+
+			base := monitoringCommandBase(t, tc)
+			require.Equal(t, []string{
+				"GET " + base + "/" + testMonNameA,
+				"GET " + base,
+			}, srv.calls(), "a forbidden list is not a forbidden ID lookup")
+		})
+	}
+}
+
 // A failed ID lookup (authorization or server error) must reach the caller
 // unchanged: no command may silently fall back to the name list or turn the
 // failure into "not found".
@@ -709,7 +824,18 @@ func TestCloudMonitoringCommandsPropagateIDLookupErrors(t *testing.T) {
 				require.False(t, srv.called("GET", base), "a failed ID lookup must not list configs")
 				for _, call := range srv.calls() {
 					require.NotContains(t, call, "PUT ", "a failed resolution must not write")
-					require.Equal(t, "GET "+base+"/"+testMonNameA, call)
+					if tc.verb == "delete" && status == http.StatusForbidden {
+						require.Contains(t, []string{
+							"GET " + base + "/" + testMonNameA,
+							"DELETE " + base + "/" + testMonNameA,
+						}, call)
+					} else {
+						require.Equal(t, "GET "+base+"/"+testMonNameA, call)
+					}
+				}
+				if tc.verb == "delete" && status == http.StatusForbidden {
+					require.True(t, srv.called("DELETE", base+"/"+testMonNameA),
+						"a write-only token must try the supplied identifier directly")
 				}
 				require.NotEmpty(t, srv.calls())
 			})
