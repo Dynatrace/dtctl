@@ -159,13 +159,9 @@ Examples:
 
 			handler := azuremonitoringconfig.NewHandler(c)
 
-			identifier := args[0]
-			existing, err := handler.FindByName(identifier)
+			existing, err := resolveAzureMonitoringConfig(args[0], handler)
 			if err != nil {
-				existing, err = handler.Get(identifier)
-				if err != nil {
-					return fmt.Errorf("monitoring config with name/description or ID %q not found", identifier)
-				}
+				return err
 			}
 
 			value := existing.Value

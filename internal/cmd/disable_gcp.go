@@ -59,14 +59,9 @@ Examples:
 
 			monitoringHandler := gcpmonitoringconfig.NewHandler(c)
 
-			var existing *gcpmonitoringconfig.GCPMonitoringConfig
-			identifier := args[0]
-			existing, err = monitoringHandler.FindByName(identifier)
+			existing, err := resolveGCPMonitoringConfig(args[0], monitoringHandler)
 			if err != nil {
-				existing, err = monitoringHandler.Get(identifier)
-				if err != nil {
-					return fmt.Errorf("GCP monitoring config %q not found by name or ID", identifier)
-				}
+				return err
 			}
 
 			configName := existing.Value.Description
