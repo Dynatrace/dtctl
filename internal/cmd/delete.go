@@ -151,16 +151,14 @@ func newDeleteAzureMonitoringConfigCmd() *cobra.Command {
 
 			handler := azuremonitoringconfig.NewHandler(client)
 
-			objectID := identifier
-
-			// Try to find by description first to resolve ID if it's a name
-			item, err := handler.FindByName(identifier)
-			if err == nil {
-				// Found by name
-				objectID = item.ObjectID
+			item, err := resolveAzureMonitoringConfig(identifier, handler)
+			if err != nil {
+				return err
+			}
+			objectID := item.ObjectID
+			if objectID != identifier {
 				output.FprintInfo(currentStderr(cmdContext(cmd)), "Resolved name %q to ID %s", identifier, objectID)
 			}
-			// If not found by name, assume identifier is an ID
 
 			if dryRun(cmdContext(cmd)) {
 				return deleteDryRun(cmd, "Azure monitoring config", identifier, objectID)

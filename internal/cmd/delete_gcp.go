@@ -71,10 +71,12 @@ func newDeleteGCPMonitoringConfigCmd() *cobra.Command {
 
 			handler := gcpmonitoringconfig.NewHandler(client)
 
-			objectID := identifier
-			item, err := handler.FindByName(identifier)
-			if err == nil {
-				objectID = item.ObjectID
+			item, err := resolveGCPMonitoringConfig(identifier, handler)
+			if err != nil {
+				return err
+			}
+			objectID := item.ObjectID
+			if objectID != identifier {
 				output.FprintInfo(currentStderr(cmdContext(cmd)), "Resolved name %q to ID %s", identifier, objectID)
 			}
 

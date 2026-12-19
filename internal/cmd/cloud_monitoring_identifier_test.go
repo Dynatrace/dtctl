@@ -136,6 +136,12 @@ func newMonitoringResolutionServer(t *testing.T) *monitoringResolutionServer {
 					return
 				}
 				s.respondError(w, http.StatusNotFound)
+			case http.MethodDelete:
+				if _, ok := findMonitoringFixtureConfig(monitoringTestConfigs, id); ok {
+					w.WriteHeader(http.StatusNoContent)
+					return
+				}
+				s.respondError(w, http.StatusNotFound)
 			default:
 				s.respondError(w, http.StatusMethodNotAllowed)
 			}
@@ -424,6 +430,12 @@ func monitoringCommandCases() []monitoringCommandCase {
 		{name: "describe aws monitoring", cloud: "aws", verb: "describe", cmd: describeAWSMonitoringConfigCmd},
 		{name: "describe azure monitoring", cloud: "azure", verb: "describe", cmd: describeAzureMonitoringConfigCmd},
 		{name: "describe gcp monitoring", cloud: "gcp", verb: "describe", cmd: describeGCPMonitoringConfigCmd},
+		{name: "get aws monitoring-configs", cloud: "aws", verb: "get", cmd: getAWSMonitoringConfigCmd},
+		{name: "get azure monitoring-configs", cloud: "azure", verb: "get", cmd: getAzureMonitoringConfigCmd},
+		{name: "get gcp monitoring-configs", cloud: "gcp", verb: "get", cmd: getGCPMonitoringConfigCmd},
+		{name: "delete aws monitoring", cloud: "aws", verb: "delete", cmd: deleteAWSMonitoringConfigCmd},
+		{name: "delete azure monitoring", cloud: "azure", verb: "delete", cmd: deleteAzureMonitoringConfigCmd},
+		{name: "delete gcp monitoring", cloud: "gcp", verb: "delete", cmd: deleteGCPMonitoringConfigCmd},
 	}
 }
 
@@ -446,7 +458,19 @@ func noOpEditor(t *testing.T) string {
 
 func runMonitoringCommand(t *testing.T, tc monitoringCommandCase, identifier string) (string, error) {
 	t.Helper()
+	// ExecuteContext in an earlier test can leave a command bound to an
+	// invocation whose root flags shadow gFlags. Run this command against
+	// context.Background() so setupPlatformCmdTest's output format and the
+	// dry-run flag below are the ones the command reads.
+	origCtx := tc.cmd.Context()
+	tc.cmd.SetContext(context.Background())
+	t.Cleanup(func() {
+		if origCtx != nil {
+			tc.cmd.SetContext(origCtx)
+		}
+	})
 	origDryRun := dryRun(context.Background())
+	format, agent := gFlags.outputFormat, gFlags.agentMode
 	t.Cleanup(func() {
 		gFlags.dryRun = origDryRun
 		resetCloudFlagVars()
@@ -455,6 +479,11 @@ func runMonitoringCommand(t *testing.T, tc monitoringCommandCase, identifier str
 	gFlags.dryRun = false
 	resetCloudFlagVars()
 	resetMonitoringEditFlags()
+	// resetCmdFlags visits inherited persistent flags once a command's flag set
+	// has been merged, so restoring the cloud flags also resets --output and
+	// --agent to their defaults. Keep the output shape setupPlatformCmdTest
+	// asked for.
+	gFlags.outputFormat, gFlags.agentMode = format, agent
 	for name, value := range tc.flags {
 		require.NoError(t, tc.cmd.Flags().Set(name, value))
 	}
@@ -485,12 +514,15 @@ func assertMonitoringCommandResolvedFirstConfig(t *testing.T, tc monitoringComma
 	require.NoError(t, runErr, "dtctl %s failed; stdout:\n%s", tc.name, out)
 	base := monitoringCommandBase(t, tc)
 	switch tc.verb {
-	case "describe":
+	case "describe", "get":
 		require.NotEmpty(t, out)
 		require.Contains(t, out, testMonNameA)
 		require.NotContains(t, out, testMonIDOther)
 	case "edit":
 		require.Contains(t, out, "Edit cancelled")
+	case "delete":
+		require.True(t, srv.called("DELETE", base+"/"+testMonIDConflict))
+		require.False(t, srv.called("DELETE", base+"/"+testMonIDOther))
 	case "enable", "disable", "update":
 		body := srv.putBody(t, base+"/"+testMonIDConflict)
 		require.Contains(t, string(body), testMonNameA,
@@ -521,12 +553,17 @@ func TestCloudMonitoringCommandsResolveIDBeforeName(t *testing.T) {
 			require.False(t, srv.called("GET", base), "resolution must not list by name first")
 			var wantCalls []string
 			switch tc.verb {
-			case "describe":
+			case "describe", "get":
 				wantCalls = []string{"GET " + base + "/" + testMonIDConflict}
 			case "edit":
 				wantCalls = []string{
 					"GET " + base + "/" + testMonIDConflict,
 					"GET " + base + "/" + testMonIDConflict,
+				}
+			case "delete":
+				wantCalls = []string{
+					"GET " + base + "/" + testMonIDConflict,
+					"DELETE " + base + "/" + testMonIDConflict,
 				}
 			case "enable", "disable", "update":
 				wantCalls = []string{
@@ -560,7 +597,7 @@ func TestCloudMonitoringCommandsFallBackToNameOn404And400(t *testing.T) {
 				base := monitoringCommandBase(t, tc)
 				var wantCalls []string
 				switch tc.verb {
-				case "describe":
+				case "describe", "get":
 					wantCalls = []string{
 						"GET " + base + "/" + testMonNameA,
 						"GET " + base,
@@ -570,6 +607,12 @@ func TestCloudMonitoringCommandsFallBackToNameOn404And400(t *testing.T) {
 						"GET " + base + "/" + testMonNameA,
 						"GET " + base,
 						"GET " + base + "/" + testMonIDConflict,
+					}
+				case "delete":
+					wantCalls = []string{
+						"GET " + base + "/" + testMonNameA,
+						"GET " + base,
+						"DELETE " + base + "/" + testMonIDConflict,
 					}
 				case "enable", "disable", "update":
 					wantCalls = []string{
@@ -581,6 +624,62 @@ func TestCloudMonitoringCommandsFallBackToNameOn404And400(t *testing.T) {
 				require.Equal(t, wantCalls, srv.calls())
 			})
 		}
+	}
+}
+
+// describe, get, and delete must agree on what a colliding identifier means:
+// for the same identifier X, describe and get show the config whose ID is X,
+// and delete removes that same config rather than the other config whose
+// description equals X.
+func TestCloudMonitoringCommandsSelectSameConfigForCollidingIdentifier(t *testing.T) {
+	for _, cloud := range []string{"aws", "azure", "gcp"} {
+		t.Run(cloud, func(t *testing.T) {
+			var describeCmd, getCmd, deleteCmd *cobra.Command
+			switch cloud {
+			case "aws":
+				describeCmd, getCmd, deleteCmd = describeAWSMonitoringConfigCmd, getAWSMonitoringConfigCmd, deleteAWSMonitoringConfigCmd
+			case "azure":
+				describeCmd, getCmd, deleteCmd = describeAzureMonitoringConfigCmd, getAzureMonitoringConfigCmd, deleteAzureMonitoringConfigCmd
+			case "gcp":
+				describeCmd, getCmd, deleteCmd = describeGCPMonitoringConfigCmd, getGCPMonitoringConfigCmd, deleteGCPMonitoringConfigCmd
+			}
+
+			srv := newMonitoringResolutionServer(t)
+			setupPlatformCmdTest(t, srv.Server, "json")
+			base := monitoringCommandBase(t, monitoringCommandCase{cloud: cloud})
+
+			describeOut, err := runMonitoringCommand(t, monitoringCommandCase{
+				name: "describe " + cloud + " monitoring", cloud: cloud, verb: "describe", cmd: describeCmd,
+			}, testMonIDConflict)
+			require.NoError(t, err, describeOut)
+			var described struct {
+				ObjectID string `json:"objectId"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(describeOut), &described), describeOut)
+
+			getOut, err := runMonitoringCommand(t, monitoringCommandCase{
+				name: "get " + cloud + " monitoring-configs", cloud: cloud, verb: "get", cmd: getCmd,
+			}, testMonIDConflict)
+			require.NoError(t, err, getOut)
+			var got struct {
+				ObjectID string `json:"objectId"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(getOut), &got), getOut)
+
+			require.Equal(t, testMonIDConflict, described.ObjectID)
+			require.Equal(t, described.ObjectID, got.ObjectID, "get must show the same config as describe")
+
+			beforeDelete := len(srv.calls())
+			_, err = runMonitoringCommand(t, monitoringCommandCase{
+				name: "delete " + cloud + " monitoring", cloud: cloud, verb: "delete", cmd: deleteCmd,
+			}, testMonIDConflict)
+			require.NoError(t, err)
+
+			require.Equal(t, []string{
+				"GET " + base + "/" + described.ObjectID,
+				"DELETE " + base + "/" + described.ObjectID,
+			}, srv.calls()[beforeDelete:], "delete must remove the same config describe showed")
+		})
 	}
 }
 
