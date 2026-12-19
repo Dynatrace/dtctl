@@ -133,21 +133,11 @@ func newGetAzureMonitoringConfigCmd() *cobra.Command {
 			handler := azuremonitoringconfig.NewHandler(c)
 
 			if len(args) > 0 {
-				identifier := args[0]
-
-				item, err := handler.FindByName(identifier)
-				if err == nil {
-					return printer.Print(item)
+				item, err := resolveAzureMonitoringConfig(args[0], handler)
+				if err != nil {
+					return err
 				}
-
-				if strings.Contains(err.Error(), "not found") {
-					item, err = handler.Get(identifier)
-					if err != nil {
-						return fmt.Errorf("monitoring config with name/description or ID %q not found", identifier)
-					}
-					return printer.Print(item)
-				}
-				return err
+				return printer.Print(item)
 			}
 
 			items, err := fetchList(cmdContext(cmd), handler.ListPage, handler.List)
