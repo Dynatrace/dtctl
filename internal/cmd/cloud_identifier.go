@@ -6,13 +6,16 @@ import (
 	"strings"
 
 	"github.com/Dynatrace/dtctl/internal/resources/awsconnection"
+	"github.com/Dynatrace/dtctl/internal/resources/awsmonitoringconfig"
 	"github.com/Dynatrace/dtctl/internal/resources/azureconnection"
+	"github.com/Dynatrace/dtctl/internal/resources/azuremonitoringconfig"
 	"github.com/Dynatrace/dtctl/internal/resources/gcpconnection"
+	"github.com/Dynatrace/dtctl/internal/resources/gcpmonitoringconfig"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
 // resolveCloudObjectByIDOrName resolves the positional <id-or-name> of a cloud
-// connection command. It tries the identifier as an object ID first, so an ID
+// command. It tries the identifier as an object ID first, so an ID
 // behaves exactly as it did when these commands took an ID only.
 //
 // It falls back to a name lookup only when the API says there is no such ID
@@ -28,9 +31,11 @@ import (
 //   - "", "." and "..": no escaping makes these a safe path segment, so the
 //     request guard (httpclient.CheckRequestPath) would refuse the request
 //     before it is sent. They can only be names.
-//   - an object of another schema: the handlers' Get reads the generic
+//   - an object of another schema: a connection handler's Get reads the generic
 //     Settings objects endpoint, which serves any schema, so an ID hit counts
-//     only when schemaOf matches the expected schema.
+//     only when schemaOf matches the expected schema. A monitoring config
+//     handler reads the endpoint of its own extension, so every object it
+//     returns has that extension's schema.
 func resolveCloudObjectByIDOrName[T any](kind, schema, identifier string,
 	byID func(string) (*T, error), list func() ([]T, error),
 	idOf, nameOf, schemaOf func(*T) string) (*T, error) {
@@ -119,4 +124,25 @@ func resolveGCPConnection(identifier string, h *gcpconnection.Handler) (*gcpconn
 		func(c *gcpconnection.GCPConnection) string { return c.ObjectID },
 		func(c *gcpconnection.GCPConnection) string { return c.Name },
 		func(c *gcpconnection.GCPConnection) string { return c.SchemaID })
+}
+
+func resolveAWSMonitoringConfig(identifier string, h *awsmonitoringconfig.Handler) (*awsmonitoringconfig.AWSMonitoringConfig, error) {
+	return resolveCloudObjectByIDOrName("AWS monitoring config", awsmonitoringconfig.ExtensionName, identifier, h.Get, h.List,
+		func(c *awsmonitoringconfig.AWSMonitoringConfig) string { return c.ObjectID },
+		func(c *awsmonitoringconfig.AWSMonitoringConfig) string { return c.Value.Description },
+		func(*awsmonitoringconfig.AWSMonitoringConfig) string { return awsmonitoringconfig.ExtensionName })
+}
+
+func resolveAzureMonitoringConfig(identifier string, h *azuremonitoringconfig.Handler) (*azuremonitoringconfig.AzureMonitoringConfig, error) {
+	return resolveCloudObjectByIDOrName("Azure monitoring config", azuremonitoringconfig.ExtensionName, identifier, h.Get, h.List,
+		func(c *azuremonitoringconfig.AzureMonitoringConfig) string { return c.ObjectID },
+		func(c *azuremonitoringconfig.AzureMonitoringConfig) string { return c.Value.Description },
+		func(*azuremonitoringconfig.AzureMonitoringConfig) string { return azuremonitoringconfig.ExtensionName })
+}
+
+func resolveGCPMonitoringConfig(identifier string, h *gcpmonitoringconfig.Handler) (*gcpmonitoringconfig.GCPMonitoringConfig, error) {
+	return resolveCloudObjectByIDOrName("GCP monitoring config", gcpmonitoringconfig.ExtensionName, identifier, h.Get, h.List,
+		func(c *gcpmonitoringconfig.GCPMonitoringConfig) string { return c.ObjectID },
+		func(c *gcpmonitoringconfig.GCPMonitoringConfig) string { return c.Value.Description },
+		func(*gcpmonitoringconfig.GCPMonitoringConfig) string { return gcpmonitoringconfig.ExtensionName })
 }

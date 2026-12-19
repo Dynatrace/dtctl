@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -79,16 +78,9 @@ func newDescribeGCPMonitoringConfigCmd() *cobra.Command {
 			h := gcpmonitoringconfig.NewHandler(c)
 			connHandler := gcpconnection.NewHandler(c)
 
-			item, err := h.FindByName(identifier)
+			item, err := resolveGCPMonitoringConfig(identifier, h)
 			if err != nil {
-				if strings.Contains(strings.ToLower(err.Error()), "not found") {
-					item, err = h.Get(identifier)
-					if err != nil {
-						return fmt.Errorf("monitoring config with name/description or ID %q not found", identifier)
-					}
-				} else {
-					return err
-				}
+				return err
 			}
 
 			// For table output, show detailed human-readable information
