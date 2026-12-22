@@ -398,3 +398,40 @@ func TestFprintDescribeKV_MinimumPadding(t *testing.T) {
 		t.Errorf("expected minimum 1 space padding, got: %q", got)
 	}
 }
+
+// TestFprintDiff_WithColor: the header is bold, and in a hunk a removed or
+// added line is red or green even when it starts like a header.
+func TestFprintDiff_WithColor(t *testing.T) {
+	ResetColorCache()
+	t.Setenv("NO_COLOR", "")
+	os.Unsetenv("NO_COLOR")
+	t.Setenv("FORCE_COLOR", "1")
+	defer ResetColorCache()
+
+	var buf bytes.Buffer
+	FprintDiff(&buf, "--- live\n+++ file\n@@ -1,3 +1,2 @@\n # Title\n---- \n+++ added\n… 1 more line not shown\n")
+
+	want := Bold + "--- live" + Reset + "\n" +
+		Bold + "+++ file" + Reset + "\n" +
+		Cyan + "@@ -1,3 +1,2 @@" + Reset + "\n" +
+		" # Title\n" +
+		Red + "---- " + Reset + "\n" +
+		Green + "+++ added" + Reset + "\n" +
+		"… 1 more line not shown\n"
+	if got := buf.String(); got != want {
+		t.Errorf("FprintDiff() =\n%q\nwant\n%q", got, want)
+	}
+}
+
+func TestFprintDiff_NoColor(t *testing.T) {
+	ResetColorCache()
+	t.Setenv("NO_COLOR", "1")
+	defer ResetColorCache()
+
+	const diff = "--- live\n+++ file\n@@ -1 +1 @@\n-a\n+b\n"
+	var buf bytes.Buffer
+	FprintDiff(&buf, diff)
+	if got := buf.String(); got != diff {
+		t.Errorf("FprintDiff() = %q, want the diff as it is", got)
+	}
+}

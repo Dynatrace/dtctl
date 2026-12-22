@@ -61,7 +61,9 @@ func saveEdit(cmd *cobra.Command, handler *document.Handler, resource, docType, 
 	if !overwrite {
 		if live.Version != readVersion {
 			*keep = true
-			return nil, editConflict(resource, docType, id, readVersion, live, path)
+			conflict := editConflict(resource, docType, id, readVersion, live, path)
+			conflict.addDiff(handler, content)
+			return nil, conflict
 		}
 		version = readVersion
 	}
@@ -95,6 +97,10 @@ type EditConflictError struct {
 	ModifiedTime time.Time
 	// KeptFile is the file the unsaved edit is kept in.
 	KeptFile string
+	// Diff is how the edit differs from the live version, as
+	// document.ConflictDiff renders it: what to merge into a fresh edit.
+	// Empty when the live content could not be read, or either is not text.
+	Diff string
 
 	resource string
 	msg      string
@@ -104,6 +110,27 @@ type EditConflictError struct {
 func (e *EditConflictError) Error() string { return e.msg }
 
 func (e *EditConflictError) Unwrap() error { return e.err }
+
+// ConflictDiff is the diff an error report shows after the message: to a
+// person under it, to an agent as the envelope's diff.
+func (e *EditConflictError) ConflictDiff() string { return e.Diff }
+
+// addDiff sets e.Diff to the diff from the live content of the document to
+// content, the edit. The live content is read again for it: when that
+// fails, the error goes without a diff.
+func (e *EditConflictError) addDiff(handler *document.Handler, content []byte) {
+	live, err := handler.Get(e.ID)
+	if err != nil {
+		return
+	}
+	liveVersion := e.LiveVersion
+	if live.Version > 0 {
+		liveVersion = live.Version
+	}
+	e.Diff = document.ConflictDiff(live.Content, content,
+		fmt.Sprintf("live %s (version %d)", e.resource, liveVersion),
+		fmt.Sprintf("your edit (%s)", e.KeptFile))
+}
 
 // Suggestions is the advice the agent envelope carries, in place of the
 // generic advice for a 409.

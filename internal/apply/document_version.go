@@ -60,6 +60,10 @@ type StaleDocumentError struct {
 	// empty and zero when the API did not say.
 	ModifiedBy   string
 	ModifiedTime time.Time
+	// Diff is how the file's content differs from the live version's, as
+	// document.ConflictDiff renders it: what to redo the edits on. Empty when
+	// the live content could not be read, or either is not text.
+	Diff string
 
 	msg string
 	err error
@@ -68,6 +72,31 @@ type StaleDocumentError struct {
 func (e *StaleDocumentError) Error() string { return e.msg }
 
 func (e *StaleDocumentError) Unwrap() error { return e.err }
+
+// ConflictDiff is the diff an error report shows after the message: to a
+// person under it, to an agent as the envelope's diff.
+func (e *StaleDocumentError) ConflictDiff() string { return e.Diff }
+
+// addDiff sets e.Diff to the diff from the live content of the document to
+// content, the content the file would have written. source is the file's
+// name (StdinSourceFile for stdin), empty when not known. The live content
+// is read again for it: when that fails, the error goes without a diff.
+func (e *StaleDocumentError) addDiff(handler *document.Handler, content []byte, source string) {
+	live, err := handler.Get(e.ID)
+	if err != nil {
+		return
+	}
+	liveVersion := e.LiveVersion
+	if live.Version > 0 {
+		liveVersion = live.Version
+	}
+	if source == "" {
+		source = "the file"
+	}
+	e.Diff = document.ConflictDiff(live.Content, content,
+		fmt.Sprintf("live %s (version %d)", e.DocType, liveVersion),
+		fmt.Sprintf("%s (version %d)", source, e.FileVersion))
+}
 
 // Suggestions is the advice the agent envelope carries, in place of the
 // generic advice for a 409.

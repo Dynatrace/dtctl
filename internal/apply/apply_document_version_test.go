@@ -3,6 +3,7 @@ package apply
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -16,6 +17,14 @@ import (
 type versionDocServer struct {
 	mu      sync.Mutex
 	patches map[string][]string // document id -> optimistic-locking-version per PATCH
+	content map[string]string   // document id -> live content, when set
+}
+
+// setContent sets the live content GET serves for document id.
+func (s *versionDocServer) setContent(id, content string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.content[id] = content
 }
 
 func (s *versionDocServer) sent(id string) []string {
@@ -28,7 +37,7 @@ func (s *versionDocServer) sent(id string) []string {
 // live, last modified by "user-b" at a fixed time.
 func newVersionDocServer(t *testing.T, live int, docs map[string]string) (*versionDocServer, *Applier, func()) {
 	t.Helper()
-	s := &versionDocServer{patches: map[string][]string{}}
+	s := &versionDocServer{patches: map[string][]string{}, content: map[string]string{}}
 	handlers := map[string]http.HandlerFunc{"/platform/metadata/v1/user": unauthorizedUser}
 	for id, docType := range docs {
 		id, docType := id, docType
@@ -43,6 +52,23 @@ func newVersionDocServer(t *testing.T, live int, docs map[string]string) (*versi
 			})
 		}
 		handlers["/platform/document/v1/documents/"+id] = func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet {
+				// The live content, which a refused update diffs against.
+				s.mu.Lock()
+				content, ok := s.content[id]
+				s.mu.Unlock()
+				if !ok {
+					http.Error(w, "no content", http.StatusInternalServerError)
+					return
+				}
+				const boundary = "doc-boundary"
+				w.Header().Set("Content-Type", "multipart/form-data; boundary="+boundary)
+				fmt.Fprintf(w, "--%s\r\nContent-Disposition: form-data; name=\"metadata\"\r\nContent-Type: application/json\r\n\r\n"+
+					"{\"id\":%q,\"name\":\"Doc\",\"type\":%q,\"version\":%d}\r\n"+
+					"--%s\r\nContent-Disposition: form-data; name=\"content\"; filename=\"content\"\r\nContent-Type: application/json\r\n\r\n%s\r\n--%s--\r\n",
+					boundary, id, docType, live, boundary, content, boundary)
+				return
+			}
 			if r.Method != http.MethodPatch {
 				t.Errorf("%s %s: want PATCH", r.Method, r.URL.Path)
 			}
@@ -420,5 +446,103 @@ func TestApply_DocumentVersion_Markdown(t *testing.T) {
 				t.Errorf("optimistic-locking-version sent = %v, want [3]", sent)
 			}
 		})
+	}
+}
+
+// TestApply_DocumentVersion_StaleDiff: a refusal carries how the file's
+// content differs from the live version's, what the edits are to be redone
+// on, compared as data: key order is no change.
+func TestApply_DocumentVersion_StaleDiff(t *testing.T) {
+	const file = `{"id":"dash-1","type":"dashboard","version":2,"content":{"version":21,"tiles":{"1":{"title":"CPU"},"2":{"title":"Memory"}}}}`
+	tests := []struct {
+		name    string
+		live    string // "" serves no content: the diff cannot be made
+		source  string
+		want    []string
+		wantNot []string
+	}{
+		{
+			name:   "content changed on both sides",
+			live:   `{"tiles":{"1":{"title":"CPU usage"}},"version":21}`,
+			source: "dash.yaml",
+			want: []string{
+				"--- live dashboard (version 3)\n+++ dash.yaml (version 2)\n",
+				"\n-      \"title\": \"CPU usage\"\n+      \"title\": \"CPU\"\n",
+				"\n+    },\n+    \"2\": {\n+      \"title\": \"Memory\"\n",
+			},
+			wantNot: []string{`"version": 21`},
+		},
+		{
+			name:   "from stdin",
+			live:   `{"tiles":{}}`,
+			source: StdinSourceFile,
+			want:   []string{"+++ <stdin> (version 2)\n"},
+		},
+		{
+			name: "source not known",
+			live: `{"tiles":{}}`,
+			want: []string{"+++ the file (version 2)\n"},
+		},
+		{
+			name:   "only key order differs",
+			live:   `{"tiles":{"2":{"title":"Memory"},"1":{"title":"CPU"}},"version":21}`,
+			source: "dash.yaml",
+		},
+		{
+			name:   "live content unreadable",
+			source: "dash.yaml",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, a, done := newVersionDocServer(t, 3, map[string]string{"dash-1": "dashboard"})
+			defer done()
+			if tt.live != "" {
+				srv.setContent("dash-1", tt.live)
+			}
+
+			_, err := a.WithSourceFile(tt.source).Apply([]byte(file), ApplyOptions{})
+			var stale *StaleDocumentError
+			if !errors.As(err, &stale) {
+				t.Fatalf("Apply() error = %v, want a *StaleDocumentError", err)
+			}
+			if stale.ConflictDiff() != stale.Diff {
+				t.Errorf("ConflictDiff() = %q, want Diff", stale.ConflictDiff())
+			}
+			if len(tt.want) == 0 && stale.Diff != "" {
+				t.Errorf("Diff = %q, want none", stale.Diff)
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(stale.Diff, want) {
+					t.Errorf("Diff does not contain %q:\n%s", want, stale.Diff)
+				}
+			}
+			for _, not := range tt.wantNot {
+				if strings.Contains(stale.Diff, "-"+not) || strings.Contains(stale.Diff, "+"+not) {
+					t.Errorf("Diff shows unchanged %q as a change:\n%s", not, stale.Diff)
+				}
+			}
+			if sent := srv.sent("dash-1"); len(sent) != 0 {
+				t.Errorf("updates sent = %v, want none", sent)
+			}
+		})
+	}
+}
+
+// TestApply_DocumentVersion_StaleDiffMarkdown: a text document is diffed as
+// text.
+func TestApply_DocumentVersion_StaleDiffMarkdown(t *testing.T) {
+	srv, a, done := newVersionDocServer(t, 3, map[string]string{"md-1": "markdown"})
+	defer done()
+	srv.setContent("md-1", "# Notes\nadded by a colleague\n")
+
+	_, err := a.WithSourceFile("notes.yaml").Apply([]byte("id: md-1\ntype: markdown\nversion: 2\ncontent: |\n  # Notes\n  my line\n"), ApplyOptions{})
+	var stale *StaleDocumentError
+	if !errors.As(err, &stale) {
+		t.Fatalf("Apply() error = %v, want a *StaleDocumentError", err)
+	}
+	want := "--- live markdown (version 3)\n+++ notes.yaml (version 2)\n@@ -1,2 +1,2 @@\n # Notes\n-added by a colleague\n+my line\n"
+	if stale.Diff != want {
+		t.Errorf("Diff =\n%s\nwant\n%s", stale.Diff, want)
 	}
 }

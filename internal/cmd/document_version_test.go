@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -50,6 +52,15 @@ func staleDocServer(t *testing.T) (*httptest.Server, func() []string) {
 		})
 	})
 	mux.HandleFunc("/platform/document/v1/documents/dash-1", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			// The live content, which a refused update diffs against.
+			w.Header().Set("Content-Type", "multipart/form-data; boundary=b")
+			fmt.Fprint(w, "--b\r\nContent-Disposition: form-data; name=\"metadata\"\r\nContent-Type: application/json\r\n\r\n"+
+				`{"id":"dash-1","name":"Dash","type":"dashboard","version":3}`+
+				"\r\n--b\r\nContent-Disposition: form-data; name=\"content\"\r\nContent-Type: application/json\r\n\r\n"+
+				`{"version":21,"tiles":{"1":{}}}`+"\r\n--b--\r\n")
+			return
+		}
 		mu.Lock()
 		patches = append(patches, r.URL.Query().Get("optimistic-locking-version"))
 		mu.Unlock()
@@ -103,6 +114,9 @@ func TestApply_StaleDocumentExport(t *testing.T) {
 			if !strings.Contains(detail.Message, "changed since the file's version 2") {
 				t.Errorf("message = %q", detail.Message)
 			}
+			if !strings.Contains(detail.Diff, "\n-    \"1\": {}\n") {
+				t.Errorf("diff = %q, want the live tile the file would remove", detail.Diff)
+			}
 			if code := exitCodeForError(err); code != 1 {
 				t.Errorf("exit code = %d, want 1", code)
 			}
@@ -154,5 +168,67 @@ func TestWriteVersionFlag(t *testing.T) {
 	}
 	if got := patches(); len(got) != 0 {
 		t.Errorf("updates sent = %v, want none", got)
+	}
+}
+
+// TestStaleDocument_ShowsDiff: a refused apply shows how the file's content
+// differs from the live version's, under the error for a person and as the
+// envelope's diff for an agent, and writes nothing.
+func TestStaleDocument_ShowsDiff(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "dashboard.yaml")
+	export := "id: dash-1\ntype: dashboard\nname: Dash\nversion: 2\ncontent:\n  version: 21\n  title: Mine\n"
+	if err := os.WriteFile(file, []byte(export), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("NO_COLOR", "1")
+	wantDiff := "--- live dashboard (version 3)\n+++ " + file + " (version 2)\n" +
+		"@@ -1,4 +1,4 @@\n {\n-  \"title\": \"Theirs\",\n+  \"title\": \"Mine\",\n   \"version\": 21\n }\n"
+
+	for _, mode := range []string{"--no-agent", "--agent"} {
+		t.Run(mode, func(t *testing.T) {
+			m := newMockEnvironmentAt(t, "readwrite-all")
+			m.respond(http.MethodGet, "/platform/document/v1/documents/dash-1/metadata", mockResponse{
+				status: http.StatusOK, contentType: "application/json",
+				body: `{"id":"dash-1","name":"Dash","type":"dashboard","version":3,"owner":"owner-a",` +
+					`"modificationInfo":{"lastModifiedBy":"user-b","lastModifiedTime":"2026-10-20T10:02:00Z"}}`,
+			})
+			m.respond(http.MethodGet, "/platform/document/v1/documents/dash-1", mockResponse{
+				status: http.StatusOK, contentType: "multipart/form-data; boundary=b",
+				body: "--b\r\nContent-Disposition: form-data; name=\"metadata\"\r\nContent-Type: application/json\r\n\r\n" +
+					`{"id":"dash-1","name":"Dash","type":"dashboard","version":3}` +
+					"\r\n--b\r\nContent-Disposition: form-data; name=\"content\"\r\nContent-Type: application/json\r\n\r\n" +
+					`{"version":21,"title":"Theirs"}` + "\r\n--b--\r\n",
+			})
+			m.respond(http.MethodGet, "/platform/metadata/v1/user", mockResponse{status: http.StatusUnauthorized})
+
+			var stdout, stderr bytes.Buffer
+			code := Run([]string{"apply", "-f", file, mode}, RunOptions{Stdout: &stdout, Stderr: &stderr})
+			if code != 1 {
+				t.Fatalf("exit code = %d, want 1\nstdout: %s\nstderr: %s", code, stdout.String(), stderr.String())
+			}
+			if m.called(http.MethodPatch, "/platform/document/v1/documents/dash-1") {
+				t.Error("the refused update was sent")
+			}
+
+			if mode == "--no-agent" {
+				// The error line, a blank line, then the diff.
+				if !strings.Contains(stderr.String(), "would undo those changes") || !strings.Contains(stderr.String(), "\n\n"+wantDiff) {
+					t.Errorf("stderr =\n%s\nwant the error, then\n%s", stderr.String(), wantDiff)
+				}
+				return
+			}
+			var envelope struct {
+				Error struct {
+					Code string `json:"code"`
+					Diff string `json:"diff"`
+				} `json:"error"`
+			}
+			if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
+				t.Fatalf("stdout is not an envelope: %v\n%s", err, stdout.String())
+			}
+			if envelope.Error.Code != "conflict" || envelope.Error.Diff != wantDiff {
+				t.Errorf("error code = %q, diff =\n%s\nwant conflict and\n%s", envelope.Error.Code, envelope.Error.Diff, wantDiff)
+			}
+		})
 	}
 }

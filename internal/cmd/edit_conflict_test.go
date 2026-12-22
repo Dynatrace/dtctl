@@ -241,6 +241,10 @@ func TestEdit_VersionLock(t *testing.T) {
 					if !errors.As(err, &conflict) {
 						t.Fatalf("error %T is not an EditConflictError", err)
 					}
+					wantDiff := fmt.Sprintf("--- live %s (version 4)\n+++ your edit (%s)\n@@ -1,4 +1,4 @@\n {\n-  \"title\": \"Old\",\n+  \"title\": \"New\",\n   \"version\": 21\n }\n", resource.name, kept[0])
+					if detail.Diff != wantDiff {
+						t.Errorf("diff =\n%s\nwant\n%s", detail.Diff, wantDiff)
+					}
 					want := fmt.Sprintf("%s \"doc-1\" changed while it was open in the editor (you opened version 3, it is at version 4 now, last modified by user-b at 2026-10-20T10:02:00Z)", resource.name)
 					if !strings.Contains(detail.Message, want) {
 						t.Errorf("message = %q, want it to contain %q", detail.Message, want)
