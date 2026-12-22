@@ -48,7 +48,8 @@ Use --format=json to edit in JSON format.
 
 If the dashboard changes while it is open in your editor, the save is refused (a
 conflict) instead of undoing that change, and your edit is kept in its temp
-file. Pass --overwrite to save over the change instead.
+file. Pass --overwrite to save over the change instead. An edit that cannot be
+saved for another reason, such as content the API rejects, is kept there too.
 
 Saving replaces the current content. Pass --create-snapshot to keep the
 pre-edit state as a snapshot, recoverable via 'dtctl history' and 'dtctl restore'.
@@ -166,7 +167,8 @@ Examples:
 			// Convert edited data to JSON (auto-detect format)
 			jsonData, err := format.ValidateAndConvert(editedData)
 			if err != nil {
-				return fmt.Errorf("invalid format: %w", err)
+				keepEdit = true
+				return editNotSaved(fmt.Errorf("invalid format: %w", err), tmpfile.Name())
 			}
 
 			// Check if anything changed
@@ -217,7 +219,8 @@ Use --format=json to edit in JSON format.
 
 If the notebook changes while it is open in your editor, the save is refused (a
 conflict) instead of undoing that change, and your edit is kept in its temp
-file. Pass --overwrite to save over the change instead.
+file. Pass --overwrite to save over the change instead. An edit that cannot be
+saved for another reason, such as content the API rejects, is kept there too.
 
 Saving replaces the current content. Pass --create-snapshot to keep the
 pre-edit state as a snapshot, recoverable via 'dtctl history' and 'dtctl restore'.
@@ -335,7 +338,8 @@ Examples:
 			// Convert edited data to JSON (auto-detect format)
 			jsonData, err := format.ValidateAndConvert(editedData)
 			if err != nil {
-				return fmt.Errorf("invalid format: %w", err)
+				keepEdit = true
+				return editNotSaved(fmt.Errorf("invalid format: %w", err), tmpfile.Name())
 			}
 
 			// Check if anything changed
@@ -388,7 +392,8 @@ Use --format=json to edit in JSON format.
 
 If the document changes while it is open in your editor, the save is refused (a
 conflict) instead of undoing that change, and your edit is kept in its temp
-file. Pass --overwrite to save over the change instead.
+file. Pass --overwrite to save over the change instead. An edit that cannot be
+saved for another reason, such as content the API rejects, is kept there too.
 
 Saving replaces the current content. Pass --create-snapshot to keep the
 pre-edit state as a snapshot, recoverable via 'dtctl history' and 'dtctl restore'.
@@ -502,7 +507,8 @@ Examples:
 			// Convert edited data to JSON (auto-detect format)
 			jsonData, err := format.ValidateAndConvert(editedData)
 			if err != nil {
-				return fmt.Errorf("invalid format: %w", err)
+				keepEdit = true
+				return editNotSaved(fmt.Errorf("invalid format: %w", err), tmpfile.Name())
 			}
 
 			// Check if anything changed

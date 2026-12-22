@@ -50,12 +50,6 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 		labels = extractDocumentLabels(doc)
 	}
 
-	// --write-version writes the root "version", which in a file that holds
-	// only the content is the content's own: refuse before writing.
-	if opts.WriteVersion && !payload.Envelope {
-		return nil, fmt.Errorf("--write-version needs a file that wraps the content under \"content\", as 'dtctl get %s <id> -o yaml' writes it: in a file that holds only the content, the root \"version\" is the content's own", exportResource(docType))
-	}
-
 	// Show validation warnings on stderr and collect for result
 	var resultWarnings []string
 	for _, w := range validationWarnings {
@@ -110,7 +104,7 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 		if resultID != "(ID not returned)" {
 			a.applyWriteBack(a.sourceFile, resultID, docType, opts.WriteID, false, &resultWarnings)
 		}
-		a.applyVersionWriteBack(opts, result.Version, &resultWarnings)
+		a.applyVersionWriteBack(opts, result.ID, result.Version, &resultWarnings)
 
 		return a.buildDocumentResult(ActionCreated, docType, resultID, resultName, result.Version, tileCount, resultWarnings, labels), nil
 	}
@@ -180,7 +174,7 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 		// the write-back nor the hint is needed (applyWriteBack treats it as a no-op).
 		fileAlreadyHasID := !isUUID(id) // non-UUID id was in the file and is preserved
 		a.applyWriteBack(a.sourceFile, resultID, docType, opts.WriteID, fileAlreadyHasID, &resultWarnings)
-		a.applyVersionWriteBack(opts, result.Version, &resultWarnings)
+		a.applyVersionWriteBack(opts, resultID, result.Version, &resultWarnings)
 
 		return a.buildDocumentResult(ActionCreated, docType, resultID, resultName, result.Version, tileCount, resultWarnings, labels), nil
 	}
@@ -198,7 +192,7 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 	// A file exported at another version would undo the changes made since.
 	// The update below sends the live version, so this is the check that
 	// holds the file to the version it was exported at.
-	version, hasVersion, err := fileVersion(payload.Envelope, doc["version"])
+	version, hasVersion, err := lockVersion(payload.Envelope, doc["version"], opts)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +235,7 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 	if resultID == "" {
 		resultID = id
 	}
-	a.applyVersionWriteBack(opts, result.Version, &resultWarnings)
+	a.applyVersionWriteBack(opts, firstNonEmpty(result.ID, id), result.Version, &resultWarnings)
 
 	return a.buildDocumentResult(ActionUpdated, docType, resultID, resultName, result.Version, tileCount, resultWarnings, labels), nil
 }
@@ -667,7 +661,7 @@ func (a *Applier) dryRunDocument(docType string, data []byte, doc map[string]int
 			existingName = metadata.Name
 			// The preview reports what the update would refuse, and still
 			// succeeds: it previews, it does not write.
-			version, hasVersion, err := fileVersion(payload.Envelope, doc["version"])
+			version, hasVersion, err := lockVersion(payload.Envelope, doc["version"], opts)
 			if err != nil {
 				return nil, err
 			}

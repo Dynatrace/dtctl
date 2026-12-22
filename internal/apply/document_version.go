@@ -45,6 +45,17 @@ func fileVersion(envelope bool, version interface{}) (int, bool, error) {
 	return 0, false, fmt.Errorf("the file's version %v is not a document version: it must be the whole number 'dtctl get document -o yaml' writes, or left out", version)
 }
 
+// lockVersion is fileVersion for an update made with opts. --overwrite writes
+// over the live version whatever the file says, so under it a root "version"
+// that is not a document version is no error: the file just has no lock.
+func lockVersion(envelope bool, version interface{}, opts ApplyOptions) (int, bool, error) {
+	v, has, err := fileVersion(envelope, version)
+	if err != nil && opts.Overwrite {
+		return 0, false, nil
+	}
+	return v, has, err
+}
+
 // StaleDocumentError is a document update whose file was exported at another
 // version than the live document's: writing it would undo the changes made
 // since. It unwraps to a 409, so the agent envelope reports a conflict, as the

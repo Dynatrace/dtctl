@@ -153,7 +153,7 @@ func (a *Applier) writeRawDocument(doc rawDocument, docType string, opts ApplyOp
 		return nil, fmt.Errorf("failed to create %s: %w", docType, err)
 	}
 	resultID := firstNonEmpty(result.ID, id, "(ID not returned)")
-	a.applyVersionWriteBack(opts, result.Version, &warnings)
+	a.applyVersionWriteBack(opts, result.ID, result.Version, &warnings)
 	return a.buildDocumentResult(ActionCreated, docType, resultID, firstNonEmpty(result.Name, name), result.Version, 0, warnings, opts.Labels), nil
 }
 
@@ -171,7 +171,7 @@ func (a *Applier) updateRawDocument(handler *document.Handler, metadata *documen
 	}
 	// An envelope exported at another version would undo the changes made
 	// since; a dry run reports the refusal as a warning.
-	version, hasVersion, err := fileVersion(true, doc.version)
+	version, hasVersion, err := lockVersion(true, doc.version, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -209,7 +209,7 @@ func (a *Applier) updateRawDocument(handler *document.Handler, metadata *documen
 		return nil, fmt.Errorf("failed to apply %s: %w", docType, err)
 	}
 	var warnings []string
-	a.applyVersionWriteBack(opts, result.Version, &warnings)
+	a.applyVersionWriteBack(opts, firstNonEmpty(result.ID, id), result.Version, &warnings)
 	return a.buildDocumentResult(ActionUpdated, docType, firstNonEmpty(result.ID, id), firstNonEmpty(result.Name, doc.name, metadata.Name), result.Version, 0, warnings, opts.Labels), nil
 }
 

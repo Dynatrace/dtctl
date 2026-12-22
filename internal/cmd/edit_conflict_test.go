@@ -26,6 +26,8 @@ type editServer struct {
 	marker      string
 	// race refuses every update as a change that landed after the check.
 	race bool
+	// reject refuses every update as content the API does not accept.
+	reject bool
 	// noVersion serves the content without its version.
 	noVersion bool
 }
@@ -76,6 +78,11 @@ func newEditDocServer(t *testing.T, cfg editServer) *editDocServer {
 		s.patches = append(s.patches, lock)
 		s.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
+		if cfg.reject {
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"error":{"code":400,"message":"Invalid dashboard content"}}`)
+			return
+		}
 		if cfg.race || lock != fmt.Sprint(live()) {
 			w.WriteHeader(http.StatusConflict)
 			fmt.Fprint(w, `{"error":{"code":409,"message":"Document version mismatch"}}`)
@@ -101,6 +108,10 @@ func (s *editDocServer) updates() []string {
 // value is the marker file to create, or "-" for none.
 const fakeEditorEnv = "CMD_TEST_FAKE_EDITOR"
 
+// fakeEditorBreakEnv makes the fake editor save text that is neither YAML nor
+// JSON instead of changing the title.
+const fakeEditorBreakEnv = "CMD_TEST_FAKE_EDITOR_BREAK"
+
 // runFakeEditor is the editor fakeEditor launches: it changes the title in
 // path, and creates the marker file named by fakeEditorEnv, if any. It is Go,
 // not a shell script, so that it runs on every platform the tests run on.
@@ -110,7 +121,11 @@ func runFakeEditor(path string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), "Old", "New")), 0o600); err != nil {
+	edited := strings.ReplaceAll(string(data), "Old", "New")
+	if os.Getenv(fakeEditorBreakEnv) == "1" {
+		edited = "title: [New\n"
+	}
+	if err := os.WriteFile(path, []byte(edited), 0o600); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
@@ -319,5 +334,49 @@ func TestEditOverwriteFlag(t *testing.T) {
 		if f == nil || f.Value.Type() != "bool" || f.DefValue != "false" {
 			t.Errorf("edit %s --overwrite = %+v, want a bool flag, off by default", resource, f)
 		}
+	}
+}
+
+// TestEdit_KeptOnFailedSave: an edit that cannot be saved for any reason, not
+// only a conflict, stays in its temp file, and the error says where.
+func TestEdit_KeptOnFailedSave(t *testing.T) {
+	tests := []struct {
+		name    string
+		reject  bool
+		broken  bool
+		wantErr string
+	}{
+		{name: "content the API refuses", reject: true, wantErr: "Invalid dashboard content"},
+		{name: "edited into neither YAML nor JSON", broken: true, wantErr: "invalid format"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			useTempDir(t, tmp)
+			marker := filepath.Join(t.TempDir(), "changed")
+			srv := newEditDocServer(t, editServer{docType: "dashboard", read: 3, after: 3, marker: marker, reject: tt.reject})
+			setupDocumentCmdTest(t, srv.URL, config.SafetyLevelReadWriteAll)
+			gFlags.plainMode = true
+			fakeEditor(t, marker, false)
+			if tt.broken {
+				t.Setenv(fakeEditorBreakEnv, "1")
+			}
+
+			rootCmd.SetArgs([]string{"edit", "dashboard", "doc-1"})
+			err := rootCmd.Execute()
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("edit: error = %v, want %q", err, tt.wantErr)
+			}
+			kept := editTempFiles(t, tmp, "dashboard")
+			if len(kept) != 1 {
+				t.Fatalf("temp files left = %v, want the edit kept", kept)
+			}
+			if !strings.Contains(err.Error(), "The edit was not saved: it is kept in "+kept[0]) {
+				t.Errorf("error = %q, want the kept file's path", err)
+			}
+			if data, _ := os.ReadFile(kept[0]); !strings.Contains(string(data), "New") {
+				t.Errorf("kept file = %q, want the edit", data)
+			}
+		})
 	}
 }

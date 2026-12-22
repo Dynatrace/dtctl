@@ -222,6 +222,12 @@ func TestApply_DocumentVersion(t *testing.T) {
 			file:    `{"id":"dash-1","type":"dashboard","version":2.5,"content":{"tiles":{}}}`,
 			wantErr: `the file's version 2.5 is not a document version`,
 		},
+		{
+			// --overwrite writes over the live version whatever the file says.
+			name: "root version that is not a version, with --overwrite",
+			file: `{"content":{"setting":1},"version":"1.2.0"}`,
+			opts: ApplyOptions{Type: "acme:config", OverrideID: "cfg-1", Overwrite: true},
+		},
 	}
 
 	for _, tt := range tests {

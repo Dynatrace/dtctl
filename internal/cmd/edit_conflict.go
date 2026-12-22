@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -41,7 +40,9 @@ func removeEditFile(cmd *cobra.Command, path string, keep *bool) {
 }
 
 // saveEdit writes an edit of document id, opened in the editor at
-// readVersion, and returns the updated document.
+// readVersion, and returns the updated document. An edit it cannot save, for
+// whatever reason, is kept in the file at path (*keep is set), and the error
+// says so.
 //
 // The edit is saved only over the version it was made on: if the document
 // changed while it was open in the editor, saving would undo that change, so
@@ -55,7 +56,8 @@ func saveEdit(cmd *cobra.Command, handler *document.Handler, resource, docType, 
 	overwrite, _ := cmd.Flags().GetBool("overwrite")
 	live, err := handler.GetMetadata(id)
 	if err != nil {
-		return nil, err
+		*keep = true
+		return nil, editNotSaved(err, path)
 	}
 	version := live.Version
 	if !overwrite {
@@ -69,14 +71,18 @@ func saveEdit(cmd *cobra.Command, handler *document.Handler, resource, docType, 
 	}
 	result, err := handler.UpdateDocument(id, version, editUpdateRequest(cmd, content))
 	if err != nil {
-		if errors.Is(err, httpclient.ErrConflict) {
-			// A change that landed between the check and the update, or a lock.
-			*keep = true
-			return nil, fmt.Errorf("%w. The edit was not saved: it is kept in %s", err, path)
-		}
-		return nil, err
+		// A change that landed between the check and the update, a lock, or
+		// content the API refused: the edit stays, to merge or fix.
+		*keep = true
+		return nil, editNotSaved(err, path)
 	}
 	return result, nil
+}
+
+// editNotSaved is err, from an edit that could not be saved, saying where
+// the edit is kept.
+func editNotSaved(err error, path string) error {
+	return fmt.Errorf("%w. The edit was not saved: it is kept in %s", err, path)
 }
 
 // EditConflictError is an edit refused because the document changed while it

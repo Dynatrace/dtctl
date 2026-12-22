@@ -448,6 +448,11 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 		det = detected{}
 	}
 
+	// Refused before the hook runs, and on a dry run as on the write.
+	if err := checkWriteVersionEnvelope(resourceType, jsonData, opts); err != nil {
+		return nil, err
+	}
+
 	// Run pre-apply hook (if configured and not skipped)
 	if err := a.runPreApplyHook(resourceType, jsonData, opts); err != nil {
 		return nil, err

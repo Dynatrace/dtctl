@@ -1,6 +1,7 @@
 package apply
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -39,6 +40,26 @@ func TestSetRootVersion(t *testing.T) {
 			name: "YAML without a version: inserted before the first key",
 			in:   "# header\n---\nid: dash-1\ncontent:\n  version: 21\n",
 			want: "# header\n---\nversion: 4\nid: dash-1\ncontent:\n  version: 21\n",
+		},
+		{
+			name: "YAML comment after a tab is kept",
+			in:   "id: dash-1\nversion: 3\t# exported from prod\ncontent: {}\n",
+			want: "id: dash-1\nversion: 4\t# exported from prod\ncontent: {}\n",
+		},
+		{
+			name: "YAML with a byte order mark, version on the first line",
+			in:   "\ufeffversion: 3\nid: dash-1\ncontent: {}\n",
+			want: "\ufeffversion: 4\nid: dash-1\ncontent: {}\n",
+		},
+		{
+			name: "YAML with a byte order mark, no version",
+			in:   "\ufeffid: dash-1\ncontent: {}\n",
+			want: "\ufeffversion: 4\nid: dash-1\ncontent: {}\n",
+		},
+		{
+			name: "JSON with a byte order mark",
+			in:   "\ufeff{\"id\": \"dash-1\", \"version\": 3, \"content\": {}}\n",
+			want: "\ufeff{\"id\": \"dash-1\", \"version\": 4, \"content\": {}}\n",
 		},
 		{
 			name: "YAML with CRLF line ends",
@@ -156,6 +177,9 @@ func TestApply_WriteVersion_Refusals(t *testing.T) {
 	}{
 		{name: "content-only dashboard", source: "dash.json", file: `{"id":"dash-1","version":21,"tiles":{}}`,
 			wantErr: "--write-version needs a file that wraps the content under \"content\""},
+		{name: "content-only dashboard, dry run", source: "dash.json", file: `{"id":"dash-1","version":21,"tiles":{}}`,
+			opts:    ApplyOptions{DryRun: true},
+			wantErr: "--write-version needs a file that wraps the content under \"content\""},
 		{name: "custom document body with its own content and version", source: "cfg.json", file: `{"content":"hello","version":7}`,
 			opts:    ApplyOptions{Type: "acme:config", OverrideID: "dash-1"},
 			wantErr: "--write-version needs a file that wraps the content under \"content\""},
@@ -228,6 +252,86 @@ func TestApply_WriteVersion_TwoRounds(t *testing.T) {
 		}
 		if !writeVersion && !errors.As(err, &stale) {
 			t.Errorf("round 2 without --write-version: error = %v, want a *StaleDocumentError", err)
+		}
+	}
+}
+
+// TestApply_WriteVersion_OtherDocument: the version is written back only into
+// a file that names the document written, or names none. A file whose id is
+// another document's keeps its version, with a warning: the new version is
+// not its document's.
+func TestApply_WriteVersion_OtherDocument(t *testing.T) {
+	tests := []struct {
+		name      string
+		file      string
+		wantFile  string
+		wantWarns bool
+	}{
+		{name: "the file names another document",
+			file:      "id: dash-other\ntype: dashboard\nversion: 3\ncontent:\n  tiles: {}\n",
+			wantWarns: true},
+		{name: "the file names the document written",
+			file:     "id: dash-1\ntype: dashboard\nversion: 3\ncontent:\n  tiles: {}\n",
+			wantFile: "id: dash-1\ntype: dashboard\nversion: 4\ncontent:\n  tiles: {}\n"},
+		{name: "the file names no document",
+			file:     "type: dashboard\nversion: 3\ncontent:\n  tiles: {}\n",
+			wantFile: "type: dashboard\nversion: 4\ncontent:\n  tiles: {}\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, a, done := newVersionDocServer(t, 3, map[string]string{"dash-1": "dashboard"})
+			defer done()
+			fs := vfs.NewMapFS(map[string][]byte{"dash.yaml": []byte(tt.file)})
+			a = a.WithVFS(vfs.Env{FS: fs}).WithSourceFile("dash.yaml")
+
+			results, err := a.Apply([]byte(tt.file), ApplyOptions{WriteVersion: true, OverrideID: "dash-1"})
+			if err != nil {
+				t.Fatalf("Apply() error = %v", err)
+			}
+			want := tt.wantFile
+			if want == "" {
+				want = tt.file
+			}
+			if got := string(fs.Files()["dash.yaml"]); got != want {
+				t.Errorf("file =\n%s\nwant\n%s", got, want)
+			}
+			res := results[0].(*DashboardApplyResult)
+			warned := false
+			for _, w := range res.Warnings {
+				if strings.Contains(w, `the file's id "dash-other" names another document than the one written, "dash-1"`) {
+					warned = true
+				}
+			}
+			if warned != tt.wantWarns {
+				t.Errorf("warnings = %v, want the mismatch named: %v", res.Warnings, tt.wantWarns)
+			}
+		})
+	}
+}
+
+// TestWrapsContent: the check made before the hook agrees with what the
+// payload extractor later reads as an envelope.
+func TestWrapsContent(t *testing.T) {
+	for _, file := range []string{
+		`{"id":"d","type":"dashboard","version":3,"content":{"tiles":{}}}`,
+		`{"type":"dashboard","content":{"tiles":{}}}`,
+		`{"id":"d","version":21,"tiles":{}}`,
+		`{"content":"hello","version":7}`,
+		`{"id":"n","type":"acme:notes","owner":"o","isPrivate":false,"content":"hello","contentType":"text/plain"}`,
+		`{"id":"n","type":"acme:list","owner":"o","isPrivate":false,"version":2,"content":[1,2]}`,
+		`{"content":[1,2]}`,
+		`{"tiles":{}}`,
+	} {
+		var doc map[string]interface{}
+		if err := json.Unmarshal([]byte(file), &doc); err != nil {
+			t.Fatal(err)
+		}
+		p, err := ExtractDocumentPayload([]byte(file), doc, "acme:any")
+		if err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		if got := wrapsContent(doc); got != p.Envelope {
+			t.Errorf("%s: wrapsContent() = %v, the extractor's Envelope = %v", file, got, p.Envelope)
 		}
 	}
 }

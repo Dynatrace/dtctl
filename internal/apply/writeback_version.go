@@ -13,7 +13,13 @@ import (
 // writeVersionToFile sets the root "version" of a YAML or JSON document file
 // to version (see setRootVersion), so that the file can be applied again after
 // the write that produced version.
-func (a *Applier) writeVersionToFile(filename string, version int) error {
+//
+// writtenID is the document that write went to, empty when not known. A file
+// whose own id names another document is left alone: the version is
+// writtenID's, and would hold the file's document to it. That is a file
+// applied with --id to another document, or an export re-created in another
+// environment under a new id.
+func (a *Applier) writeVersionToFile(filename, writtenID string, version int) error {
 	if filename == "" {
 		return fmt.Errorf("no source file to write the version back to")
 	}
@@ -22,6 +28,9 @@ func (a *Applier) writeVersionToFile(filename string, version int) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", filename, err)
 	}
+	if fileID := rootID(original); fileID != "" && writtenID != "" && fileID != writtenID {
+		return fmt.Errorf("the file's id %q names another document than the one written, %q, so version %d is not its version", fileID, writtenID, version)
+	}
 	updated, err := setRootVersion(original, version)
 	if err != nil {
 		return err
@@ -29,13 +38,26 @@ func (a *Applier) writeVersionToFile(filename string, version int) error {
 	return a.vfsEnv.WriteFile(filename, updated, 0o644)
 }
 
-// applyVersionWriteBack writes version back into the source file under
-// --write-version. A failure is a warning: the document is already written.
-func (a *Applier) applyVersionWriteBack(opts ApplyOptions, version int, warnings *[]string) {
+// rootID is the root "id" of a YAML or JSON file, or "" when it has none.
+func rootID(content []byte) string {
+	var doc struct {
+		ID interface{} `yaml:"id"`
+	}
+	if err := yaml.Unmarshal(bytes.TrimPrefix(content, utf8BOM), &doc); err != nil {
+		return ""
+	}
+	id, _ := doc.ID.(string)
+	return id
+}
+
+// applyVersionWriteBack writes version, the version of document writtenID,
+// back into the source file under --write-version. A failure is a warning:
+// the document is already written.
+func (a *Applier) applyVersionWriteBack(opts ApplyOptions, writtenID string, version int, warnings *[]string) {
 	if !opts.WriteVersion || opts.DryRun || version <= 0 || a.sourceFile == "" || a.sourceFile == StdinSourceFile {
 		return
 	}
-	if err := a.writeVersionToFile(a.sourceFile, version); err != nil {
+	if err := a.writeVersionToFile(a.sourceFile, writtenID, version); err != nil {
 		a.stderrWarn(warnings, "could not write the version back to the file: %v", err)
 		return
 	}
@@ -57,17 +79,66 @@ func checkWriteVersion(resourceType ResourceType, isArray bool, opts ApplyOption
 	return nil
 }
 
+// checkWriteVersionEnvelope refuses --write-version for a document file that
+// holds only the content, whose root "version" is the content's own. It runs
+// before the pre-apply hook and for a dry run too, so that neither goes ahead
+// with what the write would refuse. data is the file as JSON; a file that
+// does not parse is left to the document handler to report.
+func checkWriteVersionEnvelope(resourceType ResourceType, data []byte, opts ApplyOptions) error {
+	if !opts.WriteVersion || !isDocument(resourceType) {
+		return nil
+	}
+	var doc map[string]interface{}
+	if err := json.Unmarshal(data, &doc); err != nil || wrapsContent(doc) {
+		return nil
+	}
+	docType := opts.Type
+	switch resourceType {
+	case ResourceDashboard:
+		docType = "dashboard"
+	case ResourceNotebook:
+		docType = "notebook"
+	}
+	if docType == "" {
+		docType, _ = doc["type"].(string)
+	}
+	return fmt.Errorf("--write-version needs a file that wraps the content under \"content\", as 'dtctl get %s <id> -o yaml' writes it: in a file that holds only the content, the root \"version\" is the content's own", exportResource(docType))
+}
+
+// wrapsContent reports whether a document file wraps its content under
+// "content", as extractDocumentPayload reads it (DocumentPayload.Envelope):
+// an object there, or any content in an export.
+func wrapsContent(doc map[string]interface{}) bool {
+	content, ok := doc["content"]
+	if !ok {
+		return false
+	}
+	_, isObject := content.(map[string]interface{})
+	return isObject || isDocumentExport(doc)
+}
+
 // setRootVersion returns content with the root "version" set to version, or
 // added when there is none. Only that value changes: the rest of the file,
 // comments, key order and a nested "content.version" included, stays as
 // written.
 func setRootVersion(content []byte, version int) ([]byte, error) {
+	// The parsers skip a byte order mark, so the positions they report would
+	// be off by its length: set the version in the rest, and keep the mark.
+	if rest, ok := bytes.CutPrefix(content, utf8BOM); ok {
+		out, err := setRootVersion(rest, version)
+		if err != nil {
+			return nil, err
+		}
+		return append(append([]byte(nil), utf8BOM...), out...), nil
+	}
 	// A YAML flow mapping starts with "{" too.
 	if isJSONContent(bytes.TrimSpace(content)) && json.Valid(content) {
 		return setRootVersionJSON(content, version)
 	}
 	return setRootVersionYAML(content, version)
 }
+
+var utf8BOM = []byte("\xef\xbb\xbf")
 
 // setRootVersionJSON replaces the value of the root object's "version" key, or
 // inserts the key first in the object.
@@ -204,10 +275,14 @@ func scalarEnd(line string, col int, style yaml.Style) int {
 		}
 		return -1
 	default:
-		// A plain scalar runs to a comment or the end of the line.
+		// A plain scalar runs to a comment, a "#" after a space or a tab, or
+		// to the end of the line.
 		end := len(rest)
-		if i := strings.Index(rest, " #"); i >= 0 {
-			end = i
+		for i := 1; i < len(rest); i++ {
+			if rest[i] == '#' && (rest[i-1] == ' ' || rest[i-1] == '\t') {
+				end = i
+				break
+			}
 		}
 		trimmed := strings.TrimRight(rest[:end], " \t\r\n")
 		if trimmed == "" {
