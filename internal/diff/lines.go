@@ -101,7 +101,7 @@ func editScript(a, b []string) []op {
 		suffix++
 	}
 
-	ops := make([]op, 0, len(a)+len(b))
+	ops := make([]op, 0, max(len(a), len(b)))
 	for i := 0; i < prefix; i++ {
 		ops = append(ops, op{opEqual, i, i})
 	}
@@ -124,16 +124,18 @@ func middle(a, b []string, ao, bo int) []op {
 	if n == 0 || m == 0 {
 		return replaceAll(n, m, ao, bo)
 	}
-	limit := n + m
-	if limit > maxEdits {
-		limit = maxEdits
+	// The search takes at most n+m steps, and gives up after maxEdits.
+	limit := maxEdits
+	if n <= maxEdits && m <= maxEdits-n {
+		limit = n + m
 	}
 
-	// v[k+off] is the furthest x reached on diagonal k = x - y. trace[d] is
-	// v as it was before step d, from diagonal -(d-1) to d-1: what the
-	// backtrack reads to find the step that led to each point.
-	off := limit + 1
-	v := make([]int, 2*limit+3)
+	// v[k+off] is the furthest x reached on diagonal k = x - y, for k from
+	// -(limit+1) to limit+1. trace[d] is v as it was before step d, from
+	// diagonal -(d-1) to d-1: what the backtrack reads to find the step that
+	// led to each point. v has the size the longest search needs.
+	const off = maxEdits + 1
+	v := make([]int, 2*maxEdits+3)
 	var trace [][]int
 	end := -1
 	for d := 0; d <= limit && end < 0; d++ {
@@ -166,7 +168,7 @@ func middle(a, b []string, ao, bo int) []op {
 	}
 
 	// Walk back from (n, m) to (0, 0), collecting the steps in reverse.
-	rev := make([]op, 0, n+m)
+	rev := make([]op, 0, max(n, m))
 	x, y := n, m
 	for d := end; d >= 0; d-- {
 		k := x - y
@@ -239,7 +241,7 @@ func deletionsFirst(ops []op) []op {
 
 // replaceAll is the edit script that deletes n lines and inserts m.
 func replaceAll(n, m, ao, bo int) []op {
-	ops := make([]op, 0, n+m)
+	ops := make([]op, 0, max(n, m))
 	for i := 0; i < n; i++ {
 		ops = append(ops, op{opDelete, ao + i, bo})
 	}
