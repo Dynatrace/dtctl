@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/Dynatrace/dtctl/internal/util/format"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
@@ -462,6 +463,7 @@ func TestApply_DocumentVersion_StaleDiff(t *testing.T) {
 	const file = `{"id":"dash-1","type":"dashboard","version":2,"content":{"version":21,"tiles":{"1":{"title":"CPU"},"2":{"title":"Memory"}}}}`
 	tests := []struct {
 		name    string
+		file    string // "" applies the JSON file above
 		live    string // "" serves no content: the diff cannot be made
 		source  string
 		want    []string
@@ -477,6 +479,17 @@ func TestApply_DocumentVersion_StaleDiff(t *testing.T) {
 				"\n+    },\n+    \"2\": {\n+      \"title\": \"Memory\"\n",
 			},
 			wantNot: []string{`"version": 21`},
+		},
+		{
+			name:   "a YAML file is shown its content in YAML",
+			file:   "id: dash-1\ntype: dashboard\nversion: 2\ncontent:\n  version: 21\n  tiles:\n    \"1\": {title: CPU}\n    \"2\": {title: Memory}\n",
+			live:   `{"tiles":{"1":{"title":"CPU usage"}},"version":21}`,
+			source: "dash.yaml",
+			want: []string{
+				"--- live dashboard (version 3)\n+++ dash.yaml (version 2)\n",
+				"\n-    title: CPU usage\n+    title: CPU\n+  \"2\":\n+    title: Memory\n",
+			},
+			wantNot: []string{"version: 21"},
 		},
 		{
 			name:   "from stdin",
@@ -507,7 +520,11 @@ func TestApply_DocumentVersion_StaleDiff(t *testing.T) {
 				srv.setContent("dash-1", tt.live)
 			}
 
-			_, err := a.WithSourceFile(tt.source).Apply([]byte(file), ApplyOptions{})
+			input := file
+			if tt.file != "" {
+				input = tt.file
+			}
+			_, err := a.WithSourceFile(tt.source).Apply([]byte(input), ApplyOptions{})
 			var stale *StaleDocumentError
 			if !errors.As(err, &stale) {
 				t.Fatalf("Apply() error = %v, want a *StaleDocumentError", err)
@@ -550,5 +567,26 @@ func TestApply_DocumentVersion_StaleDiffMarkdown(t *testing.T) {
 	want := "--- live markdown (version 3)\n+++ notes.yaml (version 2)\n@@ -1,2 +1,2 @@\n # Notes\n-added by a colleague\n+my line\n"
 	if stale.Diff != want {
 		t.Errorf("Diff =\n%s\nwant\n%s", stale.Diff, want)
+	}
+}
+
+// TestFileFormat: an apply's file is shown its content in the format it is
+// written in.
+func TestFileFormat(t *testing.T) {
+	tests := []struct {
+		data string
+		want format.Format
+	}{
+		{`{"id":"a"}`, format.FormatJSON},
+		{"[\n  {}\n]", format.FormatJSON},
+		{"\xef\xbb\xbf\n  {\"id\":\"a\"}", format.FormatJSON},
+		{"id: a\ncontent: {}\n", format.FormatYAML},
+		{"# comment\n{\"id\":\"a\"}", format.FormatYAML},
+		{"", format.FormatYAML},
+	}
+	for _, tt := range tests {
+		if got := fileFormat([]byte(tt.data)); got != tt.want {
+			t.Errorf("fileFormat(%q) = %q, want %q", tt.data, got, tt.want)
+		}
 	}
 }

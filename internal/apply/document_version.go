@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Dynatrace/dtctl/internal/resources/document"
+	"github.com/Dynatrace/dtctl/internal/util/format"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
@@ -89,10 +90,11 @@ func (e *StaleDocumentError) Unwrap() error { return e.err }
 func (e *StaleDocumentError) ConflictDiff() string { return e.Diff }
 
 // addDiff sets e.Diff to the diff from the live content of the document to
-// content, the content the file would have written. source is the file's
-// name (StdinSourceFile for stdin), empty when not known. The live content
-// is read again for it: when that fails, the error goes without a diff.
-func (e *StaleDocumentError) addDiff(handler *document.Handler, content []byte, source string) {
+// content, the content the file would have written, shown in the file's
+// format, as. source is the file's name (StdinSourceFile for stdin), empty
+// when not known. The live content is read again for it: when that fails, the
+// error goes without a diff.
+func (e *StaleDocumentError) addDiff(handler *document.Handler, content []byte, source string, as format.Format) {
 	live, err := handler.Get(e.ID)
 	if err != nil {
 		return
@@ -104,7 +106,7 @@ func (e *StaleDocumentError) addDiff(handler *document.Handler, content []byte, 
 	if source == "" {
 		source = "the file"
 	}
-	e.Diff = document.ConflictDiff(live.Content, content,
+	e.Diff = document.ConflictDiff(live.Content, content, as,
 		fmt.Sprintf("live %s (version %d)", e.DocType, liveVersion),
 		fmt.Sprintf("%s (version %d)", source, e.FileVersion))
 }

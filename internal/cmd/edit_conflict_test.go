@@ -191,9 +191,11 @@ func TestEdit_VersionLock(t *testing.T) {
 				race       bool
 				wantLocks  []string
 				wantErr    bool
+				json       bool // edit with --format=json
 			}{
 				{name: "unchanged while open", wantLocks: []string{"3"}},
 				{name: "changed while open", changeLive: true, wantLocks: nil, wantErr: true},
+				{name: "changed while open, edited as JSON", changeLive: true, wantLocks: nil, wantErr: true, json: true},
 				{name: "changed while open, --overwrite", changeLive: true, overwrite: true, wantLocks: []string{"4"}},
 				{name: "changed after the check", race: true, wantLocks: []string{"3"}, wantErr: true},
 			}
@@ -210,6 +212,9 @@ func TestEdit_VersionLock(t *testing.T) {
 					args := []string{"edit", resource.name, "doc-1"}
 					if tt.overwrite {
 						args = append(args, "--overwrite")
+					}
+					if tt.json {
+						args = append(args, "--format=json")
 					}
 					rootCmd.SetArgs(args)
 					err := rootCmd.Execute()
@@ -256,7 +261,11 @@ func TestEdit_VersionLock(t *testing.T) {
 					if !errors.As(err, &conflict) {
 						t.Fatalf("error %T is not an EditConflictError", err)
 					}
-					wantDiff := fmt.Sprintf("--- live %s (version 4)\n+++ your edit (%s)\n@@ -1,4 +1,4 @@\n {\n-  \"title\": \"Old\",\n+  \"title\": \"New\",\n   \"version\": 21\n }\n", resource.name, kept[0])
+					// The diff is in the format of the edit.
+					wantDiff := fmt.Sprintf("--- live %s (version 4)\n+++ your edit (%s)\n@@ -1,2 +1,2 @@\n-title: Old\n+title: New\n version: 21\n", resource.name, kept[0])
+					if tt.json {
+						wantDiff = fmt.Sprintf("--- live %s (version 4)\n+++ your edit (%s)\n@@ -1,4 +1,4 @@\n {\n-  \"title\": \"Old\",\n+  \"title\": \"New\",\n   \"version\": 21\n }\n", resource.name, kept[0])
+					}
 					if detail.Diff != wantDiff {
 						t.Errorf("diff =\n%s\nwant\n%s", detail.Diff, wantDiff)
 					}

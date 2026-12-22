@@ -256,6 +256,10 @@ type ApplyOptions struct {
 	// settings objects only.
 	AdminAccess bool
 
+	// inputFormat is the format the file is written in, set by Apply: a
+	// conflict shows the file's content in it (see StaleDocumentError.Diff).
+	inputFormat format.Format
+
 	// Resource is the resource type the caller named (`apply <type> -f`). When
 	// set, it replaces content-based detection: the caller has declared what
 	// the file is, so a heuristic must not override it. Empty keeps detection
@@ -280,6 +284,16 @@ var ExplicitResourceTypes = []ResourceType{
 // isExplicitResourceType reports whether t may be named with `apply <type>`.
 func isExplicitResourceType(t ResourceType) bool {
 	return slices.Contains(ExplicitResourceTypes, t)
+}
+
+// fileFormat is the format data, an apply's file, is written in: JSON when
+// it opens as a JSON object or array, YAML otherwise.
+func fileFormat(data []byte) format.Format {
+	data = bytes.TrimLeft(bytes.TrimPrefix(data, utf8BOM), " \t\r\n")
+	if len(data) > 0 && (data[0] == '{' || data[0] == '[') {
+		return format.FormatJSON
+	}
+	return format.FormatYAML
 }
 
 // documentInput reports whether the input must be one document: --type, or
@@ -321,6 +335,7 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 	if err := DetectFeatureManagementFile(fileData, a.sourceFile); err != nil {
 		return nil, err
 	}
+	opts.inputFormat = fileFormat(fileData)
 
 	if opts.Resource != "" {
 		if !isExplicitResourceType(opts.Resource) {

@@ -153,7 +153,9 @@ it changed since the file was exported or the edit opened (see
 [Document versions and conflicts](resources/documents.md#document-versions-and-conflicts)),
 the `conflict` envelope also carries `diff`: a unified diff from the live
 content (lines marked `-`) to the content the write would have stored (lines
-marked `+`), cut to its first 40 lines. Lines the caller did not change are
+marked `+`), cut to its first 40 lines. It is in the format of the file or the
+edit (YAML or JSON), with keys sorted, so it shows changed values, not changes
+of key order or layout. Lines the caller did not change are
 someone else's, which the write would have undone: re-export the document,
 redo the change on the new export, and apply that. Don't pass `--overwrite` or
 remove the file's `version` to get past it unless replacing the other change is
@@ -166,7 +168,7 @@ intended.
     "code": "conflict",
     "message": "dashboard \"dash-123\" changed since the file's version 3 (it is at version 5 now, ...): applying the file would undo those changes. ...",
     "status_code": 409,
-    "diff": "--- live dashboard (version 5)\n+++ dashboard.yaml (version 3)\n@@ -2,12 +2,8 @@\n ...",
+    "diff": "--- live dashboard (version 5)\n+++ dashboard.yaml (version 3)\n@@ -8,11 +8,10 @@\n ...",
     "suggestions": [
       "export it again with 'dtctl get dashboard dash-123 -o yaml', redo your edits, and apply that",
       "or pass --overwrite to replace the live version"

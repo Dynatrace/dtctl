@@ -188,7 +188,7 @@ func (a *Applier) updateRawDocument(handler *document.Handler, metadata *documen
 		return nil, err
 	}
 	if stale != nil {
-		stale.addDiff(handler, doc.content, a.sourceFile)
+		stale.addDiff(handler, doc.content, a.sourceFile, opts.inputFormat)
 		return nil, stale
 	}
 	if opts.ShowDiff {

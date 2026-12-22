@@ -114,7 +114,7 @@ func TestApply_StaleDocumentExport(t *testing.T) {
 			if !strings.Contains(detail.Message, "changed since the file's version 2") {
 				t.Errorf("message = %q", detail.Message)
 			}
-			if !strings.Contains(detail.Diff, "\n-    \"1\": {}\n") {
+			if !strings.Contains(detail.Diff, "\n-  \"1\": {}\n") {
 				t.Errorf("diff = %q, want the live tile the file would remove", detail.Diff)
 			}
 			if code := exitCodeForError(err); code != 1 {
@@ -181,8 +181,9 @@ func TestStaleDocument_ShowsDiff(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("NO_COLOR", "1")
+	// The file is YAML, so its content is shown in YAML.
 	wantDiff := "--- live dashboard (version 3)\n+++ " + file + " (version 2)\n" +
-		"@@ -1,4 +1,4 @@\n {\n-  \"title\": \"Theirs\",\n+  \"title\": \"Mine\",\n   \"version\": 21\n }\n"
+		"@@ -1,2 +1,2 @@\n-title: Theirs\n+title: Mine\n version: 21\n"
 
 	for _, mode := range []string{"--no-agent", "--agent"} {
 		t.Run(mode, func(t *testing.T) {

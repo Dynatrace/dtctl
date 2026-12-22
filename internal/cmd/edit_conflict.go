@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/internal/resources/document"
+	"github.com/Dynatrace/dtctl/internal/util/format"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
@@ -64,7 +65,7 @@ func saveEdit(cmd *cobra.Command, handler *document.Handler, resource, docType, 
 		if live.Version != readVersion {
 			*keep = true
 			conflict := editConflict(resource, docType, id, readVersion, live, path)
-			conflict.addDiff(handler, content)
+			conflict.addDiff(handler, content, editedFormat(cmd))
 			return nil, conflict
 		}
 		version = readVersion
@@ -77,6 +78,15 @@ func saveEdit(cmd *cobra.Command, handler *document.Handler, resource, docType, 
 		return nil, editNotSaved(err, path)
 	}
 	return result, nil
+}
+
+// editedFormat is the format an edit is made in, as the edit commands read
+// --format: YAML for yaml, its default, and JSON for any other.
+func editedFormat(cmd *cobra.Command) format.Format {
+	if f, _ := cmd.Flags().GetString("format"); f == string(format.FormatYAML) {
+		return format.FormatYAML
+	}
+	return format.FormatJSON
 }
 
 // editNotSaved is err, from an edit that could not be saved, saying where
@@ -122,9 +132,10 @@ func (e *EditConflictError) Unwrap() error { return e.err }
 func (e *EditConflictError) ConflictDiff() string { return e.Diff }
 
 // addDiff sets e.Diff to the diff from the live content of the document to
-// content, the edit. The live content is read again for it: when that
-// fails, the error goes without a diff.
-func (e *EditConflictError) addDiff(handler *document.Handler, content []byte) {
+// content, the edit, shown in the format it was edited in, as. The live
+// content is read again for it: when that fails, the error goes without a
+// diff.
+func (e *EditConflictError) addDiff(handler *document.Handler, content []byte, as format.Format) {
 	live, err := handler.Get(e.ID)
 	if err != nil {
 		return
@@ -133,7 +144,7 @@ func (e *EditConflictError) addDiff(handler *document.Handler, content []byte) {
 	if live.Version > 0 {
 		liveVersion = live.Version
 	}
-	e.Diff = document.ConflictDiff(live.Content, content,
+	e.Diff = document.ConflictDiff(live.Content, content, as,
 		fmt.Sprintf("live %s (version %d)", e.resource, liveVersion),
 		fmt.Sprintf("your edit (%s)", e.KeptFile))
 }

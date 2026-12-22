@@ -211,23 +211,25 @@ Error: dashboard "dash-123" changed since the file's version 3 (it is at version
 
 --- live dashboard (version 5)
 +++ dashboard.yaml (version 3)
-@@ -2,12 +2,8 @@
-   "tiles": {
-     "1": {
-       "query": "fetch logs | filter status >= 500",
--      "title": "Error rate (5xx)",
-+      "title": "Errors",
-       "type": "data"
--    },
--    "2": {
--      "content": "Owned by team A",
--      "type": "markdown"
-     }
-   },
-   "version": 21
+@@ -8,11 +8,10 @@
+     content: |-
+       # Checkout service
+       Owned by team A
+-      On-call: #checkout-oncall
+     type: markdown
+   "1":
+-    query: 'fetch logs | filter status >= 500 | makeTimeseries count(), interval: 5m'
+-    title: Error rate (5xx)
++    query: fetch logs | filter status >= 500 | makeTimeseries count()
++    title: Errors
+     type: data
+     visualization: lineChart
+ variables: []
 ```
 
-Lines marked `-` are the live version's, lines marked `+` the file's. Here the new title is your edit, and the removed tile is a change someone made after your export: applying the file would delete it. To keep both, export the document again, redo your edits on the new export, and apply that. To replace the live version with the file anyway, pass `--overwrite`. JSON content is compared with its keys sorted, so a different key order is not shown as a change.
+Lines marked `-` are the live version's, lines marked `+` the file's. Here the new title is your edit, while the on-call line and the query's interval are changes someone made after your export: applying the file would undo them. To keep both, export the document again, redo your edits on the new export, and apply that. To replace the live version with the file anyway, pass `--overwrite`.
+
+The diff is in your file's format: YAML for a YAML file, JSON for a JSON one (and for `edit`, the format you edit in). It compares the content as data, with keys sorted, so a different key order or layout is not shown as a change, and its line numbers count lines of the diff's own layout, not of your file. In YAML a text of several lines, such as a markdown tile, is shown line by line, so a change to it shows as the lines that changed.
 
 To edit and apply the same file again and again, pass `--write-version`: after each successful write, dtctl sets the file's root `version` to the new one. Without it, the file still carries the version it was exported at, and the next apply of it is refused, because the previous apply wrote a new version.
 

@@ -197,7 +197,7 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 		return nil, err
 	}
 	if stale := checkFileVersion(version, hasVersion, opts, docType, id, metadata); stale != nil {
-		stale.addDiff(handler, contentData, a.sourceFile)
+		stale.addDiff(handler, contentData, a.sourceFile, opts.inputFormat)
 		return nil, stale
 	}
 
