@@ -530,6 +530,18 @@ func TestCountDocumentItems(t *testing.T) {
 			expected: 3,
 		},
 		{
+			name:     "dashboard with tiles in an object",
+			content:  `{"tiles": {"0": {"type": "markdown"}, "1": {"type": "data"}, "7": {"type": "data"}}, "version": 21}`,
+			docType:  "dashboard",
+			expected: 3,
+		},
+		{
+			name:     "dashboard with an empty tiles object",
+			content:  `{"tiles": {}, "version": 21}`,
+			docType:  "dashboard",
+			expected: 0,
+		},
+		{
 			name:     "dashboard with no tiles",
 			content:  `{"version": "1"}`,
 			docType:  "dashboard",
@@ -544,6 +556,12 @@ func TestCountDocumentItems(t *testing.T) {
 		{
 			name:     "notebook with 2 sections",
 			content:  `{"sections": [{"title": "a"}, {"title": "b"}]}`,
+			docType:  "notebook",
+			expected: 2,
+		},
+		{
+			name:     "notebook with sections in an object",
+			content:  `{"sections": {"a": {}, "b": {}}}`,
 			docType:  "notebook",
 			expected: 2,
 		},
