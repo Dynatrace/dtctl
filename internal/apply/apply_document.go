@@ -497,16 +497,26 @@ func countDocumentItems(contentData []byte, docType string) int {
 }
 
 // countItems counts tiles (for dashboards) or sections (for notebooks) in
-// content already decoded.
+// content already decoded. A dashboard keeps its tiles in an object keyed by
+// tile id, and an older one in an array: either counts, as for create.
 func countItems(content map[string]interface{}, docType string) int {
-	if docType == "dashboard" {
-		if tiles, ok := content["tiles"].([]interface{}); ok {
-			return len(tiles)
-		}
-	} else if docType == "notebook" {
-		if sections, ok := content["sections"].([]interface{}); ok {
-			return len(sections)
-		}
+	switch docType {
+	case "dashboard":
+		return entries(content["tiles"])
+	case "notebook":
+		return entries(content["sections"])
+	}
+	return 0
+}
+
+// entries is the number of entries in v, a decoded JSON array or object, and
+// 0 for any other value.
+func entries(v interface{}) int {
+	switch t := v.(type) {
+	case []interface{}:
+		return len(t)
+	case map[string]interface{}:
+		return len(t)
 	}
 	return 0
 }
