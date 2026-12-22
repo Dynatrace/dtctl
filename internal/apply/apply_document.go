@@ -462,21 +462,19 @@ func compactIf(want bool, data []byte) []byte {
 }
 
 // isDocumentExport reports whether a file is 'get document' output, which
-// always has type, owner, isPrivate and version. The id is not required: it is
-// often removed to reuse an export, with --id naming the target. A raw file
-// with all four fields and a string content with a contentType is read as an
-// export too; the two cannot be told apart.
+// always has type, owner and isPrivate. The id is not required: it is often
+// removed to reuse an export, with --id naming the target. Nor is the version:
+// 'get --no-version' leaves it out, and the docs say to remove it from files
+// kept in git. A raw file with all three fields and a string content with a
+// contentType is read as an export too; the two cannot be told apart.
 func isDocumentExport(doc map[string]interface{}) bool {
 	for _, key := range []string{"type", "owner"} {
 		if _, ok := doc[key].(string); !ok {
 			return false
 		}
 	}
-	if _, ok := doc["isPrivate"].(bool); !ok {
-		return false
-	}
-	_, hasVersion := doc["version"]
-	return hasVersion
+	_, ok := doc["isPrivate"].(bool)
+	return ok
 }
 
 // decodeExportedContent returns exported string content as bytes.

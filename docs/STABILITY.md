@@ -250,7 +250,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 275 stable, 27 experimental, 61 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 1254
+- entries below (commands + flags): 1257
 
 ## Surface
 
@@ -1015,6 +1015,7 @@ get dashboards                                    stable
   --interval                                      stable
   --mine                                          stable
   --name                                          stable
+  --no-version                                    stable  (declared)
   --sort                                          stable
   --watch                                         stable
   --watch-only                                    stable
@@ -1025,6 +1026,7 @@ get documents                                     stable
   --interval                                      stable
   --mine                                          stable
   --name                                          stable
+  --no-version                                    stable  (declared)
   --sort                                          stable
   --type                                          stable
   --types                                         stable
@@ -1075,6 +1077,7 @@ get notebooks                                     stable
   --interval                                      stable
   --mine                                          stable
   --name                                          stable
+  --no-version                                    stable  (declared)
   --sort                                          stable
   --watch                                         stable
   --watch-only                                    stable
