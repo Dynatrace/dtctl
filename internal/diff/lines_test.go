@@ -200,7 +200,7 @@ func TestTrim(t *testing.T) {
 		{"uncut when limits are zero", 0, 0, diff},
 		{"cut to lines", 4, 0, "--- old\n+++ new\n@@ -1,3 +1,3 @@\n-a\n… 2 more lines not shown\n"},
 		{"one line cut", 5, 0, "--- old\n+++ new\n@@ -1,3 +1,3 @@\n-a\n+b\n… 1 more line not shown\n"},
-		{"long lines cut", 0, 6, "--- o…\n+++ n…\n@@ -1…\n-a\n+b\n c\n"},
+		{"long lines cut, not the file header", 0, 6, "--- old\n+++ new\n@@ -1…\n-a\n+b\n c\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -208,6 +208,17 @@ func TestTrim(t *testing.T) {
 				t.Errorf("Trim() =\n%s\nwant\n%s", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestTrim_FileHeader: the file header keeps a long name whole, and a hunk's
+// line that only looks like a header is cut like any other.
+func TestTrim_FileHeader(t *testing.T) {
+	long := strings.Repeat("dir/", 50) + "file.yaml"
+	diff := "--- live\n+++ your edit (" + long + ")\n@@ -1,2 +1,1 @@\n--- a line that was \"-- …\"\n+++ a line that is \"++ …\"\n"
+	want := "--- live\n+++ your edit (" + long + ")\n@@ -1,2 +…\n--- a lin…\n+++ a lin…\n"
+	if got := Trim(diff, 0, 10); got != want {
+		t.Errorf("Trim() =\n%s\nwant\n%s", got, want)
 	}
 }
 

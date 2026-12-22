@@ -35,6 +35,10 @@ func Lines(oldText, newText, oldLabel, newLabel string, context int) string {
 // characters, so it fits in an error message. A cut diff ends in a line that
 // says how many lines are not shown. maxLines or maxWidth of 0 or less leave
 // that dimension uncut.
+//
+// The file header, the --- and +++ lines before the first hunk, keeps its
+// width: it names the two sides, such as the file an unsaved edit is kept in,
+// and a name cut short names nothing.
 func Trim(diff string, maxLines, maxWidth int) string {
 	lines := splitLines(diff)
 	cut := 0
@@ -43,8 +47,10 @@ func Trim(diff string, maxLines, maxWidth int) string {
 		lines = lines[:maxLines]
 	}
 	var out strings.Builder
+	header := true
 	for _, l := range lines {
-		if maxWidth > 0 && utf8.RuneCountInString(l) > maxWidth {
+		header = header && (strings.HasPrefix(l, "--- ") || strings.HasPrefix(l, "+++ "))
+		if !header && maxWidth > 0 && utf8.RuneCountInString(l) > maxWidth {
 			l = string([]rune(l)[:maxWidth-1]) + "…"
 		}
 		out.WriteString(l)
