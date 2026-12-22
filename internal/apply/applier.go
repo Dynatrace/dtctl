@@ -1227,7 +1227,7 @@ func (a *Applier) dryRun(resourceType ResourceType, data []byte, det detected, o
 				docType, _ = doc["type"].(string)
 			}
 		}
-		return a.dryRunDocument(docType, data, doc, isDocumentExport(doc), opts)
+		return a.dryRunDocument(docType, data, doc, isDocumentExport(doc, docType), opts)
 	}
 
 	// Extension monitoring configs have specific fields

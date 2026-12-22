@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 type versionDocServer struct {
 	mu      sync.Mutex
 	patches map[string][]string // document id -> optimistic-locking-version per PATCH
+	uploads map[string][]string // document id -> content part per PATCH
 	content map[string]string   // document id -> live content, when set
 }
 
@@ -34,11 +36,18 @@ func (s *versionDocServer) sent(id string) []string {
 	return s.patches[id]
 }
 
+// uploaded is the content each update of document id sent.
+func (s *versionDocServer) uploaded(id string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.uploads[id]
+}
+
 // newVersionDocServer serves each document in docs (id -> type) at version
 // live, last modified by "user-b" at a fixed time.
 func newVersionDocServer(t *testing.T, live int, docs map[string]string) (*versionDocServer, *Applier, func()) {
 	t.Helper()
-	s := &versionDocServer{patches: map[string][]string{}, content: map[string]string{}}
+	s := &versionDocServer{patches: map[string][]string{}, uploads: map[string][]string{}, content: map[string]string{}}
 	handlers := map[string]http.HandlerFunc{"/platform/metadata/v1/user": unauthorizedUser}
 	for id, docType := range docs {
 		id, docType := id, docType
@@ -73,8 +82,18 @@ func newVersionDocServer(t *testing.T, live int, docs map[string]string) (*versi
 			if r.Method != http.MethodPatch {
 				t.Errorf("%s %s: want PATCH", r.Method, r.URL.Path)
 			}
+			upload := ""
+			if mr, err := r.MultipartReader(); err == nil {
+				for part, err := mr.NextPart(); err == nil; part, err = mr.NextPart() {
+					if part.FormName() == "content" {
+						data, _ := io.ReadAll(part)
+						upload = string(data)
+					}
+				}
+			}
 			s.mu.Lock()
 			s.patches[id] = append(s.patches[id], r.URL.Query().Get("optimistic-locking-version"))
+			s.uploads[id] = append(s.uploads[id], upload)
 			s.mu.Unlock()
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(map[string]interface{}{"id": id, "name": "Doc", "type": docType, "version": live + 1})
@@ -588,5 +607,45 @@ func TestFileFormat(t *testing.T) {
 		if got := fileFormat([]byte(tt.data)); got != tt.want {
 			t.Errorf("fileFormat(%q) = %q, want %q", tt.data, got, tt.want)
 		}
+	}
+}
+
+// TestApply_RawContentWithExportFields: raw content applied with --type may
+// have type, owner and isPrivate fields of its own. Without a version it is an
+// export only when its type is the document's, so raw content whose "type" is
+// its own is uploaded whole, while an export taken without its version is
+// still read for its content.
+func TestApply_RawContentWithExportFields(t *testing.T) {
+	tests := []struct {
+		name, file, want string
+	}{
+		{
+			// All of it, with the id --id puts in it, as for any raw content.
+			name: "raw content, a type of its own",
+			file: `{"type":"widget","owner":"team-a","isPrivate":false,"content":"hello"}`,
+			want: `{"id":"doc-1","type":"widget","owner":"team-a","isPrivate":false,"content":"hello"}`,
+		},
+		{
+			name: "export without its version",
+			file: `{"id":"doc-1","name":"Doc","type":"acme:x","owner":"owner-a","isPrivate":false,"content":[1,2]}`,
+			want: `[1,2]`,
+		},
+		{
+			name: "with a version, an export as before",
+			file: `{"type":"widget","owner":"team-a","isPrivate":false,"version":3,"content":"hello"}`,
+			want: `"hello"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, a, done := newVersionDocServer(t, 3, map[string]string{"doc-1": "acme:x"})
+			defer done()
+			if _, err := a.Apply([]byte(tt.file), ApplyOptions{Type: "acme:x", OverrideID: "doc-1"}); err != nil {
+				t.Fatalf("Apply() error = %v", err)
+			}
+			if got := srv.uploaded("doc-1"); len(got) != 1 || got[0] != tt.want {
+				t.Errorf("uploaded %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

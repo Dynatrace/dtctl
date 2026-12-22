@@ -35,7 +35,7 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 	}
 
 	// Extract and validate content - handle round-trippable format from 'get' command
-	payload, content, err := extractDocumentPayload(data, doc, docType, isDocumentExport(doc), true)
+	payload, content, err := extractDocumentPayload(data, doc, docType, isDocumentExport(doc, docType), true)
 	if err != nil {
 		return nil, err
 	}
@@ -330,7 +330,7 @@ type DocumentPayload struct {
 // as JSON (null included); a dashboard/notebook body; otherwise the whole
 // file, which is raw content -- unless it is an export, then an error.
 func ExtractDocumentPayload(data []byte, doc map[string]interface{}, docType string) (DocumentPayload, error) {
-	p, _, err := extractDocumentPayload(data, doc, docType, isDocumentExport(doc), true)
+	p, _, err := extractDocumentPayload(data, doc, docType, isDocumentExport(doc, docType), true)
 	return p, err
 }
 
@@ -455,20 +455,35 @@ func compactIf(want bool, data []byte) []byte {
 	return compactJSON(data)
 }
 
-// isDocumentExport reports whether a file is 'get document' output, which
-// always has type, owner and isPrivate. The id is not required: it is often
-// removed to reuse an export, with --id naming the target. Nor is the version:
-// 'get --no-version' leaves it out, and the docs say to remove it from files
-// kept in git. A raw file with all three fields and a string content with a
-// contentType is read as an export too; the two cannot be told apart.
-func isDocumentExport(doc map[string]interface{}) bool {
-	for _, key := range []string{"type", "owner"} {
-		if _, ok := doc[key].(string); !ok {
-			return false
-		}
+// isDocumentExport reports whether a file, applied as a document of docType,
+// is 'get document' output, which always has type, owner and isPrivate. The id
+// is not required: it is often removed to reuse an export, with --id naming
+// the target.
+//
+// Nor is the version: 'get --no-version' leaves it out, and the docs say to
+// keep it out of files in git. But without it those three fields are all that
+// mark an export, and raw content applied with --type may have fields of
+// those names of its own: read as an export, all of it but its "content"
+// would be dropped. So a file without a version is an export only when its
+// type is docType. An export's type is its document's, and docType comes from
+// it unless --type names another, while the "type" of raw content is its
+// own. A file with a version is an export whatever its type, as before.
+//
+// Raw content that still matches, with a string content and a contentType,
+// is read as an export too; the two cannot be told apart.
+func isDocumentExport(doc map[string]interface{}, docType string) bool {
+	fileType, ok := doc["type"].(string)
+	if !ok {
+		return false
 	}
-	_, ok := doc["isPrivate"].(bool)
-	return ok
+	if _, ok := doc["owner"].(string); !ok {
+		return false
+	}
+	if _, ok := doc["isPrivate"].(bool); !ok {
+		return false
+	}
+	_, hasVersion := doc["version"]
+	return hasVersion || fileType == docType
 }
 
 // decodeExportedContent returns exported string content as bytes.

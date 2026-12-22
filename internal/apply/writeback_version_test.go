@@ -318,6 +318,7 @@ func TestWrapsContent(t *testing.T) {
 		`{"id":"d","version":21,"tiles":{}}`,
 		`{"content":"hello","version":7}`,
 		`{"id":"n","type":"acme:notes","owner":"o","isPrivate":false,"content":"hello","contentType":"text/plain"}`,
+		`{"id":"n","type":"acme:any","owner":"o","isPrivate":false,"content":"hello","contentType":"text/plain"}`,
 		`{"id":"n","type":"acme:list","owner":"o","isPrivate":false,"version":2,"content":[1,2]}`,
 		`{"content":[1,2]}`,
 		`{"tiles":{}}`,
@@ -330,7 +331,7 @@ func TestWrapsContent(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", file, err)
 		}
-		if got := wrapsContent(doc); got != p.Envelope {
+		if got := wrapsContent(doc, "acme:any"); got != p.Envelope {
 			t.Errorf("%s: wrapsContent() = %v, the extractor's Envelope = %v", file, got, p.Envelope)
 		}
 	}

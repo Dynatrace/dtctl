@@ -89,7 +89,7 @@ func checkWriteVersionEnvelope(resourceType ResourceType, data []byte, opts Appl
 		return nil
 	}
 	var doc map[string]interface{}
-	if err := json.Unmarshal(data, &doc); err != nil || wrapsContent(doc) {
+	if err := json.Unmarshal(data, &doc); err != nil {
 		return nil
 	}
 	docType := opts.Type
@@ -102,19 +102,22 @@ func checkWriteVersionEnvelope(resourceType ResourceType, data []byte, opts Appl
 	if docType == "" {
 		docType, _ = doc["type"].(string)
 	}
+	if wrapsContent(doc, docType) {
+		return nil
+	}
 	return fmt.Errorf("--write-version needs a file that wraps the content under \"content\", as 'dtctl get %s <id> -o yaml' writes it: in a file that holds only the content, the root \"version\" is the content's own", exportResource(docType))
 }
 
-// wrapsContent reports whether a document file wraps its content under
-// "content", as extractDocumentPayload reads it (DocumentPayload.Envelope):
-// an object there, or any content in an export.
-func wrapsContent(doc map[string]interface{}) bool {
+// wrapsContent reports whether a document file, applied as a document of
+// docType, wraps its content under "content", as extractDocumentPayload reads
+// it (DocumentPayload.Envelope): an object there, or any content in an export.
+func wrapsContent(doc map[string]interface{}, docType string) bool {
 	content, ok := doc["content"]
 	if !ok {
 		return false
 	}
 	_, isObject := content.(map[string]interface{})
-	return isObject || isDocumentExport(doc)
+	return isObject || isDocumentExport(doc, docType)
 }
 
 // setRootVersion returns content with the root "version" set to version, or
