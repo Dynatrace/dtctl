@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"sync"
 
 	"github.com/Dynatrace/dtctl/internal/client"
+	"github.com/Dynatrace/dtctl/internal/goroutine"
 	sdkext "github.com/Dynatrace/dtctl/sdk/api/extension"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
@@ -212,7 +212,9 @@ func (h *Handler) List(ctx context.Context, name string, chunkSize int64) (*Exte
 		return nil, err
 	}
 	result := fromSDKExtensionList(l)
-	h.enrichActiveVersions(ctx, result.Items)
+	if err := h.enrichActiveVersions(ctx, result.Items); err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 
@@ -228,7 +230,9 @@ func (h *Handler) ListPage(ctx context.Context, chunkSize int64, start httpclien
 	for i := range page.Items {
 		items[i] = fromSDKExtension(&page.Items[i])
 	}
-	h.enrichActiveVersions(ctx, items)
+	if err := h.enrichActiveVersions(ctx, items); err != nil {
+		return httpclient.PageResult[Extension]{}, err
+	}
 	return httpclient.PageResult[Extension]{
 		Items:      items,
 		Next:       page.Next,
@@ -242,17 +246,18 @@ func (h *Handler) ListPage(ctx context.Context, chunkSize int64, start httpclien
 // many simultaneous requests. 404 (no env config) is already translated to
 // ("", nil) by GetActiveVersion; any other error is treated as best-effort —
 // the ACTIVE VERSION column is left empty rather than failing the entire
-// listing.
-func (h *Handler) enrichActiveVersions(ctx context.Context, items []Extension) {
+// listing. A panic in a lookup is not best-effort: the lookups run on a
+// goroutine.Group, and the panic is returned as an error, so it fails the
+// command instead of the process.
+func (h *Handler) enrichActiveVersions(ctx context.Context, items []Extension) error {
 	const maxWorkers = 10
 	var (
-		wg  sync.WaitGroup
-		sem = make(chan struct{}, maxWorkers)
+		group goroutine.Group
+		sem   = make(chan struct{}, maxWorkers)
 	)
 	for i := range items {
-		wg.Add(1)
-		go func(idx int) {
-			defer wg.Done()
+		idx := i
+		group.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
@@ -263,9 +268,9 @@ func (h *Handler) enrichActiveVersions(ctx context.Context, items []Extension) {
 			if activeVersion != "" {
 				items[idx].ActiveVersion = activeVersion
 			}
-		}(i)
+		})
 	}
-	wg.Wait()
+	return group.Wait()
 }
 
 // Get gets a specific extension by name (returns all versions)
