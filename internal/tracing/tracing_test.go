@@ -179,14 +179,14 @@ func TestExportOTLP(t *testing.T) {
 		{name: "unset, endpoint", endpointConfigured: true, want: true},
 		{name: "none wins over an endpoint", sel: "none", endpointConfigured: true, want: false},
 		{name: "none without an endpoint", sel: "none", want: false},
-		{name: "otlp without an endpoint exports nothing", sel: "otlp", want: false},
+		{name: "otlp without an endpoint uses the SDK default", sel: "otlp", want: true},
 		{name: "otlp with an endpoint", sel: "otlp", endpointConfigured: true, want: true},
-		{name: "case and spacing", sel: " OTLP ", endpointConfigured: true, want: true},
-		{name: "a list containing otlp", sel: "console,otlp", endpointConfigured: true, want: true},
+		{name: "case and spacing", sel: " OTLP ", want: true},
+		{name: "a list containing otlp", sel: "console,otlp", want: true},
 		{name: "a list without otlp", sel: "console,zipkin", endpointConfigured: true, want: false},
 		{name: "an exporter dtctl does not build", sel: "console", endpointConfigured: true, want: false},
 		{name: "SDK disabled beats everything", disabled: "true", sel: "otlp", endpointConfigured: true, want: false},
-		{name: "SDK disabled is only true", disabled: "1", sel: "otlp", endpointConfigured: true, want: true},
+		{name: "SDK disabled is only true", disabled: "1", sel: "otlp", want: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("OTEL_SDK_DISABLED", tc.disabled)
