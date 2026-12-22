@@ -27,33 +27,13 @@ brew untap dynatrace-oss/tap  # optional
 
 ## Shell Script (macOS and Linux)
 
-If you don't use Homebrew, install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) and then run:
+If you don't use Homebrew, install with a single command:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.sh | sh
 ```
 
 This downloads the latest release, checks it, extracts it to `~/.local/bin` (Linux) or `/usr/local/bin` (macOS), and verifies the installation.
-
-The script checks the archive against the release's `checksums.txt`, and uses cosign to verify the Sigstore signature of `checksums.txt`, which proves the file came from dtctl's release workflow. Without cosign the script stops before downloading anything.
-
-To install without cosign, set `DTCTL_REQUIRE_SIGNATURE=0`. The script then checks only the checksum and prints a warning: a checksum detects a corrupted download, not a tampered release. Put the variable on the `sh` side of the pipe, or the script does not see it:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.sh | DTCTL_REQUIRE_SIGNATURE=0 sh
-```
-
-`DTCTL_REQUIRE_SIGNATURE` accepts `1` (the default, signature required) and `0`; any other value is an error. `install.ps1` behaves the same on Windows.
-
-To verify a downloaded archive by hand:
-
-```bash
-cosign verify-blob checksums.txt \
-  --bundle checksums.txt.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/(Dynatrace|dynatrace-oss)/dtctl/\.github/workflows/release\.yml@refs/heads/main$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com
-sha256sum --ignore-missing -c checksums.txt
-```
 
 Override the install directory with `DTCTL_INSTALL_DIR`:
 
@@ -63,20 +43,53 @@ curl -fsSL https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.sh | D
 
 To update, re-run the same command.
 
-## Windows (PowerShell)
+### Download verification
 
-Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) first, then run:
+The script always checks the archive against the release's `checksums.txt`. If [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) is installed, it also verifies the Sigstore signature of `checksums.txt`, which proves the file came from dtctl's release workflow, and stops if the signature does not verify.
+
+Without cosign, the script checks only the checksum and prints a warning. A checksum detects a corrupted download, not a tampered release. For a verified install, use [Homebrew](#homebrew-recommended--macos-and-linux), install cosign before running the script, or verify the archive by hand (below).
+
+`DTCTL_REQUIRE_SIGNATURE` controls this:
+
+| Value | Behavior |
+|---|---|
+| unset (default) | Verify the signature if cosign is installed; otherwise check the checksum only, with a warning |
+| `1` | Strict mode: require cosign and a verified signature. Without cosign the script stops before downloading anything |
+| `0` | Check the checksum only, even if cosign is installed |
+
+Any other value is an error. Put the variable on the `sh` side of the pipe, or the script does not see it:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.sh | DTCTL_REQUIRE_SIGNATURE=1 sh
+```
+
+`install.ps1` behaves the same on Windows.
+
+To verify a downloaded archive by hand, run this in the directory holding the archive, `checksums.txt` and `checksums.txt.sigstore.json` from the same release. The checksum runs only if the signature verifies:
+
+```bash
+ARCHIVE=dtctl_VERSION_darwin_arm64.tar.gz   # the archive you downloaded
+cosign verify-blob checksums.txt \
+  --bundle checksums.txt.sigstore.json \
+  --certificate-identity-regexp '^https://github\.com/(Dynatrace|dynatrace-oss)/dtctl/\.github/workflows/release\.yml@refs/heads/main$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  && grep "  ${ARCHIVE}\$" checksums.txt | shasum -a 256 -c
+```
+
+On Linux systems without `shasum`, use `sha256sum -c` in its place.
+
+## Windows (PowerShell)
 
 ```powershell
 irm https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.ps1 | iex
 ```
 
-This downloads the latest release, verifies its checksum and signature, extracts it to `%LOCALAPPDATA%\dtctl`, and adds it to your PATH. Restart your terminal (or IDE) afterwards for the PATH change to take effect.
+This downloads the latest release, verifies its checksum (and its signature, if cosign is installed), extracts it to `%LOCALAPPDATA%\dtctl`, and adds it to your PATH. Restart your terminal (or IDE) afterwards for the PATH change to take effect.
 
-To install without cosign (checksum only, which does not detect a tampered release):
+To refuse installing without a verified signature (strict mode, requires [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)), see [Download verification](#download-verification):
 
 ```powershell
-$env:DTCTL_REQUIRE_SIGNATURE='0'; irm https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.ps1 | iex
+$env:DTCTL_REQUIRE_SIGNATURE='1'; irm https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.ps1 | iex
 ```
 
 For detailed steps, manual install, PowerShell tips, quoting, and troubleshooting, see the dedicated [Windows installation guide](WINDOWS.md).
