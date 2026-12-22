@@ -216,14 +216,18 @@ func Init(ctx context.Context, spanName string, safeArgs []string, verbosity int
 		// Totals go on the span while it is still recording.
 		ext.finish(span)
 		span.End()
-		if ext != nil {
-			ext.shutdownMeter(ctx)
-		}
+		// Traces are flushed before metrics. Under extended observability
+		// spans are batched, so nothing has been exported until this flush;
+		// flushing metrics first let a slow metrics endpoint spend the shared
+		// deadline and drop the whole trace without a word.
 		if err := tp.ForceFlush(ctx); err != nil && !isContextErr(err) {
 			fmt.Fprintf(os.Stderr, "dtctl: otel: flush: %v\n", err)
 		}
 		if err := tp.Shutdown(ctx); err != nil && !isContextErr(err) {
 			fmt.Fprintf(os.Stderr, "dtctl: otel: shutdown: %v\n", err)
+		}
+		if ext != nil {
+			ext.shutdownMeter(ctx)
 		}
 		otel.SetTracerProvider(prevProvider)
 		otel.SetTextMapPropagator(prevPropagator)
@@ -291,16 +295,18 @@ func tracesEndpointConfigured() bool {
 // signal. exporterVar is that signal's OTEL_<SIGNAL>_EXPORTER variable and
 // endpointConfigured whether an endpoint is set for it.
 //
-// The standard variables decide when they are set, and dtctl's own rule — an
-// endpoint is what turns export on — applies only when they are not:
+// dtctl's own rule — an endpoint is what turns export on — always applies; the
+// standard variables can only turn a configured signal off:
 //
 //   - OTEL_SDK_DISABLED=true turns everything off, whatever else is set. It is
 //     how a job stops its tools reporting without unpicking its configuration.
 //   - OTEL_<SIGNAL>_EXPORTER=none turns that signal off even though an endpoint
 //     is configured, which is how a job exports traces but not metrics. Ignoring
 //     it meant dtctl reported a signal its environment had switched off.
-//   - OTEL_<SIGNAL>_EXPORTER=otlp turns it on even with no endpoint set, since
-//     the SDK's default endpoint applies. The specification allows a
+//   - OTEL_<SIGNAL>_EXPORTER=otlp keeps the signal on, but an endpoint is still
+//     required. The variable is often set globally for other tools; falling back
+//     to the SDK's default localhost endpoint would make every run without a
+//     local collector retry on exit for seconds. The specification allows a
 //     comma-separated list, so membership is what counts, not equality.
 //   - Any other value names an exporter dtctl does not build (console, zipkin),
 //     so nothing is exported rather than OTLP being sent somewhere unasked.
@@ -311,7 +317,7 @@ func exportOTLP(exporterVar string, endpointConfigured bool) bool {
 	if v := strings.TrimSpace(os.Getenv(exporterVar)); v != "" {
 		for _, name := range strings.Split(v, ",") {
 			if strings.EqualFold(strings.TrimSpace(name), "otlp") {
-				return true
+				return endpointConfigured
 			}
 		}
 		return false

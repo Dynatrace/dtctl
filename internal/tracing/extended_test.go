@@ -246,3 +246,57 @@ func (m mapCarrier) Keys() []string {
 	}
 	return ks
 }
+
+// A request's query string reaches the trace backend only with its values
+// redacted: poll request tokens and filter values are not span data.
+func TestWrapTransport_RedactsQueryValuesInURLFull(t *testing.T) {
+	rec := tracetest.NewInMemoryExporter()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(rec))
+	e := &Extended{tracerProvider: tp, meterProvider: noop.NewMeterProvider()}
+	e.initInstruments()
+
+	var gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.RawQuery
+	}))
+	defer srv.Close()
+
+	c := &http.Client{Transport: e.WrapTransport(nil)}
+	resp, err := c.Get(srv.URL + "/platform/storage/query/v1/query:poll?request-token=secret&filter=name%3D%27x%27")
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	resp.Body.Close()
+
+	if gotQuery != "request-token=secret&filter=name%3D%27x%27" {
+		t.Errorf("server saw query %q, want it sent unchanged", gotQuery)
+	}
+	spans := rec.GetSpans()
+	if len(spans) != 1 {
+		t.Fatalf("recorded %d spans, want 1", len(spans))
+	}
+	var full string
+	for _, a := range spans[0].Attributes {
+		if a.Key == "url.full" {
+			full = a.Value.AsString()
+		}
+	}
+	want := srv.URL + "/platform/storage/query/v1/query:poll?request-token=REDACTED&filter=REDACTED"
+	if full != want {
+		t.Errorf("url.full = %q, want %q", full, want)
+	}
+}
+
+func TestRedactQueryValues(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"https://env.example/api/x", "https://env.example/api/x"},
+		{"https://env.example/api/x?a=1&b=2", "https://env.example/api/x?a=REDACTED&b=REDACTED"},
+		{"https://env.example/api/x?flag", "https://env.example/api/x?flag=REDACTED"},
+		{"https://env.example/api/x?a=1&&b=", "https://env.example/api/x?a=REDACTED&&b=REDACTED"},
+		{"https://env.example/%zz?a=1", "https://env.example/%zz"},
+	} {
+		if got := redactQueryValues(tc.in); got != tc.want {
+			t.Errorf("redactQueryValues(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

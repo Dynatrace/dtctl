@@ -43,6 +43,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -50,6 +51,7 @@ import (
 	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/metric"
@@ -172,12 +174,17 @@ func newExtended(ctx context.Context, tp *sdktrace.TracerProvider, res *resource
 				sdkmetric.WithReader(reader),
 			)
 			e.meterProvider = mp
+			// Errors go through the OTel error handler Init installed, which
+			// prints them only with -v. Metrics are exported whenever the
+			// generic endpoint is set, so a pipeline built for traces alone
+			// (a token without metrics.ingest, a collector without a metrics
+			// pipeline) would otherwise get a message on every run.
 			e.shutdownMeter = func(ctx context.Context) {
 				if err := mp.ForceFlush(ctx); err != nil && !isContextErr(err) {
-					fmt.Fprintf(os.Stderr, "dtctl: otel: metric flush: %v\n", err)
+					otel.Handle(fmt.Errorf("metric flush: %w", err))
 				}
 				if err := mp.Shutdown(ctx); err != nil && !isContextErr(err) {
-					fmt.Fprintf(os.Stderr, "dtctl: otel: metric shutdown: %v\n", err)
+					otel.Handle(fmt.Errorf("metric shutdown: %w", err))
 				}
 			}
 		}
@@ -247,9 +254,67 @@ func (e *Extended) WrapTransport(base http.RoundTripper) http.RoundTripper {
 		base = http.DefaultTransport
 	}
 	return otelhttp.NewTransport(base,
-		otelhttp.WithTracerProvider(e.tracerProvider),
+		otelhttp.WithTracerProvider(queryRedactingProvider{e.tracerProvider}),
 		otelhttp.WithMeterProvider(e.meterProvider),
 	)
+}
+
+// queryRedactingProvider hands otelhttp spans whose url.full has every query
+// parameter value replaced by "REDACTED". otelhttp redacts only a fixed list of
+// signature parameters, and dtctl's query strings carry poll request tokens,
+// filter values and names used in lookups, none of which belong in a trace
+// backend. Keys are kept so a span still says which parameters were sent.
+//
+// otelhttp sets the URL attributes after the span has started, so a span
+// processor's OnStart never sees them; wrapping SetAttributes reaches them
+// before they are recorded.
+type queryRedactingProvider struct{ trace.TracerProvider }
+
+func (p queryRedactingProvider) Tracer(name string, opts ...trace.TracerOption) trace.Tracer {
+	return queryRedactingTracer{p.TracerProvider.Tracer(name, opts...)}
+}
+
+type queryRedactingTracer struct{ trace.Tracer }
+
+func (t queryRedactingTracer) Start(ctx context.Context, name string, opts ...trace.SpanStartOption) (context.Context, trace.Span) {
+	ctx, span := t.Tracer.Start(ctx, name, opts...)
+	return ctx, queryRedactingSpan{span}
+}
+
+type queryRedactingSpan struct{ trace.Span }
+
+func (s queryRedactingSpan) SetAttributes(kv ...attribute.KeyValue) {
+	for i, a := range kv {
+		if a.Key == "url.full" && a.Value.Type() == attribute.STRING {
+			kv[i] = attribute.String("url.full", redactQueryValues(a.Value.AsString()))
+		}
+	}
+	s.Span.SetAttributes(kv...)
+}
+
+// redactQueryValues returns raw with the value of every query parameter
+// replaced by "REDACTED". A URL that does not parse loses its query entirely.
+func redactQueryValues(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		if i := strings.IndexByte(raw, '?'); i >= 0 {
+			return raw[:i]
+		}
+		return raw
+	}
+	if u.RawQuery == "" {
+		return raw
+	}
+	parts := strings.Split(u.RawQuery, "&")
+	for i, p := range parts {
+		if p == "" {
+			continue
+		}
+		key, _, _ := strings.Cut(p, "=")
+		parts[i] = key + "=REDACTED"
+	}
+	u.RawQuery = strings.Join(parts, "&")
+	return u.String()
 }
 
 // QueryCost is what one DQL execution cost, as the environment reported it.

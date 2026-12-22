@@ -17,13 +17,13 @@ dtctl uses the [OpenTelemetry](https://opentelemetry.io/) SDK to create and expo
 
 Either `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT` configures the export. The signal-specific one takes precedence, per the OTLP specification — a setup that puts a collector in front of the backend commonly sets only that, because the generic variable carries the credential and is deliberately kept out of child processes.
 
-The standard exporter-selection variables decide when they are set, and the endpoint rule above applies only when they are not:
+An endpoint is always required. The standard exporter-selection variables can switch export off when one is configured:
 
 | Variable                                 | Effect                                                                                   |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `OTEL_SDK_DISABLED=true`                 | nothing is exported, whatever else is set                                                |
 | `OTEL_TRACES_EXPORTER=none`              | no spans are exported even with an endpoint configured                                   |
-| `OTEL_TRACES_EXPORTER=otlp`              | spans are exported; with no endpoint set, the SDK's default (`http://localhost:4318`) applies |
+| `OTEL_TRACES_EXPORTER=otlp`              | spans are exported when an endpoint is configured                                        |
 | `OTEL_METRICS_EXPORTER`                  | the same, for the metrics of extended observability                                      |
 
 Trace context is generated and forwarded on API requests either way: switching export off stops dtctl reporting, not participating in a caller's trace.
@@ -115,7 +115,9 @@ Two things to know before turning it on. One invocation becomes a small tree of
 spans rather than a single span, so a pipeline that already collects dtctl
 traces will see more of them. And the per-request spans carry the standard HTTP
 semantic-convention attributes, which include the request URL — so a resource id
-in a path reaches wherever traces are exported. Span *names* stay free of
+in a path reaches wherever traces are exported. Query parameter values are
+replaced with `REDACTED` in `url.full`, since they can carry tokens and filter
+values. Span *names* stay free of
 identifiers, as everywhere else in dtctl.
 
 It is an environment variable rather than a flag because the case it exists for
