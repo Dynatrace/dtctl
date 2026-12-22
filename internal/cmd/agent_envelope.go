@@ -128,7 +128,6 @@ func (e *partialResultError) Unwrap() error { return e.err }
 // envelope is left alone, which is why every envelope must go through
 // output.EncodeEnvelope (the writer it tracks).
 func ensureAgentEnvelope(ctx context.Context, executed *cobra.Command, silent *silentExitError) {
-	warnings := takeAgentWarnings(ctx)
 	if !agentMode(ctx) || isAgentRawOutput(executed) {
 		return
 	}
@@ -151,7 +150,7 @@ func ensureAgentEnvelope(ctx context.Context, executed *cobra.Command, silent *s
 	}
 	_ = output.EncodeEnvelope(w, output.Response{
 		OK:      true,
-		Context: &output.ResponseContext{Verb: verb, Resource: resource, Warnings: warnings},
+		Context: &output.ResponseContext{Verb: verb, Resource: resource},
 	})
 }
 

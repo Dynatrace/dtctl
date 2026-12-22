@@ -256,7 +256,7 @@ to create the global binding this file needs.
 
 			// Create template config
 			template := createLocalConfigTemplate(contextName)
-			level, err := agentSafetyLevel(cmdContext(cmd), template.Contexts[0].Name, nil, template.Contexts[0].Context.SafetyLevel, false)
+			level, _, err := agentSafetyLevel(cmdContext(cmd), nil, template.Contexts[0].Name, nil, template.Contexts[0].Context.SafetyLevel, false)
 			if err != nil {
 				return err
 			}
@@ -613,6 +613,12 @@ func newConfigSetCmd() *cobra.Command {
 
 Supported keys:
   - preferences.editor: Set the default editor for edit commands
+  - preferences.agent-safety: Turn agent safety on or off (value:
+    strict/off). With strict, dtctl run by an AI agent refuses to raise a
+    context's safety level and gives a context created without
+    --safety-level the level readonly. A convenience, not a security
+    boundary: token scopes are what limit an agent. DTCTL_AGENT_SAFETY
+    overrides it when set.
   - development.<feature>: Enable or disable a development-tier feature
     (value: on/off). Development features are unfinished, carry no stability
     guarantees, and are not registered at all until enabled. Run
@@ -630,6 +636,15 @@ Supported keys:
 			switch {
 			case key == "preferences.editor":
 				cfg.Preferences.Editor = value
+			case key == agentSafetyConfigKey:
+				if _, _, ok := parseAgentSafety(value); !ok || strings.TrimSpace(value) == "" {
+					return &invalidInputError{err: fmt.Errorf("invalid value %q for %s (valid values: %s, %s)",
+						value, agentSafetyConfigKey, agentSafetyStrict, agentSafetyOff)}
+				}
+				if err := refuseAgentSafetyOff(cmdContext(cmd), cfg, value); err != nil {
+					return err
+				}
+				cfg.Preferences.AgentSafety = strings.ToLower(strings.TrimSpace(value))
 			case strings.HasPrefix(key, "development."):
 				if err := setDevelopmentKey(cfg, key, value); err != nil {
 					return err

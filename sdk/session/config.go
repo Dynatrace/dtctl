@@ -422,6 +422,11 @@ type Preferences struct {
 	Output string `json:"output,omitempty" yaml:"output,omitempty"`
 	Editor string `json:"editor,omitempty" yaml:"editor,omitempty"`
 	Hooks  Hooks  `json:"hooks,omitzero" yaml:"hooks,omitempty"`
+	// AgentSafety turns on dtctl's opt-in agent safety guard when "strict":
+	// under an AI agent, dtctl refuses to raise a context's safety level and
+	// gives a new context without an explicit level readonly. The CLI
+	// applies it; the session layer only carries the value.
+	AgentSafety string `json:"agent-safety,omitempty" yaml:"agent-safety,omitempty"`
 }
 
 // DefaultConfigPath returns the default config file path following XDG Base Directory spec

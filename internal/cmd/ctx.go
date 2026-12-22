@@ -540,7 +540,7 @@ func setContext(ctx context.Context, name string, s contextSettings) error {
 		return fmt.Errorf("usage tracking can only be turned on in the global config, not the local config %s; re-run with --global", cfg.LocalConfigPath())
 	}
 
-	level, err := agentSafetyLevel(ctx, name, existing, config.SafetyLevel(safetyLevel), safetyLevel != "")
+	level, _, err := agentSafetyLevel(ctx, cfg, name, existing, config.SafetyLevel(safetyLevel), safetyLevel != "")
 	if err != nil {
 		return err
 	}

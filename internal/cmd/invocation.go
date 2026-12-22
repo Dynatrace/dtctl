@@ -104,10 +104,6 @@ type invocation struct {
 	// previewNoticeShown records which preview notices this invocation has
 	// printed, so each request sees them once, as a CLI process would.
 	previewNoticeShown map[string]bool
-
-	// agentWarnings are queued for the envelope ensureAgentEnvelope writes
-	// (addAgentWarning).
-	agentWarnings []string
 }
 
 // envValue is an environment entry in an invocation's overlay. present==false
