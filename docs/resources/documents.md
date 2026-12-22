@@ -105,9 +105,9 @@ dtctl apply -f doc.yaml            # create-or-update
 dtctl update document -f doc.yaml  # update-only (fails if it doesn't exist)
 ```
 
-An export carries the version it was taken at (its root `version`). If someone changed the document since, `apply` and `update document` refuse it as a conflict instead of undoing their change: export it again and redo your edits, or pass `--overwrite` to replace the live version. Pass `--write-version` to have dtctl set the file's root `version` to the new one after each successful write, so you can edit and apply the same file again. The version is checked also when `--id` names the target. A file without a root `version` is written as before. Because every update writes a new version, leave `version` out of files you keep in git, use as templates with `--id`, or apply to several environments.
+An export carries the version it was taken at (its root `version`). If someone changed the document since, `apply` and `update document` refuse it as a conflict instead of undoing their change, and show how the file differs from the live version. Leave the version out of files you keep in git (`get document <id> -o yaml --no-version`). See [Document versions and conflicts](#document-versions-and-conflicts).
 
-`dtctl edit document` saves only over the version it opened: if the document changes while it is open in your editor, the save is refused as a conflict and your edit stays in its temp file, whose path the error gives. Pass `--overwrite` to save over the change instead.
+`dtctl edit document` saves only over the version it opened: if the document changes while it is open in your editor, the save is refused as a conflict, with a diff of your edit against the live version, and your edit stays in its temp file, whose path the error gives. Pass `--overwrite` to save over the change instead. An edit that cannot be saved for another reason, such as content the API rejects, stays there too.
 
 Preview and diff before writing:
 
@@ -188,6 +188,59 @@ dtctl update document -f content.json --type acme:config --id acme-config
 ```
 
 `--type` cannot be combined with array (bulk) input.
+
+### Document versions and conflicts
+
+This applies to every document: dashboards, notebooks, markdown and documents of any other type.
+
+The Document Service counts the writes to each document, and `get` exports a document with that count as its root `version`. Treat it as opaque and managed by the server, like `metadata.resourceVersion` in Kubernetes: it says which state of the document the file was taken from, so don't edit, increment or compute it. It is not the `version` inside a dashboard's or notebook's `content`: that one is the content's schema version, part of the content like any other field.
+
+dtctl uses it to keep an update from undoing changes the file has never seen. `apply`, `update document` and `edit` write a document only over the version the file or the editor started from:
+
+| The file | What the update does |
+| --- | --- |
+| Carries the document's current `version` | Writes it |
+| Carries another `version` | Refuses it as a conflict and writes nothing (exit code 1; `conflict` in [agent mode](../AGENT_MODE.md)) |
+| Carries no root `version`, or holds only the content | Writes it over whatever version is live, as dtctl always has |
+| Any of these, with `--overwrite` | Writes it over the live version |
+
+The version counts also when `--id` names the document to update. A conflict shows how the file's content differs from the live version, cut to its first 40 lines, so you can see what changed:
+
+```text
+Error: dashboard "dash-123" changed since the file's version 3 (it is at version 5 now, last modified by <user-id> at 2026-12-21T09:14:02Z): applying the file would undo those changes. Export it again with 'dtctl get dashboard dash-123 -o yaml', redo your edits, and apply that, or pass --overwrite to replace the live version
+
+--- live dashboard (version 5)
++++ dashboard.yaml (version 3)
+@@ -2,12 +2,8 @@
+   "tiles": {
+     "1": {
+       "query": "fetch logs | filter status >= 500",
+-      "title": "Error rate (5xx)",
++      "title": "Errors",
+       "type": "data"
+-    },
+-    "2": {
+-      "content": "Owned by team A",
+-      "type": "markdown"
+     }
+   },
+   "version": 21
+```
+
+Lines marked `-` are the live version's, lines marked `+` the file's. Here the new title is your edit, and the removed tile is a change someone made after your export: applying the file would delete it. To keep both, export the document again, redo your edits on the new export, and apply that. To replace the live version with the file anyway, pass `--overwrite`. JSON content is compared with its keys sorted, so a different key order is not shown as a change.
+
+To edit and apply the same file again and again, pass `--write-version`: after each successful write, dtctl sets the file's root `version` to the new one. Without it, the file still carries the version it was exported at, and the next apply of it is refused, because the previous apply wrote a new version.
+
+#### Files kept in git
+
+Leave the version out of files you keep in git, use as templates with `--id`, or apply to other environments. A version holds the file to one state of one document in one environment, and every apply writes a new version: a committed version is out of date after the first apply, and the next pipeline run conflicts. Export without it:
+
+```bash
+dtctl get dashboard dash-123 -o yaml --no-version > dashboards/ops-overview.yaml
+dtctl get document acme-config -o yaml --no-version > documents/acme-config.yaml
+```
+
+A file without a version is the desired state: every apply replaces the live content with it, including changes made in the UI since the last apply. To see such changes before a pipeline replaces them, compare the file with the live version first: `dtctl diff -f <file>` does that for dashboards and notebooks.
 
 ### Label update semantics
 
