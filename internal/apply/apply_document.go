@@ -196,7 +196,7 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 	if err != nil {
 		return nil, err
 	}
-	if stale := checkFileVersion(version, hasVersion, opts, docType, id, metadata); stale != nil {
+	if stale := checkFileVersion(version, hasVersion, opts, docType, id, metadata, a.nameUser); stale != nil {
 		stale.addDiff(handler, contentData, a.sourceFile, opts.inputFormat)
 		return nil, stale
 	}
@@ -680,7 +680,7 @@ func (a *Applier) dryRunDocument(docType string, data []byte, doc map[string]int
 			if err != nil {
 				return nil, err
 			}
-			if stale := checkFileVersion(version, hasVersion, opts, docType, id, metadata); stale != nil {
+			if stale := checkFileVersion(version, hasVersion, opts, docType, id, metadata, a.nameUser); stale != nil {
 				warnings = append(warnings, "the update would be refused: "+stale.Error())
 			}
 		}

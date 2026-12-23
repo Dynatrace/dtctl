@@ -135,8 +135,9 @@ func exportResource(docType string) string {
 }
 
 // staleDocument is the error an update reports when the file, exported at
-// fileVersion, would overwrite the live document described by live.
-func staleDocument(docType, id string, fileVersion int, live *document.DocumentMetadata) *StaleDocumentError {
+// fileVersion, would overwrite the live document described by live. nameUser
+// names its last modifier, by id, in the message.
+func staleDocument(docType, id string, fileVersion int, live *document.DocumentMetadata, nameUser func(string) string) *StaleDocumentError {
 	e := &StaleDocumentError{
 		ID:           id,
 		DocType:      docType,
@@ -147,13 +148,7 @@ func staleDocument(docType, id string, fileVersion int, live *document.DocumentM
 	}
 	what := fmt.Sprintf("%s %q", docType, id)
 	if fileVersion < live.Version {
-		who := ""
-		switch {
-		case e.ModifiedBy != "" && !e.ModifiedTime.IsZero():
-			who = fmt.Sprintf(", last modified by %s at %s", e.ModifiedBy, e.ModifiedTime.UTC().Format(time.RFC3339))
-		case e.ModifiedBy != "":
-			who = fmt.Sprintf(", last modified by %s", e.ModifiedBy)
-		}
+		who := LastModified(e.ModifiedBy, e.ModifiedTime, nameUser)
 		e.msg = fmt.Sprintf("%s changed since the file's version %d (it is at version %d now%s): applying the file would undo those changes",
 			what, fileVersion, live.Version, who)
 	} else {
@@ -166,10 +161,27 @@ func staleDocument(docType, id string, fileVersion int, live *document.DocumentM
 }
 
 // checkFileVersion refuses an update whose file was exported at another
-// version than live's (see fileVersion), unless opts.Overwrite.
-func checkFileVersion(version int, hasVersion bool, opts ApplyOptions, docType, id string, live *document.DocumentMetadata) *StaleDocumentError {
+// version than live's (see fileVersion), unless opts.Overwrite. nameUser
+// names the live version's last modifier in the refusal.
+func checkFileVersion(version int, hasVersion bool, opts ApplyOptions, docType, id string, live *document.DocumentMetadata, nameUser func(string) string) *StaleDocumentError {
 	if !hasVersion || opts.Overwrite || version == live.Version {
 		return nil
 	}
-	return staleDocument(docType, id, version, live)
+	return staleDocument(docType, id, version, live, nameUser)
+}
+
+// LastModified is the part of a conflict message that says who wrote the live
+// version and when: ", last modified by <user> at <time>", with the user named
+// by nameUser (nil leaves the id), and empty when the API did not say who.
+func LastModified(by string, at time.Time, nameUser func(string) string) string {
+	if by == "" {
+		return ""
+	}
+	if nameUser != nil {
+		by = nameUser(by)
+	}
+	if at.IsZero() {
+		return fmt.Sprintf(", last modified by %s", by)
+	}
+	return fmt.Sprintf(", last modified by %s at %s", by, at.UTC().Format(time.RFC3339))
 }

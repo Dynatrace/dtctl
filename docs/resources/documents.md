@@ -207,7 +207,7 @@ dtctl uses it to keep an update from undoing changes the file has never seen. `a
 The version counts also when `--id` names the document to update. A conflict shows how the file's content differs from the live version, cut to its first 40 lines, so you can see what changed:
 
 ```text
-Error: dashboard "dash-123" changed since the file's version 3 (it is at version 5 now, last modified by <user-id> at 2026-12-21T09:14:02Z): applying the file would undo those changes. Export it again with 'dtctl get dashboard dash-123 -o yaml', redo your edits, and apply that, or pass --overwrite to replace the live version
+Error: dashboard "dash-123" changed since the file's version 3 (it is at version 5 now, last modified by Jane Doe (028cf9fb) at 2026-12-21T09:14:02Z): applying the file would undo those changes. Export it again with 'dtctl get dashboard dash-123 -o yaml', redo your edits, and apply that, or pass --overwrite to replace the live version
 
 --- live dashboard (version 5)
 +++ dashboard.yaml (version 3)
@@ -227,7 +227,7 @@ Error: dashboard "dash-123" changed since the file's version 3 (it is at version
  variables: []
 ```
 
-Lines marked `-` are the live version's, lines marked `+` the file's. Here the new title is your edit, while the on-call line and the query's interval are changes someone made after your export: applying the file would undo them. To keep both, export the document again, redo your edits on the new export, and apply that. To replace the live version with the file anyway, pass `--overwrite`.
+The error says who last modified the document: by name when your token can read users (`iam:users:read`), and by user id when it cannot or the modifier is not a user, such as a service user. Lines marked `-` are the live version's, lines marked `+` the file's. Here the new title is your edit, while the on-call line and the query's interval are changes someone made after your export: applying the file would undo them. To keep both, export the document again, redo your edits on the new export, and apply that. To replace the live version with the file anyway, pass `--overwrite`.
 
 The diff is in your file's format: YAML for a YAML file, JSON for a JSON one (and for `edit`, the format you edit in). It compares the content as data, with keys sorted, so a different key order or layout is not shown as a change, and its line numbers count lines of the diff's own layout, not of your file. In YAML a text of several lines, such as a markdown tile, is shown line by line, so a change to it shows as the lines that changed.
 

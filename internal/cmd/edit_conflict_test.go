@@ -30,7 +30,13 @@ type editServer struct {
 	reject bool
 	// noVersion serves the content without its version.
 	noVersion bool
+	// modifiedBy is the user id the live version was last modified by;
+	// "user-b", not a user id, when empty. IAM knows only editModifier.
+	modifiedBy string
 }
+
+// editModifier is the one user the edit server's IAM knows: Jane Doe.
+const editModifier = "11111111-2222-4333-8444-555555555555"
 
 // editDocServer serves an editServer. An update is accepted only at the
 // version the document is at then, and the optimistic-locking-version of
@@ -50,13 +56,22 @@ func newEditDocServer(t *testing.T, cfg editServer) *editDocServer {
 		}
 		return cfg.read
 	}
+	modifiedBy := cfg.modifiedBy
+	if modifiedBy == "" {
+		modifiedBy = "user-b"
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/platform/document/v1/documents/doc-1/metadata", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{
 			"id": "doc-1", "name": "Doc", "type": cfg.docType, "version": live(), "owner": "owner-a",
-			"modificationInfo": map[string]interface{}{"lastModifiedBy": "user-b", "lastModifiedTime": "2026-10-20T10:02:00Z"},
+			"modificationInfo": map[string]interface{}{"lastModifiedBy": modifiedBy, "lastModifiedTime": "2026-10-20T10:02:00Z"},
 		})
+	})
+	// The server's host is 127.0.0.1, so its environment id is "127".
+	mux.HandleFunc("/platform/iam/v1/organizational-levels/environment/127/users/"+editModifier, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"uid":"`+editModifier+`","email":"jane@example.com","name":"Jane","surname":"Doe"}`)
 	})
 	mux.HandleFunc("/platform/document/v1/documents/doc-1", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
@@ -385,6 +400,39 @@ func TestEdit_KeptOnFailedSave(t *testing.T) {
 			}
 			if data, _ := os.ReadFile(kept[0]); !strings.Contains(string(data), "New") {
 				t.Errorf("kept file = %q, want the edit", data)
+			}
+		})
+	}
+}
+
+// TestEdit_ConflictNamesModifier: an edit refused as a conflict names who
+// changed the document when IAM can tell, and keeps the user id when it
+// cannot.
+func TestEdit_ConflictNamesModifier(t *testing.T) {
+	const unknown = "99999999-2222-4333-8444-555555555555"
+	for _, tt := range []struct{ name, modifiedBy, want string }{
+		{"found", editModifier, "last modified by Jane Doe (11111111) at 2026-10-20T10:02:00Z"},
+		{"not found", unknown, "last modified by " + unknown + " at 2026-10-20T10:02:00Z"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			useTempDir(t, t.TempDir())
+			marker := filepath.Join(t.TempDir(), "changed")
+			srv := newEditDocServer(t, editServer{docType: "dashboard", read: 3, after: 4, marker: marker, modifiedBy: tt.modifiedBy})
+			setupDocumentCmdTest(t, srv.URL, config.SafetyLevelReadWriteAll)
+			gFlags.plainMode = true
+			fakeEditor(t, marker, true)
+
+			rootCmd.SetArgs([]string{"edit", "dashboard", "doc-1"})
+			err := rootCmd.Execute()
+			var conflict *EditConflictError
+			if !errors.As(err, &conflict) {
+				t.Fatalf("error = %v, want an EditConflictError", err)
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error = %q, want it to contain %q", err, tt.want)
+			}
+			if conflict.ModifiedBy != tt.modifiedBy {
+				t.Errorf("ModifiedBy = %q, want the id %q", conflict.ModifiedBy, tt.modifiedBy)
 			}
 		})
 	}

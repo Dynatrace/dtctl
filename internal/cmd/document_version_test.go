@@ -233,3 +233,54 @@ func TestStaleDocument_ShowsDiff(t *testing.T) {
 		})
 	}
 }
+
+// TestStaleDocument_NamesModifier: a refused apply names who last modified the
+// document when IAM can tell, and keeps the user id when it cannot.
+func TestStaleDocument_NamesModifier(t *testing.T) {
+	const modifier = "11111111-2222-4333-8444-555555555555"
+	file := filepath.Join(t.TempDir(), "dashboard.yaml")
+	export := "id: dash-1\ntype: dashboard\nname: Dash\nversion: 2\ncontent:\n  version: 21\n  title: Mine\n"
+	if err := os.WriteFile(file, []byte(export), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("NO_COLOR", "1")
+
+	tests := []struct {
+		name string
+		iam  mockResponse
+		want string
+	}{
+		{
+			name: "found",
+			iam: mockResponse{status: http.StatusOK, contentType: "application/json",
+				body: `{"uid":"` + modifier + `","email":"jane@example.com","name":"Jane","surname":"Doe"}`},
+			want: "last modified by Jane Doe (11111111) at 2026-10-20T10:02:00Z",
+		},
+		{
+			name: "no IAM access",
+			iam:  mockResponse{status: http.StatusForbidden, contentType: "application/json", body: `{"error":{"code":403,"message":"forbidden"}}`},
+			want: "last modified by " + modifier + " at 2026-10-20T10:02:00Z",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newMockEnvironmentAt(t, "readwrite-all")
+			m.respond(http.MethodGet, "/platform/document/v1/documents/dash-1/metadata", mockResponse{
+				status: http.StatusOK, contentType: "application/json",
+				body: `{"id":"dash-1","name":"Dash","type":"dashboard","version":3,"owner":"owner-a",` +
+					`"modificationInfo":{"lastModifiedBy":"` + modifier + `","lastModifiedTime":"2026-10-20T10:02:00Z"}}`,
+			})
+			m.respond(http.MethodGet, "/platform/metadata/v1/user", mockResponse{status: http.StatusUnauthorized})
+			// The test server's host is 127.0.0.1, so its environment id is "127".
+			m.respond(http.MethodGet, "/platform/iam/v1/organizational-levels/environment/127/users/"+modifier, tt.iam)
+
+			var stdout, stderr bytes.Buffer
+			if code := Run([]string{"apply", "-f", file, "--no-agent"}, RunOptions{Stdout: &stdout, Stderr: &stderr}); code != 1 {
+				t.Fatalf("exit code = %d, want 1\nstderr: %s", code, stderr.String())
+			}
+			if !strings.Contains(stderr.String(), tt.want) {
+				t.Errorf("stderr =\n%s\nwant it to contain %q", stderr.String(), tt.want)
+			}
+		})
+	}
+}

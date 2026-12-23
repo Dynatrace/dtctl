@@ -8,7 +8,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Dynatrace/dtctl/internal/apply"
+	"github.com/Dynatrace/dtctl/internal/client"
 	"github.com/Dynatrace/dtctl/internal/resources/document"
+	resiam "github.com/Dynatrace/dtctl/internal/resources/iam"
 	"github.com/Dynatrace/dtctl/internal/util/format"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
@@ -52,8 +55,9 @@ func removeEditFile(cmd *cobra.Command, path string, keep *bool) {
 // did before.
 //
 // resource is the edit command's resource (dashboard, notebook, document) and
-// docType the document's type.
-func saveEdit(cmd *cobra.Command, handler *document.Handler, resource, docType, id string, readVersion int, content []byte, path string, keep *bool) (*document.Document, error) {
+// docType the document's type. nameUser names who changed the document, by
+// id, in a conflict (see conflictUserNames).
+func saveEdit(cmd *cobra.Command, handler *document.Handler, resource, docType, id string, readVersion int, content []byte, path string, keep *bool, nameUser func(string) string) (*document.Document, error) {
 	overwrite, _ := cmd.Flags().GetBool("overwrite")
 	live, err := handler.GetMetadata(id)
 	if err != nil {
@@ -64,7 +68,7 @@ func saveEdit(cmd *cobra.Command, handler *document.Handler, resource, docType, 
 	if !overwrite {
 		if live.Version != readVersion {
 			*keep = true
-			conflict := editConflict(resource, docType, id, readVersion, live, path)
+			conflict := editConflict(resource, docType, id, readVersion, live, path, nameUser)
 			conflict.addDiff(handler, content, editedFormat(cmd))
 			return nil, conflict
 		}
@@ -87,6 +91,13 @@ func editedFormat(cmd *cobra.Command) format.Format {
 		return format.FormatYAML
 	}
 	return format.FormatJSON
+}
+
+// conflictUserNames names a user, by id, in a conflict: by name when IAM finds
+// the user, by the id otherwise (see apply.UserLabel).
+func conflictUserNames(c *client.Client) func(string) string {
+	users := resiam.NewHandler(c)
+	return func(id string) string { return apply.UserLabel(id, users.GetUser) }
 }
 
 // editNotSaved is err, from an edit that could not be saved, saying where
@@ -168,8 +179,9 @@ func (e *EditConflictError) editCommand() string {
 }
 
 // editConflict is the error an edit of document id, opened at readVersion,
-// reports when the document is at live's version instead.
-func editConflict(resource, docType, id string, readVersion int, live *document.DocumentMetadata, path string) *EditConflictError {
+// reports when the document is at live's version instead. nameUser names its
+// last modifier, by id, in the message.
+func editConflict(resource, docType, id string, readVersion int, live *document.DocumentMetadata, path string, nameUser func(string) string) *EditConflictError {
 	e := &EditConflictError{
 		ID:           id,
 		DocType:      docType,
@@ -180,13 +192,7 @@ func editConflict(resource, docType, id string, readVersion int, live *document.
 		KeptFile:     path,
 		resource:     resource,
 	}
-	who := ""
-	switch {
-	case e.ModifiedBy != "" && !e.ModifiedTime.IsZero():
-		who = fmt.Sprintf(", last modified by %s at %s", e.ModifiedBy, e.ModifiedTime.UTC().Format(time.RFC3339))
-	case e.ModifiedBy != "":
-		who = fmt.Sprintf(", last modified by %s", e.ModifiedBy)
-	}
+	who := apply.LastModified(e.ModifiedBy, e.ModifiedTime, nameUser)
 	e.msg = fmt.Sprintf("%s %q changed while it was open in the editor (you opened version %d, it is at version %d now%s): saving the edit would undo that change. "+
 		"The edit was not saved: it is kept in %s. Run '%s' again and merge your changes from that file",
 		resource, id, readVersion, live.Version, who, path, e.editCommand())

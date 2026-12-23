@@ -449,3 +449,27 @@ func TestListGroups(t *testing.T) {
 		})
 	}
 }
+
+func TestLabel(t *testing.T) {
+	const id = "028cf9fb-0fbb-4513-88c6-149369d7f444"
+	tests := []struct {
+		name string
+		id   string
+		user *User
+		want string
+	}{
+		{"name and surname", id, &User{UID: id, Email: "jane@example.com", Name: "Jane", Surname: "Doe"}, "Jane Doe (028cf9fb)"},
+		{"name only", id, &User{UID: id, Name: "Jane"}, "Jane (028cf9fb)"},
+		{"email in place of a name", id, &User{UID: id, Email: "jane@example.com"}, "jane@example.com (028cf9fb)"},
+		{"neither", id, &User{UID: id}, id},
+		{"no user", id, nil, id},
+		{"short id kept whole", "u-1", &User{Name: "Jane"}, "Jane (u-1)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Label(tt.id, tt.user); got != tt.want {
+				t.Errorf("Label() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

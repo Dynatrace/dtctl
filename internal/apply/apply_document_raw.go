@@ -175,7 +175,7 @@ func (a *Applier) updateRawDocument(handler *document.Handler, metadata *documen
 	if err != nil {
 		return nil, err
 	}
-	stale := checkFileVersion(version, hasVersion, opts, docType, id, metadata)
+	stale := checkFileVersion(version, hasVersion, opts, docType, id, metadata, a.nameUser)
 	if opts.DryRun {
 		var warnings []string
 		if stale != nil {

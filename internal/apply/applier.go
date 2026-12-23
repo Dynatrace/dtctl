@@ -21,6 +21,7 @@ import (
 	"github.com/Dynatrace/dtctl/internal/resources/azureconnection"
 	"github.com/Dynatrace/dtctl/internal/resources/document"
 	"github.com/Dynatrace/dtctl/internal/resources/gcpconnection"
+	resiam "github.com/Dynatrace/dtctl/internal/resources/iam"
 	"github.com/Dynatrace/dtctl/internal/safety"
 	"github.com/Dynatrace/dtctl/internal/util/format"
 	"github.com/Dynatrace/dtctl/internal/util/template"
@@ -69,6 +70,9 @@ type Applier struct {
 	hookStderr    io.Writer // where hook stderr is forwarded (nil = os.Stderr)
 	stderr        io.Writer // where notes, diffs and instructions go (nil = os.Stderr)
 	vfsEnv        vfs.Env   // file access for the id write-back (zero value = the process's)
+	// userLabel names a user, by id, in an error: who last modified a
+	// document an update is refused for (see UserLabel). nil leaves the id.
+	userLabel func(id string) string
 }
 
 // NewApplier creates a new applier
@@ -80,7 +84,18 @@ func NewApplier(c *client.Client) *Applier {
 			id, _ := c.CurrentUserID() // Ignore error - will be empty string
 			return id
 		},
+		userLabel: func(id string) string {
+			return UserLabel(id, resiam.NewHandler(c).GetUser)
+		},
 	}
+}
+
+// nameUser is how an error names the user with the given id (see userLabel).
+func (a *Applier) nameUser(id string) string {
+	if a.userLabel == nil {
+		return id
+	}
+	return a.userLabel(id)
 }
 
 // userID is the caller's user id, looked up the first time it is needed.
