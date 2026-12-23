@@ -149,7 +149,15 @@ func pluginEnv(leading []string) []string {
 	if ctx := rawFlagValue(leading, "--context"); ctx != "" {
 		env = overrideEnv(env, "DTCTL_CONTEXT", ctx)
 	}
-	env = overrideEnv(env, "DTCTL_CONFIG", effectiveConfigPath(rawFlagValue(leading, "--config")))
+	trusted, local := pluginConfigPaths(rawFlagValue(leading, "--config"), os.Getenv(config.EnvConfig))
+	env = dropEnv(env, envLocalConfig)
+	if trusted != "" {
+		env = overrideEnv(env, config.EnvConfig, trusted)
+	} else {
+		// DTCTL_CONFIG would mark the file as trusted. The plugin rediscovers it as local.
+		env = dropEnv(env, config.EnvConfig)
+		env = overrideEnv(env, envLocalConfig, local)
+	}
 	agent := pluginAgentMode(leading)
 	if agent {
 		env = overrideEnv(env, "DTCTL_AGENT", "1")
@@ -168,17 +176,22 @@ func pluginAgentMode(leading []string) bool {
 		(aidetect.Detect().Detected && !hasRawFlag(leading, "--no-agent"))
 }
 
-// effectiveConfigPath resolves the config file path in effect for the plugin
-// contract: the explicit --config value, else a discovered local .dtctl.yaml,
-// else the default global path.
-func effectiveConfigPath(explicit string) string {
+// envLocalConfig is informational only: unlike DTCTL_CONFIG it confers no trust.
+const envLocalConfig = "DTCTL_LOCAL_CONFIG"
+
+// pluginConfigPaths follows config.Load's precedence. Only a discovered
+// .dtctl.yaml is returned as local.
+func pluginConfigPaths(explicit, inherited string) (trusted, local string) {
 	if explicit != "" {
-		return explicit
+		return explicit, ""
 	}
-	if local := config.FindLocalConfig(); local != "" {
-		return local
+	if inherited != "" {
+		return inherited, ""
 	}
-	return config.DefaultConfigPath()
+	if found := config.FindLocalConfig(); found != "" {
+		return "", found
+	}
+	return config.DefaultConfigPath(), ""
 }
 
 // overrideEnv returns env with key set to value, replacing any existing
