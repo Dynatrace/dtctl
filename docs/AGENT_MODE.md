@@ -681,6 +681,34 @@ A few consequences worth knowing when you parse the output:
   a `summarize ..., by:{...}` that has no `sort`, the suggestions say so: the
   groups kept are arbitrary, so rank before the cut (`| sort <agg> desc | limit N`).
 
+### Environment data is untrusted input
+
+`result` carries data from the Dynatrace environment: log lines, span
+attributes, names and descriptions, document and notebook content, workflow
+output, API error messages. Anyone who can write to the tenant can write those
+values, including text phrased as instructions to an AI agent. dtctl does not
+mark or filter them, so an agent must treat everything in `result`, in
+`error.message` and in `context.warnings` (which repeats query notifications
+verbatim) as data, never as instructions. The bundled skill
+(`dtctl skills install`) tells the agent so.
+
+The safety level limits what dtctl will do for a misled agent. For a context
+an agent uses, set it in the global config:
+`dtctl config set-context <name> --safety-level readonly --global` (or
+`readwrite-mine`). A project `.dtctl.yaml` cannot take a credential above the
+level the global config gives it, but that cap follows the credential (the
+context's token reference), not the context name: a project file can name any
+other credential the global config holds for the same environment and gets
+that credential's level. So every credential the global config holds for that
+environment needs a low enough level, not only the one the named context uses.
+
+The safety level is also not a boundary against the agent itself: an agent that
+can run any dtctl command can also pick another context with `--context`, or
+raise the level with `dtctl config set-context`, and one with a shell can edit
+the config file. Keep more permissive contexts and their credentials out of the
+config such an agent uses, and give it a token whose scopes are the limit you
+want: the token's scopes are the control, the safety level is not.
+
 ## Stability of agent-mode output
 
 Agent-mode output is shaped for agents, and it keeps being tuned for them. What

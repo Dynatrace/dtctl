@@ -282,8 +282,7 @@ Operation not allowed:
    Reason: Bucket deletion requires 'dangerously-unrestricted' safety level
 
 Suggestions:
-  • Switch to a dangerously-unrestricted context
-  • Contact your administrator
+  • Bucket operations require 'dangerously-unrestricted' safety level
 ```
 
 ### Audit Logging (Future)

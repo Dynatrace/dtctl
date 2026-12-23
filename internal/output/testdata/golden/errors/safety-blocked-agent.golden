@@ -1,1 +1,1 @@
-{"ok":false,"result":null,"error":{"code":"safety_blocked","message":"Context 'production' (readonly) does not allow delete operations","suggestions":["Switch to a context with write permissions"]}}
+{"ok":false,"result":null,"error":{"code":"safety_blocked","message":"Context 'production' (readonly) does not allow delete operations","suggestions":["Ask the user to run this in a context whose safety level allows delete operations: 'readwrite-all' or higher ('readwrite-mine' for their own resources)"]}}
