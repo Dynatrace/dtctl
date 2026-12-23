@@ -48,6 +48,21 @@ dtctl apply -f template.yaml --id $DASHBOARD_ID
 
 `--write-id` is a no-op when the file already contains an `id` field.
 
+## Documents in git
+
+A dashboard, notebook or other document exported with `dtctl get dashboard <id> -o yaml` (or `get notebook`, `get document`) carries its document `version`, and an apply of that file warns of a conflict if the document changed since (a future release of dtctl will refuse it). That protects an export you edit and apply back, but gets in the way of a file you keep in git: every apply writes a new version, so the committed one is out of date after the first apply. Export such files without it:
+
+```bash
+# Export the desired state without the version, and commit it
+dtctl get dashboard <id> -o yaml --no-version > dashboards/ops-overview.yaml
+git add dashboards/ops-overview.yaml
+
+# Every pipeline run replaces the live dashboard with the file
+dtctl apply -f dashboards/ops-overview.yaml
+```
+
+The version is opaque and managed by the server, like `metadata.resourceVersion` in Kubernetes: keep it out of git rather than editing it. To edit an export and apply it back by hand, keep the version, and pass `--write-version` to apply the same file again. See [Document versions and conflicts](resources/documents.md#document-versions-and-conflicts).
+
 ## Pipeline Integration
 
 ```bash
