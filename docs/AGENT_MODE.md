@@ -709,6 +709,47 @@ the config file. Keep more permissive contexts and their credentials out of the
 config such an agent uses, and give it a token whose scopes are the limit you
 want: the token's scopes are the control, the safety level is not.
 
+#### Opt-in: keep an agent from loosening its own safety level
+
+If you want dtctl to stop an agent that takes the convenient route, turn on
+agent safety, either for the agent's environment or durably in the config:
+
+```bash
+export DTCTL_AGENT_SAFETY=strict                    # in the environment you give the agent
+dtctl config set preferences.agent-safety strict    # or in the global config
+```
+
+It is off unless you turn it on. When it is on and dtctl runs under an AI agent
+(agent mode, or an agent environment that [auto-detection](#auto-detection)
+recognizes, even with `--no-agent` or `-o`):
+
+- raising an existing context's safety level with `ctx set`,
+  `config set-context` or `auth login --safety-level` is refused with
+  `safety_blocked`, and the suggestion names the command for the user to run
+  outside the agent. Lowering a level, or keeping it, works as before.
+- a context created without `--safety-level` (`ctx set`, `config set-context`,
+  `auth login`, `config init`) gets `readonly` instead of `readwrite-all`, and
+  stderr says so. A browser login that would then replace a token shared with
+  a more permissive context by a narrower one is refused; give the new context
+  a token of its own with `--token-name`.
+- `dtctl config set preferences.agent-safety off` is refused.
+
+`DTCTL_AGENT_SAFETY`, when set, overrides the config in both directions
+(`strict` or `off`). In a project directory, `strict` in the global config
+holds whatever the `.dtctl.yaml` says.
+
+**This is a convenience, not a boundary.** The agent runs as your OS user: it
+can edit the config file or its environment, create a new context with an
+explicit `--safety-level`, or delete a context and create it again. Agent
+safety only stops an agent that does not try to get around it. The scopes of
+the token an agent can reach are what limit it.
+
+Detection works from the environment, so a command you type yourself inside
+an agent harness (for example `! dtctl ...` in Claude Code) inherits the
+agent's environment, including `DTCTL_AGENT_SAFETY`, and counts as the agent's.
+To raise a level, run the command in a terminal of your own, or prefix it with
+`DTCTL_AGENT_SAFETY=off`.
+
 ## Stability of agent-mode output
 
 Agent-mode output is shaped for agents, and it keeps being tuned for them. What

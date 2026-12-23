@@ -1210,8 +1210,20 @@ Non-interactive login (CI/CD):
 
 			// levels.saved is what the context stores from here on;
 			// levels.requested is what the login asks the identity provider for.
+			flagGiven := cmd.Flags().Changed("safety-level")
+			var existing *config.Context
+			if nc, err := cfg.GetContext(contextName); err == nil {
+				existing = &nc.Context
+			}
+			agentLevel, agentDefaulted, err := agentSafetyLevel(cmdContext(cmd), cfg, contextName, existing, safetyLevel, flagGiven)
+			if err != nil {
+				return err
+			}
+			if agentDefaulted {
+				safetyLevel, flagGiven = agentLevel, true
+			}
 			globalContexts := globalContextsFor(cfg)
-			levels, err := loginSafetyLevels(cfg, globalContexts, contextName, tokenName, safetyLevel, cmd.Flags().Changed("safety-level"))
+			levels, err := loginSafetyLevels(cfg, globalContexts, contextName, tokenName, safetyLevel, flagGiven)
 			if err != nil {
 				return err
 			}
@@ -1274,6 +1286,16 @@ Non-interactive login (CI/CD):
 
 			// A login replaces the stored token, which other contexts may use.
 			peers := contextsSharingToken(cfg, globalContexts, contextName, tokenName, environment)
+
+			// Agent safety gave the new context readonly in place of the
+			// default. A login that warns about narrowing a shared token
+			// would here narrow it because of a level nobody asked for, so
+			// it stops before the browser opens.
+			if agentDefaulted && !nonInteractive {
+				if narrowed := contextsNarrowedByLogin(peers, oauthConfig.Scopes); len(narrowed) > 0 {
+					return agentSafetySharedTokenError(contextName, environment, tokenName, narrowed, cfg.IsLocal())
+				}
+			}
 
 			// Create OAuth flow
 			flow, err := authNewOAuthFlowFunc(oauthConfig)
