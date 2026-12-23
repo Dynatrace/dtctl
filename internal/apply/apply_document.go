@@ -35,7 +35,7 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 	}
 
 	// Extract and validate content - handle round-trippable format from 'get' command
-	payload, content, err := extractDocumentPayload(data, doc, docType, isDocumentExport(doc), true)
+	payload, content, err := extractDocumentPayload(data, doc, docType, isDocumentExport(doc, docType), true)
 	if err != nil {
 		return nil, err
 	}
@@ -104,8 +104,9 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 		if resultID != "(ID not returned)" {
 			a.applyWriteBack(a.sourceFile, resultID, docType, opts.WriteID, false, &resultWarnings)
 		}
+		a.applyVersionWriteBack(opts, result.ID, result.Version, &resultWarnings)
 
-		return a.buildDocumentResult(ActionCreated, docType, resultID, resultName, tileCount, resultWarnings, labels), nil
+		return a.buildDocumentResult(ActionCreated, docType, resultID, resultName, result.Version, tileCount, resultWarnings, labels), nil
 	}
 
 	// Check if document exists
@@ -173,8 +174,9 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 		// the write-back nor the hint is needed (applyWriteBack treats it as a no-op).
 		fileAlreadyHasID := !isUUID(id) // non-UUID id was in the file and is preserved
 		a.applyWriteBack(a.sourceFile, resultID, docType, opts.WriteID, fileAlreadyHasID, &resultWarnings)
+		a.applyVersionWriteBack(opts, resultID, result.Version, &resultWarnings)
 
-		return a.buildDocumentResult(ActionCreated, docType, resultID, resultName, tileCount, resultWarnings, labels), nil
+		return a.buildDocumentResult(ActionCreated, docType, resultID, resultName, result.Version, tileCount, resultWarnings, labels), nil
 	}
 
 	if err := checkStoredDocumentKind(opts, id, metadata.Type); err != nil {
@@ -185,6 +187,18 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 	ownership := a.determineOwnership(metadata.Owner)
 	if err := a.checkSafety(safety.OperationUpdate, ownership); err != nil {
 		return nil, err
+	}
+
+	// A file exported at another version would undo the changes made since.
+	// The update below sends the live version, so this is the check that
+	// holds the file to the version it was exported at.
+	version, hasVersion, err := lockVersion(payload.Envelope, doc["version"], opts)
+	if err != nil {
+		return nil, err
+	}
+	if stale := checkFileVersion(version, hasVersion, opts, docType, id, metadata, a.nameUser); stale != nil {
+		stale.addDiff(handler, contentData, a.sourceFile, opts.inputFormat)
+		return nil, stale
 	}
 
 	// Show diff if requested
@@ -221,15 +235,18 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 	if resultID == "" {
 		resultID = id
 	}
+	a.applyVersionWriteBack(opts, firstNonEmpty(result.ID, id), result.Version, &resultWarnings)
 
-	return a.buildDocumentResult(ActionUpdated, docType, resultID, resultName, tileCount, resultWarnings, labels), nil
+	return a.buildDocumentResult(ActionUpdated, docType, resultID, resultName, result.Version, tileCount, resultWarnings, labels), nil
 }
 
 // buildDocumentResult constructs the appropriate document result type based on docType.
 // Custom document types (anything other than dashboard/notebook) map to the generic
 // DocumentApplyResult so the emitted resourceType reflects the real type. labels are
 // surfaced on the custom-document result so a round-trip apply confirms what was set.
-func (a *Applier) buildDocumentResult(action, docType, id, name string, itemCount int, warnings, labels []string) ApplyResult {
+// version is the document's version after the write (0 when unknown): the one a
+// file must carry to be applied again.
+func (a *Applier) buildDocumentResult(action, docType, id, name string, version, itemCount int, warnings, labels []string) ApplyResult {
 	switch docType {
 	case "notebook":
 		return &NotebookApplyResult{
@@ -241,6 +258,7 @@ func (a *Applier) buildDocumentResult(action, docType, id, name string, itemCoun
 				Warnings:     warnings,
 			},
 			URL:          a.documentURL(docType, id),
+			Version:      version,
 			SectionCount: itemCount,
 		}
 	case "dashboard":
@@ -253,6 +271,7 @@ func (a *Applier) buildDocumentResult(action, docType, id, name string, itemCoun
 				Warnings:     warnings,
 			},
 			URL:       a.documentURL(docType, id),
+			Version:   version,
 			TileCount: itemCount,
 		}
 	default:
@@ -264,8 +283,9 @@ func (a *Applier) buildDocumentResult(action, docType, id, name string, itemCoun
 				Name:         name,
 				Warnings:     warnings,
 			},
-			URL:    a.documentURL(docType, id),
-			Labels: labels,
+			URL:     a.documentURL(docType, id),
+			Version: version,
+			Labels:  labels,
 		}
 	}
 }
@@ -295,6 +315,12 @@ type DocumentPayload struct {
 	Name        string
 	Description string
 	Warnings    []string
+	// Envelope says the file wraps the content under "content", the shape
+	// 'dtctl get document -o yaml' writes, so its root keys are the
+	// document's: its "version" is the document version, and Content holds
+	// none of them. Otherwise the whole file is the content, and its root
+	// "version" is the content's own.
+	Envelope bool
 }
 
 // ExtractDocumentPayload extracts the content of a document file. JSON content
@@ -304,7 +330,7 @@ type DocumentPayload struct {
 // as JSON (null included); a dashboard/notebook body; otherwise the whole
 // file, which is raw content -- unless it is an export, then an error.
 func ExtractDocumentPayload(data []byte, doc map[string]interface{}, docType string) (DocumentPayload, error) {
-	p, _, err := extractDocumentPayload(data, doc, docType, isDocumentExport(doc), true)
+	p, _, err := extractDocumentPayload(data, doc, docType, isDocumentExport(doc, docType), true)
 	return p, err
 }
 
@@ -353,12 +379,14 @@ func extractDocumentPayload(data []byte, doc map[string]interface{}, docType str
 			}
 
 			p.Content = compactIf(withBytes, rawContent)
+			p.Envelope = true
 			return p, contentMap, nil
 		}
 
 		// Raw content may have "content" and "contentType" keys of its own,
 		// so only an export is read this way.
 		if export {
+			p.Envelope = true
 			if text, isString := content.(string); isString {
 				if contentType, ok := doc["contentType"].(string); ok && contentType != "" {
 					raw, err := decodeExportedContent(text, doc["contentEncoding"])
@@ -427,22 +455,35 @@ func compactIf(want bool, data []byte) []byte {
 	return compactJSON(data)
 }
 
-// isDocumentExport reports whether a file is 'get document' output, which
-// always has type, owner, isPrivate and version. The id is not required: it is
-// often removed to reuse an export, with --id naming the target. A raw file
-// with all four fields and a string content with a contentType is read as an
-// export too; the two cannot be told apart.
-func isDocumentExport(doc map[string]interface{}) bool {
-	for _, key := range []string{"type", "owner"} {
-		if _, ok := doc[key].(string); !ok {
-			return false
-		}
+// isDocumentExport reports whether a file, applied as a document of docType,
+// is 'get document' output, which always has type, owner and isPrivate. The id
+// is not required: it is often removed to reuse an export, with --id naming
+// the target.
+//
+// Nor is the version: 'get --no-version' leaves it out, and the docs say to
+// keep it out of files in git. But without it those three fields are all that
+// mark an export, and raw content applied with --type may have fields of
+// those names of its own: read as an export, all of it but its "content"
+// would be dropped. So a file without a version is an export only when its
+// type is docType. An export's type is its document's, and docType comes from
+// it unless --type names another, while the "type" of raw content is its
+// own. A file with a version is an export whatever its type, as before.
+//
+// Raw content that still matches, with a string content and a contentType,
+// is read as an export too; the two cannot be told apart.
+func isDocumentExport(doc map[string]interface{}, docType string) bool {
+	fileType, ok := doc["type"].(string)
+	if !ok {
+		return false
+	}
+	if _, ok := doc["owner"].(string); !ok {
+		return false
 	}
 	if _, ok := doc["isPrivate"].(bool); !ok {
 		return false
 	}
 	_, hasVersion := doc["version"]
-	return hasVersion
+	return hasVersion || fileType == docType
 }
 
 // decodeExportedContent returns exported string content as bytes.
@@ -633,6 +674,15 @@ func (a *Applier) dryRunDocument(docType string, data []byte, doc map[string]int
 			}
 			action = ActionUpdated
 			existingName = metadata.Name
+			// The preview reports what the update would refuse, and still
+			// succeeds: it previews, it does not write.
+			version, hasVersion, err := lockVersion(payload.Envelope, doc["version"], opts)
+			if err != nil {
+				return nil, err
+			}
+			if stale := checkFileVersion(version, hasVersion, opts, docType, id, metadata, a.nameUser); stale != nil {
+				warnings = append(warnings, "the update would be refused: "+stale.Error())
+			}
 		}
 	}
 

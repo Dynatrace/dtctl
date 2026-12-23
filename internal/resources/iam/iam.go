@@ -2,6 +2,7 @@ package iam
 
 import (
 	"context"
+	"strings"
 
 	"github.com/Dynatrace/dtctl/internal/client"
 	sdkiam "github.com/Dynatrace/dtctl/sdk/api/iam"
@@ -36,6 +37,28 @@ type GroupListResponse struct {
 	Results     []Group `json:"results"`
 	NextPageKey string  `json:"nextPageKey,omitempty"`
 	TotalCount  int64   `json:"totalCount"`
+}
+
+// Label is how dtctl shows a person the user with the given id, as user: the
+// name and the start of the id, "Jane Doe (028cf9fb)", the email in place of
+// a name the user does not have, or the id itself when user is nil or has
+// neither.
+func Label(id string, user *User) string {
+	if user == nil {
+		return id
+	}
+	label := strings.TrimSpace(user.Name + " " + user.Surname)
+	if label == "" {
+		label = user.Email
+	}
+	if label == "" {
+		return id
+	}
+	short := id
+	if len(short) > 8 {
+		short = short[:8]
+	}
+	return label + " (" + short + ")"
 }
 
 // fromSDKUser converts an SDK User to a CLI User.

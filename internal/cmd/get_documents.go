@@ -35,6 +35,9 @@ Examples:
   # Get a specific dashboard
   dtctl get dashboard <dashboard-id>
 
+  # Export it without its version, for a file to keep in git
+  dtctl get dashboard <dashboard-id> -o yaml --no-version
+
   # Output as JSON
   dtctl get dashboards -o json
 
@@ -47,6 +50,9 @@ Examples:
 		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := rejectFiltersWithID(cmd, args, "name", "mine", "filter", "sort", "add-fields", "admin-access", "limit"); err != nil {
+				return err
+			}
+			if err := rejectNoVersionWithoutID(cmd, args); err != nil {
 				return err
 			}
 			cfg, c, printer, err := setup(cmdContext(cmd))
@@ -62,7 +68,7 @@ Examples:
 				if err != nil {
 					return err
 				}
-				return printer.Print(doc)
+				return printDocument(cmd, printer, doc)
 			}
 
 			// List all dashboards
@@ -96,6 +102,7 @@ Examples:
 	markResolvesUserWithFlag(c, "mine")
 	addWatchFlags(c)
 	addDocumentListFlags(c, false)
+	addNoVersionFlag(c)
 	return c
 }
 
@@ -117,6 +124,9 @@ Examples:
   # Get a specific notebook
   dtctl get notebook <notebook-id>
 
+  # Export it without its version, for a file to keep in git
+  dtctl get notebook <notebook-id> -o yaml --no-version
+
   # Output as JSON
   dtctl get notebooks -o json
 
@@ -129,6 +139,9 @@ Examples:
 		Args: maximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := rejectFiltersWithID(cmd, args, "name", "mine", "filter", "sort", "add-fields", "admin-access", "limit"); err != nil {
+				return err
+			}
+			if err := rejectNoVersionWithoutID(cmd, args); err != nil {
 				return err
 			}
 			cfg, c, printer, err := setup(cmdContext(cmd))
@@ -144,7 +157,7 @@ Examples:
 				if err != nil {
 					return err
 				}
-				return printer.Print(doc)
+				return printDocument(cmd, printer, doc)
 			}
 
 			// List all notebooks
@@ -178,6 +191,7 @@ Examples:
 	markResolvesUserWithFlag(c, "mine")
 	addWatchFlags(c)
 	addDocumentListFlags(c, false)
+	addNoVersionFlag(c)
 	return c
 }
 
@@ -633,6 +647,9 @@ Examples:
   # Get a specific document by ID
   dtctl get document <document-id>
 
+  # Export it without its version, for a file to keep in git
+  dtctl get document <document-id> -o yaml --no-version
+
   # Filter by type
   dtctl get documents --type dashboard
   dtctl get documents --type launchpad
@@ -655,6 +672,9 @@ Examples:
 			if err := rejectFiltersWithID(cmd, args, "type", "types", "name", "mine", "filter", "sort", "add-fields", "admin-access", "limit"); err != nil {
 				return err
 			}
+			if err := rejectNoVersionWithoutID(cmd, args); err != nil {
+				return err
+			}
 			cfg, c, printer, err := setup(cmdContext(cmd))
 			if err != nil {
 				return err
@@ -668,7 +688,7 @@ Examples:
 				if err != nil {
 					return err
 				}
-				return printer.Print(doc)
+				return printDocument(cmd, printer, doc)
 			}
 
 			// Check for --types flag (type discovery)
@@ -727,6 +747,7 @@ Examples:
 	markResolvesUserWithFlag(c, "mine")
 	addWatchFlags(c)
 	addDocumentListFlags(c, true)
+	addNoVersionFlag(c)
 	return c
 }
 
@@ -858,6 +879,32 @@ func buildDocumentFilters(cmd *cobra.Command, c *client.Client, implicitType str
 		filters.Owner = userID
 	}
 	return filters, nil
+}
+
+// addNoVersionFlag adds --no-version to the get command of a document
+// resource: an export without the version, for a file applied over whatever
+// version the document is at (see document.Unversioned).
+func addNoVersionFlag(cmd *cobra.Command) {
+	cmd.Flags().Bool("no-version", false, "Leave the version out of JSON and YAML output, for a file kept in git or applied to other environments (a file with a version is applied only over that version)")
+	stability.MarkFlagStable(cmd, "no-version")
+}
+
+// rejectNoVersionWithoutID refuses --no-version on a list: it shapes the
+// export of one document.
+func rejectNoVersionWithoutID(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 && cmd.Flags().Changed("no-version") {
+		return &invalidInputError{err: fmt.Errorf("--no-version shapes the export of one document: give its id")}
+	}
+	return nil
+}
+
+// printDocument prints a document 'get <resource> <id>' fetched: without its
+// version with --no-version.
+func printDocument(cmd *cobra.Command, printer output.Printer, doc *document.Document) error {
+	if noVersion, _ := cmd.Flags().GetBool("no-version"); noVersion {
+		return printer.Print(document.Unversioned{Document: *doc})
+	}
+	return printer.Print(doc)
 }
 
 // addDocumentListFlags registers the flags shared by dashboards/notebooks/documents listing commands.

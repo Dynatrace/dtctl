@@ -63,7 +63,7 @@ Error codes are stable identifiers that agents can match on programmatically:
 | `permission_denied` | Authenticated but not allowed (HTTP 403) | Don't retry; report the missing permission |
 | `insufficient_scope` | Token lacks the scopes this command needs | Don't retry; re-create the token with the `missing_scopes` in the envelope, or follow `suggestions` to an alternative the token can read |
 | `not_found` | Resource does not exist (HTTP 404) | Verify the ID with `dtctl get <resource>` |
-| `conflict` | Concurrent or duplicate change (HTTP 409) | Re-read the resource, re-apply on top |
+| `conflict` | Concurrent or duplicate change (HTTP 409), including a document whose file or edit started from an older version (see `diff` below) | Re-read the resource, re-apply on top |
 | `bad_request` | The API rejected the request shape (HTTP 400) | Fix the payload; don't retry unchanged |
 | `rate_limited` | Too many requests (HTTP 429) | Back off, then retry |
 | `server_error` | Dynatrace-side failure (HTTP 5xx) | Retry with backoff; escalate if persistent |
@@ -147,6 +147,35 @@ condition on `timeseries` instead of `filter:`; and `fetch dt.entity.service` /
 advice rather than a rewrite, because the fix depends on whether the field is a
 metric. A hint is only given when the pattern clearly matches; the suggested
 command carries only the query, so re-add any flags you used.
+
+When `apply`, `update document` or `edit` refuses to write a document because
+it changed since the file was exported or the edit opened (see
+[Document versions and conflicts](resources/documents.md#document-versions-and-conflicts)),
+the `conflict` envelope also carries `diff`: a unified diff from the live
+content (lines marked `-`) to the content the write would have stored (lines
+marked `+`), cut to its first 40 lines. It is in the format of the file or the
+edit (YAML or JSON), with keys sorted, so it shows changed values, not changes
+of key order or layout. Lines the caller did not change are
+someone else's, which the write would have undone: re-export the document,
+redo the change on the new export, and apply that. Don't pass `--overwrite` or
+remove the file's `version` to get past it unless replacing the other change is
+intended.
+
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "conflict",
+    "message": "dashboard \"dash-123\" changed since the file's version 3 (it is at version 5 now, ...): applying the file would undo those changes. ...",
+    "status_code": 409,
+    "diff": "--- live dashboard (version 5)\n+++ dashboard.yaml (version 3)\n@@ -8,11 +8,10 @@\n ...",
+    "suggestions": [
+      "export it again with 'dtctl get dashboard dash-123 -o yaml', redo your edits, and apply that",
+      "or pass --overwrite to replace the live version"
+    ]
+  }
+}
+```
 
 ### Exit codes
 

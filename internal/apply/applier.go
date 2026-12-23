@@ -21,6 +21,7 @@ import (
 	"github.com/Dynatrace/dtctl/internal/resources/azureconnection"
 	"github.com/Dynatrace/dtctl/internal/resources/document"
 	"github.com/Dynatrace/dtctl/internal/resources/gcpconnection"
+	resiam "github.com/Dynatrace/dtctl/internal/resources/iam"
 	"github.com/Dynatrace/dtctl/internal/safety"
 	"github.com/Dynatrace/dtctl/internal/util/format"
 	"github.com/Dynatrace/dtctl/internal/util/template"
@@ -69,6 +70,9 @@ type Applier struct {
 	hookStderr    io.Writer // where hook stderr is forwarded (nil = os.Stderr)
 	stderr        io.Writer // where notes, diffs and instructions go (nil = os.Stderr)
 	vfsEnv        vfs.Env   // file access for the id write-back (zero value = the process's)
+	// userLabel names a user, by id, in an error: who last modified a
+	// document an update is refused for (see UserLabel). nil leaves the id.
+	userLabel func(id string) string
 }
 
 // NewApplier creates a new applier
@@ -80,7 +84,18 @@ func NewApplier(c *client.Client) *Applier {
 			id, _ := c.CurrentUserID() // Ignore error - will be empty string
 			return id
 		},
+		userLabel: func(id string) string {
+			return UserLabel(id, resiam.NewHandler(c).GetUser)
+		},
 	}
+}
+
+// nameUser is how an error names the user with the given id (see userLabel).
+func (a *Applier) nameUser(id string) string {
+	if a.userLabel == nil {
+		return id
+	}
+	return a.userLabel(id)
 }
 
 // userID is the caller's user id, looked up the first time it is needed.
@@ -227,11 +242,27 @@ type ApplyOptions struct {
 	// (from --snapshot-description); ignored without CreateSnapshot.
 	SnapshotDescription string
 
+	// Overwrite updates a document even when the file was exported at another
+	// version than the live one, replacing the changes made since (from
+	// --overwrite). Without it such an update is refused with a
+	// *StaleDocumentError. Documents only.
+	Overwrite bool
+
+	// WriteVersion writes a document's new version into the source file's root
+	// "version" after a successful write, so that the file can be applied again
+	// (from --write-version). Documents only, from a file that wraps the
+	// content under "content"; never on a dry run or a refusal.
+	WriteVersion bool
+
 	// AdminAccess sends adminAccess=true on every API call a workflow or
 	// settings apply makes (from --admin-access), so it can look up and update
 	// a workflow or settings object the caller does not own. Workflows and
 	// settings objects only.
 	AdminAccess bool
+
+	// inputFormat is the format the file is written in, set by Apply: a
+	// conflict shows the file's content in it (see StaleDocumentError.Diff).
+	inputFormat format.Format
 
 	// Resource is the resource type the caller named (`apply <type> -f`). When
 	// set, it replaces content-based detection: the caller has declared what
@@ -257,6 +288,16 @@ var ExplicitResourceTypes = []ResourceType{
 // isExplicitResourceType reports whether t may be named with `apply <type>`.
 func isExplicitResourceType(t ResourceType) bool {
 	return slices.Contains(ExplicitResourceTypes, t)
+}
+
+// fileFormat is the format data, an apply's file, is written in: JSON when
+// it opens as a JSON object or array, YAML otherwise.
+func fileFormat(data []byte) format.Format {
+	data = bytes.TrimLeft(bytes.TrimPrefix(data, utf8BOM), " \t\r\n")
+	if len(data) > 0 && (data[0] == '{' || data[0] == '[') {
+		return format.FormatJSON
+	}
+	return format.FormatYAML
 }
 
 // documentInput reports whether the input must be one document: --type, or
@@ -298,6 +339,7 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 	if err := DetectFeatureManagementFile(fileData, a.sourceFile); err != nil {
 		return nil, err
 	}
+	opts.inputFormat = fileFormat(fileData)
 
 	if opts.Resource != "" {
 		if !isExplicitResourceType(opts.Resource) {
@@ -398,6 +440,10 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 		return nil, err
 	}
 
+	if err := checkWriteVersion(resourceType, isArray, opts); err != nil {
+		return nil, err
+	}
+
 	// Array input: split into individual elements and apply each one
 	if isArray {
 		return a.applyList(resourceType, jsonData, opts)
@@ -419,6 +465,11 @@ func (a *Applier) Apply(fileData []byte, opts ApplyOptions) ([]ApplyResult, erro
 		}
 		// Detection decoded the bytes before the id went in.
 		det = detected{}
+	}
+
+	// Refused before the hook runs, and on a dry run as on the write.
+	if err := checkWriteVersionEnvelope(resourceType, jsonData, opts); err != nil {
+		return nil, err
 	}
 
 	// Run pre-apply hook (if configured and not skipped)
@@ -1180,7 +1231,7 @@ func (a *Applier) dryRun(resourceType ResourceType, data []byte, det detected, o
 				docType, _ = doc["type"].(string)
 			}
 		}
-		return a.dryRunDocument(docType, data, doc, isDocumentExport(doc), opts)
+		return a.dryRunDocument(docType, data, doc, isDocumentExport(doc, docType), opts)
 	}
 
 	// Extension monitoring configs have specific fields
