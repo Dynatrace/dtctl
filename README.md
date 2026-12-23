@@ -50,6 +50,8 @@ curl -fsSL https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.sh | s
 irm https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.ps1 | iex
 ```
 
+The install scripts check the download's checksum, and also verify the release signature when [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) is installed. See [Download verification](docs/INSTALLATION.md#download-verification) for strict mode.
+
 Binary downloads, building from source, shell completion setup, and more in the **[Installation Guide](docs/INSTALLATION.md)**.
 
 ## Authenticate

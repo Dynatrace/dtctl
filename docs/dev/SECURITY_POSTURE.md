@@ -72,6 +72,58 @@ The decision holds only while:
 
 Revisit it if any of these changes.
 
+## Install script verification
+
+**Decision (2026-12-22): the install scripts verify the release signature
+when cosign is available, and accept a checksum-only install, with a warning,
+when it is not.**
+
+`install.sh` and `install.ps1` always check the downloaded archive against the
+release's `checksums.txt`. If cosign is on `PATH`, they also verify the
+Sigstore bundle of `checksums.txt` and accept only a signature from
+`release.yml` on `refs/heads/main`; a signature that does not verify stops the
+install. Without cosign they install after the checksum check and print a
+warning that names the verified routes. `DTCTL_REQUIRE_SIGNATURE=1` is strict
+mode: no cosign, no install.
+
+The accepted risk: on the default path without cosign, a release whose assets
+were replaced together with `checksums.txt` installs without complaint. The
+checksum detects only a corrupted or truncated download.
+
+Why this meets the bar:
+
+- **Required cosign would be bypassed, not used.** Most people running a
+  `curl | sh` installer, and every AI agent doing setup, have no cosign. A
+  hard requirement sends them to the opt-out, which costs friction on the
+  quick-start path and buys little security.
+- **The script itself is the start of the chain.** `install.sh` and
+  `install.ps1` are fetched unverified from `main` over HTTPS. Whoever can
+  change what that URL serves can also change the verification, so a
+  signature check inside the script cannot be stronger than the script's own
+  delivery.
+- **It is still above comparable installers.** rustup, uv, bun and deno rely
+  on HTTPS and at most a checksum. Helm's `get-helm-3` makes signature
+  verification opt-in. Kubernetes and Sigstore document cosign as an optional
+  step.
+- **Verified routes exist and are named in the warning.** Homebrew checks the
+  archive against the SHA-256 recorded in the tap's cask, which is written
+  at release time and lives in a separate repository. A manual
+  `cosign verify-blob` is documented in
+  [INSTALLATION.md](../INSTALLATION.md#download-verification). Installing
+  cosign before running the script, or setting `DTCTL_REQUIRE_SIGNATURE=1`,
+  gives the same guarantee through the scripts.
+
+The decision holds only while:
+
+- the scripts verify the signature whenever cosign is present, and a failed
+  verification stops the install;
+- the checksum-only path prints a warning and never passes silently;
+- strict mode (`DTCTL_REQUIRE_SIGNATURE=1`) stays available;
+- releases keep publishing `checksums.txt.sigstore.json`.
+
+Revisit it if any of these changes, or if the install scripts start being
+served from a location that is itself signed or pinned.
+
 ## Launch controls that do not apply
 
 The following launch checklist controls assume a service with an attack surface

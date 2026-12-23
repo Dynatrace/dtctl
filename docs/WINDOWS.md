@@ -12,7 +12,15 @@ Open PowerShell and run:
 irm https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.ps1 | iex
 ```
 
-This downloads the latest release, extracts it to `%LOCALAPPDATA%\dtctl`, and adds it to your PATH. Restart your terminal afterwards.
+This downloads the latest release, verifies its checksum, extracts it to `%LOCALAPPDATA%\dtctl`, and adds it to your PATH. Restart your terminal afterwards.
+
+If [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) is installed, the script also verifies the release signature; without it, the script prints a warning that only the checksum was checked. To refuse installing without a verified signature (strict mode):
+
+```powershell
+$env:DTCTL_REQUIRE_SIGNATURE='1'; irm https://raw.githubusercontent.com/Dynatrace/dtctl/main/install.ps1 | iex
+```
+
+See [Download verification](INSTALLATION.md#download-verification) for the options.
 
 ## Step-by-Step Install
 
