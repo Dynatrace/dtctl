@@ -148,6 +148,32 @@ advice rather than a rewrite, because the fix depends on whether the field is a
 metric. A hint is only given when the pattern clearly matches; the suggested
 command carries only the query, so re-add any flags you used.
 
+When `apply` or `update document` writes a document that changed since the
+file was exported (see
+[Document versions and conflicts](resources/documents.md#document-versions-and-conflicts)),
+the write replaces the changes made since, as dtctl always has, and
+`context.warnings` has an entry that says so: the message, a blank line, and a
+unified diff from the live content the write replaced (lines marked `-`) to
+the file's (lines marked `+`), cut to its first 40 lines. It is in the file's
+format (YAML or JSON), with keys sorted, so it shows changed values, not
+changes of key order or layout. Lines the caller did not change are someone
+else's change, which the write replaced: tell the user. A future release of
+dtctl will refuse such a write as a `conflict` instead. Don't pass `--overwrite` or remove the file's `version` to silence the
+warning unless replacing the other change is intended.
+
+```json
+{
+  "ok": true,
+  "result": { "action": "updated", "id": "dash-123", "version": 6, ... },
+  "context": {
+    "verb": "apply",
+    "warnings": [
+      "dashboard \"dash-123\" changed since the file's version 3 (it is at version 5 now, ...): applying the file replaced those changes. A future release of dtctl will refuse such an update as a conflict. ...\n\n--- live dashboard (version 5)\n+++ dashboard.yaml (version 3)\n@@ -8,11 +8,10 @@\n ..."
+    ]
+  }
+}
+```
+
 ### Exit codes
 
 The process exit code is the same verdict at lower resolution, for shell callers

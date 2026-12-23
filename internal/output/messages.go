@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 )
 
 // PrintSuccess prints a success message with a green "OK" prefix.
@@ -43,6 +44,31 @@ func FprintHumanError(w io.Writer, format string, args ...interface{}) {
 	msg := fmt.Sprintf(format, args...)
 	prefix := Colorize(Bold+Red, "Error:")
 	fmt.Fprintf(w, "%s %s\n", prefix, msg)
+}
+
+// FprintDiff prints a unified diff, its removed lines red and its added lines
+// green when color is on. The "---" and "+++" lines before the first hunk are
+// its header; in a hunk they are content.
+func FprintDiff(w io.Writer, diff string) {
+	inHunk := false
+	for _, line := range strings.SplitAfter(diff, "\n") {
+		if line == "" {
+			continue
+		}
+		text := strings.TrimSuffix(line, "\n")
+		switch {
+		case !inHunk && (strings.HasPrefix(text, "--- ") || strings.HasPrefix(text, "+++ ")):
+			text = Colorize(Bold, text)
+		case strings.HasPrefix(text, "@@"):
+			inHunk = true
+			text = Colorize(Cyan, text)
+		case strings.HasPrefix(text, "-"):
+			text = Colorize(Red, text)
+		case strings.HasPrefix(text, "+"):
+			text = Colorize(Green, text)
+		}
+		fmt.Fprintln(w, text)
+	}
 }
 
 // PrintHint prints a hint message to stderr, indented with a cyan label.
