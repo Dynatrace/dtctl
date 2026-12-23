@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/Dynatrace/dtctl/internal/apply"
+	"github.com/Dynatrace/dtctl/internal/output"
 )
 
 // extractApplyBase extracts the embedded ApplyResultBase from any ApplyResult
@@ -103,5 +104,20 @@ func buildApplySuggestions(results []apply.ApplyResult) []string {
 		}
 	default:
 		return nil
+	}
+}
+
+// forwardApplyWarnings puts the warnings of apply results, such as an update
+// that replaced changes made to a document since its file's version, in the
+// agent envelope's context.warnings.
+func forwardApplyWarnings(ap *output.AgentPrinter, results []apply.ApplyResult) {
+	var warnings []string
+	for _, r := range results {
+		if base := extractApplyBase(r); base != nil && len(base.Warnings) > 0 {
+			warnings = append(warnings, base.Warnings...)
+		}
+	}
+	if len(warnings) > 0 {
+		ap.SetWarnings(warnings)
 	}
 }

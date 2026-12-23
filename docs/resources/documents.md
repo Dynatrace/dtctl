@@ -105,6 +105,10 @@ dtctl apply -f doc.yaml            # create-or-update
 dtctl update document -f doc.yaml  # update-only (fails if it doesn't exist)
 ```
 
+An export carries the version it was taken at (its root `version`). If someone changed the document since, `apply` and `update document` replace their change, and warn with a diff of what they replaced; a future release of dtctl will refuse such an update as a conflict. Leave the version out of files you keep in git (`get document <id> -o yaml --no-version`). See [Document versions and conflicts](#document-versions-and-conflicts).
+
+`dtctl edit document` checks, when you save, the version it opened: if the document changed while it was open in your editor, the save replaces that change, and warns with a diff from the live version it replaced to your edit. A future release of dtctl will refuse such a save as a conflict and keep your edit in its temp file. Pass `--overwrite` to save over such a change on purpose, without the warning. An edit that cannot be saved, such as content the API rejects, stays in its temp file, whose path the error gives.
+
 Preview and diff before writing:
 
 ```bash
@@ -184,6 +188,65 @@ dtctl update document -f content.json --type acme:config --id acme-config
 ```
 
 `--type` cannot be combined with array (bulk) input.
+
+### Document versions and conflicts
+
+This applies to every document: dashboards, notebooks, markdown and documents of any other type.
+
+The Document Service counts the writes to each document, and `get` exports a document with that count as its root `version`. Treat it as opaque and managed by the server, like `metadata.resourceVersion` in Kubernetes: it says which state of the document the file was taken from, so don't edit, increment or compute it. It is not the `version` inside a dashboard's or notebook's `content`: that one is the content's schema version, part of the content like any other field.
+
+dtctl uses it to tell when an update would replace changes the file has never seen. `apply`, `update document` and `edit` write such an update over the live version, as dtctl always has, and warn that they replaced those changes:
+
+| The file | What the update does |
+| --- | --- |
+| Carries the document's current `version` | Writes it |
+| Carries another `version` | Writes it over the live version, and warns with a diff of what it replaced (in [agent mode](../AGENT_MODE.md), in `context.warnings`) |
+| Carries no root `version`, or holds only the content | Writes it over whatever version is live, as dtctl always has |
+| Any of these, with `--overwrite` | Writes it over the live version, without a warning |
+
+A future release of dtctl will refuse an update over another `version` as a conflict, and write nothing: it will write a document only over the version the file or the editor started from. Pass `--overwrite` where replacing the live version is what you mean: it keeps the update working after that release.
+
+The version counts also when `--id` names the document to update. The warning shows how the file's content differs from the live version it replaced, cut to its first 40 lines, so you can see what changed:
+
+```text
+Warning: dashboard "dash-123" changed since the file's version 3 (it is at version 5 now, last modified by Jane Doe (028cf9fb) at 2026-12-21T09:14:02Z): applying the file replaced those changes. A future release of dtctl will refuse such an update as a conflict. To replace the live version on purpose, pass --overwrite
+
+--- live dashboard (version 5)
++++ dashboard.yaml (version 3)
+@@ -8,11 +8,10 @@
+     content: |-
+       # Checkout service
+       Owned by team A
+-      On-call: #checkout-oncall
+     type: markdown
+   "1":
+-    query: 'fetch logs | filter status >= 500 | makeTimeseries count(), interval: 5m'
+-    title: Error rate (5xx)
++    query: fetch logs | filter status >= 500 | makeTimeseries count()
++    title: Errors
+     type: data
+     visualization: lineChart
+ variables: []
+```
+
+The warning says who last modified the document: by name when your token can read users (`iam:users:read`), and by user id when it cannot or the modifier is not a user, such as a service user. Lines marked `-` are the live version's, lines marked `+` the file's. Here the new title is your edit, while the on-call line and the query's interval are changes someone made after your export, which applying the file replaced. To replace the live version with the file on purpose, pass `--overwrite`.
+
+`--dry-run` warns that applying the file would replace those changes, without the diff, and writes nothing. To see the diff first, compare the file with the live version: `dtctl diff -f <file>` does that for dashboards and notebooks.
+
+The diff is in your file's format: YAML for a YAML file, JSON for a JSON one (and for `edit`, the format you edit in). It compares the content as data, with keys sorted, so a different key order or layout is not shown as a change, and its line numbers count lines of the diff's own layout, not of your file. In YAML a text of several lines, such as a markdown tile, is shown line by line, so a change to it shows as the lines that changed.
+
+To edit and apply the same file again and again, pass `--write-version`: after each successful write, dtctl sets the file's root `version` to the new one. Without it, the file still carries the version it was exported at, and the next apply of it warns, because the previous apply wrote a new version.
+
+#### Files kept in git
+
+Leave the version out of files you keep in git, use as templates with `--id`, or apply to other environments. A version holds the file to one state of one document in one environment, and every apply writes a new version: a committed version is out of date after the first apply, and the next pipeline run warns of a conflict, which a future release of dtctl will refuse. Export without it:
+
+```bash
+dtctl get dashboard dash-123 -o yaml --no-version > dashboards/ops-overview.yaml
+dtctl get document acme-config -o yaml --no-version > documents/acme-config.yaml
+```
+
+A file without a version is the desired state: every apply replaces the live content with it, including changes made in the UI since the last apply. To see such changes before a pipeline replaces them, compare the file with the live version first: `dtctl diff -f <file>` does that for dashboards and notebooks.
 
 ### Label update semantics
 
