@@ -1,6 +1,9 @@
 package cmd
 
-import "context"
+import (
+	"context"
+	"strings"
+)
 
 // Per-invocation root flag values (docs/dev/CONCURRENT_EXECUTION.md).
 //
@@ -54,6 +57,17 @@ func outputFormatChanged(ctx context.Context) bool {
 	}
 	f := root.PersistentFlags().Lookup("output")
 	return f != nil && f.Changed
+}
+
+// structuredOutputRequested reports whether the caller chose a printer format
+// over a command's human rendering: an explicit -o, a DTCTL_OUTPUT default
+// other than table (initConfig folds it into outputFormat), or --jq.
+func structuredOutputRequested(ctx context.Context) bool {
+	if outputFormatChanged(ctx) || jqFilter(ctx) != "" {
+		return true
+	}
+	f := strings.ToLower(strings.TrimSpace(outputFormat(ctx)))
+	return f != "" && f != "table"
 }
 
 func outputFormat(ctx context.Context) string { return curFlags(ctx).outputFormat }

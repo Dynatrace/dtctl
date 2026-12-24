@@ -36,8 +36,8 @@ func TestResolveAlias(t *testing.T) {
 		},
 		{
 			name:     "multiple positional params",
-			args:     []string{"deploy", "workflows.yaml", "production"},
-			aliases:  map[string]string{"deploy": "apply -f $1 --context=$2"},
+			args:     []string{"ship", "workflows.yaml", "production"},
+			aliases:  map[string]string{"ship": "apply -f $1 --context=$2"},
 			wantArgs: []string{"apply", "-f", "workflows.yaml", "--context=production"},
 		},
 		{
@@ -74,8 +74,8 @@ func TestResolveAlias(t *testing.T) {
 		},
 		{
 			name:    "missing multiple required args",
-			args:    []string{"deploy", "workflows.yaml"},
-			aliases: map[string]string{"deploy": "apply -f $1 --context=$2"},
+			args:    []string{"ship", "workflows.yaml"},
+			aliases: map[string]string{"ship": "apply -f $1 --context=$2"},
 			wantErr: "requires at least 2 argument",
 		},
 		{

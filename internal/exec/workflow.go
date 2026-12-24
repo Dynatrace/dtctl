@@ -37,6 +37,18 @@ type WorkflowExecutionResponse struct {
 
 // Execute executes a workflow
 func (e *WorkflowExecutor) Execute(workflowID string, req WorkflowExecutionRequest) (*WorkflowExecutionResponse, error) {
+	return e.run(fmt.Sprintf("/platform/automation/v1/workflows/%s/run", httpclient.PathSegment(workflowID)), req, req.Monitor)
+}
+
+// ExecuteDraft runs the draft of a workflow (or an undeployed workflow)
+// without deploying it. Draft runs are always monitored by the server, so the
+// monitor parameter is never sent.
+func (e *WorkflowExecutor) ExecuteDraft(workflowID string, req WorkflowExecutionRequest) (*WorkflowExecutionResponse, error) {
+	return e.run(fmt.Sprintf("/platform/automation/v1/workflows/%s/draft/run", httpclient.PathSegment(workflowID)), req, false)
+}
+
+// run posts a run request.
+func (e *WorkflowExecutor) run(path string, req WorkflowExecutionRequest, monitor bool) (*WorkflowExecutionResponse, error) {
 	var result WorkflowExecutionResponse
 
 	httpReq := e.client.HTTP().R().
@@ -44,13 +56,11 @@ func (e *WorkflowExecutor) Execute(workflowID string, req WorkflowExecutionReque
 		SetBody(req).
 		SetResult(&result)
 
-	if req.Monitor {
+	if monitor {
 		httpReq.SetQueryParam("monitor", "true")
 	}
 
-	resp, err := httpReq.
-		Post(fmt.Sprintf("/platform/automation/v1/workflows/%s/run", httpclient.PathSegment(workflowID)))
-
+	resp, err := httpReq.Post(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute workflow: %w", err)
 	}
