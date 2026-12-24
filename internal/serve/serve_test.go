@@ -21,7 +21,10 @@ import (
 	"github.com/Dynatrace/dtctl/internal/cmd"
 	"github.com/Dynatrace/dtctl/pkg/engine"
 	"github.com/Dynatrace/dtctl/sdk/session"
+	"github.com/Dynatrace/dtctl/sdk/urls"
 )
+
+var urlsCheck = urls.IsDynatraceEnvironmentOrigin
 
 // newDynatraceMock is a minimal fake Dynatrace environment for handler tests.
 func newDynatraceMock(t *testing.T) *httptest.Server {
@@ -432,4 +435,62 @@ func TestDevelopmentGateHidesCommand(t *testing.T) {
 	code, output = run([]string{session.DevelopmentEnvVar + "=" + DevelopmentFeature}, "serve")
 	require.Zero(t, code, "bare serve prints help and exits 0: %s", output)
 	require.Contains(t, output, "http")
+}
+
+func TestHandler_RefusesBrowserDrivenRequests(t *testing.T) {
+	srv := httptest.NewServer(hostGuard("127.0.0.1:7211",
+		newHandler(10<<20, engine.DefaultLimits(), urlsCheck)))
+	t.Cleanup(srv.Close)
+	body := `{"command":"get buckets","environmentUrl":"https://abc12345.apps.dynatrace.com","token":"t"}`
+
+	send := func(mutate func(*http.Request)) int {
+		req, err := http.NewRequest(http.MethodPost, srv.URL+"/v1/execute", strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		req.Host = "127.0.0.1:7211"
+		mutate(req)
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	require.Equal(t, http.StatusUnsupportedMediaType, send(func(r *http.Request) { r.Header.Set("Content-Type", "text/plain") }))
+	require.Equal(t, http.StatusForbidden, send(func(r *http.Request) { r.Header.Set("Origin", "https://evil.example.invalid") }))
+	require.Equal(t, http.StatusMisdirectedRequest, send(func(r *http.Request) { r.Host = "rebind.example.invalid:7211" }))
+	require.Equal(t, http.StatusMisdirectedRequest, send(func(r *http.Request) { r.Host = "127.0.0.1:9999" }))
+
+	internal := strings.Replace(body, "https://abc12345.apps.dynatrace.com", "http://192.168.0.1", 1)
+	req, err := http.NewRequest(http.MethodPost, srv.URL+"/v1/execute", strings.NewReader(internal))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	req.Host = "localhost:7211"
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	resp.Body.Close()
+	require.Equal(t, http.StatusBadRequest, resp.StatusCode, "a non-Dynatrace environmentUrl must be refused")
+}
+
+func TestHostGuard_EphemeralPortAcceptsAnyPort(t *testing.T) {
+	h := hostGuard("127.0.0.1:0", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req.Host = "127.0.0.1:54321"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusNoContent, rec.Code)
+}
+
+func TestHostGuard_AcceptsLoopbackSpellings(t *testing.T) {
+	h := hostGuard("127.0.0.1:7211", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	for _, host := range []string{"127.0.0.1:7211", "127.0.0.1", "localhost:7211", "LOCALHOST", "[::1]:7211", "[::1]"} {
+		req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusNoContent, rec.Code, host)
+	}
 }
