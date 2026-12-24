@@ -307,6 +307,11 @@ Commit the file to version control without secrets -- each developer or CI syste
 > contexts, tokens, and other preferences. As an additional safeguard, an alias
 > can never shadow a built-in command (e.g. `get`, `apply`, `version`)
 > regardless of where it is defined.
+>
+> A local config also cannot loosen the command profile the global config
+> binds to a credential it borrows: the profile a global context sets for the
+> same token-ref on the same host applies, and profile names resolve against
+> the global config's `profiles:` and the built-in presets only.
 
 #### Trusting a prepared workspace with `DTCTL_CONFIG`
 

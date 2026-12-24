@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/Dynatrace/dtctl/sdk/urls"
 )
 
 // ProfileEnvVar is the environment variable that selects the active command
@@ -100,6 +102,13 @@ func (c *Config) resolveProfile(envProfile string) (*Profile, error) {
 		if ctx, err := c.CurrentContextObj(); err == nil {
 			name = strings.TrimSpace(ctx.Profile)
 			source = fmt.Sprintf("context %q", c.CurrentContext)
+			// The global binding wins; the local one applies only where there is none.
+			if c.IsLocal() {
+				if p := c.globalBindings[ctx.TokenRef].profiles[urls.Host(ctx.Environment)]; p != "" {
+					name = p
+					source = fmt.Sprintf("the global context bound to token-ref %q", ctx.TokenRef)
+				}
+			}
 		}
 	}
 
@@ -118,8 +127,13 @@ func (c *Config) resolveProfile(envProfile string) (*Profile, error) {
 
 // lookupProfile resolves a profile name to its definition. User-defined profiles
 // take precedence over built-in presets of the same name.
+// A local config resolves names against the global config's profiles.
 func (c *Config) lookupProfile(name string) (Profile, bool) {
-	if p, ok := c.Profiles[name]; ok {
+	defs := c.Profiles
+	if c.IsLocal() {
+		defs = c.globalProfiles
+	}
+	if p, ok := defs[name]; ok {
 		p.Name = name
 		return p, true
 	}
