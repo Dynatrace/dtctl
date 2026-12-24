@@ -201,7 +201,7 @@ func executeTree(root, get *cobra.Command, argv []string) (exitCode int) {
 		// silent. See config.Load / markLocal.
 		if cfg.IgnoredExecKeys() {
 			fmt.Fprintf(currentStderr(cmdContext(root)),
-				"warning: ignoring aliases and hooks from local config %q "+
+				"warning: ignoring aliases, hooks and the editor preference from local config %q "+
 					"(honored only from the global config, --config, or DTCTL_CONFIG)\n",
 				cfg.LocalConfigPath())
 		}
