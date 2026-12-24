@@ -231,6 +231,12 @@ var ResourceScopes = map[string]AccessScopes{
 	"openpipeline-dql-processor": {Read: []string{"openpipeline:configurations:read"}},
 	"preview-processor":          {Read: []string{"openpipeline:configurations:read"}},
 
+	// Automation authoring checks — read-only: they validate or preview
+	// workflow parts without persisting anything.
+	"event-trigger":            {Read: []string{"automation:workflows:read"}},
+	"preview-schedule-trigger": {Read: []string{"automation:workflows:read"}},
+	"preview-expression":       {Read: []string{"automation:workflows:read"}},
+
 	// Cloud monitoring (enable/create aws|azure|gcp) touches two APIs: the
 	// hyperscaler-authentication *connection* (Settings API,
 	// builtin:hyperscaler-authentication.connections.*) and the *monitoring
@@ -624,6 +630,9 @@ func (s *scopeSet) addReadTier(extended bool) {
 	s.addResource("openpipeline-matcher", AccessRead)
 	s.addResource("openpipeline-dql-processor", AccessRead)
 	s.addResource("preview-processor", AccessRead)
+	s.addResource("event-trigger", AccessRead)
+	s.addResource("preview-schedule-trigger", AccessRead)
+	s.addResource("preview-expression", AccessRead)
 	s.add(DashboardMigrationScope)
 }
 
@@ -698,6 +707,9 @@ func (s *scopeSet) addUnrestricted() {
 	s.addResource("openpipeline-matcher", AccessRead)
 	s.addResource("openpipeline-dql-processor", AccessRead)
 	s.addResource("preview-processor", AccessRead)
+	s.addResource("event-trigger", AccessRead)
+	s.addResource("preview-schedule-trigger", AccessRead)
+	s.addResource("preview-expression", AccessRead)
 	s.add(DashboardMigrationScope)
 	// writes / destructive
 	s.addResource("dashboard", AccessWrite, AccessDelete)

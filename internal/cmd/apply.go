@@ -310,6 +310,9 @@ func runApply(cmd *cobra.Command, resource apply.ResourceType) error {
 	}
 	applier = applier.WithHookOutputs(hooks.out, hooks.out)
 
+	// Only `apply workflow` declares --draft.
+	draft, _ := cmd.Flags().GetBool("draft")
+
 	// Apply the resource
 	opts := apply.ApplyOptions{
 		TemplateVars:        templateVars,
@@ -322,6 +325,7 @@ func runApply(cmd *cobra.Command, resource apply.ResourceType) error {
 		CreateSnapshot:      createSnapshot,
 		SnapshotDescription: snapshotDescription,
 		AdminAccess:         adminAccessRequested(cmd),
+		Draft:               draft,
 		Resource:            resource,
 	}
 

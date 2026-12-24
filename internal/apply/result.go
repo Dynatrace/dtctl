@@ -28,6 +28,8 @@ const (
 // WorkflowApplyResult is the result of applying a workflow resource.
 type WorkflowApplyResult struct {
 	ApplyResultBase `yaml:",inline"`
+	// Draft is set when the draft was applied, not the live workflow.
+	Draft bool `json:"draft,omitempty" yaml:"draft,omitempty" table:"-"`
 }
 
 // SchedulingRuleApplyResult is the result of applying a scheduling rule resource.
@@ -117,4 +119,7 @@ type DryRunResult struct {
 	ExtensionName   string   `json:"extensionName,omitempty" yaml:"extensionName,omitempty" table:"EXTENSION"`
 	Scope           string   `json:"scope,omitempty"      yaml:"scope,omitempty"      table:"SCOPE"`
 	ValidationWarns []string `json:"validationWarnings,omitempty" yaml:"validationWarnings,omitempty" table:"-"`
+	// Draft is set when the apply would write a workflow's draft, not the
+	// live workflow (`apply workflow --draft --dry-run`).
+	Draft bool `json:"draft,omitempty" yaml:"draft,omitempty" table:"-"`
 }

@@ -73,6 +73,12 @@ func buildApplySuggestions(results []apply.ApplyResult) []string {
 		return nil
 	}
 
+	// A draft dry run (DryRunResult has no base here) says what the real run
+	// would write: the draft, never the live workflow.
+	if dr, ok := results[0].(*apply.DryRunResult); ok && dr.Draft {
+		return []string{"Dry run: nothing was written. Run without --dry-run to write the draft; the live workflow is not changed"}
+	}
+
 	// Determine the action from the first result
 	base := extractApplyBase(results[0])
 	if base == nil {
@@ -84,6 +90,16 @@ func buildApplySuggestions(results []apply.ApplyResult) []string {
 	resource, listCmd := base.ResourceType, base.ResourceType
 	if _, ok := results[0].(*apply.DocumentApplyResult); ok {
 		resource, listCmd = "document", fmt.Sprintf("documents --type %s", base.ResourceType)
+	}
+
+	// A draft is read, run and deployed with --draft; describe and history show
+	// the live workflow.
+	if wf, ok := results[0].(*apply.WorkflowApplyResult); ok && wf.Draft {
+		return []string{
+			fmt.Sprintf("Read the draft with 'dtctl get workflow %s --draft'", base.ID),
+			fmt.Sprintf("Run it with 'dtctl exec workflow %s --draft'", base.ID),
+			fmt.Sprintf("Make it live with 'dtctl deploy workflow %s'", base.ID),
+		}
 	}
 
 	switch base.Action {

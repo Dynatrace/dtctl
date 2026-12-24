@@ -460,6 +460,7 @@ var userSites = map[string][]string{
 	"get_segments.go:newDeleteSegmentCmd":                {"delete segment"},
 	"get_workflows.go:newDeleteWorkflowCmd":              {"delete workflow"},
 	"get_workflows.go:newGetWorkflowsCmd":                {"get workflows"},
+	"deploy.go:newDeployWorkflowCmd":                     {"deploy workflow"},
 	"restore.go:newRestoreDashboardCmd":                  {"restore dashboard"},
 	"restore.go:newRestoreDocumentCmd":                   {"restore document"},
 	"restore.go:newRestoreNotebookCmd":                   {"restore notebook"},

@@ -248,9 +248,9 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 ## Summary
 
-- commands: 275 stable, 27 experimental, 61 development
+- commands: 275 stable, 32 experimental, 61 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 1241
+- entries below (commands + flags): 1260
 
 ## Surface
 
@@ -407,6 +407,7 @@ apply slo                                         experimental  since 0.50.0
   --show-diff                                     experimental
 apply workflow                                    experimental  since 0.50.0
   --admin-access                                  experimental
+  --draft                                         experimental
   --dry-run                                       experimental
   --file                                          experimental
   --id                                            experimental
@@ -749,8 +750,13 @@ delete trash                                      stable
   --yes                                           stable
 delete workflow                                   stable
   --admin-access                                  experimental  since 0.48.0  (declared)
+  --draft                                         experimental  since 0.50.0  (declared)
   --dry-run                                       stable
   --yes                                           stable
+deploy                                            experimental  since 0.50.0
+deploy workflow                                   experimental  since 0.50.0
+  --admin-access                                  experimental
+  --dry-run                                       experimental
 describe                                          stable
 describe action                                   experimental  since 0.50.0
 describe analyzer                                 stable
@@ -933,9 +939,17 @@ exec function                                     stable
   --method                                        stable
   --payload                                       stable
   --sdk-major-versions                            stable  (declared)
+exec preview-expression                           experimental  since 0.50.0
+  --expression-context                            experimental
+  --file                                          experimental
+  --task                                          experimental
+  --workflow                                      experimental
 exec preview-processor                            stable
   --config-id                                     stable
   --file                                          stable
+exec preview-schedule-trigger                     experimental  since 0.50.0
+  --file                                          experimental
+  --workflow                                      experimental
 exec profiling                                    experimental  since 0.47.0
 exec profiling allocations                        experimental  since 0.47.0
   --app-only                                      experimental
@@ -959,6 +973,7 @@ exec profiling hotspots                           experimental  since 0.47.0
 exec slo                                          stable
   --timeout                                       stable  (declared)
 exec workflow                                     stable
+  --draft                                         experimental  since 0.50.0  (declared)
   --input                                         stable
   --no-wait                                       stable  (declared)
   --show-results                                  stable
@@ -1121,6 +1136,7 @@ get workflow-executions                           stable
   --workflow                                      stable
 get workflows                                     stable
   --admin-access                                  experimental  since 0.48.0  (declared)
+  --draft                                         experimental  since 0.50.0  (declared)
   --interval                                      stable
   --limit                                         stable
   --mine                                          stable
@@ -1458,6 +1474,9 @@ verify analyzer                                   stable
   --file                                          stable
   --input                                         stable
   --query                                         stable
+verify event-trigger                              experimental  since 0.50.0
+  --file                                          experimental
+  --workflow                                      experimental
 verify openpipeline-dql-processor                 stable
   --config-id                                     stable
   --file                                          stable

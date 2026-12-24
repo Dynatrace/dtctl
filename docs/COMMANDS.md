@@ -167,6 +167,17 @@ Subcommands:
 | gcp | Delete GCP resources (Preview) |
 
 
+## deploy
+
+[Experimental] Deploy drafts to make them live
+
+_mutating | access: write | safety: OperationUpdate_
+
+| Resource | Required scopes |
+| --- | --- |
+| workflow | `automation:workflows:write` |
+
+
 ## describe
 
 Show details of a specific resource
@@ -305,7 +316,9 @@ _mutating | access: run | safety: OperationCreate_
 | analyzer | `davis:analyzers:execute` |
 | api | _(none declared)_ |
 | function | `app-engine:functions:run` |
+| preview-expression | `automation:workflows:read` |
 | preview-processor | `openpipeline:configurations:read` |
+| preview-schedule-trigger | `automation:workflows:read` |
 | slo | `slo:slos:read` |
 | workflow | `automation:workflows:run` |
 
@@ -564,6 +577,7 @@ _read-only | access: read_
 | Resource | Required scopes |
 | --- | --- |
 | analyzer | `davis:analyzers:execute` |
+| event-trigger | `automation:workflows:read` |
 | openpipeline-dql-processor | `openpipeline:configurations:read` |
 | openpipeline-matcher | `openpipeline:configurations:read` |
 | query | _(none declared)_ |
