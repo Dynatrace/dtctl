@@ -44,6 +44,8 @@ const (
 	// annotationPromptsOneArgument marks an annotationPrompts command that
 	// asks only when it is given exactly one argument. Its value is "true".
 	annotationPromptsOneArgument = "dtctl.io/prompts-one-argument"
+	// annotationSecretStdin marks a secret flag whose value "-" reads stdin.
+	annotationSecretStdin = "dtctl.io/secret-stdin"
 )
 
 // Values of annotationFile.
@@ -119,6 +121,11 @@ func markPrompts(cmd *cobra.Command, skipFlags ...string) {
 func markPromptsOneArgument(cmd *cobra.Command, skipFlags ...string) {
 	markPrompts(cmd, skipFlags...)
 	setCommandAnnotation(cmd, annotationPromptsOneArgument, "true")
+}
+
+// markSecretFlag declares that cmd's flag name is resolved by secretFlagValue.
+func markSecretFlag(cmd *cobra.Command, name string) {
+	setFlagAnnotation(cmd, name, annotationSecretStdin, "true")
 }
 
 // markRefusalOnly declares that cmd's RunE only refuses a missing or unknown

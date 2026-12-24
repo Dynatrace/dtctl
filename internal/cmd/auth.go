@@ -1117,6 +1117,10 @@ Non-interactive login (CI/CD):
 			if clientID == "" {
 				clientID = os.Getenv(envLoginClientID)
 			}
+			clientSecret, secretErr := secretFlagValue(cmdContext(cmd), "client-secret", clientSecret)
+			if secretErr != nil {
+				return secretErr
+			}
 			if clientSecret == "" {
 				clientSecret = os.Getenv(envLoginClientSecret)
 			}
@@ -1407,7 +1411,8 @@ Non-interactive login (CI/CD):
 	timeoutFlagVar(c.Flags(), 5*time.Minute, "timeout for the authentication flow (bounds the browser flow and the client credentials token request)")
 	c.Flags().String("safety-level", string(config.DefaultSafetyLevel), "safety level for the context (readonly, readwrite-mine, readwrite-all, dangerously-unrestricted); an existing context keeps its level unless this is given")
 	c.Flags().String("client-id", "", "OAuth client ID for the non-interactive client credentials grant (env: "+envLoginClientID+")")
-	c.Flags().String("client-secret", "", "OAuth client secret for the client credentials grant; prefer the environment variable (env: "+envLoginClientSecret+")")
+	c.Flags().String("client-secret", "", "OAuth client secret for the client credentials grant; '-' reads it from stdin; prefer the environment variable (env: "+envLoginClientSecret+")")
+	markSecretFlag(c, "client-secret")
 	c.Flags().String("account-urn", "", "account URN sent as the resource indicator, e.g. urn:dtaccount:<uuid> (env: "+envLoginAccountURN+")")
 	c.Flags().StringSlice("scopes", nil, "scopes to request for the client credentials grant (defaults to the client's own scopes)")
 	stability.MarkStable(c)
