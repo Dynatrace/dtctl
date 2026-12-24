@@ -18,6 +18,13 @@ installer, no registry, no RPC — deliberately.
 - **Built-in commands always win.** A plugin can never shadow or override a
   built-in dtctl command; `dtctl plugin list` warns when a plugin name
   collides.
+- **The active command profile applies.** When a profile is in effect
+  (`DTCTL_PROFILE` or a context binding), a plugin runs only if the profile
+  lists `plugin` (every plugin, and the `dtctl plugin` command group) or the
+  plugin's command words (`foo` for `dtctl-foo`, `foo bar` for
+  `dtctl-foo-bar`). Otherwise dispatch fails with the profile's refusal, as an
+  out-of-profile built-in would: a profile that confines an agent to queries
+  must not let it run an installed plugin with the stored credentials.
 - Leading dtctl flags (`dtctl --context prod foo`) are consumed by dtctl and
   reflected into the environment contract below — they are not passed to the
   plugin.
