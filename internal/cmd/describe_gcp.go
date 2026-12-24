@@ -146,7 +146,7 @@ func printGCPMonitoringConfigStatus(ctx context.Context, c *client.Client, confi
 
 	smartscapeResult, err := executor.ExecuteQuery(smartscapeQuery)
 	if err != nil {
-		fmt.Fprintf(currentStdout(ctx), "  Smartscape updates: query failed (%v)\n", err)
+		fmt.Fprintf(currentStdout(ctx), "  Smartscape updates: query failed (%s)\n", output.SanitizeTerminal(err.Error()))
 	} else {
 		smartscapeRecords := exec.ExtractQueryRecords(smartscapeResult)
 		smartscapeMetricConfigID := configID
@@ -157,7 +157,7 @@ func printGCPMonitoringConfigStatus(ctx context.Context, c *client.Client, confi
 				break
 			}
 		}
-		fmt.Fprintf(currentStdout(ctx), "  Smartscape metric config ID: %s\n", smartscapeMetricConfigID)
+		fmt.Fprintf(currentStdout(ctx), "  Smartscape metric config ID: %s\n", output.SanitizeTerminal(smartscapeMetricConfigID))
 		if latest, ok := exec.ExtractLatestPointFromTimeseries(smartscapeRecords, "sum(dt.sfm.da.gcp.smartscape.updates.count)"); ok {
 			if !latest.Timestamp.IsZero() {
 				fmt.Fprintf(currentStdout(ctx), "  Smartscape updates (latest sum, 1h): %.2f at %s\n", latest.Value, latest.Timestamp.Format(time.RFC3339))
@@ -171,7 +171,7 @@ func printGCPMonitoringConfigStatus(ctx context.Context, c *client.Client, confi
 
 	metricsResult, err := executor.ExecuteQuery(metricsQuery)
 	if err != nil {
-		fmt.Fprintf(currentStdout(ctx), "  Metrics ingest: query failed (%v)\n", err)
+		fmt.Fprintf(currentStdout(ctx), "  Metrics ingest: query failed (%s)\n", output.SanitizeTerminal(err.Error()))
 	} else {
 		metricsRecords := exec.ExtractQueryRecords(metricsResult)
 		if latest, ok := exec.ExtractLatestPointFromTimeseries(metricsRecords, "sum(dt.sfm.da.gcp.metric.data_points.count)"); ok {
@@ -187,7 +187,7 @@ func printGCPMonitoringConfigStatus(ctx context.Context, c *client.Client, confi
 
 	eventsResult, err := executor.ExecuteQuery(eventsQuery)
 	if err != nil {
-		fmt.Fprintf(currentStdout(ctx), "  Events: query failed (%v)\n", err)
+		fmt.Fprintf(currentStdout(ctx), "  Events: query failed (%s)\n", output.SanitizeTerminal(err.Error()))
 		return
 	}
 
@@ -201,7 +201,7 @@ func printGCPMonitoringConfigStatus(ctx context.Context, c *client.Client, confi
 	if latestStatus == "" {
 		latestStatus = "UNKNOWN"
 	}
-	fmt.Fprintf(currentStdout(ctx), "  Latest event status: %s\n", latestStatus)
+	fmt.Fprintf(currentStdout(ctx), "  Latest event status: %s\n", output.SanitizeTerminal(latestStatus))
 
 	fmt.Fprintln(currentStdout(ctx))
 	output.FprintDescribeSection(currentStdout(ctx), "Recent events:")
@@ -212,7 +212,7 @@ func printGCPMonitoringConfigStatus(ctx context.Context, c *client.Client, confi
 		if content == "" {
 			content = "-"
 		}
-		fmt.Fprintf(currentStdout(ctx), "%-35s  %s\n", timestamp, content)
+		fmt.Fprintf(currentStdout(ctx), "%-35s  %s\n", output.SanitizeTerminal(timestamp), output.SanitizeTerminal(content))
 	}
 }
 

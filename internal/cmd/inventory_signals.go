@@ -400,7 +400,7 @@ func printInventorySignalsHuman(ctx context.Context, inv *inventory.Inventory) {
 		fmt.Fprintln(currentStdout(ctx))
 		output.FprintDescribeSection(currentStdout(ctx), "Evidence (what was checked)")
 		for _, sig := range evidence {
-			fmt.Fprintf(currentStdout(ctx), "  %s — %s\n", sig.Name, sig.Evidence)
+			fmt.Fprintf(currentStdout(ctx), "  %s — %s\n", output.SanitizeTerminal(sig.Name), output.SanitizeTerminal(sig.Evidence))
 		}
 	}
 	for _, n := range inv.Notes {

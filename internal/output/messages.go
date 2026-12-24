@@ -14,7 +14,7 @@ func PrintSuccess(format string, args ...interface{}) {
 
 // FprintSuccess prints a success message to the given writer.
 func FprintSuccess(w io.Writer, format string, args ...interface{}) {
-	msg := fmt.Sprintf(format, args...)
+	msg := sanitizeKeepSGR(fmt.Sprintf(format, args...))
 	prefix := Colorize(Bold+Green, "OK")
 	fmt.Fprintf(w, "%s %s\n", prefix, msg)
 }
@@ -27,7 +27,7 @@ func PrintWarning(format string, args ...interface{}) {
 
 // FprintWarning prints a warning message to the given writer.
 func FprintWarning(w io.Writer, format string, args ...interface{}) {
-	msg := fmt.Sprintf(format, args...)
+	msg := sanitizeKeepSGR(fmt.Sprintf(format, args...))
 	prefix := Colorize(Bold+Yellow, "Warning:")
 	fmt.Fprintf(w, "%s %s\n", prefix, msg)
 }
@@ -40,7 +40,7 @@ func PrintHumanError(format string, args ...interface{}) {
 
 // FprintHumanError prints a human-readable error message to the given writer.
 func FprintHumanError(w io.Writer, format string, args ...interface{}) {
-	msg := fmt.Sprintf(format, args...)
+	msg := sanitizeKeepSGR(fmt.Sprintf(format, args...))
 	prefix := Colorize(Bold+Red, "Error:")
 	fmt.Fprintf(w, "%s %s\n", prefix, msg)
 }
@@ -53,7 +53,7 @@ func PrintHint(format string, args ...interface{}) {
 
 // FprintHint prints a hint message to the given writer.
 func FprintHint(w io.Writer, format string, args ...interface{}) {
-	msg := fmt.Sprintf(format, args...)
+	msg := sanitizeKeepSGR(fmt.Sprintf(format, args...))
 	label := Colorize(Cyan, "Hint:")
 	fmt.Fprintf(w, "  %s %s\n", label, msg)
 }
@@ -68,7 +68,7 @@ func PrintInfo(format string, args ...interface{}) {
 
 // FprintInfo prints an informational message to the given writer.
 func FprintInfo(w io.Writer, format string, args ...interface{}) {
-	fmt.Fprintf(w, format+"\n", args...)
+	fmt.Fprintln(w, sanitizeKeepSGR(fmt.Sprintf(format, args...)))
 }
 
 // doctorTagWidth is the fixed visual width for doctor status tags.
@@ -98,7 +98,7 @@ func DescribeSection(header string) {
 
 // FprintDescribeSection prints a bold section header to the given writer.
 func FprintDescribeSection(w io.Writer, header string) {
-	fmt.Fprintf(w, "%s\n", Colorize(Bold, header))
+	fmt.Fprintf(w, "%s\n", Colorize(Bold, SanitizeTerminal(header)))
 }
 
 // DescribeKV prints a key-value line with a bold label, right-padded to width.
@@ -113,7 +113,8 @@ func DescribeKV(label string, width int, format string, args ...interface{}) {
 
 // FprintDescribeKV prints a key-value line with a bold label to the given writer.
 func FprintDescribeKV(w io.Writer, label string, width int, format string, args ...interface{}) {
-	value := fmt.Sprintf(format, args...)
+	value := sanitizeKeepSGR(fmt.Sprintf(format, args...))
+	label = SanitizeTerminal(label)
 	boldLabel := Colorize(Bold, label)
 	// Pad with spaces after the (non-ANSI) label to reach the desired width
 	padding := width - len(label)

@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Dynatrace/dtctl/internal/exec"
+	"github.com/Dynatrace/dtctl/internal/output"
 	"github.com/Dynatrace/dtctl/internal/stability"
 	"github.com/Dynatrace/dtctl/internal/util/template"
 )
@@ -284,9 +285,9 @@ func formatVerifyResultHuman(ctx context.Context, result *exec.DQLVerifyResponse
 
 		// Print notification type and message
 		if notification.NotificationType != "" {
-			fmt.Fprintf(currentStderr(ctx), "%s %s: %s", prefix, notification.NotificationType, notification.Message)
+			fmt.Fprintf(currentStderr(ctx), "%s %s: %s", prefix, output.SanitizeTerminal(notification.NotificationType), output.SanitizeTerminal(notification.Message))
 		} else {
-			fmt.Fprintf(currentStderr(ctx), "%s %s", prefix, notification.Message)
+			fmt.Fprintf(currentStderr(ctx), "%s %s", prefix, output.SanitizeTerminal(notification.Message))
 		}
 
 		// Add line/column info if available

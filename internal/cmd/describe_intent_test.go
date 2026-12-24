@@ -73,3 +73,13 @@ func TestDescribeIntentProperty(t *testing.T) {
 		})
 	}
 }
+
+func TestDescribeIntentProperty_EscapesControlSequences(t *testing.T) {
+	prop := appengine.IntentProperty{Type: "string", Description: "x\x1b[31mred", AcceptedKeys: []string{"key\x1b[2J"}}
+	got := captureStdout(t, func() { describeIntentProperty(os.Stdout, "key\x1b[2J", prop) })
+
+	want := "  - key\\x1b[2J: string\n    Description: x\\x1b[31mred\n"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
