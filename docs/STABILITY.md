@@ -250,7 +250,7 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 - commands: 275 stable, 27 experimental, 61 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 1257
+- entries below (commands + flags): 1258
 
 ## Surface
 
@@ -462,6 +462,7 @@ config init                                       stable
 config list-development                           stable
 config migrate-tokens                             stable
 config set                                        stable
+  --global                                        stable  (declared)
 config set-context                                stable
   --description                                   stable
   --environment                                   stable
