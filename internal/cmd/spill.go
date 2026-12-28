@@ -132,9 +132,6 @@ func resolveSpillOptions(cmd *cobra.Command, cfg *config.Config) (exec.SpillOpti
 	} else {
 		opts.TTL = output.DefaultSpillTTL
 	}
-	// The prune sweeps the whole managed cache, so a discovered local config
-	// (whose TTL is ignored) leaves it to trusted runs and their own TTL.
-	opts.NoPrune = cfg != nil && cfg.IsLocal()
 
 	// Conflict: an explicit --spill-format that disagrees with the --spill-to
 	// extension — pick one source of truth (D25).

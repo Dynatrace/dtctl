@@ -65,7 +65,7 @@ func writeResultFile(targetPath, format, query string, result *DQLQueryResponse,
 	})
 
 	if managed && baseDir != "" {
-		opts.Spill.PruneManagedCache(baseDir)
+		output.PruneOldSpills(baseDir, opts.Spill.TTL)
 	}
 	return written, nil
 }

@@ -123,7 +123,7 @@ func (e *DQLExecutor) buildStreamedSpillResponse(query string, result *DQLQueryR
 				Columns:         cols,
 			})
 			if managed && baseDir != "" {
-				opts.Spill.PruneManagedCache(baseDir)
+				output.PruneOldSpills(baseDir, opts.Spill.TTL)
 			}
 		}
 	}

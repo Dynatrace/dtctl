@@ -68,7 +68,7 @@ contexts:
 		t.Errorf("Dir = %q, want empty (managed cache directory)", got.Dir)
 	}
 	if got.TTL != "" {
-		t.Errorf("TTL = %q, want empty (built-in default)", got.TTL)
+		t.Errorf("TTL = %q, want empty (global sets none: built-in default)", got.TTL)
 	}
 	if got.Mode != "auto" {
 		t.Errorf("Mode = %q, want the non-path settings kept", got.Mode)
@@ -81,9 +81,9 @@ contexts:
 	}
 }
 
-// A local config's TTL is dropped even when it sets no dir: its spills always
-// go to the managed cache, which that TTL would prune.
-func TestEffectiveSpillConfig_LocalTTLIgnoredWithoutDir(t *testing.T) {
+// A local config's TTL is replaced by the global config's even when it sets no
+// dir: its spills always go to the managed cache, which that TTL prunes.
+func TestEffectiveSpillConfig_LocalUsesGlobalTTL(t *testing.T) {
 	cfg := loadLocalUnderGlobal(t, `apiVersion: v1
 kind: Config
 spill:
@@ -99,8 +99,8 @@ contexts:
       environment: https://abc12345.apps.dynatrace.com
       token-ref: dev-token
 `)
-	if got := cfg.EffectiveSpillConfig().TTL; got != "" {
-		t.Errorf("TTL = %q, want empty (built-in default)", got)
+	if got := cfg.EffectiveSpillConfig().TTL; got != "2h" {
+		t.Errorf("TTL = %q, want the global config's 2h", got)
 	}
 }
 
