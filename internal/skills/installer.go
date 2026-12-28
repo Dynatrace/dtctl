@@ -312,38 +312,41 @@ func openDest(agent Agent, baseDir string, global bool) (skillDest, string, func
 // the rest lies inside the checkout, so it is left for the project's symlink
 // checks rather than followed. A path that never enters baseDir is outside.
 func insideBase(baseDir, home, globalPath string) (string, bool) {
-	base := resolveDir(baseDir)
+	base, err := os.Stat(baseDir)
+	if err != nil {
+		return "", false
+	}
 	start := filepath.Join(home, globalPath)
 	if abs, err := filepath.Abs(start); err == nil {
 		start = abs
 	}
 	hops := 0
-	at, ok := locate(base, start, &hops)
-	if !ok {
-		return "", false
-	}
-	rel, err := filepath.Rel(base, at)
-	if err != nil {
-		return "", false
-	}
-	return rel, true
+	_, rel, ok := locate(base, start, &hops)
+	return rel, ok
 }
 
 // maxLinkHops bounds the symlinks locate follows, so a link loop ends.
 const maxLinkHops = 255
 
 // locate resolves the absolute path p one component at a time, following
-// symlinks, and stops as soon as the resolved prefix lies within base. It
-// returns the location reached (the resolved prefix plus the components not
-// yet walked) and whether that location is within base. Components that do
+// symlinks, and stops as soon as the resolved prefix lies within the
+// directory base. It then returns the location's path relative to base and
+// true. Otherwise it returns the resolved path and false. Components that do
 // not exist are joined as they are.
-func locate(base, p string, hops *int) (string, bool) {
+func locate(base fs.FileInfo, p string, hops *int) (string, string, bool) {
 	vol := filepath.VolumeName(p)
 	cur := vol + string(filepath.Separator)
 	parts := strings.Split(filepath.ToSlash(p[len(vol):]), "/")
+	// enter reports where cur followed by rest lies within base, if it does.
+	enter := func(rest []string) (string, string, bool) {
+		if rel, ok := relWithin(base, cur); ok {
+			return "", filepath.Join(append([]string{rel}, rest...)...), true
+		}
+		return filepath.Join(append([]string{cur}, rest...)...), "", false
+	}
 	for i, part := range parts {
-		if within(base, cur) {
-			return filepath.Join(append([]string{cur}, parts[i:]...)...), true
+		if _, rel, ok := enter(parts[i:]); ok {
+			return "", rel, true
 		}
 		switch part {
 		case "", ".":
@@ -354,49 +357,50 @@ func locate(base, p string, hops *int) (string, bool) {
 		}
 		next := filepath.Join(cur, part)
 		info, err := os.Lstat(next)
-		if err != nil || info.Mode()&fs.ModeSymlink == 0 {
-			if err != nil {
-				// Nothing below a missing component exists either.
-				rest := filepath.Join(append([]string{cur}, parts[i:]...)...)
-				return rest, within(base, rest)
-			}
+		if err != nil {
+			// Nothing below a missing component exists either.
+			return enter(parts[i:])
+		}
+		if info.Mode()&fs.ModeSymlink == 0 {
 			cur = next
 			continue
 		}
 		*hops++
 		target, err := os.Readlink(next)
 		if err != nil || *hops > maxLinkHops {
-			rest := filepath.Join(append([]string{cur}, parts[i:]...)...)
-			return rest, within(base, rest)
+			return enter(parts[i:])
 		}
 		if !filepath.IsAbs(target) {
 			// Not filepath.Join: it would clean "link/.." lexically, while
 			// the walk resolves the link first, as the kernel does.
 			target = cur + string(filepath.Separator) + target
 		}
-		var inside bool
-		cur, inside = locate(base, target, hops)
+		resolved, rel, inside := locate(base, target, hops)
 		if inside {
-			return filepath.Join(append([]string{cur}, parts[i+1:]...)...), true
+			return "", filepath.Join(append([]string{rel}, parts[i+1:]...)...), true
 		}
+		cur = resolved
 	}
-	return cur, within(base, cur)
+	return enter(nil)
 }
 
-// within reports whether p is base or lies below it.
-func within(base, p string) bool {
-	rel, err := filepath.Rel(base, p)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-}
-
-func resolveDir(dir string) string {
-	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
-		dir = resolved
+// relWithin reports the path of dir relative to the directory base when dir
+// is base or lies below it. dir holds no symlinks (locate resolved them), so
+// its ancestors are compared with base as files rather than as strings: the
+// same directory can be spelled differently, as with Windows short names
+// (RUNNER~1) or a case-insensitive file system.
+func relWithin(base fs.FileInfo, dir string) (string, bool) {
+	for anc := dir; ; {
+		if info, err := os.Stat(anc); err == nil && os.SameFile(info, base) {
+			rel, err := filepath.Rel(anc, dir)
+			return rel, err == nil
+		}
+		parent := filepath.Dir(anc)
+		if parent == anc {
+			return "", false
+		}
+		anc = parent
 	}
-	if abs, err := filepath.Abs(dir); err == nil {
-		dir = abs
-	}
-	return filepath.Clean(dir)
 }
 
 // preflight checks every path the embedded skill would occupy below rel in

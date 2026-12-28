@@ -1329,3 +1329,45 @@ func TestInstall_GlobalRefusesLocationThatIsTheCheckout(t *testing.T) {
 		t.Fatalf("install wrote into the checkout: %v", entries)
 	}
 }
+
+// The project directory is judged by identity, not spelling: Windows short
+// names (RUNNER~1) and case-insensitive file systems give one directory
+// several spellings, so a string comparison would miss that a home link
+// enters the checkout.
+func TestInstall_GlobalGuardMatchesProjectSpelledDifferently(t *testing.T) {
+	agent, _ := FindAgent("claude")
+	spellings := map[string]func(t *testing.T, checkout string) string{
+		"symlinked alias": func(t *testing.T, checkout string) string {
+			alias := filepath.Join(t.TempDir(), "alias")
+			symlinkOrSkip(t, checkout, alias)
+			return alias
+		},
+		"other case": func(t *testing.T, checkout string) string {
+			lower := filepath.Join(filepath.Dir(checkout), strings.ToLower(filepath.Base(checkout)))
+			if _, err := os.Stat(lower); err != nil {
+				t.Skip("file system is case-sensitive")
+			}
+			return lower
+		},
+	}
+	for name, spell := range spellings {
+		t.Run(name, func(t *testing.T) {
+			home := isolateHome(t)
+			checkout := filepath.Join(t.TempDir(), "Checkout")
+			if err := os.MkdirAll(filepath.Join(checkout, ".claude"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			symlinkOrSkip(t, filepath.Join(checkout, ".claude"), filepath.Join(home, ".claude"))
+			outside := t.TempDir()
+			symlinkOrSkip(t, outside, filepath.Join(checkout, ".claude", "skills"))
+			base := spell(t, checkout)
+
+			if _, err := Install(agent, base, true, true); err == nil {
+				t.Fatal("global Install followed a symlink the checkout ships")
+			}
+			if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+				t.Fatalf("install wrote outside the checkout: %v", entries)
+			}
+		})
+	}
+}
