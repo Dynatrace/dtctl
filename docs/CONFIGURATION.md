@@ -337,7 +337,9 @@ Commit the file to version control without secrets -- each developer or CI syste
 >
 > As an additional safeguard, an alias
 > can never shadow a built-in command (e.g. `get`, `apply`, `version`)
-> regardless of where it is defined.
+> regardless of where it is defined. When dtctl runs a plugin, it does not hand
+> a discovered `.dtctl.yaml` to the plugin as `DTCTL_CONFIG`, so a dtctl the
+> plugin runs treats the file as untrusted too.
 >
 > A local config also cannot choose where query results are spilled to disk or
 > how long they are kept: `spill.dir` and `spill.ttl` in a local config
