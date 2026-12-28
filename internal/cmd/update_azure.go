@@ -43,12 +43,11 @@ Examples:
   dtctl update azure connection <id> --directory-id "XYZ" --application-id "ZUZ"`,
 		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			secret, err := secretFlagValue(cmdContext(cmd), "client-secret", updateAzureConnectionClientSecret)
+			clientSecret, err := secretFlagValue(cmdContext(cmd), "client-secret", updateAzureConnectionClientSecret)
 			if err != nil {
 				return err
 			}
-			updateAzureConnectionClientSecret = secret
-			if updateAzureConnectionDirectoryID == "" && updateAzureConnectionApplicationID == "" && updateAzureConnectionClientSecret == "" {
+			if updateAzureConnectionDirectoryID == "" && updateAzureConnectionApplicationID == "" && clientSecret == "" {
 				return fmt.Errorf("at least one of --directory-id, --application-id, or --client-secret is required")
 			}
 
@@ -67,7 +66,7 @@ Examples:
 			value := existing.Value
 			switch value.Type {
 			case "federatedIdentityCredential":
-				if updateAzureConnectionClientSecret != "" {
+				if clientSecret != "" {
 					return fmt.Errorf("--client-secret is not applicable to connections of type federatedIdentityCredential")
 				}
 				if value.FederatedIdentityCredential == nil {
@@ -96,8 +95,8 @@ Examples:
 				if updateAzureConnectionApplicationID != "" {
 					value.ClientSecret.ApplicationID = updateAzureConnectionApplicationID
 				}
-				if updateAzureConnectionClientSecret != "" {
-					value.ClientSecret.ClientSecret = updateAzureConnectionClientSecret
+				if clientSecret != "" {
+					value.ClientSecret.ClientSecret = clientSecret
 				} else {
 					// API may return a masked placeholder — don't PUT it back
 					value.ClientSecret.ClientSecret = ""

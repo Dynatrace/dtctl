@@ -49,11 +49,10 @@ Examples:
   printf %s "$CLIENT_SECRET" | dtctl create azure connection --name "siwek" --type "clientSecret" --directory-id "$TENANT_ID" --application-id "$CLIENT_ID" --client-secret -`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			secret, err := secretFlagValue(cmdContext(cmd), "client-secret", createAzureConnectionClientSecret)
+			clientSecret, err := secretFlagValue(cmdContext(cmd), "client-secret", createAzureConnectionClientSecret)
 			if err != nil {
 				return err
 			}
-			createAzureConnectionClientSecret = secret
 			if createAzureConnectionName == "" || createAzureConnectionType == "" {
 				missing := make([]string, 0, 2)
 				if createAzureConnectionName == "" {
@@ -77,7 +76,7 @@ Examples:
 			}
 
 			if createAzureConnectionType == "federatedIdentityCredential" &&
-				(createAzureConnectionDirectoryID != "" || createAzureConnectionApplicationID != "" || createAzureConnectionClientSecret != "") {
+				(createAzureConnectionDirectoryID != "" || createAzureConnectionApplicationID != "" || clientSecret != "") {
 				return fmt.Errorf("--directory-id, --application-id, and --client-secret are only supported for --type clientSecret\nFor federatedIdentityCredential, run 'dtctl update azure connection' after setting up federation in Azure")
 			}
 
@@ -104,7 +103,7 @@ Examples:
 				value.ClientSecret = &azureconnection.ClientSecretCredential{
 					DirectoryID:   createAzureConnectionDirectoryID,
 					ApplicationID: createAzureConnectionApplicationID,
-					ClientSecret:  createAzureConnectionClientSecret,
+					ClientSecret:  clientSecret,
 					Consumers:     []string{"SVC:com.dynatrace.da"},
 				}
 			}
