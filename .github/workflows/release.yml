@@ -137,18 +137,25 @@ jobs:
           skip-github-pull-request: true
 
       - name: Check out the workflow scripts
-        if: ${{ steps.release.outputs.release_created == 'true' }}
+        if: ${{ steps.release.outputs.release_created == 'true' || inputs.retag_sdk != '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # A retag_sdk recovery repairs its tag here too, for the same reason: the
+      # PR step below must not run while a released sdk version has no tag.
       - name: Tag the sdk version at the release commit
-        if: ${{ steps.release.outputs.release_created == 'true' }}
+        if: ${{ steps.release.outputs.release_created == 'true' || inputs.retag_sdk != '' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          TAG: ${{ steps.release.outputs.tag_name }}
-        run: .github/scripts/tag-sdk.sh
+          CREATED: ${{ steps.release.outputs.tag_name }}
+          RETAG: ${{ inputs.retag_sdk }}
+        run: |
+          set -euo pipefail
+          for TAG in $(printf '%s\n' "$CREATED" "$RETAG" | awk 'NF && !seen[$0]++'); do
+            TAG="$TAG" .github/scripts/tag-sdk.sh
+          done
 
       - name: Open or update the release PR
         id: pr
