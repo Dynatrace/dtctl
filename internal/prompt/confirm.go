@@ -71,8 +71,11 @@ func ConfirmDataDeletionWith(in io.Reader, out io.Writer, resourceType, name str
 		return false
 	}
 
-	// The user can only type what they were shown.
-	return strings.TrimSpace(response) == shown
+	// The user can only type what they were shown. Compare without the line
+	// terminator first, so a name that starts or ends with whitespace can be
+	// confirmed; surrounding whitespace typed by accident is still accepted.
+	typed := strings.TrimRight(response, "\r\n")
+	return typed == shown || strings.TrimSpace(typed) == shown
 }
 
 // ValidateConfirmFlag checks if the --confirm flag value matches the resource name

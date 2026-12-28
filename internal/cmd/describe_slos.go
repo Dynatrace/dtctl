@@ -88,7 +88,7 @@ Examples:
 					output.FprintDescribeSection(currentStdout(cmdContext(cmd)), "Custom SLI:")
 					sliJSON, err := json.MarshalIndent(s.CustomSli, "  ", "  ")
 					if err == nil {
-						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %s\n", output.SanitizeTerminal(string(sliJSON)))
+						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %s\n", output.SanitizeTerminalJSON(string(sliJSON)))
 					}
 				}
 

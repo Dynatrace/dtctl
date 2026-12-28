@@ -88,7 +88,7 @@ Examples:
 					output.FprintDescribeSection(currentStdout(cmdContext(cmd)), "Value:")
 					valueJSON, err := json.MarshalIndent(obj.Value, "  ", "  ")
 					if err == nil {
-						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %s\n", output.SanitizeTerminal(string(valueJSON)))
+						fmt.Fprintf(currentStdout(cmdContext(cmd)), "  %s\n", output.SanitizeTerminalJSON(string(valueJSON)))
 					}
 				}
 

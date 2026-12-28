@@ -169,7 +169,7 @@ Examples:
 					if err != nil {
 						return fmt.Errorf("failed to format schema: %w", err)
 					}
-					fmt.Fprintln(currentStdout(cmdContext(cmd)), output.SanitizeTerminal(string(indented)))
+					fmt.Fprintln(currentStdout(cmdContext(cmd)), output.SanitizeTerminalJSON(string(indented)))
 					return nil
 				}
 				enrichAgent(printer, "describe", "extension")
@@ -195,7 +195,7 @@ Examples:
 							_ = json.Unmarshal(ag.Errors, &errList)
 							if len(errList) > 0 {
 								errBytes, _ := json.Marshal(errList)
-								fmt.Fprintf(currentStdout(cmdContext(cmd)), "    - id: %d  errors: %s\n", ag.ID, output.SanitizeTerminal(string(errBytes)))
+								fmt.Fprintf(currentStdout(cmdContext(cmd)), "    - id: %d  errors: %s\n", ag.ID, output.SanitizeTerminalJSON(string(errBytes)))
 							} else {
 								fmt.Fprintf(currentStdout(cmdContext(cmd)), "    - id: %d\n", ag.ID)
 							}
@@ -417,7 +417,7 @@ func printAssetContent(ctx context.Context, label string, content interface{}) {
 		fmt.Fprintf(currentStdout(ctx), "  %s\n  (could not format content)\n", output.SanitizeTerminal(label))
 		return
 	}
-	fmt.Fprintf(currentStdout(ctx), "  %s\n  %s\n", output.SanitizeTerminal(label), output.SanitizeTerminal(string(indented)))
+	fmt.Fprintf(currentStdout(ctx), "  %s\n  %s\n", output.SanitizeTerminal(label), output.SanitizeTerminalJSON(string(indented)))
 }
 
 // buildFeatureSetsOutput shapes the featureSets field for JSON/YAML output.

@@ -2,6 +2,7 @@ package output
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -9,22 +10,91 @@ import (
 // SanitizeTerminal escapes control characters (except tab and newline) in
 // tenant-sourced text, so the terminal does not act on them.
 func SanitizeTerminal(s string) string {
-	return sanitize(s, false, false)
+	return sanitize(s, modeText)
 }
 
 // SanitizeTerminalLine is SanitizeTerminal that also escapes tab and newline,
 // for a value that has to stay on one line, such as a name in a prompt.
 func SanitizeTerminalLine(s string) string {
-	return sanitize(s, false, true)
+	return sanitize(s, modeLine)
+}
+
+// SanitizeTerminalJSON is SanitizeTerminal for JSON text produced by
+// encoding/json. The encoder already escapes C0 controls but writes DEL, C1
+// and bidi controls raw; this writes them as \uXXXX escapes instead, so the
+// text stays valid JSON with the same meaning, whether it goes to a terminal
+// or is redirected and parsed. Invalid UTF-8 becomes \ufffd.
+func SanitizeTerminalJSON(s string) string {
+	return sanitize(s, modeJSON)
 }
 
 // sanitizeKeepSGR is SanitizeTerminal that keeps SGR color sequences while
-// color is enabled.
+// color is enabled. Use it only on text whose escape sequences come from dtctl
+// itself: tenant values must be escaped first (see sanitizeArgs).
 func sanitizeKeepSGR(s string) string {
-	return sanitize(s, ColorEnabled(), false)
+	if ColorEnabled() {
+		return sanitize(s, modeKeepSGR)
+	}
+	return sanitize(s, modeText)
 }
 
-func sanitize(s string, keepSGR, singleLine bool) string {
+// Styled is text dtctl built itself, carrying dtctl's own color sequences,
+// such as a status word colored with Colorize. The message and describe
+// helpers escape every other argument before formatting; a Styled argument is
+// passed through as is. Never convert tenant text to Styled unless it has
+// already been escaped with SanitizeTerminal.
+type Styled string
+
+// sanitizeArgs escapes control characters in the arguments of a message or
+// describe helper, before dtctl adds its own colors, so a tenant value cannot
+// carry a color or attribute sequence (ESC[8m conceals the text after it)
+// into the output, whether color is enabled or not.
+func sanitizeArgs(args []interface{}) []interface{} {
+	out := make([]interface{}, len(args))
+	for i, a := range args {
+		if st, ok := a.(Styled); ok {
+			out[i] = string(st)
+			continue
+		}
+		out[i] = sanitizedArg{a}
+	}
+	return out
+}
+
+// sanitizedArg formats its value with the verb, flags, width and precision of
+// the directive it is printed with, then escapes the result.
+type sanitizedArg struct{ v interface{} }
+
+func (a sanitizedArg) Format(f fmt.State, verb rune) {
+	var directive strings.Builder
+	directive.WriteByte('%')
+	for _, flag := range "-+# 0" {
+		if f.Flag(int(flag)) {
+			directive.WriteRune(flag)
+		}
+	}
+	if w, ok := f.Width(); ok {
+		directive.WriteString(strconv.Itoa(w))
+	}
+	if p, ok := f.Precision(); ok {
+		directive.WriteByte('.')
+		directive.WriteString(strconv.Itoa(p))
+	}
+	directive.WriteRune(verb)
+	_, _ = fmt.Fprint(f, SanitizeTerminal(fmt.Sprintf(directive.String(), a.v)))
+}
+
+type sanitizeMode int
+
+const (
+	modeText sanitizeMode = iota
+	modeLine
+	modeKeepSGR
+	modeJSON
+)
+
+func sanitize(s string, mode sanitizeMode) string {
+	singleLine := mode == modeLine
 	if !hasControl(s) && !(singleLine && strings.ContainsAny(s, "\t\n")) {
 		return s
 	}
@@ -32,7 +102,7 @@ func sanitize(s string, keepSGR, singleLine bool) string {
 	b.Grow(len(s) + 8)
 	for i := 0; i < len(s); {
 		r, size := utf8.DecodeRuneInString(s[i:])
-		if keepSGR && r == 0x1b {
+		if mode == modeKeepSGR && r == 0x1b {
 			if n := sgrLen(s[i:]); n > 0 {
 				b.WriteString(s[i : i+n])
 				i += n
@@ -41,11 +111,19 @@ func sanitize(s string, keepSGR, singleLine bool) string {
 		}
 		switch {
 		case r == utf8.RuneError && size == 1:
-			fmt.Fprintf(&b, `\x%02x`, s[i])
+			if mode == modeJSON {
+				b.WriteString(`\ufffd`)
+			} else {
+				fmt.Fprintf(&b, `\x%02x`, s[i])
+			}
 		case isBidiControl(r):
 			fmt.Fprintf(&b, `\u%04x`, r)
 		case isControl(r), singleLine && (r == '\t' || r == '\n'):
-			fmt.Fprintf(&b, `\x%02x`, r)
+			if mode == modeJSON {
+				fmt.Fprintf(&b, `\u%04x`, r)
+			} else {
+				fmt.Fprintf(&b, `\x%02x`, r)
+			}
 		default:
 			b.WriteString(s[i : i+size])
 		}

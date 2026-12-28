@@ -155,7 +155,7 @@ func printWorkflowDefinitionFields(w io.Writer, width int, wf *workflow.Workflow
 
 	fmt.Fprintln(w)
 	output.FprintDescribeSection(w, "Input:")
-	fmt.Fprintf(w, "  %s\n", output.SanitizeTerminal(string(inputJSON)))
+	fmt.Fprintf(w, "  %s\n", output.SanitizeTerminalJSON(string(inputJSON)))
 }
 
 func triggerSummary(trigger map[string]interface{}) string {

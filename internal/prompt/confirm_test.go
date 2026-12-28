@@ -413,3 +413,21 @@ func TestConfirmDataDeletionWith_AcceptsTheShownName(t *testing.T) {
 		t.Error("typing the raw control sequence must not confirm")
 	}
 }
+
+func TestConfirmDataDeletionWith_AcceptsANameWithSurroundingWhitespace(t *testing.T) {
+	name := " logs\x1b[2K "
+	shown := ` logs\x1b[2K `
+	var out bytes.Buffer
+	if !ConfirmDataDeletionWith(strings.NewReader(shown+"\n"), &out, "bucket", name) {
+		t.Error("typing the shown name, whitespace included, must confirm")
+	}
+	if !ConfirmDataDeletionWith(strings.NewReader(shown+"\r\n"), &out, "bucket", name) {
+		t.Error("a CRLF line terminator must not prevent confirmation")
+	}
+	if ConfirmDataDeletionWith(strings.NewReader("logs\n"), &out, "bucket", name) {
+		t.Error("typing a different name must not confirm")
+	}
+	if !ConfirmDataDeletionWith(strings.NewReader("  logs  \n"), &out, "bucket", "logs") {
+		t.Error("whitespace around a plain name must still be accepted")
+	}
+}
