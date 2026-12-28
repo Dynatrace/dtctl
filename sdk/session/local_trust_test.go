@@ -283,3 +283,71 @@ contexts:
 		}
 	}
 }
+
+// Pruning keeps each context's results for that context's TTL. A trusted
+// config reports its own TTLs; a local config reports the global config's,
+// never its own, for its own contexts either.
+func TestSpillRetentionTTLs(t *testing.T) {
+	const global = `apiVersion: v1
+kind: Config
+spill:
+  ttl: 72h
+contexts:
+  - name: a
+    context:
+      environment: https://abc12345.apps.dynatrace.com
+      token-ref: a-token
+      spill:
+        ttl: 168h
+  - name: b
+    context:
+      environment: https://abc12345.apps.dynatrace.com
+      token-ref: b-token
+`
+	t.Run("trusted", func(t *testing.T) {
+		p := filepath.Join(t.TempDir(), "config")
+		if err := os.WriteFile(p, []byte(global), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := LoadFrom(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fallback, byContext := cfg.SpillRetentionTTLs()
+		if fallback != "72h" {
+			t.Errorf("fallback = %q, want 72h", fallback)
+		}
+		if len(byContext) != 1 || byContext["a"] != "168h" {
+			t.Errorf("byContext = %v, want only a: 168h", byContext)
+		}
+	})
+
+	t.Run("local", func(t *testing.T) {
+		cfg := loadLocalUnderGlobal(t, global, `apiVersion: v1
+kind: Config
+current-context: b
+spill:
+  ttl: 1s
+contexts:
+  - name: a
+    context:
+      environment: https://abc12345.apps.dynatrace.com
+      token-ref: a-token
+      spill:
+        ttl: 1s
+  - name: b
+    context:
+      environment: https://abc12345.apps.dynatrace.com
+      token-ref: b-token
+      spill:
+        ttl: 1s
+`)
+		fallback, byContext := cfg.SpillRetentionTTLs()
+		if fallback != "72h" {
+			t.Errorf("fallback = %q, want the global 72h", fallback)
+		}
+		if len(byContext) != 1 || byContext["a"] != "168h" {
+			t.Errorf("byContext = %v, want only the global a: 168h", byContext)
+		}
+	})
+}

@@ -132,6 +132,7 @@ func resolveSpillOptions(cmd *cobra.Command, cfg *config.Config) (exec.SpillOpti
 	} else {
 		opts.TTL = output.DefaultSpillTTL
 	}
+	opts.Retention = spillRetention(cfg, opts.TTL)
 
 	// Conflict: an explicit --spill-format that disagrees with the --spill-to
 	// extension — pick one source of truth (D25).
@@ -147,6 +148,41 @@ func resolveSpillOptions(cmd *cobra.Command, cfg *config.Config) (exec.SpillOpti
 	}
 
 	return opts, nil
+}
+
+// spillRetention resolves how long a prune keeps each context's results in the
+// managed cache: each partition with its context's spill.ttl, else the
+// top-level spill.ttl, else the built-in default, all from the trusted config
+// (see Config.SpillRetentionTTLs). runTTL is this run's own TTL, for files
+// outside any partition. A TTL that does not parse falls back rather than
+// failing the run: it belongs to another context, which reports it itself.
+//
+// Partitions are named by SanitizeContextName, so two contexts can share one
+// ("a b" and "a-b"); the partition then keeps the longest TTL set on them, so
+// neither loses results before the TTL it sets.
+func spillRetention(cfg *config.Config, runTTL time.Duration) output.SpillRetention {
+	r := output.SpillRetention{TTL: runTTL, Fallback: output.DefaultSpillTTL}
+	if cfg == nil {
+		return r
+	}
+	fallback, byContext := cfg.SpillRetentionTTLs()
+	if d, err := time.ParseDuration(fallback); err == nil && d > 0 {
+		r.Fallback = d
+	}
+	for name, ttl := range byContext {
+		d, err := time.ParseDuration(ttl)
+		if err != nil || d <= 0 {
+			continue
+		}
+		if r.Partitions == nil {
+			r.Partitions = make(map[string]time.Duration)
+		}
+		key := output.SanitizeContextName(name)
+		if prev, ok := r.Partitions[key]; !ok || d > prev {
+			r.Partitions[key] = d
+		}
+	}
+	return r
 }
 
 // addSpillFlags registers the shared --spill* flag namespace (D4) on a command.

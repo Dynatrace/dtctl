@@ -281,16 +281,54 @@ func managedBaseCandidates() []string {
 	return bases
 }
 
-// PruneOldSpills opportunistically deletes spilled files (and stray .tmp files,
-// D22) older than ttl, throttled to ~hourly via a marker so we never stat-storm
-// (D11). Errors are swallowed: pruning is best-effort and must never fail a
-// query.
+// SpillRetention is how long each part of the managed spill cache is kept.
+// The cache holds the results of every context, one partition per context
+// (SanitizeContextName), and a context may set its own spill.ttl, so a prune
+// keeps each partition for its context's TTL rather than for the TTL of the
+// run that happens to prune.
+type SpillRetention struct {
+	// TTL applies to stray .tmp files (D22) and to files outside any context
+	// partition: the pruning run's own TTL.
+	TTL time.Duration
+	// Fallback applies to a partition with no entry in Partitions: a context
+	// that sets no TTL of its own, or no longer exists.
+	Fallback time.Duration
+	// Partitions maps a context partition to its context's TTL.
+	Partitions map[string]time.Duration
+}
+
+// forFile returns the TTL for a file at rel, relative to the cache root.
+func (r SpillRetention) forFile(rel string) time.Duration {
+	parts := strings.Split(rel, string(filepath.Separator))
+	if len(parts) < 2 || strings.HasSuffix(rel, tmpSuffix) {
+		return orDefaultTTL(r.TTL)
+	}
+	if ttl, ok := r.Partitions[parts[0]]; ok && ttl > 0 {
+		return ttl
+	}
+	return orDefaultTTL(r.Fallback)
+}
+
+func orDefaultTTL(ttl time.Duration) time.Duration {
+	if ttl <= 0 {
+		return DefaultSpillTTL
+	}
+	return ttl
+}
+
+// PruneOldSpills prunes the managed cache with one TTL for every file. See
+// PruneSpills, which the spill paths use.
 func PruneOldSpills(baseDir string, ttl time.Duration) {
+	PruneSpills(baseDir, SpillRetention{TTL: ttl, Fallback: ttl})
+}
+
+// PruneSpills opportunistically deletes spilled files (and stray .tmp files,
+// D22) older than their retention (SpillRetention), throttled to ~hourly via a
+// marker so we never stat-storm (D11). Errors are swallowed: pruning is
+// best-effort and must never fail a query.
+func PruneSpills(baseDir string, retention SpillRetention) {
 	if baseDir == "" {
 		return
-	}
-	if ttl <= 0 {
-		ttl = DefaultSpillTTL
 	}
 	marker := filepath.Join(baseDir, pruneMarkerName)
 	if info, err := os.Stat(marker); err == nil {
@@ -304,7 +342,7 @@ func PruneOldSpills(baseDir string, ttl time.Duration) {
 	}
 	_ = os.WriteFile(marker, []byte(time.Now().UTC().Format(time.RFC3339)), spillFileMode)
 
-	cutoff := time.Now().Add(-ttl)
+	now := time.Now()
 	_ = filepath.WalkDir(baseDir, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
@@ -312,11 +350,15 @@ func PruneOldSpills(baseDir string, ttl time.Duration) {
 		if filepath.Base(path) == pruneMarkerName {
 			return nil
 		}
+		rel, rerr := filepath.Rel(baseDir, path)
+		if rerr != nil {
+			return nil
+		}
 		info, ierr := d.Info()
 		if ierr != nil {
 			return nil
 		}
-		if info.ModTime().Before(cutoff) {
+		if info.ModTime().Before(now.Add(-retention.forFile(rel))) {
 			_ = os.Remove(path)
 		}
 		return nil

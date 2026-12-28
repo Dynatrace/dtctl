@@ -344,9 +344,10 @@ Commit the file to version control without secrets -- each developer or CI syste
 > A local config also cannot choose where query results are spilled to disk or
 > how long they are kept: `spill.dir` and `spill.ttl` in a local config
 > (top-level or per context) are ignored. Spills go to the managed spill
-> directory and are pruned with the global config's top-level `spill.ttl`, or
-> the built-in default of 24h when it sets none, so your own retention setting
-> applies inside a project too. `DTCTL_SPILL_DIR` and the other spill settings
+> directory and are pruned with the global config's `spill.ttl` for that
+> context name (its own, else the top-level one), or the built-in default of
+> 24h when it sets none, so your own retention setting applies inside a
+> project too. `DTCTL_SPILL_DIR` and the other spill settings
 > still apply.
 >
 > A local config also cannot raise the safety level of account commands:
@@ -620,7 +621,14 @@ export DTCTL_SPILL_DIR=/mnt/scratch      # write spills to a mounted volume
 Precedence (highest wins): **flag → environment → context config → global config →
 built-in default**. A user-chosen `dir` (or `DTCTL_SPILL_DIR` / `--spill-to`) is
 written outside the managed cache and opts out of its TTL pruning and per-context
-partitioning -- you own that file's lifetime. In an auto-discovered local
+partitioning -- you own that file's lifetime.
+
+The managed cache holds the results of every context, one folder per context.
+Pruning runs at most once an hour, from whichever context spills next, and
+keeps each context's results for that context's `ttl` (else the top-level
+`ttl`, else 24h), so a short TTL on one context never deletes another
+context's results early. Results of a context that no longer exists follow the
+top-level `ttl`. In an auto-discovered local
 `.dtctl.yaml`, `dir` and `ttl` are ignored (see
 [Config Search Order](#config-search-order)).
 
