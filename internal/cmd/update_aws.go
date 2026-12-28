@@ -111,14 +111,9 @@ Examples:
 
 			handler := awsmonitoringconfig.NewHandler(c)
 
-			var existing *awsmonitoringconfig.AWSMonitoringConfig
-			identifier := args[0]
-			existing, err = handler.FindByName(identifier)
+			existing, err := resolveAWSMonitoringConfig(args[0], handler)
 			if err != nil {
-				existing, err = handler.Get(identifier)
-				if err != nil {
-					return fmt.Errorf("monitoring config with name/description or ID %q not found", identifier)
-				}
+				return err
 			}
 
 			value := existing.Value

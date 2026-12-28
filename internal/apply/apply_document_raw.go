@@ -17,6 +17,12 @@ type rawDocument struct {
 	content     []byte
 	name        string
 	description string
+
+	// envelope says the file is an envelope, not the bare body; version is
+	// its root "version" (nil when absent): the document version the file says
+	// it updates (see fileVersion).
+	envelope bool
+	version  interface{}
 }
 
 // applyRawDocument creates or updates a document whose content is plain text
@@ -62,7 +68,7 @@ func (a *Applier) applyRawDocument(data []byte, opts ApplyOptions) ([]ApplyResul
 			if env.Type != "" && env.Type != docType {
 				return nil, fmt.Errorf("the file is a %s document, not a %s document", env.Type, docType)
 			}
-			doc = rawDocument{content: env.Content, name: env.Name, description: env.Description}
+			doc = rawDocument{content: env.Content, name: env.Name, description: env.Description, envelope: true, version: env.Version}
 			if opts.OverrideID == "" {
 				opts.OverrideID = env.ID
 			}
@@ -73,6 +79,10 @@ func (a *Applier) applyRawDocument(data []byte, opts ApplyOptions) ([]ApplyResul
 	}
 	if len(bytes.TrimSpace(doc.content)) == 0 {
 		return nil, fmt.Errorf("%s document content is empty", docType)
+	}
+	// A bare body has no place for a version.
+	if opts.WriteVersion && !doc.envelope {
+		return nil, fmt.Errorf("--write-version needs a YAML or JSON file with a \"content\" key, as 'dtctl get document <id> -o yaml' writes it: a %s file is the body itself, with no place for a version", docType)
 	}
 
 	if err := a.runPreApplyHook(ResourceDocument, doc.content, opts); err != nil {
@@ -143,7 +153,8 @@ func (a *Applier) writeRawDocument(doc rawDocument, docType string, opts ApplyOp
 		return nil, fmt.Errorf("failed to create %s: %w", docType, err)
 	}
 	resultID := firstNonEmpty(result.ID, id, "(ID not returned)")
-	return a.buildDocumentResult(ActionCreated, docType, resultID, firstNonEmpty(result.Name, name), 0, warnings, opts.Labels), nil
+	a.applyVersionWriteBack(opts, result.ID, result.Version, &warnings)
+	return a.buildDocumentResult(ActionCreated, docType, resultID, firstNonEmpty(result.Name, name), result.Version, 0, warnings, opts.Labels), nil
 }
 
 // updateRawDocument overwrites the existing document metadata describes. The
@@ -158,12 +169,31 @@ func (a *Applier) updateRawDocument(handler *document.Handler, metadata *documen
 	if metadata.Type != docType {
 		return nil, fmt.Errorf("document %q is a %s, not a %s document: refusing to overwrite it with %s content", id, metadata.Type, docType, docType)
 	}
+	// An envelope exported at another version undoes the changes made since:
+	// for now the update goes ahead, with a warning that a future release will
+	// refuse it.
+	version, hasVersion, versionWarning := lockVersion(true, doc.version, opts)
+	stale := checkFileVersion(version, hasVersion, opts, docType, id, metadata, a.nameUser)
 	if opts.DryRun {
-		return rawDryRunResult(ActionUpdated, docType, id, firstNonEmpty(doc.name, metadata.Name), metadata.Name, nil), nil
+		var warnings []string
+		if versionWarning != "" {
+			a.warn(&warnings, versionWarning)
+		}
+		if stale != nil {
+			a.warn(&warnings, stale.Warning(true))
+		}
+		return rawDryRunResult(ActionUpdated, docType, id, firstNonEmpty(doc.name, metadata.Name), metadata.Name, warnings), nil
 	}
 	ownership := a.determineOwnership(metadata.Owner)
 	if err := a.checkSafety(safety.OperationUpdate, ownership); err != nil {
 		return nil, err
+	}
+	var warnings []string
+	if versionWarning != "" {
+		a.warn(&warnings, versionWarning)
+	}
+	if stale != nil {
+		stale.addDiff(handler, doc.content, a.sourceFile, opts.inputFormat)
 	}
 	if opts.ShowDiff {
 		if existing, err := handler.Get(id); err == nil {
@@ -182,7 +212,11 @@ func (a *Applier) updateRawDocument(handler *document.Handler, metadata *documen
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply %s: %w", docType, err)
 	}
-	return a.buildDocumentResult(ActionUpdated, docType, firstNonEmpty(result.ID, id), firstNonEmpty(result.Name, doc.name, metadata.Name), 0, nil, opts.Labels), nil
+	if stale != nil {
+		a.warnStale(&warnings, stale)
+	}
+	a.applyVersionWriteBack(opts, firstNonEmpty(result.ID, id), result.Version, &warnings)
+	return a.buildDocumentResult(ActionUpdated, docType, firstNonEmpty(result.ID, id), firstNonEmpty(result.Name, doc.name, metadata.Name), result.Version, 0, warnings, opts.Labels), nil
 }
 
 // rawDryRunResult is the dry-run result for a raw document, the same type the

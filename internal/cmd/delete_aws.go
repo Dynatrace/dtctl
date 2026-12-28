@@ -71,10 +71,22 @@ func newDeleteAWSMonitoringConfigCmd() *cobra.Command {
 
 			handler := awsmonitoringconfig.NewHandler(c)
 
-			objectID := identifier
-			item, err := handler.FindByName(identifier)
-			if err == nil {
-				objectID = item.ObjectID
+			objectID, authErr, err := resolveAWSMonitoringConfigForDelete(identifier, dryRun(cmdContext(cmd)), handler)
+			if err != nil {
+				return err
+			}
+			if authErr != nil {
+				// Write-only token: the config cannot be read before deleting.
+				// Try the supplied identifier as an object ID directly; a name
+				// lookup needs the same missing read permission. If DELETE fails,
+				// return the original authorization error: the ID was not confirmed.
+				if delErr := handler.Delete(objectID); delErr != nil {
+					return authErr
+				}
+				output.FprintSuccess(currentStderr(cmdContext(cmd)), "AWS monitoring config %s deleted", objectID)
+				return nil
+			}
+			if objectID != identifier {
 				output.FprintInfo(currentStderr(cmdContext(cmd)), "Resolved name %q to ID %s", identifier, objectID)
 			}
 

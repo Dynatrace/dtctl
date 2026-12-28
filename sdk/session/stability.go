@@ -222,7 +222,11 @@ func (c *Config) EnabledDevelopmentFeatures() map[string]bool {
 // EnabledDevelopmentFeatures with the environment value injected explicitly.
 func (c *Config) enabledDevelopmentFeatures(envValue string) map[string]bool {
 	enabled := make(map[string]bool)
-	for key, on := range c.Development {
+	declared := c.Development
+	if c.IsLocal() {
+		declared = c.globalDevelopment
+	}
+	for key, on := range declared {
 		if on {
 			enabled[normalizeFeatureKey(key)] = true
 		}

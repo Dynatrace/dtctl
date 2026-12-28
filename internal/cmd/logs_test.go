@@ -305,3 +305,30 @@ func TestNextFollowChunk(t *testing.T) {
 		})
 	}
 }
+
+func TestLogForTerminal(t *testing.T) {
+	raw := "step \x1b]8;;https://example.invalid\x07link\x1b]8;;\x07\tdone\x1b[2J\n"
+
+	require.Equal(t, raw, logForTerminal(raw, false))
+	require.Equal(t,
+		`step \x1b]8;;https://example.invalid\x07link\x1b]8;;\x07`+"\tdone"+`\x1b[2J`+"\n",
+		logForTerminal(raw, true))
+}
+
+// Redirected logs keep the bytes the task wrote, control sequences included.
+func TestLogsWorkflowExecution_NonTerminalKeepsRawBytes(t *testing.T) {
+	const base = "/platform/automation/v1/executions/exec-1"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case base + "/tasks/step1/log":
+			fmt.Fprint(w, `"\u001b[31mred\u001b[0m\u001b]0;title\u0007\n"`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	code, stdout, stderr := runLogs(t, srv, "logs", "wfe", "exec-1", "--task", "step1", "--no-agent")
+	require.Zero(t, code, stderr)
+	require.Equal(t, "\x1b[31mred\x1b[0m\x1b]0;title\x07\n", stdout)
+}

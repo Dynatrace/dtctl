@@ -139,8 +139,14 @@ own context, from its root's `PersistentPreRunE`.
 
 A panic in a command fails its own invocation (exit code `ExitError`, message on
 its stderr) rather than the embedding process. The recovery covers the goroutine
-the command runs on; a panic in a goroutine the command starts still ends the
-process, as it does in the CLI.
+the command runs on. Go cannot recover a panic from another goroutine, so a
+goroutine the command starts goes through `goroutine.Group` (`internal/goroutine`):
+it recovers on that goroutine, and `Wait` returns it to the command's as an
+error. The command returns that error like any other, so the invocation fails
+through the usual error handling: in agent mode the envelope reports it, and the
+invocation's span is marked failed. `TestEveryGoStatementIsDecided`
+(`internal/cmd`) refuses any other `go` statement unless its file is listed with
+the reason no concurrent invocation reaches it.
 
 A serialized invocation (the package-level `Execute`, `dtctl serve`) and
 concurrent ones exclude each other on `runMu`. A concurrent request's wait for
