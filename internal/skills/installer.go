@@ -297,9 +297,17 @@ func openDest(agent Agent, baseDir string, global, install bool) (skillDest, str
 		inside, ok := insideBase(baseDir, home, agent.GlobalPath)
 		if !ok {
 			globalDir := filepath.Join(home, agent.GlobalPath)
-			if _, enters := reachBase(baseDir, globalDir); install && enters {
-				return nil, "", nil, fmt.Errorf("refusing to install through %s: it leads into the project directory %s",
-					globalDir, baseDir)
+			if _, enters := reachBase(baseDir, globalDir); enters {
+				// The parent is outside the project, so the skill directory
+				// itself leads into it. Through a symlink, an uninstall only
+				// removes the link; a real directory is the project itself,
+				// which neither install nor uninstall may touch.
+				info, err := os.Lstat(globalDir)
+				isLink := err == nil && info.Mode()&fs.ModeSymlink != 0
+				if install || !isLink {
+					return nil, "", nil, fmt.Errorf("refusing to use %s: it leads into the project directory %s",
+						globalDir, baseDir)
+				}
 			}
 			return homeDest{}, globalDir, func() {}, nil
 		}

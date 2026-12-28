@@ -1449,3 +1449,27 @@ func TestInstall_GlobalSkillDirSymlink(t *testing.T) {
 		}
 	})
 }
+
+// A checkout that is itself the global skill directory (a real directory,
+// not a link) is the project: uninstall must not remove it as the global
+// installation.
+func TestUninstall_GlobalRefusesLocationThatIsTheCheckout(t *testing.T) {
+	home := isolateHome(t)
+	agent, _ := FindAgent("claude")
+	checkout := filepath.Join(home, agent.GlobalPath)
+	if err := os.MkdirAll(checkout, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	keep := filepath.Join(checkout, "go.mod")
+	if err := os.WriteFile(keep, []byte("module example\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	removed, err := Uninstall(agent, checkout)
+	if err == nil {
+		t.Errorf("Uninstall removed the checkout as the global skill directory: %v", removed)
+	}
+	if _, statErr := os.Stat(keep); statErr != nil {
+		t.Fatalf("the checkout was removed: %v", statErr)
+	}
+}
