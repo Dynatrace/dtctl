@@ -308,12 +308,11 @@ Commit the file to version control without secrets -- each developer or CI syste
 >
 > Inside a project the editor comes from `$EDITOR` if set, else from the global
 > config's `editor` preference, else `vim`. `dtctl config set preferences.editor`
-> refuses to write to a discovered `.dtctl.yaml`; name the global config with
-> `--config` to set it there (the path for your OS is under
-> [Config Search Order](#config-search-order)), for example on Linux:
+> refuses to write to a discovered `.dtctl.yaml`; pass `--global` to set it in
+> the global config:
 >
 > ```bash
-> dtctl config set preferences.editor "code --wait" --config ~/.config/dtctl/config
+> dtctl config set preferences.editor "code --wait" --global
 > ```
 >
 > As an additional safeguard, an alias
