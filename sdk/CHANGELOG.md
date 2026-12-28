@@ -4,6 +4,28 @@ All notable changes to the dtctl SDK (`github.com/Dynatrace/dtctl/sdk`).
 
 Entries follow the [Keep a Changelog](https://keepachangelog.com/) format.
 
+## [0.50.1] - 2026-12-28
+
+### Changed
+
+- `sdk/session` — A safety refusal suggests asking the user to run the operation in a context whose level allows it, naming that level, instead of "Switch to a context with write permissions", which an agent read as an instruction to switch itself.
+
+- `sdk/session` — A discovered local `.dtctl.yaml` is trusted less: its `development` opt-ins, editor preference, `spill.dir` and `spill.ttl` are ignored in favour of the global config's, and account-plane commands are capped at the global level of the same account UUID (readonly when no global context names it).
+
+### Added
+
+- `sdk/session` — `Config.GetEditor` returns the editor preference, the global one for a local config. `Config.EffectiveAccountSafetyLevel` reports the level for an account-plane command. `Config.SpillRetentionTTLs` returns the spill TTL of each context, from the trusted config.
+
+- `sdk/httpclient` — `IsSensitiveHeader` reports whether a header's value is redacted in debug output; the `sdk/httpclient` and `sdk/session` verbose loggers share it.
+
+### Fixed
+
+- `sdk/httpclient`, `sdk/session` — Verbose request and response logs (level 2+) redact credential fields in JSON and form-encoded bodies, including string arrays under a secret-named member and Dynatrace tokens under any field name, and the `Api-Token` and `Proxy-Authorization` headers. They used to print bodies verbatim.
+
+- `sdk/session` — The OAuth login acts only on a loopback callback that carries the flow's state (compared in constant time), so another page in the browser can no longer end the login.
+
+- `sdk/session` — Each context's spilled results are pruned with that context's `spill.ttl`, not with the TTL of whichever run happens to prune.
+
 ## [0.50.0] - 2026-12-18
 
 ### Changed
