@@ -310,8 +310,11 @@ Commit the file to version control without secrets -- each developer or CI syste
 >
 > A local config also cannot raise the safety level of account commands:
 > they are held to the safety level of the global contexts that name the same
-> `account-uuid`, and to `readonly` when none does. A local `development:`
-> block is ignored and the global opt-ins apply.
+> `account-uuid` (compared case-insensitively), and to `readonly` when none
+> does. `account login` there warns before it replaces a stored account token
+> that carries scopes the capped login does not request. A local
+> `development:` block is ignored and the global opt-ins apply;
+> `config set development.*` is refused in a local config, on or off.
 
 #### Trusting a prepared workspace with `DTCTL_CONFIG`
 

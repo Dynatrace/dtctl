@@ -597,7 +597,7 @@ func loadGlobalTrust() globalTrust {
 	}
 	accounts := make(map[string]SafetyLevel)
 	for _, nc := range globalCfg.Contexts {
-		uuid := strings.TrimSpace(nc.Context.AccountUUID)
+		uuid := canonicalAccountUUID(nc.Context.AccountUUID)
 		if uuid == "" {
 			continue
 		}
@@ -611,6 +611,13 @@ func loadGlobalTrust() globalTrust {
 		accountLevels: accounts,
 		development:   globalCfg.Development,
 	}
+}
+
+// canonicalAccountUUID returns the form account UUIDs are compared in. UUIDs
+// are case-insensitive, so differently cased spellings of one account must not
+// select different levels.
+func canonicalAccountUUID(uuid string) string {
+	return strings.ToLower(strings.TrimSpace(uuid))
 }
 
 // buildGlobalBindings loads the global config (best-effort, ignoring errors)
@@ -1409,7 +1416,7 @@ func (c *Config) EffectiveAccountSafetyLevel(accountUUID string) SafetyLevel {
 		return level
 	}
 	ceiling := SafetyLevelReadOnly
-	if l, ok := c.globalAccountLevels[strings.TrimSpace(accountUUID)]; ok {
+	if l, ok := c.globalAccountLevels[canonicalAccountUUID(accountUUID)]; ok {
 		ceiling = l
 	}
 	if safetyLevelRank(level) <= safetyLevelRank(ceiling) {

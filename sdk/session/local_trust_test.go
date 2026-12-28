@@ -93,3 +93,44 @@ development:
 		}
 	})
 }
+
+// UUIDs are case-insensitive: a differently cased spelling of an account must
+// not escape the strictest global level for it.
+func TestEffectiveAccountSafetyLevel_CaseInsensitiveUUID(t *testing.T) {
+	const upper = "00000000-0000-4000-8000-00000000ABCD"
+	const lower = "00000000-0000-4000-8000-00000000abcd"
+	global := `apiVersion: v1
+kind: Config
+current-context: strict
+contexts:
+  - name: strict
+    context:
+      environment: https://abc12345.apps.dynatrace.com
+      token-ref: strict
+      account-uuid: ` + upper + `
+      safety-level: readonly
+  - name: loose
+    context:
+      environment: https://abc12345.apps.dynatrace.com
+      token-ref: loose
+      account-uuid: ` + lower + `
+      safety-level: dangerously-unrestricted
+`
+	local := `apiVersion: v1
+kind: Config
+current-context: acct
+contexts:
+  - name: acct
+    context:
+      environment: https://abc12345.apps.dynatrace.com
+      token-ref: loose
+      account-uuid: ` + lower + `
+      safety-level: dangerously-unrestricted
+`
+	cfg := loadLocalUnderGlobal(t, global, local)
+	for _, spelling := range []string{upper, lower, "00000000-0000-4000-8000-00000000AbCd"} {
+		if got := cfg.EffectiveAccountSafetyLevel(spelling); got != SafetyLevelReadOnly {
+			t.Errorf("EffectiveAccountSafetyLevel(%q) = %q, want %q", spelling, got, SafetyLevelReadOnly)
+		}
+	}
+}
