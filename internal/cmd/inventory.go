@@ -207,13 +207,13 @@ func printInventoryHuman(ctx context.Context, inv *inventory.Inventory) {
 	if len(inv.Absent) > 0 {
 		output.FprintDescribeSection(currentStdout(ctx), "Absent (what was checked)")
 		for _, a := range inv.Absent {
-			fmt.Fprintf(currentStdout(ctx), "  %s — %s\n", a.Name, a.Evidence)
+			fmt.Fprintf(currentStdout(ctx), "  %s — %s\n", output.SanitizeTerminal(a.Name), output.SanitizeTerminal(a.Evidence))
 		}
 	}
 	if len(inv.Unknown) > 0 {
 		output.FprintDescribeSection(currentStdout(ctx), "Unknown (no verdict — not evidence of absence)")
 		for _, u := range inv.Unknown {
-			fmt.Fprintf(currentStdout(ctx), "  %s — %s\n", u.Name, u.Evidence)
+			fmt.Fprintf(currentStdout(ctx), "  %s — %s\n", output.SanitizeTerminal(u.Name), output.SanitizeTerminal(u.Evidence))
 		}
 	}
 	if len(inv.EntityTypes) > 0 {
@@ -244,7 +244,7 @@ func printInventoryHuman(ctx context.Context, inv *inventory.Inventory) {
 			if s.Description != "" {
 				desc = " — " + s.Description
 			}
-			fmt.Fprintf(currentStdout(ctx), "  %s%s\n", s.Name, desc)
+			fmt.Fprintf(currentStdout(ctx), "  %s%s\n", output.SanitizeTerminal(s.Name), output.SanitizeTerminal(desc))
 		}
 	}
 	for _, n := range inv.Notes {

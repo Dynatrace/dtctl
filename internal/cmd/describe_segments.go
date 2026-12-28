@@ -90,7 +90,7 @@ func printSegmentDescribeTable(w io.Writer, seg *segment.FilterSegment) {
 			} else {
 				dataObject = cases.Title(language.Und).String(dataObject)
 			}
-			fmt.Fprintf(w, "  %-20s %s\n", dataObject, inc.Filter)
+			fmt.Fprintf(w, "  %-20s %s\n", output.SanitizeTerminal(dataObject), output.SanitizeTerminal(inc.Filter))
 		}
 	}
 

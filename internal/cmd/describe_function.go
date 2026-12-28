@@ -66,9 +66,9 @@ Examples:
 				}
 				fmt.Fprintln(currentStdout(cmdContext(cmd)))
 				output.FprintDescribeSection(currentStdout(cmdContext(cmd)), "Usage:")
-				fmt.Fprintf(currentStdout(cmdContext(cmd)), "  dtctl exec function %s\n", function.FullName)
+				fmt.Fprintf(currentStdout(cmdContext(cmd)), "  dtctl exec function %s\n", output.SanitizeTerminal(function.FullName))
 				if function.Resumable {
-					fmt.Fprintf(currentStdout(cmdContext(cmd)), "  dtctl exec function %s --defer  # For async execution\n", function.FullName)
+					fmt.Fprintf(currentStdout(cmdContext(cmd)), "  dtctl exec function %s --defer  # For async execution\n", output.SanitizeTerminal(function.FullName))
 				}
 				return nil
 			}
