@@ -158,8 +158,11 @@ func resolveSpillOptions(cmd *cobra.Command, cfg *config.Config) (exec.SpillOpti
 // failing the run: it belongs to another context, which reports it itself.
 //
 // Partitions are named by SanitizeContextName, so two contexts can share one
-// ("a b" and "a-b"); the partition then keeps the longest TTL set on them, so
-// neither loses results before the TTL it sets.
+// ("a b" and "a-b"), and on a case-insensitive filesystem so can "prod" and
+// "PROD". Partitions are therefore keyed case-folded, and each keeps the
+// longest effective TTL of the contexts that map to it, inherited or their
+// own, so none loses results before its TTL. On a case-sensitive filesystem
+// the folding can only keep a partition longer, never shorter.
 func spillRetention(cfg *config.Config, runTTL time.Duration) output.SpillRetention {
 	r := output.SpillRetention{TTL: runTTL, Fallback: output.DefaultSpillTTL}
 	if cfg == nil {
@@ -172,12 +175,12 @@ func spillRetention(cfg *config.Config, runTTL time.Duration) output.SpillRetent
 	for name, ttl := range byContext {
 		d, err := time.ParseDuration(ttl)
 		if err != nil || d <= 0 {
-			continue
+			d = r.Fallback
 		}
 		if r.Partitions == nil {
 			r.Partitions = make(map[string]time.Duration)
 		}
-		key := output.SanitizeContextName(name)
+		key := output.PartitionKey(output.SanitizeContextName(name))
 		if prev, ok := r.Partitions[key]; !ok || d > prev {
 			r.Partitions[key] = d
 		}

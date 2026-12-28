@@ -77,8 +77,8 @@ type Config struct {
 	// config cannot choose how long results are kept, so EffectiveSpillConfig
 	// uses this one instead of its own.
 	globalSpillTTL string
-	// globalContextSpillTTLs maps each global context that sets its own
-	// spill.ttl to that TTL. Pruning keeps each context's results for its own
+	// globalContextSpillTTLs maps each global context to its own spill.ttl
+	// (empty when it sets none). Pruning keeps each context's results for its own
 	// TTL (SpillRetentionTTLs), and a local config cannot set one.
 	globalContextSpillTTLs map[string]string
 	// rawEnvironments maps context name to the environment URL as written in an
@@ -316,9 +316,9 @@ func (c *Config) EffectiveSpillConfig() SpillConfig {
 }
 
 // SpillRetentionTTLs returns how long spilled results are kept, per context,
-// for pruning the managed cache: byContext maps each context that sets its own
-// spill.ttl to it, and fallback is the top-level spill.ttl, which applies to
-// every other context (empty: the built-in default). The managed cache holds
+// for pruning the managed cache: byContext maps every context to its own
+// spill.ttl, empty when it sets none, and fallback is the top-level spill.ttl,
+// which applies to those contexts (empty: the built-in default). The managed cache holds
 // the results of every context, so each context's results are pruned with
 // that context's TTL, whichever run prunes.
 //
@@ -668,13 +668,18 @@ func loadGlobalTrust() globalTrust {
 	}
 }
 
-// contextSpillTTLs returns the spill.ttl of each context that sets one.
+// contextSpillTTLs maps every context to its own spill.ttl, empty when it
+// sets none. Contexts without one are listed too: two contexts can share a
+// cache partition, and the partition is kept for the longer of their TTLs,
+// inherited or their own.
 func contextSpillTTLs(contexts []NamedContext) map[string]string {
-	ttls := make(map[string]string)
+	ttls := make(map[string]string, len(contexts))
 	for _, nc := range contexts {
-		if nc.Context.Spill != nil && nc.Context.Spill.TTL != "" {
-			ttls[nc.Name] = nc.Context.Spill.TTL
+		ttl := ""
+		if nc.Context.Spill != nil {
+			ttl = nc.Context.Spill.TTL
 		}
+		ttls[nc.Name] = ttl
 	}
 	return ttls
 }

@@ -256,3 +256,23 @@ func TestPruneSpills_PartitionShorterThanRun(t *testing.T) {
 		t.Errorf("2h-old result in a 1h partition should be pruned")
 	}
 }
+
+// Partitions are looked up case-folded: on a case-insensitive filesystem
+// "Stage" and "stage" are one directory, whichever context created it.
+func TestPruneSpills_PartitionLookupIgnoresCase(t *testing.T) {
+	base := t.TempDir()
+	p := filepath.Join(base, "Stage", "q.jsonl")
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-48 * time.Hour)
+	_ = os.Chtimes(p, past, past)
+	PruneSpills(base, SpillRetention{TTL: 24 * time.Hour, Fallback: 24 * time.Hour,
+		Partitions: map[string]time.Duration{PartitionKey("stage"): 168 * time.Hour}})
+	if _, err := os.Stat(p); err != nil {
+		t.Errorf("2-day-old result in a 168h partition spelled in another case was pruned: %v", err)
+	}
+}

@@ -293,8 +293,16 @@ type SpillRetention struct {
 	// Fallback applies to a partition with no entry in Partitions: a context
 	// that sets no TTL of its own, or no longer exists.
 	Fallback time.Duration
-	// Partitions maps a context partition to its context's TTL.
+	// Partitions maps a context partition, keyed by PartitionKey, to the
+	// longest TTL of the contexts that share it.
 	Partitions map[string]time.Duration
+}
+
+// PartitionKey is the key of a context partition in SpillRetention.Partitions:
+// its name case-folded, since on a case-insensitive filesystem (Windows, a
+// default macOS volume) partitions that differ only in case are one directory.
+func PartitionKey(partition string) string {
+	return strings.ToLower(partition)
 }
 
 // forFile returns the TTL for a file at rel, relative to the cache root.
@@ -303,7 +311,7 @@ func (r SpillRetention) forFile(rel string) time.Duration {
 	if len(parts) < 2 || strings.HasSuffix(rel, tmpSuffix) {
 		return orDefaultTTL(r.TTL)
 	}
-	if ttl, ok := r.Partitions[parts[0]]; ok && ttl > 0 {
+	if ttl, ok := r.Partitions[PartitionKey(parts[0])]; ok && ttl > 0 {
 		return ttl
 	}
 	return orDefaultTTL(r.Fallback)

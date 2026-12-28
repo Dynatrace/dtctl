@@ -317,8 +317,8 @@ contexts:
 		if fallback != "72h" {
 			t.Errorf("fallback = %q, want 72h", fallback)
 		}
-		if len(byContext) != 1 || byContext["a"] != "168h" {
-			t.Errorf("byContext = %v, want only a: 168h", byContext)
+		if len(byContext) != 2 || byContext["a"] != "168h" || byContext["b"] != "" {
+			t.Errorf("byContext = %v, want a: 168h and b with none of its own", byContext)
 		}
 	})
 
@@ -346,8 +346,8 @@ contexts:
 		if fallback != "72h" {
 			t.Errorf("fallback = %q, want the global 72h", fallback)
 		}
-		if len(byContext) != 1 || byContext["a"] != "168h" {
-			t.Errorf("byContext = %v, want only the global a: 168h", byContext)
+		if len(byContext) != 2 || byContext["a"] != "168h" || byContext["b"] != "" {
+			t.Errorf("byContext = %v, want the global a: 168h and b with none of its own", byContext)
 		}
 	})
 }

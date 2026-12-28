@@ -112,6 +112,26 @@ contexts:
       token-ref: t
       spill:
         ttl: soon
+  - name: "inherits eu"
+    context:
+      environment: https://abc12345.apps.dynatrace.com
+      token-ref: t
+  - name: inherits-eu
+    context:
+      environment: https://abc12345.apps.dynatrace.com
+      token-ref: t
+      spill:
+        ttl: 1h
+  - name: stage
+    context:
+      environment: https://abc12345.apps.dynatrace.com
+      token-ref: t
+  - name: STAGE
+    context:
+      environment: https://abc12345.apps.dynatrace.com
+      token-ref: t
+      spill:
+        ttl: 168h
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -135,12 +155,22 @@ contexts:
 	if got := r.Partitions["dup-a"]; got != 10*time.Hour {
 		t.Errorf("shared partition dup-a = %v, want the longer 10h", got)
 	}
-	// A TTL that does not parse is skipped: that context's partition falls back.
-	if _, ok := r.Partitions["broken"]; ok {
-		t.Error("an unparseable TTL must not get a partition entry")
+	// A TTL that does not parse falls back, as does a context without one.
+	if got := r.Partitions["broken"]; got != 72*time.Hour {
+		t.Errorf("partition broken = %v, want the top-level 72h", got)
 	}
-	if _, ok := r.Partitions["plain"]; ok {
-		t.Error("a context without its own TTL must not get a partition entry")
+	if got := r.Partitions["plain"]; got != 72*time.Hour {
+		t.Errorf("partition plain = %v, want the top-level 72h", got)
+	}
+	// A context that inherits the top-level TTL counts in a shared partition:
+	// "inherits eu" (72h, inherited) outlasts "inherits-eu" (1h).
+	if got := r.Partitions["inherits-eu"]; got != 72*time.Hour {
+		t.Errorf("shared partition inherits-eu = %v, want the inherited 72h", got)
+	}
+	// Names that differ only in case share a directory on a case-insensitive
+	// filesystem, so they share a key, and it keeps the longer TTL.
+	if got := r.Partitions[output.PartitionKey("stage")]; got != 168*time.Hour {
+		t.Errorf("partition stage/STAGE = %v, want the longer 168h", got)
 	}
 
 	if r := spillRetention(nil, 5*time.Hour); r.TTL != 5*time.Hour || r.Fallback != output.DefaultSpillTTL || r.Partitions != nil {
