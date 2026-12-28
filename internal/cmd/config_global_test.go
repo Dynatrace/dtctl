@@ -159,14 +159,64 @@ func TestSetContextUsageTrackingRefusesLocalConfig(t *testing.T) {
 	}
 }
 
-func TestConfigSetEditorWarnsWhenItLandsInALocalConfig(t *testing.T) {
-	chdirWithLocalConfig(t)
+// TestConfigSetEditorRefusesLocalConfig: edit commands ignore the editor of a
+// discovered .dtctl.yaml, so setting it there is refused (and the file left
+// alone). --global writes the global config, whose editor then applies inside
+// the project too.
+func TestConfigSetEditorRefusesLocalConfig(t *testing.T) {
+	projectDir, globalPath := chdirWithLocalConfig(t)
+	localPath := filepath.Join(projectDir, config.LocalConfigName)
+	before, err := os.ReadFile(localPath)
+	if err != nil {
+		t.Fatalf("read local config: %v", err)
+	}
 
 	code, stderr := runCommandLine(t, "config", "set", "preferences.editor", "nano")
-	if code != 0 {
-		t.Fatalf("config set: exit %d\n%s", code, stderr)
+	if code == 0 || !strings.Contains(stderr, "--global") {
+		t.Fatalf("config set preferences.editor on a local config: exit %d, want a refusal pointing at --global:\n%s", code, stderr)
 	}
-	if !strings.Contains(stderr, "cannot set the editor") {
-		t.Errorf("no warning that edit commands ignore a local editor preference:\n%s", stderr)
+	if after, _ := os.ReadFile(localPath); string(after) != string(before) {
+		t.Errorf("refused write modified the local config:\n%s", after)
+	}
+
+	code, stderr = runCommandLine(t, "config", "set", "preferences.editor", "nano", "--global")
+	if code != 0 {
+		t.Fatalf("config set preferences.editor --global: exit %d\n%s", code, stderr)
+	}
+	globalData, err := os.ReadFile(globalPath)
+	if err != nil || !strings.Contains(string(globalData), "editor: nano") {
+		t.Errorf("global config should carry editor: nano (err %v):\n%s", err, globalData)
+	}
+	if after, _ := os.ReadFile(localPath); string(after) != string(before) {
+		t.Errorf("--global write modified the local config:\n%s", after)
+	}
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if !cfg.IsLocal() {
+		t.Fatal("expected the discovered local config to be in effect")
+	}
+	if got := cfg.GetEditor(); got != "nano" {
+		t.Errorf("GetEditor() inside the project = %q, want the global editor nano", got)
+	}
+}
+
+// TestConfigSetDevelopmentStillWritesLocalConfig: the refusal is specific to
+// the editor; other `config set` keys keep landing in a discovered .dtctl.yaml.
+func TestConfigSetDevelopmentStillWritesLocalConfig(t *testing.T) {
+	projectDir, globalPath := chdirWithLocalConfig(t)
+
+	code, stderr := runCommandLine(t, "config", "set", "development.account", "on")
+	if code != 0 {
+		t.Fatalf("config set development.account: exit %d\n%s", code, stderr)
+	}
+	localData, err := os.ReadFile(filepath.Join(projectDir, config.LocalConfigName))
+	if err != nil || !strings.Contains(string(localData), "account: true") {
+		t.Errorf("local config should carry development account: true (err %v):\n%s", err, localData)
+	}
+	if _, err := os.Stat(globalPath); !os.IsNotExist(err) {
+		t.Errorf("global config should not exist without --global (stat err = %v)", err)
 	}
 }

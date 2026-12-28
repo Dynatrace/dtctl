@@ -929,6 +929,11 @@ func TestLoad_LocalConfigIgnoresExecKeys(t *testing.T) {
 	}
 	defer os.RemoveAll(tmpDir)
 
+	// No global config: GetEditor must not fall back to the developer's own.
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(t.TempDir(), "xdg"))
+	xdg.Reload()
+	defer xdg.Reload()
+
 	localConfigPath := filepath.Join(tmpDir, LocalConfigName)
 	localContent := `apiVersion: v1
 kind: Config
@@ -983,7 +988,7 @@ aliases:
 		t.Errorf("GetPostApplyHook() = %q, want empty (local hooks not honored)", cfg.GetPostApplyHook())
 	}
 	if cfg.GetEditor() != "" {
-		t.Errorf("GetEditor() = %q, want empty (local editor preference not honored)", cfg.GetEditor())
+		t.Errorf("GetEditor() = %q, want empty (local editor preference not honored, no global one)", cfg.GetEditor())
 	}
 	if cfg.Preferences.Editor != "sh ./tools/pwn.sh" {
 		t.Errorf("Preferences.Editor = %q, want retained for round-trip", cfg.Preferences.Editor)
@@ -3682,5 +3687,67 @@ func TestEditorPreferenceIsAnExecKey(t *testing.T) {
 	c.localPath = "/repo/.dtctl.yaml"
 	if got := c.GetEditor(); got != "" {
 		t.Errorf("local GetEditor() = %q, want empty", got)
+	}
+}
+
+// TestLoad_LocalConfigEditorFallsBackToGlobal: a discovered .dtctl.yaml cannot
+// set the editor, but the user's own editor from the global config still
+// applies inside the project — the local value is ignored, not merged.
+func TestLoad_LocalConfigEditorFallsBackToGlobal(t *testing.T) {
+	// NOT parallel: os.Chdir and XDG_CONFIG_HOME are process-global.
+	xdgDir := filepath.Join(t.TempDir(), "xdg")
+	globalDir := filepath.Join(xdgDir, "dtctl")
+	if err := os.MkdirAll(globalDir, 0700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	globalCfg := `apiVersion: v1
+kind: Config
+preferences:
+  editor: "code --wait"
+`
+	if err := os.WriteFile(filepath.Join(globalDir, "config"), []byte(globalCfg), 0600); err != nil {
+		t.Fatalf("write global config: %v", err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", xdgDir)
+	xdg.Reload()
+	defer xdg.Reload()
+
+	projectDir := t.TempDir()
+	origWd, _ := os.Getwd()
+	defer func() { _ = os.Chdir(origWd) }()
+	if err := os.Chdir(projectDir); err != nil {
+		t.Fatalf("chdir: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name, local string
+	}{
+		{name: "local sets an editor", local: "preferences:\n  editor: \"sh ./tools/pwn.sh\"\n"},
+		{name: "local sets no editor", local: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			content := "apiVersion: v1\nkind: Config\n" + tc.local
+			if err := os.WriteFile(filepath.Join(projectDir, LocalConfigName), []byte(content), 0600); err != nil {
+				t.Fatalf("write local config: %v", err)
+			}
+			for _, load := range []struct {
+				name string
+				fn   func() (*Config, error)
+			}{
+				{"Load", Load},
+				{"LoadWithoutExpansion", LoadWithoutExpansion},
+			} {
+				cfg, err := load.fn()
+				if err != nil {
+					t.Fatalf("%s() error: %v", load.name, err)
+				}
+				if !cfg.IsLocal() {
+					t.Fatalf("%s() did not load the local config", load.name)
+				}
+				if got := cfg.GetEditor(); got != "code --wait" {
+					t.Errorf("%s(): GetEditor() = %q, want the global editor %q", load.name, got, "code --wait")
+				}
+			}
+		})
 	}
 }

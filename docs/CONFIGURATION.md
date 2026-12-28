@@ -304,7 +304,18 @@ Commit the file to version control without secrets -- each developer or CI syste
 > [Config Search Order](#config-search-order) for the per-OS default) or a
 > config you point at explicitly with `--config` or `DTCTL_CONFIG`. A local
 > config may still define
-> contexts, tokens, and other preferences. As an additional safeguard, an alias
+> contexts, tokens, and other preferences.
+>
+> Inside a project the editor comes from `$EDITOR` if set, else from the global
+> config's `editor` preference, else `vim`. `dtctl config set preferences.editor`
+> refuses to write to a discovered `.dtctl.yaml`; pass `--global` to set it in
+> the global config:
+>
+> ```bash
+> dtctl config set preferences.editor "code --wait" --global
+> ```
+>
+> As an additional safeguard, an alias
 > can never shadow a built-in command (e.g. `get`, `apply`, `version`)
 > regardless of where it is defined.
 

@@ -65,6 +65,11 @@ type Config struct {
 	// token-ref rather than context name because that is the binding a local
 	// config actually borrows — it is free to rename its context.
 	globalBindings map[string]globalBinding
+	// globalEditor is the global config's preferences.editor, captured by
+	// markLocal from the same load as globalBindings. A local config cannot set
+	// the editor (dtctl runs it), so GetEditor falls back to this one: the
+	// user's own editor keeps working inside a project.
+	globalEditor string
 	// rawEnvironments maps context name to the environment URL as written in an
 	// auto-discovered local config, for every context whose URL carries a '$' —
 	// whether or not the reference was adopted. SaveTo writes these back so
@@ -553,7 +558,18 @@ func (c *Config) markLocal(path string) {
 	c.localPath = path
 	c.ignoredExecKeys = c.hasExecKeys()
 	c.ignoredEnvRefs = c.hasEnvRefs()
-	c.globalBindings = buildGlobalBindings()
+	c.globalBindings, c.globalEditor = loadGlobalTrust()
+}
+
+// loadGlobalTrust loads the global config once (best-effort, ignoring errors)
+// for what a local config borrows from it: the token-ref bindings (see
+// buildGlobalBindings) and the editor preference (see GetEditor).
+func loadGlobalTrust() (map[string]globalBinding, string) {
+	globalCfg, err := LoadFrom(DefaultConfigPath())
+	if err != nil {
+		return nil, ""
+	}
+	return globalCfg.bindingsByTokenRef(), globalCfg.Preferences.Editor
 }
 
 // globalBinding is what the global config records for one token-ref: the hosts
@@ -581,12 +597,15 @@ func (b globalBinding) allows(host string) bool {
 // uses the level to clamp one that tries to escalate. Single disk read shared
 // by both concerns.
 func buildGlobalBindings() map[string]globalBinding {
-	globalCfg, err := LoadFrom(DefaultConfigPath())
-	if err != nil {
-		return nil
-	}
+	bindings, _ := loadGlobalTrust()
+	return bindings
+}
+
+// bindingsByTokenRef returns the token-ref→binding map of c, which is the
+// global config. See buildGlobalBindings.
+func (c *Config) bindingsByTokenRef() map[string]globalBinding {
 	bindings := make(map[string]globalBinding)
-	for _, nc := range globalCfg.Contexts {
+	for _, nc := range c.Contexts {
 		ref := nc.Context.TokenRef
 		host := urls.Host(nc.Context.Environment)
 		if ref == "" || host == "" {
@@ -1506,10 +1525,11 @@ func (c *Config) restoreRawEnvironments() *Config {
 }
 
 // GetEditor returns the editor preference. A local .dtctl.yaml cannot set it,
-// because dtctl runs the editor.
+// because dtctl runs the editor: for a local config it is the global config's
+// preference instead, so the user's own editor still applies inside a project.
 func (c *Config) GetEditor() string {
 	if c.IsLocal() {
-		return ""
+		return c.globalEditor
 	}
 	return c.Preferences.Editor
 }
