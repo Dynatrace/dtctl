@@ -226,21 +226,3 @@ func TestConfigSetGlobalWritesGlobalConfig(t *testing.T) {
 		t.Errorf("--global write modified the local config:\n%s", after)
 	}
 }
-
-// TestConfigSetDevelopmentStillWritesLocalConfig: the refusal is specific to
-// the editor; other `config set` keys keep landing in a discovered .dtctl.yaml.
-func TestConfigSetDevelopmentStillWritesLocalConfig(t *testing.T) {
-	projectDir, globalPath := chdirWithLocalConfig(t)
-
-	code, stderr := runCommandLine(t, "config", "set", "development.account", "on")
-	if code != 0 {
-		t.Fatalf("config set development.account: exit %d\n%s", code, stderr)
-	}
-	localData, err := os.ReadFile(filepath.Join(projectDir, config.LocalConfigName))
-	if err != nil || !strings.Contains(string(localData), "account: true") {
-		t.Errorf("local config should carry development account: true (err %v):\n%s", err, localData)
-	}
-	if _, err := os.Stat(globalPath); !os.IsNotExist(err) {
-		t.Errorf("global config should not exist without --global (stat err = %v)", err)
-	}
-}

@@ -771,3 +771,105 @@ func TestAccountLogin_ProjectConfig(t *testing.T) {
 		t.Errorf("account-uuid %q not stored in the project config:\n%s", nc.Context.AccountUUID, readConfigFile(t, localPath))
 	}
 }
+
+func TestAccountLogin_ProjectConfigUnknownAccount(t *testing.T) {
+	const envURL = "https://abc12345.apps.dynatrace.com"
+	t.Setenv("DTCTL_DEVELOPMENT", "account")
+	t.Setenv("DTCTL_ACCOUNT_UUID", "")
+	global := loginConfigYAML("prod", loginTestContext{"prod", envURL, "prod-oauth", config.SafetyLevelReadWriteAll})
+	setupLoginProject(t, global,
+		loginConfigYAML("project", loginTestContext{"project", envURL, "prod-oauth", config.SafetyLevelReadWriteAll}))
+	built := stubBrowserLogin(t, nil)
+
+	code, stderr := runCommandLine(t, "account", "login", "--account-uuid", "00000000-0000-0000-0000-000000000002")
+	if code != 0 {
+		t.Fatalf("account login: exit %d\n%s", code, stderr)
+	}
+	if len(*built) != 1 {
+		t.Fatalf("built %d OAuth flows, want 1", len(*built))
+	}
+	scopes := (*built)[0].Scopes
+	if slices.Contains(scopes, "account-idm-write") || !slices.Contains(scopes, "account-idm-read") {
+		t.Errorf("requested scopes %v, want the readonly set", scopes)
+	}
+}
+
+func TestConfigSetDevelopment_ProjectConfigRefused(t *testing.T) {
+	const envURL = "https://abc12345.apps.dynatrace.com"
+	t.Setenv("DTCTL_DEVELOPMENT", "")
+	local := loginConfigYAML("project", loginTestContext{"project", envURL, "prod-oauth", config.SafetyLevelReadOnly})
+	localPath := setupLoginProject(t,
+		loginConfigYAML("prod", loginTestContext{"prod", envURL, "prod-oauth", config.SafetyLevelReadOnly}), local)
+
+	for _, value := range []string{"on", "off"} {
+		code, stderr := runCommandLine(t, "config", "set", "development.account", value)
+		if code == 0 {
+			t.Fatalf("config set development.account %s succeeded in a project directory:\n%s", value, stderr)
+		}
+		if !strings.Contains(stderr, "re-run with --global") {
+			t.Errorf("%s: error does not point at --global:\n%s", value, stderr)
+		}
+		if got := readConfigFile(t, localPath); got != local {
+			t.Errorf("%s: the project config was rewritten:\n%s", value, got)
+		}
+	}
+
+	// The suggested retry works from the same directory and leaves the
+	// project config alone.
+	if code, stderr := runCommandLine(t, "config", "set", "development.account", "on", "--global"); code != 0 {
+		t.Fatalf("config set development.account on --global: exit %d\n%s", code, stderr)
+	}
+	if got := readConfigFile(t, localPath); got != local {
+		t.Errorf("--global rewrote the project config:\n%s", got)
+	}
+	globalCfg, err := config.LoadFrom(config.DefaultConfigPath())
+	if err != nil {
+		t.Fatalf("load global config: %v", err)
+	}
+	if !globalCfg.Development["account"] {
+		t.Errorf("--global did not enable development.account in the global config: %v", globalCfg.Development)
+	}
+}
+
+// TestAccountLogin_ProjectConfigWarnsBeforeNarrowingStoredToken: the account
+// token is stored per account UUID, so a capped project login replaces one an
+// earlier global login stored with broader scopes. It says so before the
+// browser opens, as auth login does for a shared token.
+func TestAccountLogin_ProjectConfigWarnsBeforeNarrowingStoredToken(t *testing.T) {
+	const (
+		envURL = "https://abc12345.apps.dynatrace.com"
+		uuid   = "00000000-0000-0000-0000-000000000002"
+	)
+	t.Setenv("DTCTL_DEVELOPMENT", "account")
+	t.Setenv("DTCTL_ACCOUNT_UUID", "")
+	global := loginConfigYAML("prod", loginTestContext{"prod", envURL, "prod-oauth", config.SafetyLevelReadWriteAll})
+	setupLoginProject(t, global,
+		loginConfigYAML("project", loginTestContext{"project", envURL, "prod-oauth", config.SafetyLevelReadWriteAll}))
+	stubBrowserLogin(t, nil)
+
+	broad := auth.AccountOAuthConfig(auth.DetectEnvironment(envURL), config.SafetyLevelReadWriteAll, uuid)
+	tm, err := auth.NewTokenManager(broad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tm.SaveToken(accountTokenKeyName(uuid), &auth.TokenSet{
+		AccessToken: "a", RefreshToken: "r", Scope: strings.Join(broad.Scopes, " "),
+		ExpiresAt: time.Now().Add(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	code, stderr := runCommandLine(t, "account", "login", "--account-uuid", uuid)
+	if code != 0 {
+		t.Fatalf("account login: exit %d\n%s", code, stderr)
+	}
+	if !strings.Contains(stderr, "account-idm-write") || !strings.Contains(stderr, "replaces the token") {
+		t.Errorf("no warning that the broader stored token is replaced:\n%s", stderr)
+	}
+	if !strings.Contains(stderr, "--config") {
+		t.Errorf("warning does not point at the global config:\n%s", stderr)
+	}
+	if strings.Index(stderr, "replaces the token") > strings.Index(stderr, "Starting account OAuth flow") {
+		t.Errorf("warning comes after the browser flow starts:\n%s", stderr)
+	}
+}

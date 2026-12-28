@@ -338,6 +338,15 @@ Commit the file to version control without secrets -- each developer or CI syste
 > As an additional safeguard, an alias
 > can never shadow a built-in command (e.g. `get`, `apply`, `version`)
 > regardless of where it is defined.
+>
+> A local config also cannot raise the safety level of account commands:
+> they are held to the safety level of the global contexts that name the same
+> `account-uuid` (compared case-insensitively), and to `readonly` when none
+> does. `account login` there warns before it replaces a stored account token
+> that carries scopes the capped login does not request. A local
+> `development:` block is ignored and the global opt-ins apply;
+> `config set development.*` is refused in a local config, on or off; pass
+> `--global` to change the global opt-in from inside a project.
 
 A project config borrows its tokens: dtctl uses a project context's
 `token-ref` only when a context of the global config uses the same `token-ref`

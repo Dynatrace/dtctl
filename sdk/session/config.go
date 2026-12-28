@@ -65,6 +65,10 @@ type Config struct {
 	// token-ref rather than context name because that is the binding a local
 	// config actually borrows — it is free to rename its context.
 	globalBindings map[string]globalBinding
+	// globalAccountLevels and globalDevelopment come from the global config.
+	// A local config is held to them instead of its own.
+	globalAccountLevels map[string]SafetyLevel
+	globalDevelopment   map[string]bool
 	// globalEditor is the global config's preferences.editor. A local config
 	// cannot set the editor (dtctl runs it), so GetEditor returns this one.
 	globalEditor string
@@ -558,6 +562,7 @@ func (c *Config) markLocal(path string) {
 	c.ignoredEnvRefs = c.hasEnvRefs()
 	trust := loadGlobalTrust()
 	c.globalBindings = trust.bindings
+	c.globalAccountLevels, c.globalDevelopment = trust.accountLevels, trust.development
 	c.globalEditor = trust.editor
 }
 
@@ -584,6 +589,9 @@ func (b globalBinding) allows(host string) bool {
 // global config, read once at load.
 type globalTrust struct {
 	bindings map[string]globalBinding
+	// accountLevels holds the strictest level of the global contexts per account UUID.
+	accountLevels map[string]SafetyLevel
+	development   map[string]bool
 	// editor is the global preferences.editor; a local config cannot set its
 	// own (see GetEditor).
 	editor string
@@ -594,10 +602,30 @@ func loadGlobalTrust() globalTrust {
 	if err != nil {
 		return globalTrust{}
 	}
-	return globalTrust{
-		bindings: bindingsOf(globalCfg),
-		editor:   globalCfg.Preferences.Editor,
+	accounts := make(map[string]SafetyLevel)
+	for _, nc := range globalCfg.Contexts {
+		uuid := canonicalAccountUUID(nc.Context.AccountUUID)
+		if uuid == "" {
+			continue
+		}
+		level := nc.Context.GetEffectiveSafetyLevel()
+		if prev, seen := accounts[uuid]; !seen || safetyLevelRank(level) < safetyLevelRank(prev) {
+			accounts[uuid] = level
+		}
 	}
+	return globalTrust{
+		bindings:      bindingsOf(globalCfg),
+		accountLevels: accounts,
+		development:   globalCfg.Development,
+		editor:        globalCfg.Preferences.Editor,
+	}
+}
+
+// canonicalAccountUUID returns the form account UUIDs are compared in. UUIDs
+// are case-insensitive, so differently cased spellings of one account must not
+// select different levels.
+func canonicalAccountUUID(uuid string) string {
+	return strings.ToLower(strings.TrimSpace(uuid))
 }
 
 // buildGlobalBindings loads the global config (best-effort, ignoring errors)
@@ -1383,6 +1411,24 @@ func (c *Config) EffectiveSafetyLevelFor(ctx *Context) SafetyLevel {
 	}
 	if safetyLevelRank(localLevel) <= safetyLevelRank(ceiling) {
 		return localLevel
+	}
+	return ceiling
+}
+
+// EffectiveAccountSafetyLevel reports the level for an account-plane command.
+// A local config is capped at the global contexts naming the same account UUID,
+// and at readonly when none does.
+func (c *Config) EffectiveAccountSafetyLevel(accountUUID string) SafetyLevel {
+	level := c.GetEffectiveSafetyLevel()
+	if !c.IsLocal() {
+		return level
+	}
+	ceiling := SafetyLevelReadOnly
+	if l, ok := c.globalAccountLevels[canonicalAccountUUID(accountUUID)]; ok {
+		ceiling = l
+	}
+	if safetyLevelRank(level) <= safetyLevelRank(ceiling) {
+		return level
 	}
 	return ceiling
 }

@@ -3,6 +3,8 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -59,10 +61,8 @@ Dynatrace Account Management console (myaccount.dynatrace.com).`,
 				return fmt.Errorf("account UUID required for environment %q: pass --account-uuid, set DTCTL_ACCOUNT_UUID, or add account-uuid to the current context", extractEnvironmentID(ctx.Environment))
 			}
 
-			// Request the scopes of the level dtctl enforces for the context,
-			// which for a project .dtctl.yaml is clamped to what the global
-			// config grants its token, not the level the context declares.
-			oauthConfig := auth.AccountOAuthConfig(env, cfg.EffectiveSafetyLevelFor(ctx), accountUUID)
+			// Scopes follow the account-level cap, not the context's level.
+			oauthConfig := auth.AccountOAuthConfig(env, cfg.EffectiveAccountSafetyLevel(accountUUID), accountUUID)
 
 			// Ensure token storage is available (mirrors auth login).
 			if keyringErr := authCheckKeyringFunc(); keyringErr != nil {
@@ -81,6 +81,11 @@ Dynatrace Account Management console (myaccount.dynatrace.com).`,
 						return fmt.Errorf("token storage unavailable: %v\n\nSet %s=file to use file-based storage, or run this in a terminal to be asked once", keyringErr, config.EnvTokenStorage)
 					}
 				}
+			}
+
+			// Said before the browser opens, while the login can still be abandoned.
+			if cfg.IsLocal() {
+				warnAccountTokenNarrowed(currentStderr(cmdContext(cmd)), oauthConfig, accountTokenKeyName(accountUUID))
 			}
 
 			output.FprintInfo(currentStderr(cmdContext(cmd)), "Detected environment: %s", env)
@@ -136,6 +141,46 @@ Dynatrace Account Management console (myaccount.dynatrace.com).`,
 	c.Flags().String("account-uuid", "", "account UUID (overrides DTCTL_ACCOUNT_UUID and context account-uuid)")
 	timeoutFlagVar(c.Flags(), 5*time.Minute, "timeout for the OAuth browser flow")
 	return c
+}
+
+// warnAccountTokenNarrowed is warnSharedToken for account login in a project
+// directory. The account token is stored under the account UUID, so it is
+// shared with every login for that account, including one from the global
+// config, whose level may request scopes the capped login does not. When the
+// stored token carries such scopes, the user is told before it is replaced.
+func warnAccountTokenNarrowed(w io.Writer, oauthConfig *auth.OAuthConfig, tokenName string) {
+	tm, err := auth.NewTokenManager(oauthConfig)
+	if err != nil {
+		return
+	}
+	stored, err := tm.GetTokenInfo(tokenName)
+	if err != nil || stored == nil {
+		return
+	}
+	scopes := strings.Fields(stored.Scope)
+	if len(scopes) == 0 {
+		scopes = tm.CachedScopes(tokenName)
+	}
+	if len(scopes) == 0 && stored.AccessToken != "" {
+		scopes = auth.ExtractJWTScopes(stored.AccessToken)
+	}
+	hint := "To keep the stored token, log in to this account from outside this directory, or with --config " + shellWord(config.DefaultConfigPath()) + "."
+	if len(scopes) == 0 {
+		output.FprintWarning(w, "Token %q is already stored, and dtctl cannot tell its scopes. The login replaces it with one requested for safety level %s.", tokenName, oauthConfig.SafetyLevel)
+		output.FprintHint(w, "%s", hint)
+		return
+	}
+	var lost []string
+	for _, s := range scopes {
+		if !slices.Contains(oauthConfig.Scopes, s) && !slices.Contains(lost, s) {
+			lost = append(lost, s)
+		}
+	}
+	if len(lost) == 0 {
+		return
+	}
+	output.FprintWarning(w, "Token %q is stored with scopes this login does not request (%s). The login replaces the token, so account commands lose them.", tokenName, strings.Join(lost, ", "))
+	output.FprintHint(w, "%s", hint)
 }
 
 func init() {
