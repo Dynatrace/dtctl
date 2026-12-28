@@ -308,9 +308,11 @@ Commit the file to version control without secrets -- each developer or CI syste
 > can never shadow a built-in command (e.g. `get`, `apply`, `version`)
 > regardless of where it is defined.
 >
-> A local config also cannot choose where query results are spilled to disk:
-> `spill.dir` in a local config is ignored and the managed spill directory
-> applies.
+> A local config also cannot choose where query results are spilled to disk or
+> how long they are kept: `spill.dir` and `spill.ttl` in a local config
+> (top-level or per context) are ignored, so spills go to the managed spill
+> directory and are pruned after the built-in default of 24h. `DTCTL_SPILL_DIR`
+> and the other spill settings still apply.
 
 #### Trusting a prepared workspace with `DTCTL_CONFIG`
 
@@ -564,7 +566,9 @@ export DTCTL_SPILL_DIR=/mnt/scratch      # write spills to a mounted volume
 Precedence (highest wins): **flag → environment → context config → global config →
 built-in default**. A user-chosen `dir` (or `DTCTL_SPILL_DIR` / `--spill-to`) is
 written outside the managed cache and opts out of its TTL pruning and per-context
-partitioning -- you own that file's lifetime.
+partitioning -- you own that file's lifetime. In an auto-discovered local
+`.dtctl.yaml`, `dir` and `ttl` are ignored (see
+[Config Search Order](#config-search-order)).
 
 ## Query Limits
 

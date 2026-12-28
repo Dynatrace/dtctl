@@ -287,8 +287,13 @@ func (c *Config) EffectiveSpillConfig() SpillConfig {
 		}
 	}
 	if c.IsLocal() {
-		// A repository must not choose where query results are written.
+		// A repository must not choose where query results are written, nor
+		// how long they are kept. With Dir cleared, spills land in the shared
+		// managed cache, and the TTL prunes that whole cache: a local TTL
+		// could delete other results (even the one just written) or keep
+		// them longer than the user chose. The built-in default applies.
 		merged.Dir = ""
+		merged.TTL = ""
 	}
 	return merged
 }
