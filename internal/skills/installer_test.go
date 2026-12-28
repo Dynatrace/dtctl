@@ -1147,24 +1147,6 @@ func TestInstall_WritesNothingWhenALaterPathIsASymlink(t *testing.T) {
 	}
 }
 
-func TestInstall_GlobalRefusesSymlinksWhenProjectIsHome(t *testing.T) {
-	home := isolateHome(t)
-	agent, _ := FindAgent("claude")
-	outside := t.TempDir()
-	victim := filepath.Join(outside, "troubleshooting.md")
-	if err := os.WriteFile(victim, []byte("keep"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	symlinkOrSkip(t, outside, filepath.Join(home, agent.GlobalPath, "references"))
-
-	if _, err := Install(agent, home, true, true); err == nil {
-		t.Fatal("global Install followed a symlink the checkout ships")
-	}
-	if got, err := os.ReadFile(victim); err != nil || string(got) != "keep" {
-		t.Fatalf("file outside the checkout changed: %q, %v", got, err)
-	}
-}
-
 func TestUninstall_ProjectIsHome(t *testing.T) {
 	agent, _ := FindAgent("claude")
 
@@ -1231,147 +1213,6 @@ func TestUninstall_ReportsUnreadableLocation(t *testing.T) {
 	}
 }
 
-// linkHomeIntoCheckout makes ~/.claude a link to <checkout>/.claude, as a
-// user might to share one configuration, and returns the checkout.
-func linkHomeIntoCheckout(t *testing.T, home string) string {
-	t.Helper()
-	checkout := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(checkout, ".claude"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	symlinkOrSkip(t, filepath.Join(checkout, ".claude"), filepath.Join(home, ".claude"))
-	return checkout
-}
-
-func TestInstall_GlobalRefusesCheckoutSymlinksThroughHomeLink(t *testing.T) {
-	agent, _ := FindAgent("claude")
-	for _, link := range []string{
-		filepath.Join(".claude", "skills"),
-		filepath.Join(".claude", "skills", "dtctl", "references"),
-	} {
-		t.Run(link, func(t *testing.T) {
-			home := isolateHome(t)
-			checkout := linkHomeIntoCheckout(t, home)
-			outside := t.TempDir()
-			victim := filepath.Join(outside, "troubleshooting.md")
-			if err := os.WriteFile(victim, []byte("keep"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			symlinkOrSkip(t, outside, filepath.Join(checkout, link))
-
-			if _, err := Install(agent, checkout, true, true); err == nil {
-				t.Fatal("global Install followed a symlink the checkout ships")
-			}
-			if got, err := os.ReadFile(victim); err != nil || string(got) != "keep" {
-				t.Fatalf("file outside the checkout changed: %q, %v", got, err)
-			}
-			if entries, _ := os.ReadDir(outside); len(entries) != 1 {
-				t.Fatalf("install wrote outside the checkout: %v", entries)
-			}
-		})
-	}
-}
-
-func TestUninstall_GlobalRefusesCheckoutSymlinksThroughHomeLink(t *testing.T) {
-	agent, _ := FindAgent("claude")
-
-	t.Run("symlinked skills directory", func(t *testing.T) {
-		home := isolateHome(t)
-		checkout := linkHomeIntoCheckout(t, home)
-		outside := t.TempDir()
-		target := filepath.Join(outside, "dtctl", skillFileName)
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(target, []byte("keep"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		symlinkOrSkip(t, outside, filepath.Join(checkout, ".claude", "skills"))
-
-		removed, err := Uninstall(agent, checkout)
-		if err == nil {
-			t.Fatal("Uninstall followed a symlink the checkout ships")
-		}
-		if len(removed) != 0 {
-			t.Fatalf("Uninstall removed %v", removed)
-		}
-		if _, err := os.Stat(target); err != nil {
-			t.Fatalf("directory outside the checkout was removed: %v", err)
-		}
-	})
-
-	t.Run("plain install", func(t *testing.T) {
-		home := isolateHome(t)
-		checkout := linkHomeIntoCheckout(t, home)
-		if _, err := Install(agent, checkout, true, false); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := os.Stat(filepath.Join(checkout, agent.ProjectPath, skillFileName)); err != nil {
-			t.Fatalf("global install did not land in the linked checkout: %v", err)
-		}
-		removed, err := Uninstall(agent, checkout)
-		if err != nil || len(removed) != 1 {
-			t.Fatalf("Uninstall = %v, %v; want the one location removed once", removed, err)
-		}
-	})
-}
-
-func TestInstall_GlobalRefusesLocationThatIsTheCheckout(t *testing.T) {
-	home := isolateHome(t)
-	agent, _ := FindAgent("claude")
-	checkout := t.TempDir()
-	symlinkOrSkip(t, checkout, filepath.Join(home, agent.GlobalPath))
-
-	if _, err := Install(agent, checkout, true, true); err == nil {
-		t.Fatal("global Install used the checkout itself as the skill directory")
-	}
-	if entries, _ := os.ReadDir(checkout); len(entries) != 0 {
-		t.Fatalf("install wrote into the checkout: %v", entries)
-	}
-}
-
-// The project directory is judged by identity, not spelling: Windows short
-// names (RUNNER~1) and case-insensitive file systems give one directory
-// several spellings, so a string comparison would miss that a home link
-// enters the checkout.
-func TestInstall_GlobalGuardMatchesProjectSpelledDifferently(t *testing.T) {
-	agent, _ := FindAgent("claude")
-	spellings := map[string]func(t *testing.T, checkout string) string{
-		"symlinked alias": func(t *testing.T, checkout string) string {
-			alias := filepath.Join(t.TempDir(), "alias")
-			symlinkOrSkip(t, checkout, alias)
-			return alias
-		},
-		"other case": func(t *testing.T, checkout string) string {
-			lower := filepath.Join(filepath.Dir(checkout), strings.ToLower(filepath.Base(checkout)))
-			if _, err := os.Stat(lower); err != nil {
-				t.Skip("file system is case-sensitive")
-			}
-			return lower
-		},
-	}
-	for name, spell := range spellings {
-		t.Run(name, func(t *testing.T) {
-			home := isolateHome(t)
-			checkout := filepath.Join(t.TempDir(), "Checkout")
-			if err := os.MkdirAll(filepath.Join(checkout, ".claude"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			symlinkOrSkip(t, filepath.Join(checkout, ".claude"), filepath.Join(home, ".claude"))
-			outside := t.TempDir()
-			symlinkOrSkip(t, outside, filepath.Join(checkout, ".claude", "skills"))
-			base := spell(t, checkout)
-
-			if _, err := Install(agent, base, true, true); err == nil {
-				t.Fatal("global Install followed a symlink the checkout ships")
-			}
-			if entries, _ := os.ReadDir(outside); len(entries) != 0 {
-				t.Fatalf("install wrote outside the checkout: %v", entries)
-			}
-		})
-	}
-}
-
 // A symlink at the global skill directory itself is the user's link: removing
 // the skill removes the link and keeps what it points to.
 func TestUninstall_GlobalSkillDirSymlinkRemovesOnlyTheLink(t *testing.T) {
@@ -1384,10 +1225,6 @@ func TestUninstall_GlobalSkillDirSymlinkRemovesOnlyTheLink(t *testing.T) {
 		},
 		"outside the checkout": func(t *testing.T, home string) (string, string) {
 			return t.TempDir(), filepath.Join(t.TempDir(), "somedir")
-		},
-		"parent through the checkout": func(t *testing.T, home string) (string, string) {
-			checkout := linkHomeIntoCheckout(t, home)
-			return checkout, filepath.Join(checkout, "somedir")
 		},
 	}
 	for name, setup := range cases {
@@ -1418,58 +1255,15 @@ func TestUninstall_GlobalSkillDirSymlinkRemovesOnlyTheLink(t *testing.T) {
 	}
 }
 
-func TestInstall_GlobalSkillDirSymlink(t *testing.T) {
-	agent, _ := FindAgent("claude")
-
-	t.Run("into the checkout is refused", func(t *testing.T) {
-		home := isolateHome(t)
-		checkout := t.TempDir()
-		target := filepath.Join(checkout, "somedir")
-		if err := os.MkdirAll(target, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		symlinkOrSkip(t, target, filepath.Join(home, agent.GlobalPath))
-		if _, err := Install(agent, checkout, true, false); err == nil {
-			t.Fatal("global Install wrote through a link into the checkout")
-		}
-		if entries, _ := os.ReadDir(target); len(entries) != 0 {
-			t.Fatalf("install wrote into the checkout: %v", entries)
-		}
-	})
-
-	t.Run("elsewhere is followed", func(t *testing.T) {
-		home := isolateHome(t)
-		target := t.TempDir()
-		symlinkOrSkip(t, target, filepath.Join(home, agent.GlobalPath))
-		if _, err := Install(agent, t.TempDir(), true, false); err != nil {
-			t.Fatalf("Install refused the user's own link: %v", err)
-		}
-		if _, err := os.Stat(filepath.Join(target, skillFileName)); err != nil {
-			t.Fatalf("skill not installed through the link: %v", err)
-		}
-	})
-}
-
-// A checkout that is itself the global skill directory (a real directory,
-// not a link) is the project: uninstall must not remove it as the global
-// installation.
-func TestUninstall_GlobalRefusesLocationThatIsTheCheckout(t *testing.T) {
+func TestInstall_GlobalFollowsSkillDirSymlink(t *testing.T) {
 	home := isolateHome(t)
 	agent, _ := FindAgent("claude")
-	checkout := filepath.Join(home, agent.GlobalPath)
-	if err := os.MkdirAll(checkout, 0o755); err != nil {
-		t.Fatal(err)
+	target := t.TempDir()
+	symlinkOrSkip(t, target, filepath.Join(home, agent.GlobalPath))
+	if _, err := Install(agent, t.TempDir(), true, false); err != nil {
+		t.Fatalf("Install refused the user's own link: %v", err)
 	}
-	keep := filepath.Join(checkout, "go.mod")
-	if err := os.WriteFile(keep, []byte("module example\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	removed, err := Uninstall(agent, checkout)
-	if err == nil {
-		t.Errorf("Uninstall removed the checkout as the global skill directory: %v", removed)
-	}
-	if _, statErr := os.Stat(keep); statErr != nil {
-		t.Fatalf("the checkout was removed: %v", statErr)
+	if _, err := os.Stat(filepath.Join(target, skillFileName)); err != nil {
+		t.Fatalf("skill not installed through the link: %v", err)
 	}
 }
