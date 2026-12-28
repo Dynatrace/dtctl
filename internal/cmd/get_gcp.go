@@ -154,21 +154,11 @@ func newGetGCPMonitoringConfigCmd() *cobra.Command {
 			handler := gcpmonitoringconfig.NewHandler(c)
 
 			if len(args) > 0 {
-				identifier := args[0]
-
-				item, err := handler.FindByName(identifier)
-				if err == nil {
-					return printer.Print(item)
+				item, err := resolveGCPMonitoringConfig(args[0], handler)
+				if err != nil {
+					return err
 				}
-
-				if strings.Contains(strings.ToLower(err.Error()), "not found") {
-					item, err = handler.Get(identifier)
-					if err != nil {
-						return fmt.Errorf("monitoring config with name/description or ID %q not found", identifier)
-					}
-					return printer.Print(item)
-				}
-				return err
+				return printer.Print(item)
 			}
 
 			items, err := fetchList(cmdContext(cmd), handler.ListPage, handler.List)

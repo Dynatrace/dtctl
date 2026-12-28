@@ -120,6 +120,17 @@ func TestExecAPIDoesNotUndercutTheCommandItShadows(t *testing.T) {
 	require.False(t, env.called(http.MethodDelete, path))
 }
 
+func TestExecAPIAppFunctionIsNotARead(t *testing.T) {
+	const path = "/platform/app-engine/app-functions/v1/apps/my.app/api/report"
+	env := newMockEnvironmentAt(t, "readonly")
+
+	code, _, errOut := runAPI(t, []string{"exec", "api", path}, RunOptions{})
+
+	require.NotZero(t, code)
+	require.Contains(t, errOut, "app function")
+	require.False(t, env.called(http.MethodGet, path))
+}
+
 // TestExecAPIEncodedSpellingDoesNotDefeatTheGate mirrors
 // TestExecAPIDoesNotUndercutTheCommandItShadows for a percent-encoded spelling:
 // the server router decodes before routing, so `foo%3Atruncate` truncates the
@@ -383,6 +394,24 @@ func TestExecAPIDryRunShowsTheVerdictWithoutSendingOrLeaking(t *testing.T) {
 		"a dry run reports the verdict rather than hiding the composed request behind it")
 	require.Contains(t, out, "<redacted>")
 	require.NotContains(t, out, "super-secret")
+	require.False(t, env.called(http.MethodPost, "/platform/widget/v1/widgets"))
+}
+
+func TestExecAPIDryRunRedactsCredentialsInPathAndBody(t *testing.T) {
+	const (
+		publicID = "dt01.server_us_AbCd123456"
+		secret   = "0123456789abcdef0123456789abcdef_0123456789"
+	)
+	env := newMockEnvironmentAt(t, "readonly")
+
+	code, out, errOut := runAPI(t, []string{
+		"exec", "api", "/platform/widget/v1/widgets?sdkKey=" + publicID + "." + secret,
+		"-X", "POST", "-d", `{"sdkKey":"` + publicID + "." + secret + `"}`, "--dry-run",
+	}, RunOptions{})
+
+	require.Zero(t, code, errOut)
+	require.Contains(t, out, publicID+".[REDACTED]")
+	require.NotContains(t, out, secret)
 	require.False(t, env.called(http.MethodPost, "/platform/widget/v1/widgets"))
 }
 

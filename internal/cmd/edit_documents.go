@@ -46,7 +46,14 @@ defaults to vim), and updated when you save and close the editor.
 By default, resources are edited in YAML format for better readability.
 Use --format=json to edit in JSON format.
 
-Saving overwrites the current content. Pass --create-snapshot to keep the
+If the dashboard changes while it is open in your editor, saving replaces that
+change: the save goes ahead, and warns with a diff of what it replaced. A
+future release of dtctl will refuse such a save as a conflict and keep your
+edit in its temp file. Pass --overwrite to save over the change on purpose,
+without the warning. An edit that cannot be saved, such as content the API
+rejects, is kept in its temp file.
+
+Saving replaces the current content. Pass --create-snapshot to keep the
 pre-edit state as a snapshot, recoverable via 'dtctl history' and 'dtctl restore'.
 
 Examples:
@@ -59,6 +66,9 @@ Examples:
 
   # Keep the pre-edit content as a snapshot
   dtctl edit dashboard <dashboard-id> --create-snapshot
+
+  # Save even if the dashboard changed while it was open
+  dtctl edit dashboard <dashboard-id> --overwrite
 `,
 		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -103,6 +113,9 @@ Examples:
 				return err
 			}
 
+			// The version the edit is saved over: the one the editor opens
+			readVersion := editReadVersion(cmd, doc, dashboardID)
+
 			// Get format preference
 			editFormat, _ := cmd.Flags().GetString("format")
 			var editData []byte
@@ -129,11 +142,8 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("failed to create temp file: %w", err)
 			}
-			defer func() {
-				if err := os.Remove(tmpfile.Name()); err != nil {
-					fmt.Fprintf(currentStderr(cmdContext(cmd)), "failed to remove temp file: %v\n", err)
-				}
-			}()
+			keepEdit := false
+			defer removeEditFile(cmd, tmpfile.Name(), &keepEdit)
 
 			if _, err := tmpfile.Write(editData); err != nil {
 				return fmt.Errorf("failed to write temp file: %w", err)
@@ -156,7 +166,8 @@ Examples:
 			// Convert edited data to JSON (auto-detect format)
 			jsonData, err := format.ValidateAndConvert(editedData)
 			if err != nil {
-				return fmt.Errorf("invalid format: %w", err)
+				keepEdit = true
+				return editNotSaved(fmt.Errorf("invalid format: %w", err), tmpfile.Name())
 			}
 
 			// Check if anything changed
@@ -173,15 +184,8 @@ Examples:
 				return nil
 			}
 
-			// Re-fetch metadata for version (optimistic locking) - the document may have been
-			// modified since we fetched it for the ownership check
-			metadata, err = handler.GetMetadata(dashboardID)
-			if err != nil {
-				return err
-			}
-
-			// Update the dashboard
-			result, err := handler.UpdateDocument(dashboardID, metadata.Version, editUpdateRequest(cmd, jsonData))
+			// Save the edit over the version it was made on
+			result, err := saveEdit(cmd, handler, "dashboard", "dashboard", dashboardID, readVersion, jsonData, tmpfile.Name(), &keepEdit, conflictUserNames(c))
 			if err != nil {
 				return err
 			}
@@ -212,7 +216,14 @@ defaults to vim), and updated when you save and close the editor.
 By default, resources are edited in YAML format for better readability.
 Use --format=json to edit in JSON format.
 
-Saving overwrites the current content. Pass --create-snapshot to keep the
+If the notebook changes while it is open in your editor, saving replaces that
+change: the save goes ahead, and warns with a diff of what it replaced. A
+future release of dtctl will refuse such a save as a conflict and keep your
+edit in its temp file. Pass --overwrite to save over the change on purpose,
+without the warning. An edit that cannot be saved, such as content the API
+rejects, is kept in its temp file.
+
+Saving replaces the current content. Pass --create-snapshot to keep the
 pre-edit state as a snapshot, recoverable via 'dtctl history' and 'dtctl restore'.
 
 Examples:
@@ -225,6 +236,9 @@ Examples:
 
   # Keep the pre-edit content as a snapshot
   dtctl edit notebook <notebook-id> --create-snapshot
+
+  # Save even if the notebook changed while it was open
+  dtctl edit notebook <notebook-id> --overwrite
 `,
 		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -269,6 +283,9 @@ Examples:
 				return err
 			}
 
+			// The version the edit is saved over: the one the editor opens
+			readVersion := editReadVersion(cmd, doc, notebookID)
+
 			// Get format preference
 			editFormat, _ := cmd.Flags().GetString("format")
 			var editData []byte
@@ -295,7 +312,8 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("failed to create temp file: %w", err)
 			}
-			defer os.Remove(tmpfile.Name())
+			keepEdit := false
+			defer removeEditFile(cmd, tmpfile.Name(), &keepEdit)
 
 			if _, err := tmpfile.Write(editData); err != nil {
 				return fmt.Errorf("failed to write temp file: %w", err)
@@ -318,7 +336,8 @@ Examples:
 			// Convert edited data to JSON (auto-detect format)
 			jsonData, err := format.ValidateAndConvert(editedData)
 			if err != nil {
-				return fmt.Errorf("invalid format: %w", err)
+				keepEdit = true
+				return editNotSaved(fmt.Errorf("invalid format: %w", err), tmpfile.Name())
 			}
 
 			// Check if anything changed
@@ -335,15 +354,8 @@ Examples:
 				return nil
 			}
 
-			// Re-fetch metadata for version (optimistic locking) - the document may have been
-			// modified since we fetched it for the ownership check
-			metadata, err = handler.GetMetadata(notebookID)
-			if err != nil {
-				return err
-			}
-
-			// Update the notebook
-			result, err := handler.UpdateDocument(notebookID, metadata.Version, editUpdateRequest(cmd, jsonData))
+			// Save the edit over the version it was made on
+			result, err := saveEdit(cmd, handler, "notebook", "notebook", notebookID, readVersion, jsonData, tmpfile.Name(), &keepEdit, conflictUserNames(c))
 			if err != nil {
 				return err
 			}
@@ -376,7 +388,14 @@ defaults to vim), and updated when you save and close the editor.
 By default, resources are edited in YAML format for better readability.
 Use --format=json to edit in JSON format.
 
-Saving overwrites the current content. Pass --create-snapshot to keep the
+If the document changes while it is open in your editor, saving replaces that
+change: the save goes ahead, and warns with a diff of what it replaced. A
+future release of dtctl will refuse such a save as a conflict and keep your
+edit in its temp file. Pass --overwrite to save over the change on purpose,
+without the warning. An edit that cannot be saved, such as content the API
+rejects, is kept in its temp file.
+
+Saving replaces the current content. Pass --create-snapshot to keep the
 pre-edit state as a snapshot, recoverable via 'dtctl history' and 'dtctl restore'.
 
 Examples:
@@ -389,6 +408,9 @@ Examples:
 
   # Keep the pre-edit content as a snapshot
   dtctl edit document <document-id> --create-snapshot
+
+  # Save even if the document changed while it was open
+  dtctl edit document <document-id> --overwrite
 `,
 		Args: exactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -429,6 +451,9 @@ Examples:
 				return err
 			}
 
+			// The version the edit is saved over: the one the editor opens
+			readVersion := editReadVersion(cmd, doc, documentID)
+
 			// Get format preference
 			editFormat, _ := cmd.Flags().GetString("format")
 			var editData []byte
@@ -455,7 +480,8 @@ Examples:
 			if err != nil {
 				return fmt.Errorf("failed to create temp file: %w", err)
 			}
-			defer os.Remove(tmpfile.Name())
+			keepEdit := false
+			defer removeEditFile(cmd, tmpfile.Name(), &keepEdit)
 
 			if _, err := tmpfile.Write(editData); err != nil {
 				return fmt.Errorf("failed to write temp file: %w", err)
@@ -478,7 +504,8 @@ Examples:
 			// Convert edited data to JSON (auto-detect format)
 			jsonData, err := format.ValidateAndConvert(editedData)
 			if err != nil {
-				return fmt.Errorf("invalid format: %w", err)
+				keepEdit = true
+				return editNotSaved(fmt.Errorf("invalid format: %w", err), tmpfile.Name())
 			}
 
 			// Check if anything changed
@@ -495,14 +522,8 @@ Examples:
 				return nil
 			}
 
-			// Re-fetch metadata for version (optimistic locking)
-			metadata, err = handler.GetMetadata(documentID)
-			if err != nil {
-				return err
-			}
-
-			// Update the document
-			result, err := handler.UpdateDocument(documentID, metadata.Version, editUpdateRequest(cmd, jsonData))
+			// Save the edit over the version it was made on
+			result, err := saveEdit(cmd, handler, "document", metadata.Type, documentID, readVersion, jsonData, tmpfile.Name(), &keepEdit, conflictUserNames(c))
 			if err != nil {
 				return err
 			}
@@ -526,6 +547,8 @@ func addEditDocumentFlags(c *cobra.Command) {
 	c.Flags().StringP("format", "", "yaml", "edit format (yaml|json)")
 	c.Flags().Bool("create-snapshot", false, "snapshot the current content before saving the edit, so the previous version stays available via 'dtctl history'/'dtctl restore'")
 	c.Flags().String("snapshot-description", "", "description for the snapshot created by --create-snapshot (max 128 characters)")
+	c.Flags().Bool("overwrite", false, "replace a change made to the document while it was open in the editor without a warning; a future release will refuse such a save without it")
+	stability.MarkFlagStable(c, "overwrite")
 	// Reject an orphaned --snapshot-description before the editor opens,
 	// rather than after the user has already written their changes.
 	c.PreRunE = func(cmd *cobra.Command, _ []string) error { return validateSnapshotFlags(cmd) }

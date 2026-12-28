@@ -409,3 +409,23 @@ func setupDescribeWorkflowTest(t *testing.T, url string) {
 	gFlags.plainMode = true
 	gFlags.agentMode = false // an earlier test can leave agent mode on
 }
+
+func TestPrintWorkflowDefinitionFields_InputStaysValidJSON(t *testing.T) {
+	wf := &workflow.Workflow{Input: map[string]interface{}{"note": "c1\u0085 del\x7f bidi\u202e"}}
+	var b bytes.Buffer
+	printWorkflowDefinitionFields(&b, 13, wf)
+	_, block, ok := strings.Cut(b.String(), "Input:\n")
+	if !ok {
+		t.Fatalf("no Input section in %q", b.String())
+	}
+	var back map[string]interface{}
+	if err := json.Unmarshal([]byte(block), &back); err != nil {
+		t.Fatalf("Input block is not valid JSON: %v\n%s", err, block)
+	}
+	if back["note"] != wf.Input["note"] {
+		t.Errorf("input value changed: %q", back["note"])
+	}
+	if strings.ContainsAny(block, "\u0085\x7f\u202e") {
+		t.Errorf("raw control character reached the output: %q", block)
+	}
+}

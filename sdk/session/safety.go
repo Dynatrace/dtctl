@@ -95,12 +95,25 @@ func (c *Checker) checkReadOnly(op Operation) CheckResult {
 	}
 
 	return CheckResult{
-		Allowed: false,
-		Reason:  fmt.Sprintf("Context '%s' (%s) does not allow %s operations", c.contextName, c.safetyLevel, op),
-		Suggestions: []string{
-			"Switch to a context with write permissions",
-		},
+		Allowed:     false,
+		Reason:      fmt.Sprintf("Context '%s' (%s) does not allow %s operations", c.contextName, c.safetyLevel, op),
+		Suggestions: []string{askUserFor(op, readOnlyUnblockedBy(op))},
 	}
+}
+
+func readOnlyUnblockedBy(op Operation) string {
+	switch op {
+	case OperationCreate:
+		return "'readwrite-mine' or higher"
+	case OperationDeleteBucket:
+		return "'dangerously-unrestricted'"
+	default:
+		return "'readwrite-all' or higher ('readwrite-mine' for their own resources)"
+	}
+}
+
+func askUserFor(op Operation, levels string) string {
+	return fmt.Sprintf("Ask the user to run this in a context whose safety level allows %s operations: %s", op, levels)
 }
 
 func (c *Checker) checkReadWriteMine(op Operation, ownership ResourceOwnership) CheckResult {
@@ -119,11 +132,9 @@ func (c *Checker) checkReadWriteMine(op Operation, ownership ResourceOwnership) 
 			reason = "requires ownership verification before modifying resources"
 		}
 		return CheckResult{
-			Allowed: false,
-			Reason:  fmt.Sprintf("Context '%s' (%s) %s", c.contextName, c.safetyLevel, reason),
-			Suggestions: []string{
-				"Switch to a 'readwrite-all' context",
-			},
+			Allowed:     false,
+			Reason:      fmt.Sprintf("Context '%s' (%s) %s", c.contextName, c.safetyLevel, reason),
+			Suggestions: []string{askUserFor(op, "'readwrite-all' or higher")},
 		}
 	case OperationDeleteBucket:
 		return CheckResult{
