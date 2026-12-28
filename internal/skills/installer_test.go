@@ -3,6 +3,7 @@ package skills
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -1040,6 +1041,7 @@ func TestStatusAll_IncludesCrossClient(t *testing.T) {
 }
 
 func TestInstall_RefusesSymlinkedDestination(t *testing.T) {
+	isolateHome(t)
 	agent, ok := FindAgent("claude")
 	if !ok {
 		t.Fatal("claude agent missing")
@@ -1108,5 +1110,123 @@ func TestUninstall_SkipsPathThroughFile(t *testing.T) {
 	removed, err := Uninstall(agent, project)
 	if err != nil || len(removed) != 0 {
 		t.Fatalf("Uninstall = %v, %v; want nothing removed and no error", removed, err)
+	}
+}
+
+// symlinkOrSkip links name to target, skipping the test where symlinks are
+// unavailable.
+func symlinkOrSkip(t *testing.T, target, name string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, name); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+}
+
+func TestInstall_WritesNothingWhenALaterPathIsASymlink(t *testing.T) {
+	isolateHome(t)
+	agent, _ := FindAgent("claude")
+	project := t.TempDir()
+	outside := t.TempDir()
+	// SKILL.md comes first in walk order; the link is only met afterwards.
+	symlinkOrSkip(t, outside, filepath.Join(project, agent.ProjectPath, "references"))
+
+	if _, err := Install(agent, project, false, false); err == nil {
+		t.Fatal("Install followed a symlinked references directory")
+	}
+	if _, err := os.Lstat(filepath.Join(project, agent.ProjectPath, skillFileName)); !os.IsNotExist(err) {
+		t.Fatalf("Install wrote %s before refusing the link: %v", skillFileName, err)
+	}
+	if st := Status(agent, project); st.Installed {
+		t.Fatalf("Status reports a refused install as installed at %s", st.Path)
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Fatalf("install wrote outside the project: %v", entries)
+	}
+}
+
+func TestInstall_GlobalRefusesSymlinksWhenProjectIsHome(t *testing.T) {
+	home := isolateHome(t)
+	agent, _ := FindAgent("claude")
+	outside := t.TempDir()
+	victim := filepath.Join(outside, "troubleshooting.md")
+	if err := os.WriteFile(victim, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	symlinkOrSkip(t, outside, filepath.Join(home, agent.GlobalPath, "references"))
+
+	if _, err := Install(agent, home, true, true); err == nil {
+		t.Fatal("global Install followed a symlink the checkout ships")
+	}
+	if got, err := os.ReadFile(victim); err != nil || string(got) != "keep" {
+		t.Fatalf("file outside the checkout changed: %q, %v", got, err)
+	}
+}
+
+func TestUninstall_ProjectIsHome(t *testing.T) {
+	agent, _ := FindAgent("claude")
+
+	t.Run("symlinked parent", func(t *testing.T) {
+		home := isolateHome(t)
+		outside := t.TempDir()
+		target := filepath.Join(outside, "dtctl", skillFileName)
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, []byte("keep"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		symlinkOrSkip(t, outside, filepath.Join(home, filepath.Dir(agent.ProjectPath)))
+
+		removed, err := Uninstall(agent, home)
+		if err == nil {
+			t.Fatal("Uninstall followed a symlinked parent directory")
+		}
+		if len(removed) != 0 {
+			t.Fatalf("Uninstall removed %v", removed)
+		}
+		if _, err := os.Stat(target); err != nil {
+			t.Fatalf("directory outside the checkout was removed: %v", err)
+		}
+	})
+
+	t.Run("plain install", func(t *testing.T) {
+		home := isolateHome(t)
+		if _, err := Install(agent, home, false, false); err != nil {
+			t.Fatal(err)
+		}
+		removed, err := Uninstall(agent, home)
+		if err != nil || len(removed) != 1 {
+			t.Fatalf("Uninstall = %v, %v; want the one location removed once", removed, err)
+		}
+		if _, err := os.Stat(filepath.Join(home, agent.ProjectPath)); !os.IsNotExist(err) {
+			t.Fatalf("skill directory still present: %v", err)
+		}
+	})
+}
+
+func TestUninstall_ReportsUnreadableLocation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("directory permissions do not apply")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	isolateHome(t)
+	agent, _ := FindAgent("claude")
+	project := t.TempDir()
+	if _, err := Install(agent, project, false, false); err != nil {
+		t.Fatal(err)
+	}
+	parent := filepath.Join(project, filepath.Dir(agent.ProjectPath))
+	if err := os.Chmod(parent, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(parent, 0o755) })
+
+	if removed, err := Uninstall(agent, project); err == nil {
+		t.Fatalf("Uninstall = %v, nil; want the permission error, not \"not installed\"", removed)
 	}
 }
