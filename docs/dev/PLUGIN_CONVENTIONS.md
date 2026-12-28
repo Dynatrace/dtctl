@@ -42,6 +42,14 @@ dtctl sets these variables for the plugin process:
 | `DTCTL_PLAIN=1` | Plain mode — no colors, no interactive prompts |
 | `DTCTL_CALLER_VERSION` | The dispatching dtctl's version, for compatibility decisions |
 
+**Run nested `dtctl` from the original working directory.** When a discovered
+`.dtctl.yaml` is in effect, a nested `dtctl` (or sdk) call finds it again only
+by discovery from its working directory. A plugin that changes directory first
+gets whatever config that directory resolves to, usually the user's global
+config, like any script that changes directory. Run nested calls from the
+directory the plugin started in, or `cd` to the directory of
+`DTCTL_LOCAL_CONFIG` before calling `dtctl`.
+
 **No tokens from dtctl.** dtctl never passes credentials via argv, and it
 strips its documented credential variables (`DTCTL_TOKEN`, `DT_API_TOKEN`,
 `DTCTL_ACCOUNT_TOKEN`) from the plugin's environment. The rest of the caller's environment is
