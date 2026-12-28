@@ -495,6 +495,12 @@ func newConfigSetCredentialsCmd() *cobra.Command {
 
 // refusePlaintextTokenInLocalConfig keeps a literal token out of a project
 // .dtctl.yaml when no keyring will hold it. dtctl ignores inline tokens there anyway.
+//
+// The error names only retries that resolve from the project directory. Neither
+// --global nor a ${VAR} reference does: GetToken refuses any inline value in a
+// discovered config, a reference included, and the project config does not read
+// tokens stored inline in the global one. A ${VAR} retry would also clear a
+// cached OAuth token of the same name through SetToken.
 func refusePlaintextTokenInLocalConfig(ctx context.Context, global bool, token string) error {
 	if global || config.IsEnvReference(token) || config.IsKeyringAvailable() {
 		return nil
@@ -507,9 +513,11 @@ func refusePlaintextTokenInLocalConfig(ctx context.Context, global bool, token s
 		return nil
 	}
 	return &invalidInputError{err: fmt.Errorf(
-		"refusing to write a plaintext token into the project config %s (no OS keyring is available): "+
-			"pass --global to store it in the global config, or a single-quoted '${VAR}' reference "+
-			"to resolve it from the environment at runtime", local)}
+		"refusing to write a plaintext token into the project config %s: no OS keyring is available, "+
+			"and dtctl does not read inline tokens from an auto-discovered .dtctl.yaml. "+
+			"Keep the credential in a config file outside the project and select it with --config <path> "+
+			"or DTCTL_CONFIG=<path>, or sign in with 'dtctl auth login', which keeps the token in "+
+			"dtctl's token store instead of the config file", local)}
 }
 
 // configDeleteCredentialsCmd removes a stored credential

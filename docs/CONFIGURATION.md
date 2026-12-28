@@ -103,7 +103,17 @@ dtctl config set-credentials my-token \
 
 Without an OS keyring, `set-credentials` refuses to write a literal token into an
 auto-discovered `.dtctl.yaml`, where it would sit in plaintext in the project.
-Pass `--global` or a `${VAR}` reference instead.
+A project config never resolves an inline token: not its own (a `${VAR}`
+reference included) and not one stored in the global config, so `--global` and
+`${VAR}` do not help there either. Use one of these instead:
+
+- Keep the credential in a config file outside the project and select it with
+  `--config <path>` or `DTCTL_CONFIG=<path>`. dtctl reads inline tokens from a
+  config chosen this way.
+- Sign in with `dtctl auth login`. The OAuth token goes to dtctl's token store
+  (a file store when there is no keyring), not into the config file. A project
+  config resolves it only through a context in the global config that binds the
+  same token name to the same environment.
 
 ### Creating a Platform Token
 
