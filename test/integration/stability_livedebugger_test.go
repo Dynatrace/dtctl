@@ -12,8 +12,8 @@ import (
 
 // The Live Debugger surface is dtctl's first experimental-tier classification,
 // and therefore the first time the stability floor is exercised against the
-// real command tree rather than a synthetic one (cmd/stability_test.go builds
-// its own trees; pkg/serve/serve_test.go covers the development tier). These
+// real command tree rather than a synthetic one (internal/cmd/stability_test.go builds
+// its own trees; internal/serve/serve_test.go covers the development tier). These
 // tests drive the actual built binary, because most of what the tier does
 // happens in the startup pipeline — registration, masking, badge rendering —
 // none of which an in-process unit test observes the way a caller does.

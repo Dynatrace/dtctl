@@ -443,11 +443,37 @@ dtctl get dashboards --fields id,name,modificationInfo.lastModifiedTime -o toon
   cause) rather than an error, since optional fields can be absent from every
   item.
 - When `--limit` cuts the list, a hint on stderr says how many items there
-  were; in agent mode the envelope carries `context.total`,
-  `context.has_more: true` and a suggestion instead.
+  were and gives the command for the next page; in agent mode the envelope
+  carries `context.total`, `context.has_more: true`, `context.next_page_key`,
+  `context.next` and a suggestion instead.
+- **`--page-key` continues a list** *(experimental)*: pass the
+  `next_page_key` of a page to get the one after it. The key carries the
+  command, its filters and its `--limit`, so it needs no other flag; a flag
+  that contradicts it, a key from another command or environment, an empty
+  key, or one that is not a page key is refused. The flags a key carries are
+  checked like flags typed on the command line, stability floor and
+  deprecated surface included. The last page has no key, and `--watch` hands
+  out none. The pages are not a snapshot: when items are created or deleted
+  between two pages, the next page can repeat an item or miss one.
+
+  ```bash
+  dtctl get dashboards --limit 50
+  #   Hint: Showing 50 of 1234 items. More: dtctl get dashboards --page-key eyJ2Ijox...
+  dtctl get dashboards --page-key eyJ2Ijox...
+  ```
+- A list whose API can page fetches only the page it prints, so `--limit 50`
+  costs one request: `get dashboards`, `notebooks`, `documents`, `trash`,
+  `slos`, `users`, `groups`, `settings`, `extensions`, `extension-configs`,
+  `hub-extensions`, `hub-extension-releases`, and the AWS, Azure and GCP
+  `connections` and `monitoring-configs`. A filter dtctl applies itself needs
+  every item, so `get extensions --name`, `get extension-configs --version`,
+  `get hub-extensions --search` and `get trash --watch` still fetch the whole
+  list. So do the lists whose API returns everything in one response, and
+  `get anomaly-detectors`, which dtctl sorts and filters itself. Those page
+  in memory, with the same flags and output.
 - Commands that already had a server-side `--limit` (`get workflows`,
   `get workflow-executions`, `get scheduling-rules`, `get snapshots`) keep
-  their own flag and its meaning.
+  their own flag and its meaning, and do not take `--page-key` yet.
 - **Agent mode pages by default.** In agent mode (`-A` or auto-detected), a
   `get` list returns at most **50** items when `--limit` is not given.
   `--limit 0` returns everything, and a larger `--limit` returns more. When the

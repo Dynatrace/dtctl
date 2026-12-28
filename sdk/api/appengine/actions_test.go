@@ -193,7 +193,7 @@ func TestHandler_ListActions(t *testing.T) {
 }
 
 func TestHandler_ListActions_QueryAndFilter(t *testing.T) {
-	const filter = "not (action.docs.inputSchema is-empty)"
+	const filter = "not (action.tool.inputSchema is-empty)"
 
 	t.Run("sent upstream", func(t *testing.T) {
 		var r *http.Request

@@ -1,7 +1,7 @@
 .PHONY: all build clean test test-unit test-integration test-all test-coverage test-update-golden install lint lint-strict fmt markdownlint markdownlint-fix security-scan check release release-snapshot test-sdk vet-sdk lint-sdk sdk-check-deps sdk-check-imports sdk-check docs-generate docs-check stability-manifest stability-compat
 
-# --match "v*" is load-bearing: sdk/ is a second module in this repo and every
-# release tag is mirrored to sdk/vX.Y.Z at the same commit. Without the filter
+# --match "v*" is load-bearing: sdk/ is a second module in this repo, and a
+# release can carry an sdk/vX.Y.Z tag on the same commit. Without the filter
 # `git describe` picks the sdk/ tag and local builds report a version like
 # "sdk/v0.38.0-55-gd4c6dd8". Release builds are unaffected (GoReleaser sets the
 # version from the release tag), so this only ever showed up in make/go install.
@@ -12,7 +12,7 @@ DATE ?= $(shell date -u +"%Y-%m-%dT%H:%M:%SZ")
 # Minimum test coverage percentage. Raise as coverage improves: 60 -> 70 -> 80 -> 85.
 COVERAGE_THRESHOLD ?= 60
 
-LDFLAGS = -ldflags "-X github.com/Dynatrace/dtctl/pkg/version.Version=$(VERSION) -X github.com/Dynatrace/dtctl/pkg/version.Commit=$(COMMIT) -X github.com/Dynatrace/dtctl/pkg/version.Date=$(DATE) -s -w"
+LDFLAGS = -ldflags "-X github.com/Dynatrace/dtctl/internal/version.Version=$(VERSION) -X github.com/Dynatrace/dtctl/internal/version.Commit=$(COMMIT) -X github.com/Dynatrace/dtctl/internal/version.Date=$(DATE) -s -w"
 INSTALL_BIN_DIR ?= $(if $(GOBIN),$(GOBIN),$(shell go env GOPATH)/bin)
 
 MD_LINT_CLI_IMAGE := "ghcr.io/igorshubovych/markdownlint-cli:v0.31.1"
@@ -79,7 +79,7 @@ test-integration:
 test-update-golden:
 	@echo "Updating golden files..."
 	@go test ./... -update
-	@echo "Golden files updated. Review changes with: git diff pkg/output/testdata/ docs/STABILITY.md"
+	@echo "Golden files updated. Review changes with: git diff internal/output/testdata/ docs/STABILITY.md"
 
 # Regenerate the checked-in stability manifest (docs/STABILITY.md) from the live
 # command tree. The same test that writes it also gates it in CI, so a contract
@@ -245,8 +245,8 @@ sdk-check-imports:
 	@echo "Checking SDK imports..."
 	@cd sdk && ! grep -rE '"github.com/Dynatrace/dtctl[^/]' --include='*.go' . || \
 	  (echo "FORBIDDEN: sdk/ imports from CLI module" && exit 1)
-	@cd sdk && ! grep -rE '"github.com/Dynatrace/dtctl/(cmd|pkg)' --include='*.go' . || \
-	  (echo "FORBIDDEN: sdk/ imports from CLI cmd/ or pkg/" && exit 1)
+	@cd sdk && ! grep -rE '"github.com/Dynatrace/dtctl/(internal|pkg)' --include='*.go' . || \
+	  (echo "FORBIDDEN: sdk/ imports from CLI internal/ or pkg/" && exit 1)
 	@echo "sdk/ imports OK"
 
 # Run all SDK checks

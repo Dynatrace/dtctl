@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/analyzer"
+	"github.com/Dynatrace/dtctl/internal/resources/analyzer"
 	"github.com/Dynatrace/dtctl/test/integration"
 )
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
@@ -172,48 +173,14 @@ const maxPageSize = 100
 
 // List lists all extensions with automatic pagination
 func (h *Handler) List(ctx context.Context, name string, chunkSize int64) (*ExtensionList, error) {
-	var allExtensions []Extension
-	var totalCount int
-	nextPageKey := ""
-
-	// Cap page size to API maximum
-	if chunkSize > maxPageSize {
-		chunkSize = maxPageSize
+	page, err := h.listPage(ctx, name, chunkSize, httpclient.Cursor{}, 0)
+	if err != nil {
+		return nil, err
 	}
-
-	for {
-		var result ExtensionList
-		req := h.client.HTTP().R().SetContext(ctx)
-
-		req.SetQueryParamsFromValues(httpclient.PaginationParams{
-			Style:         httpclient.PaginationDefault,
-			PageKeyParam:  "next-page-key",
-			PageSizeParam: "page-size",
-			NextPageKey:   nextPageKey,
-			PageSize:      chunkSize,
-			Filters:       map[string]string{"name": name},
-		}.QueryParams())
-
-		resp, err := req.Get("/platform/extensions/v2/extensions")
-		if err != nil {
-			return nil, fmt.Errorf("failed to list extensions: %w", err)
-		}
-		if err := httpclient.CheckResponse(resp); err != nil {
-			return nil, fmt.Errorf("failed to list extensions: %w", err)
-		}
-
-		if err := json.Unmarshal(resp.Body(), &result); err != nil {
-			return nil, fmt.Errorf("list extensions: parse response: %w", err)
-		}
-
-		allExtensions = append(allExtensions, result.Items...)
-		totalCount = result.TotalCount
-
-		if chunkSize == 0 || result.NextPageKey == "" {
-			break
-		}
-
-		nextPageKey = result.NextPageKey
+	allExtensions := page.Items
+	var totalCount int
+	if page.TotalCount != nil {
+		totalCount = *page.TotalCount
 	}
 
 	// Client-side filtering: the API accepts the name parameter but ignores it,
@@ -234,6 +201,64 @@ func (h *Handler) List(ctx context.Context, name string, chunkSize int64) (*Exte
 		Items:      allExtensions,
 		TotalCount: totalCount,
 	}, nil
+}
+
+// ListPage returns up to limit extensions (0 = all), starting at start, and
+// requests no page it does not need. With a limit below chunkSize (capped at
+// the API's maximum of 100) the API is asked for pages of that size, so a
+// first page costs one request. A chunkSize of 0 fetches the API's first page
+// only. It applies no name filter: the API ignores one, and filtering a page
+// in memory would make its items and Next disagree.
+func (h *Handler) ListPage(ctx context.Context, chunkSize int64, start httpclient.Cursor, limit int) (httpclient.PageResult[Extension], error) {
+	return h.listPage(ctx, "", chunkSize, start, limit)
+}
+
+// listPage is ListPage sending name as the API's (ignored) name parameter,
+// which List has always sent.
+func (h *Handler) listPage(ctx context.Context, name string, chunkSize int64, start httpclient.Cursor, limit int) (httpclient.PageResult[Extension], error) {
+	pager := httpclient.KeyPager[Extension]{
+		Params: httpclient.PaginationParams{
+			Style:         httpclient.PaginationDefault,
+			PageKeyParam:  "next-page-key",
+			PageSizeParam: "page-size",
+			PageSize:      boundedPageSize(chunkSize, limit),
+			Filters:       map[string]string{"name": name},
+		},
+		Fetch: func(ctx context.Context, query url.Values) (httpclient.KeyPage[Extension], error) {
+			resp, err := h.client.HTTP().R().SetContext(ctx).
+				SetQueryParamsFromValues(query).
+				Get("/platform/extensions/v2/extensions")
+			if err != nil {
+				return httpclient.KeyPage[Extension]{}, fmt.Errorf("failed to list extensions: %w", err)
+			}
+			if err := httpclient.CheckResponse(resp); err != nil {
+				return httpclient.KeyPage[Extension]{}, fmt.Errorf("failed to list extensions: %w", err)
+			}
+
+			var result ExtensionList
+			if err := json.Unmarshal(resp.Body(), &result); err != nil {
+				return httpclient.KeyPage[Extension]{}, fmt.Errorf("list extensions: parse response: %w", err)
+			}
+			total := result.TotalCount
+			return httpclient.KeyPage[Extension]{
+				Items:       result.Items,
+				NextPageKey: result.NextPageKey,
+				TotalCount:  &total,
+			}, nil
+		},
+	}
+	return pager.Collect(ctx, start, limit)
+}
+
+// boundedPageSize is the API page size for a list asked for limit items in
+// chunks of chunkSize: chunkSize capped at the API's maximum, and no larger
+// than limit, so a first page costs one request.
+func boundedPageSize(chunkSize int64, limit int) int64 {
+	pageSize := min(chunkSize, maxPageSize)
+	if limit > 0 && pageSize > 0 && int64(limit) < pageSize {
+		pageSize = int64(limit)
+	}
+	return pageSize
 }
 
 // Get gets a specific extension by name (returns all versions)
@@ -422,60 +447,14 @@ func (h *Handler) GetEnvironmentConfig(ctx context.Context, extensionName, versi
 // value cannot be parsed or that lack a "version" key are excluded from the
 // filtered result.
 func (h *Handler) ListMonitoringConfigurations(ctx context.Context, extensionName, version string, chunkSize int64) (*MonitoringConfigurationList, error) {
-	var allItems []MonitoringConfiguration
-	var totalCount int
-	nextPageKey := ""
-
-	// Cap page size to API maximum
-	if chunkSize > maxPageSize {
-		chunkSize = maxPageSize
+	page, err := h.listMonitoringConfigurationsPage(ctx, extensionName, version, chunkSize, httpclient.Cursor{}, 0)
+	if err != nil {
+		return nil, err
 	}
-
-	for {
-		var result MonitoringConfigurationList
-		req := h.client.HTTP().R().SetContext(ctx)
-
-		req.SetQueryParamsFromValues(httpclient.PaginationParams{
-			Style:         httpclient.PaginationDefault,
-			PageKeyParam:  "next-page-key",
-			PageSizeParam: "page-size",
-			NextPageKey:   nextPageKey,
-			PageSize:      chunkSize,
-			Filters:       map[string]string{"version": version},
-		}.QueryParams())
-
-		resp, err := req.Get(fmt.Sprintf("/platform/extensions/v2/extensions/%s/monitoring-configurations", httpclient.PathSegment(extensionName)))
-		if err != nil {
-			return nil, fmt.Errorf("failed to list monitoring configurations: %w", err)
-		}
-		if err := httpclient.CheckResponse(resp); err != nil {
-			var apiErr *httpclient.APIError
-			if errors.As(err, &apiErr) {
-				switch apiErr.StatusCode {
-				case 404:
-					return nil, fmt.Errorf("extension %q not found", extensionName)
-				case 403:
-					return nil, fmt.Errorf("access denied to extension %q: %w", extensionName, err)
-				}
-			}
-			return nil, fmt.Errorf("failed to list monitoring configurations: %w", err)
-		}
-
-		if err := json.Unmarshal(resp.Body(), &result); err != nil {
-			return nil, fmt.Errorf("list monitoring configurations: parse response: %w", err)
-		}
-
-		for i := range result.Items {
-			result.Items[i].Type = "extension_monitoring_config"
-			result.Items[i].ExtensionName = extensionName
-		}
-		allItems = append(allItems, result.Items...)
-		totalCount = result.TotalCount
-
-		if chunkSize == 0 || result.NextPageKey == "" {
-			break
-		}
-		nextPageKey = result.NextPageKey
+	allItems := page.Items
+	var totalCount int
+	if page.TotalCount != nil {
+		totalCount = *page.TotalCount
 	}
 
 	// Client-side filtering: the API accepts the version parameter but ignores it,
@@ -500,6 +479,68 @@ func (h *Handler) ListMonitoringConfigurations(ctx context.Context, extensionNam
 		Items:      allItems,
 		TotalCount: totalCount,
 	}, nil
+}
+
+// ListMonitoringConfigurationsPage returns up to limit monitoring
+// configurations (0 = all) of an extension, starting at start, and requests no
+// page it does not need. With a limit below chunkSize (capped at the API's
+// maximum of 100) the API is asked for pages of that size, so a first page
+// costs one request. A chunkSize of 0 fetches the API's first page only. It
+// applies no version filter: the API ignores one, and filtering a page in
+// memory would make its items and Next disagree.
+func (h *Handler) ListMonitoringConfigurationsPage(ctx context.Context, extensionName string, chunkSize int64, start httpclient.Cursor, limit int) (httpclient.PageResult[MonitoringConfiguration], error) {
+	return h.listMonitoringConfigurationsPage(ctx, extensionName, "", chunkSize, start, limit)
+}
+
+// listMonitoringConfigurationsPage is ListMonitoringConfigurationsPage
+// sending version as the API's (ignored) version parameter, which
+// ListMonitoringConfigurations has always sent.
+func (h *Handler) listMonitoringConfigurationsPage(ctx context.Context, extensionName, version string, chunkSize int64, start httpclient.Cursor, limit int) (httpclient.PageResult[MonitoringConfiguration], error) {
+	pager := httpclient.KeyPager[MonitoringConfiguration]{
+		Params: httpclient.PaginationParams{
+			Style:         httpclient.PaginationDefault,
+			PageKeyParam:  "next-page-key",
+			PageSizeParam: "page-size",
+			PageSize:      boundedPageSize(chunkSize, limit),
+			Filters:       map[string]string{"version": version},
+		},
+		Fetch: func(ctx context.Context, query url.Values) (httpclient.KeyPage[MonitoringConfiguration], error) {
+			resp, err := h.client.HTTP().R().SetContext(ctx).
+				SetQueryParamsFromValues(query).
+				Get(fmt.Sprintf("/platform/extensions/v2/extensions/%s/monitoring-configurations", httpclient.PathSegment(extensionName)))
+			if err != nil {
+				return httpclient.KeyPage[MonitoringConfiguration]{}, fmt.Errorf("failed to list monitoring configurations: %w", err)
+			}
+			if err := httpclient.CheckResponse(resp); err != nil {
+				var apiErr *httpclient.APIError
+				if errors.As(err, &apiErr) {
+					switch apiErr.StatusCode {
+					case 404:
+						return httpclient.KeyPage[MonitoringConfiguration]{}, fmt.Errorf("extension %q not found", extensionName)
+					case 403:
+						return httpclient.KeyPage[MonitoringConfiguration]{}, fmt.Errorf("access denied to extension %q: %w", extensionName, err)
+					}
+				}
+				return httpclient.KeyPage[MonitoringConfiguration]{}, fmt.Errorf("failed to list monitoring configurations: %w", err)
+			}
+
+			var result MonitoringConfigurationList
+			if err := json.Unmarshal(resp.Body(), &result); err != nil {
+				return httpclient.KeyPage[MonitoringConfiguration]{}, fmt.Errorf("list monitoring configurations: parse response: %w", err)
+			}
+			for i := range result.Items {
+				result.Items[i].Type = "extension_monitoring_config"
+				result.Items[i].ExtensionName = extensionName
+			}
+			total := result.TotalCount
+			return httpclient.KeyPage[MonitoringConfiguration]{
+				Items:       result.Items,
+				NextPageKey: result.NextPageKey,
+				TotalCount:  &total,
+			}, nil
+		},
+	}
+	return pager.Collect(ctx, start, limit)
 }
 
 // GetMonitoringConfiguration gets a specific monitoring configuration

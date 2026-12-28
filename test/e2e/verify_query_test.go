@@ -12,7 +12,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/Dynatrace/dtctl/pkg/exec"
+	"github.com/Dynatrace/dtctl/internal/exec"
 	"github.com/Dynatrace/dtctl/test/integration"
 )
 
@@ -300,7 +300,7 @@ func TestQueryVerify_TemplateVariables(t *testing.T) {
 
 	executor := exec.NewDQLExecutor(env.Client)
 
-	// Note: Template rendering is handled in the command layer (cmd/query.go)
+	// Note: Template rendering is handled in the command layer (internal/cmd/query.go)
 	// This test verifies that the executor can handle pre-rendered queries
 	tests := []struct {
 		name          string
@@ -729,7 +729,7 @@ func TestQueryVerify_OutputSymbols(t *testing.T) {
 			}
 
 			// Human-readable output would contain these symbols
-			// This is handled in cmd/query.go's formatVerifyResultHuman function
+			// This is handled in internal/cmd/query.go's formatVerifyResultHuman function
 			symbol := "✖"
 			if result.Valid {
 				symbol = "✔"

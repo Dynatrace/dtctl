@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	resapi "github.com/Dynatrace/dtctl/pkg/resources/api"
-	"github.com/Dynatrace/dtctl/pkg/safety"
+	resapi "github.com/Dynatrace/dtctl/internal/resources/api"
+	"github.com/Dynatrace/dtctl/internal/safety"
 	"github.com/Dynatrace/dtctl/test/integration"
 )
 

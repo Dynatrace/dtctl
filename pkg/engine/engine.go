@@ -12,10 +12,10 @@ import (
 
 	"github.com/google/shlex"
 
-	"github.com/Dynatrace/dtctl/cmd"
-	"github.com/Dynatrace/dtctl/pkg/config"
-	"github.com/Dynatrace/dtctl/pkg/stability"
-	"github.com/Dynatrace/dtctl/pkg/vfs"
+	"github.com/Dynatrace/dtctl/internal/cmd"
+	"github.com/Dynatrace/dtctl/internal/config"
+	"github.com/Dynatrace/dtctl/internal/stability"
+	"github.com/Dynatrace/dtctl/internal/vfs"
 )
 
 // defaultAdmission is the admission state behind the package-level Execute
@@ -37,7 +37,7 @@ type admission struct {
 
 // ErrTooManyQueued is returned by Execute/ExecuteWithLimits when admission
 // control sheds a request because MaxQueued is already at capacity. Callers
-// that expose the engine over a transport (e.g. pkg/serve) should map this to
+// that expose the engine over a transport (e.g. `dtctl serve`) should map this to
 // a "server busy" status (HTTP 503) rather than a client error, and a caller
 // this happens to may retry with backoff.
 var ErrTooManyQueued = errors.New("engine: too many queued requests")
@@ -75,12 +75,12 @@ type Request struct {
 	// at registration, a stage earlier than the floor, and a request has no
 	// opt-in for it.
 	//
-	// Empty selects cmd.SessionDefaultMinStability — `stable`. That is
-	// stricter than the interactive CLI's default, and deliberately so: a
-	// request is unattended automation, nobody reads the `[Experimental]`
-	// badge on its behalf, and an experimental command's shape can change
-	// under a caller that pinned no dtctl version. Ask for `experimental`
-	// explicitly when the host is prepared to re-test on upgrade.
+	// Empty selects `stable`. That is stricter than the interactive CLI's
+	// default, and deliberately so: a request is unattended automation,
+	// nobody reads the `[Experimental]` badge on its behalf, and an
+	// experimental command's shape can change under a caller that pinned no
+	// dtctl version. Ask for `experimental` explicitly when the host is
+	// prepared to re-test on upgrade.
 	MinStability string
 	// StabilityExceptions admit individual below-floor commands and flags,
 	// each written as a command path optionally suffixed with one flag
@@ -109,7 +109,7 @@ type Request struct {
 	// source) land in it. Paths are normalized, so "x.yaml", "./x.yaml" and
 	// "/x.yaml" are the same file. nil is an empty filesystem — not the host
 	// disk: a user-named path resolves here or not at all, which the
-	// TestUserFilePathsGoThroughVFS guard enforces across cmd/ and pkg/.
+	// TestUserFilePathsGoThroughVFS guard enforces across internal/ and pkg/.
 	// (Host state dtctl owns — a temp file, a cache — is a separate matter;
 	// the commands that use it are blocked or ungranted in a service.)
 	Files map[string][]byte
@@ -125,13 +125,13 @@ type Request struct {
 	// naming another profile is an error.
 	Env map[string]string
 
-	// Headers are extra HTTP headers sent on every request to EnvironmentURL
-	// (cmd.Session.Headers), e.g. a correlation id to forward to the platform.
+	// Headers are extra HTTP headers sent on every request to EnvironmentURL,
+	// e.g. a correlation id to forward to the platform.
 	//
 	// A reserved name (one dtctl or net/http sets, a credential, Host), an
 	// invalid name or value, two spellings of one name, or a name
 	// WithHeaderPolicy refuses fails the request before it runs; a policy
-	// refusal is a *cmd.HeaderRefusedError.
+	// refusal is a *HeaderRefusedError.
 	// The headers are hidden from --debug and dropped on redirects to another
 	// origin.
 	Headers http.Header
@@ -179,7 +179,7 @@ func (p ProfileDefinition) sessionProfile() *config.Profile {
 // and files — including --agent envelopes, table layouts, and error messages.
 type Result struct {
 	// ExitCode is the CLI process exit code: 0 success, 1 error, 2 usage,
-	// 3 not authenticated, 4 not found, 5 permission (pkg/client/errors.go).
+	// 3 not authenticated, 4 not found, 5 permission (ExitSuccess ... ExitPermissionError).
 	ExitCode int
 	Stdout   []byte
 	Stderr   []byte
@@ -210,9 +210,9 @@ func Execute(ctx context.Context, req Request) (*Result, error) {
 //
 // By default an Engine runs one invocation at a time, exactly like the
 // package-level Execute. Built with WithConcurrentExecution, it runs several
-// invocations at once in this process, each on a command tree of its own
-// (cmd.RunOptions.Concurrent) — see docs/dev/CONCURRENT_EXECUTION.md for what that
-// costs and what it guarantees. The zero value is not usable; build one with New.
+// invocations at once in this process, each on a command tree of its own —
+// see docs/dev/CONCURRENT_EXECUTION.md for what that costs and what it
+// guarantees. The zero value is not usable; build one with New.
 type Engine struct {
 	limits Limits
 	adm    *admission
@@ -280,7 +280,7 @@ func WithTransport(rt http.RoundTripper) Option {
 // the stable agent-mode error code "header_refused" and exit code 2, and
 // Engine.Parse refuses the same command line. For Request.Headers, policy is
 // called once per name before the request runs, and a refusal fails Execute
-// with a *cmd.HeaderRefusedError. On the wire a name is canonicalized but not
+// with a *HeaderRefusedError. On the wire a name is canonicalized but not
 // normalized: x_forwarded_for goes out as X_forwarded_for. policy is shared by
 // every invocation of the Engine and must be safe for concurrent use.
 func WithHeaderPolicy(policy func(name string) string) Option {

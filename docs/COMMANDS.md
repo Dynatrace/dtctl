@@ -25,7 +25,16 @@ _mutating | access: write | safety: OperationCreate_
 
 | Resource | Required scopes |
 | --- | --- |
+| anomaly-detector | `settings:objects:write` |
+| bucket | `storage:bucket-definitions:write` |
+| dashboard | `document:documents:write` |
+| document | `document:documents:write` |
 | extension-config | `extensions:configurations:write` |
+| notebook | `document:documents:write` |
+| segment | `storage:filter-segments:write` |
+| settings | `settings:objects:write` |
+| slo | `slo:slos:write` |
+| workflow | `automation:workflows:write` |
 
 
 ## auth
@@ -166,6 +175,7 @@ _read-only | access: read_
 
 | Resource | Required scopes |
 | --- | --- |
+| action | `app-engine:apps:run` |
 | analyzer | `davis:analyzers:read` |
 | anomaly-detector | `settings:objects:read` |
 | api | _(none declared)_ |
@@ -213,7 +223,7 @@ _read-only | access: read_
 
 ## disable
 
-Disable cloud monitoring configurations
+Disable a resource
 
 _mutating | access: write | safety: OperationUpdate_
 
@@ -271,7 +281,7 @@ Subcommands:
 
 ## enable
 
-Enable cloud monitoring configurations
+Enable a resource
 
 _mutating | access: write | safety: OperationUpdate_
 
@@ -326,6 +336,7 @@ _read-only | access: read_
 
 | Resource | Required scopes |
 | --- | --- |
+| actions | `app-engine:apps:run` |
 | analyzers | `davis:analyzers:read` |
 | anomaly-detectors | `settings:objects:read` |
 | apis | _(none declared)_ |

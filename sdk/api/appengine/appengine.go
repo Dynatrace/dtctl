@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
@@ -169,7 +170,10 @@ func (h *Handler) ListFunctions(ctx context.Context, appIDFilter string) ([]AppF
 			}
 
 			if functionsMap, ok := app.Manifest["functions"].(map[string]interface{}); ok {
-				for functionName, functionData := range functionsMap {
+				// By name, so the list comes out in the same order every time
+				// and a --limit page of it can be continued.
+				for _, functionName := range slices.Sorted(maps.Keys(functionsMap)) {
+					functionData := functionsMap[functionName]
 					resumable := false
 					if functionDataMap, ok := functionData.(map[string]interface{}); ok {
 						if res, ok := functionDataMap["resumable"].(bool); ok {

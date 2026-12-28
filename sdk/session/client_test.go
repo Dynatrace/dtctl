@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -587,59 +588,47 @@ func TestClient_BaseURL(t *testing.T) {
 	}
 }
 
-func TestIsSensitiveHeader(t *testing.T) {
-	t.Parallel()
+func TestSetVerbosityRedactsSensitiveHeaders(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Set-Cookie", "session=resp-secret")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
 
-	tests := []struct {
-		name   string
-		header string
-		want   bool
-	}{
-		{
-			name:   "authorization header",
-			header: "Authorization",
-			want:   true,
-		},
-		{
-			name:   "authorization lowercase",
-			header: "authorization",
-			want:   true,
-		},
-		{
-			name:   "x-api-key",
-			header: "X-API-Key",
-			want:   true,
-		},
-		{
-			name:   "cookie",
-			header: "Cookie",
-			want:   true,
-		},
-		{
-			name:   "set-cookie",
-			header: "Set-Cookie",
-			want:   true,
-		},
-		{
-			name:   "content-type not sensitive",
-			header: "Content-Type",
-			want:   false,
-		},
-		{
-			name:   "user-agent not sensitive",
-			header: "User-Agent",
-			want:   false,
-		},
+	c, err := NewForTesting(srv.URL, "dt0c01.auth-secret")
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			got := isSensitiveHeader(tt.header)
-			if got != tt.want {
-				t.Errorf("isSensitiveHeader(%q) = %v, want %v", tt.header, got, tt.want)
-			}
-		})
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stderr
+	os.Stderr = w
+	c.SetVerbosity(2)
+	_, reqErr := c.HTTP().R().
+		SetHeader("Proxy-Authorization", "Basic proxy-secret").
+		SetHeader("Api-Token", "api-token-secret").
+		SetHeader("X-Api-Key", "x-api-key-secret").
+		SetHeader("Cookie", "session=cookie-secret").
+		Get("/x")
+	os.Stderr = orig
+	_ = w.Close()
+	logged, _ := io.ReadAll(r)
+	if reqErr != nil {
+		t.Fatal(reqErr)
+	}
+
+	for _, secret := range []string{"auth-secret", "proxy-secret", "api-token-secret", "x-api-key-secret", "cookie-secret", "resp-secret"} {
+		if strings.Contains(string(logged), secret) {
+			t.Errorf("verbose log contains %q:\n%s", secret, logged)
+		}
+	}
+	for _, name := range []string{"Authorization", "Proxy-Authorization", "Api-Token", "X-Api-Key", "Cookie", "Set-Cookie"} {
+		if !strings.Contains(string(logged), name+": [REDACTED]") {
+			t.Errorf("want %s redacted in verbose log:\n%s", name, logged)
+		}
 	}
 }
 
@@ -1055,4 +1044,44 @@ func TestNewClientFromConfig_UnusableConfigIsAConfigError(t *testing.T) {
 			t.Fatalf("GetTokenForContext() error = %v (%T), want a *ConfigError", err, err)
 		}
 	})
+}
+
+// The CLI's -vv logger is this one, so it must drop SDK key secrets from
+// URLs and bodies just like httpclient's.
+func TestSetVerbosityRedactsSDKKeySecrets(t *testing.T) {
+	const (
+		public = "dt01.server_us_Abcdefghij"
+		key    = public + ".0123456789abcdef0123456789abcdef_0123456789"
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"server":[{"sdkKey":"` + key + `","type":"server"}]}`))
+	}))
+	defer srv.Close()
+
+	c, err := NewForTesting(srv.URL, "dt0c01.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stderr
+	os.Stderr = w
+	c.SetVerbosity(2)
+	_, reqErr := c.HTTP().R().SetBody(map[string]string{"sdkKey": key}).Post("/keys/" + key)
+	os.Stderr = orig
+	_ = w.Close()
+	logged, _ := io.ReadAll(r)
+	if reqErr != nil {
+		t.Fatal(reqErr)
+	}
+
+	if strings.Contains(string(logged), "0123456789abcdef0123456789abcdef") {
+		t.Fatalf("verbose log contains the SDK key secret:\n%s", logged)
+	}
+	if n := strings.Count(string(logged), public+".[REDACTED]"); n != 3 {
+		t.Errorf("want the public identifier kept in the URL, request body and response body (3), got %d:\n%s", n, logged)
+	}
 }

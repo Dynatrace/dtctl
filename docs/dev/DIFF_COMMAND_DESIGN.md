@@ -138,7 +138,7 @@ Impact: Low (task renamed, channel updated)
 ### Command Structure
 
 ```go
-// cmd/diff.go
+// internal/cmd/diff.go
 var diffCmd = &cobra.Command{
     Use:   "diff -f FILENAME",
     Short: "Show differences between local file and server resource (kubectl-style)",
@@ -180,7 +180,7 @@ func init() {
 ### Core Diff Engine
 
 ```go
-// pkg/diff/differ.go
+// internal/diff/differ.go
 package diff
 
 type Differ struct {
@@ -250,7 +250,7 @@ func (d *Differ) CompareFiles(leftPath, rightPath string) (*DiffResult, error)
 ### Comparison Strategies
 
 ```go
-// pkg/diff/strategies.go
+// internal/diff/strategies.go
 
 // Strategy interface for different comparison approaches
 type ComparisonStrategy interface {
@@ -303,7 +303,7 @@ func compareDashboards(left, right interface{}) ([]Change, error) {
 ### Normalization
 
 ```go
-// pkg/diff/normalize.go
+// internal/diff/normalize.go
 
 func normalize(data interface{}, ignoreMetadata, ignoreOrder bool) interface{} {
     normalized := deepCopy(data)
@@ -347,7 +347,7 @@ func sortArrays(data interface{}) {
 ### Output Formatters
 
 ```go
-// pkg/diff/formatters.go
+// internal/diff/formatters.go
 
 type Formatter interface {
     Format(result *DiffResult) (string, error)
@@ -436,7 +436,7 @@ func (f *SemanticFormatter) Format(result *DiffResult) (string, error) {
 ### Apply Command Enhancement
 
 ```go
-// cmd/apply.go
+// internal/cmd/apply.go
 
 // Current: --show-diff flag
 // Enhanced: Use diff package for consistent output
@@ -469,7 +469,7 @@ func runApply(cmd *cobra.Command, args []string) error {
 ### Edit Command Enhancement
 
 ```go
-// cmd/edit.go
+// internal/cmd/edit.go
 
 // Show diff after editing before applying
 func runEdit(cmd *cobra.Command, args []string) error {
@@ -658,7 +658,7 @@ func compareBulk(pairs []ResourcePair) ([]*DiffResult, error) {
 ### Unit Tests
 
 ```go
-// pkg/diff/differ_test.go
+// internal/diff/differ_test.go
 func TestDiffer_Compare(t *testing.T) {
     tests := []struct {
         name     string

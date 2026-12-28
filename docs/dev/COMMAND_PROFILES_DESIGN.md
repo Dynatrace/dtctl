@@ -5,10 +5,10 @@
 **Author:** dtctl team
 
 > **Implementation:** profile type, resolution, presets, and matching live in
-> `pkg/config/profile.go`; the tree-walk filter, `ProfileError`, and pre-dispatch
-> resolution live in `cmd/profile.go` (wired into `execute()` in `cmd/root.go`).
-> Context binding is in `cmd/ctx.go` / `cmd/config.go`; catalog metadata in
-> `pkg/commands/listing.go` + `cmd/commands.go`. User docs:
+> `internal/config/profile.go`; the tree-walk filter, `ProfileError`, and pre-dispatch
+> resolution live in `internal/cmd/profile.go` (wired into `execute()` in `internal/cmd/root.go`).
+> Context binding is in `internal/cmd/ctx.go` / `internal/cmd/config.go`; catalog metadata in
+> `internal/commands/listing.go` + `internal/cmd/commands.go`. User docs:
 > `docs/CONFIGURATION.md` (Command Profiles). Telemetry (open question 1) is deferred.
 
 ## Overview
@@ -262,7 +262,7 @@ want a variant, copy the list -- profiles are short by design.
 ### Where the filter runs
 
 dtctl already post-processes the fully-registered command tree inside `execute()`
-(`cmd/root.go`) -- `setupErrorHandlers(rootCmd)` and `installScopePreflight(rootCmd)`
+(`internal/cmd/root.go`) -- `setupErrorHandlers(rootCmd)` and `installScopePreflight(rootCmd)`
 both run after every `AddCommand`. The profile filter slots into the same phase:
 
 ```go
@@ -287,7 +287,7 @@ The key enabling fact: **every discovery surface we care about already honors
   the command's own flags and argument completion, and dtctl creates cobra's
   `help` command before the masks run, with a `PreRunE` that refuses
   `help <masked>` like `<masked> --help` (`prepareHelpCommand`).
-- `pkg/commands/listing.go` (which backs `dtctl commands` and `commands howto`)
+- `internal/commands/listing.go` (which backs `dtctl commands` and `commands howto`)
   already skips hidden commands -- e.g. `listing.go:196`
   (`if hiddenCommands[name] || cmd.Hidden { continue }`) and the analogous checks
   for nested subcommands and flags.
@@ -342,7 +342,7 @@ rather than `RemoveCommand`.
 
 Embedded callers apply a second, orthogonal mask built from `Hidden` + a `RunE`
 guard exactly as above: `RunOptions.BlockedCommands` (`applyBlockedCommands`,
-`cmd/blocked.go`). The two answer different questions — a profile answers "which
+`internal/cmd/blocked.go`). The two answer different questions — a profile answers "which
 commands exist for this caller" and blocks with `profile_blocked`, while
 `BlockedCommands` answers "which commands make sense in this environment at all"
 and blocks with `unsupported_in_service`. They **compose**: both masks apply to a
@@ -394,7 +394,7 @@ with `dtctl commands --full -o json` run under the profile.
 
 ### Config schema changes
 
-`pkg/config/config.go`:
+`internal/config/config.go`:
 
 ```go
 type Config struct {
@@ -443,7 +443,7 @@ subcommands are never suggested.
 
 Prefix matching is segment-aware: `get` matches `get workflows` but a bare `get`
 entry does not accidentally match an unrelated `getterm`-style command. Reusing the
-existing catalog vocabulary matters: `pkg/commands` already models verbs and
+existing catalog vocabulary matters: `internal/commands` already models verbs and
 resources (`FilterByResource`, `RequiredScopesForResource`), so matching can share
 that command-path model rather than inventing a new one.
 

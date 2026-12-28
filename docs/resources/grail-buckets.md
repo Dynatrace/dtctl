@@ -13,6 +13,7 @@ Grail buckets are storage containers in Dynatrace that hold observability data s
 
 | Operation | Resource | Command syntax | Description | Mutating | Access |
 | --- | --- | --- | --- | --- | --- |
+| apply | bucket | `dtctl apply bucket` | Apply a configuration to create or update resources | yes | write |
 | create | bucket | `dtctl create bucket` | Create resources from files | yes | write |
 | delete | bucket | `dtctl delete bucket` | Delete resources | yes | delete |
 | describe | bucket | `dtctl describe bucket` | Show details of a specific resource | no | read |

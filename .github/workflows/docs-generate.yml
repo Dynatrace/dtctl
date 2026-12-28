@@ -3,7 +3,7 @@ name: Docs - Generated Reference Freshness
 on:
   pull_request:
     paths:
-      - 'cmd/**'
+      - 'internal/**'
       - 'pkg/**'
       - 'scripts/gen-docs/**'
       - 'scripts/stability/**'
@@ -14,7 +14,7 @@ on:
     branches:
       - main
     paths:
-      - 'cmd/**'
+      - 'internal/**'
       - 'pkg/**'
       - 'scripts/gen-docs/**'
       - 'scripts/stability/**'
@@ -34,7 +34,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -100,7 +100,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:

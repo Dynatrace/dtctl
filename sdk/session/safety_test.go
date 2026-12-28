@@ -402,3 +402,32 @@ func TestPermissionMatrix(t *testing.T) {
 		})
 	}
 }
+
+// An agent reads these suggestions exactly when it is blocked, so they must
+// point it at the user rather than at a more permissive context.
+func TestChecker_BlockedSuggestionsDoNotSuggestSwitching(t *testing.T) {
+	ops := []Operation{OperationCreate, OperationUpdate, OperationDelete, OperationDeleteBucket}
+	ownerships := []ResourceOwnership{OwnershipUnknown, OwnershipOwn, OwnershipShared}
+	for _, level := range []SafetyLevel{SafetyLevelReadOnly, SafetyLevelReadWriteMine, SafetyLevelReadWriteAll} {
+		checker := NewCheckerWithLevel("ctx", level)
+		for _, op := range ops {
+			for _, own := range ownerships {
+				result := checker.Check(op, own)
+				if result.Allowed {
+					continue
+				}
+				for _, s := range result.Suggestions {
+					if strings.Contains(strings.ToLower(s), "switch") {
+						t.Errorf("%s/%s/%v: suggestion %q tells the caller to switch context", level, op, own, s)
+					}
+				}
+			}
+		}
+	}
+
+	got := NewCheckerWithLevel("ctx", SafetyLevelReadOnly).Check(OperationCreate, OwnershipUnknown).Suggestions
+	want := "Ask the user to run this in a context whose safety level allows create operations: 'readwrite-mine' or higher"
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("Suggestions = %q, want [%q]", got, want)
+	}
+}

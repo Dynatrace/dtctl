@@ -13,6 +13,7 @@ Dynatrace dashboards and notebooks are managed as documents. dtctl supports the 
 
 | Operation | Resource | Command syntax | Description | Mutating | Access |
 | --- | --- | --- | --- | --- | --- |
+| apply | dashboard | `dtctl apply dashboard` | Apply a configuration to create or update resources | yes | write |
 | create | dashboard | `dtctl create dashboard` | Create resources from files | yes | write |
 | delete | dashboard | `dtctl delete dashboard` | Delete resources | yes | delete |
 | describe | dashboard | `dtctl describe dashboard` | Show details of a specific resource | no | read |
@@ -22,6 +23,7 @@ Dynatrace dashboards and notebooks are managed as documents. dtctl supports the 
 | restore | dashboard | `dtctl restore dashboard` | Restore resources to a previous version | yes | write |
 | share | dashboard | `dtctl share dashboard` | Share documents with users, groups, or the environment | yes | write |
 | unshare | dashboard | `dtctl unshare dashboard` | Remove sharing from documents | yes | write |
+| apply | notebook | `dtctl apply notebook` | Apply a configuration to create or update resources | yes | write |
 | create | notebook | `dtctl create notebook` | Create resources from files | yes | write |
 | delete | notebook | `dtctl delete notebook` | Delete resources | yes | delete |
 | describe | notebook | `dtctl describe notebook` | Show details of a specific resource | no | read |
@@ -100,6 +102,8 @@ Edit a dashboard in your `$EDITOR` — on save, dtctl computes the diff and upda
 dtctl edit dashboard dash-123
 ```
 
+If the dashboard changes while it is open in your editor, the save replaces that change, and warns with a diff from the live version it replaced to your edit. A future release of dtctl will refuse such a save as a conflict and keep your edit in its temp file. Pass `--overwrite` to save over such a change on purpose, without the warning. An edit that cannot be saved, such as content the API rejects, stays in its temp file, whose path the error gives.
+
 Create from a YAML file, or apply for idempotent create-or-update:
 
 ```bash
@@ -123,6 +127,16 @@ dtctl get dashboard abc-123 -o yaml > dashboard.yaml
 $EDITOR dashboard.yaml
 dtctl apply -f dashboard.yaml
 ```
+
+The export carries the version it was taken at (the root `version`; `content.version` is the dashboard's schema version). If someone changed the dashboard since, the apply replaces their change, and warns with a diff of what it replaced; a future release of dtctl will refuse such an apply as a conflict. To replace the live version on purpose, pass `--overwrite`. Pass `--write-version` to have dtctl write the new version into the file after each apply, so you can edit and apply the same file again.
+
+Leave the version out of files you keep in git, use as templates with `--id`, or apply to several environments: every apply writes a new version, so a committed one warns of a conflict on the next run, which a future release of dtctl will refuse.
+
+```bash
+dtctl get dashboard abc-123 -o yaml --no-version > dashboards/ops-overview.yaml
+```
+
+The version is opaque and managed by the server. See [Document versions and conflicts](documents.md#document-versions-and-conflicts) for how dtctl uses it.
 
 Share or revoke access:
 

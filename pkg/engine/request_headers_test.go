@@ -12,7 +12,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Dynatrace/dtctl/cmd"
 	"github.com/Dynatrace/dtctl/pkg/engine"
 )
 
@@ -169,7 +168,7 @@ func TestRequestHeaders_Refused(t *testing.T) {
 }
 
 // TestRequestHeaders_HostPolicy: the policy sees normalized names, and a
-// refusal is a *cmd.HeaderRefusedError returned before the run.
+// refusal is a *engine.HeaderRefusedError returned before the run.
 func TestRequestHeaders_HostPolicy(t *testing.T) {
 	srv, seen := newQueryEnv(t)
 	var (
@@ -193,7 +192,7 @@ func TestRequestHeaders_HostPolicy(t *testing.T) {
 		Headers:        http.Header{"x_forwarded_for": {"203.0.113.7"}},
 	})
 	require.Nil(t, res)
-	var refused *cmd.HeaderRefusedError
+	var refused *engine.HeaderRefusedError
 	require.ErrorAs(t, err, &refused)
 	require.True(t, refused.Session)
 	require.Equal(t, "the proxy in front of the environment sets it", refused.Reason)

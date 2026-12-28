@@ -8,9 +8,13 @@ If you believe you have found a security vulnerability in dtctl, please report i
 
 **Please do not report security vulnerabilities through public GitHub issues.**
 
-Instead, please report them via email to opensource@dynatrace.com (or your preferred security contact email).
+Instead, report them privately through GitHub's vulnerability reporting, which is the dedicated mechanism for this repository:
 
-If you prefer to encrypt your report, PGP keys are available upon request.
+1. Open the [Security tab of the dtctl repository](https://github.com/Dynatrace/dtctl/security).
+2. Click **Report a vulnerability**.
+3. Fill in the advisory form with the details listed below.
+
+Your report stays private between you and the dtctl maintainers until a fix is ready and a disclosure date has been agreed.
 
 Please include the requested information listed below (as much as you can provide) to help us better understand the nature and scope of the possible issue:
 
@@ -72,12 +76,20 @@ When using dtctl, follow these security best practices:
 
 - ✅ **Secure Token Storage**: Tokens are stored in the OS keyring (macOS Keychain, Linux Secret Service, Windows Credential Manager) instead of plaintext config files
 - ✅ **Input Validation**: Editor paths and file operations are validated to prevent command injection
-- ✅ **Dependency Scanning**: Automated vulnerability scanning with `govulncheck` in CI/CD pipeline
+- ✅ **Dependency Scanning**: `govulncheck` scans both Go modules on every pull request, on every push to main, daily, and as a release gate: the release workflow runs it before release-please, so no release is tagged while it reports a reachable vulnerability
+- ✅ **Static Analysis (SAST)**: CodeQL analyzes both Go modules on every pull request, on every push to main, and weekly, with the `security-and-quality` query suite; `golangci-lint` (staticcheck, govet, errcheck, gocritic) runs on every pull request and push to main
+
+### Handling scanner findings
+
+- **govulncheck**: a finding blocks the release. Fix it by upgrading the affected module or Go toolchain; Dependabot opens most of these upgrades.
+- **CodeQL**: maintainers review new findings on the pull request that introduces them. A real vulnerability is fixed before merge, or tracked as an issue with a severity; a false positive is marked as such in the tool with a short reason. Open High findings are resolved, or carry an approved exception, before a release.
 
 To migrate existing plaintext tokens to secure storage:
 ```bash
 dtctl config migrate-tokens
 ```
+
+Which launch security controls apply to dtctl, and why, is recorded in [docs/dev/SECURITY_POSTURE.md](docs/dev/SECURITY_POSTURE.md).
 
 ---
 

@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/segment"
+	"github.com/Dynatrace/dtctl/internal/resources/segment"
 )
 
 // TestSegment_CRUD tests the full create/get/update/delete lifecycle for

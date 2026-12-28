@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -70,7 +71,7 @@ type OAuthConfig struct {
 	// Scopes are requested during the interactive login flow only; token
 	// refresh re-issues the original grant's scopes, so refresh-only
 	// consumers (the 401-retry path, TokenManager auto-refresh) may leave
-	// them empty. The scope-composition tables live in dtctl's pkg/auth —
+	// them empty. The scope-composition tables live in dtctl's internal/auth —
 	// callers running a login flow pass the composed set in.
 	Scopes         []string
 	Port           int
@@ -102,7 +103,7 @@ func DefaultOAuthConfig() *OAuthConfig {
 
 // OAuthConfigForEnvironment creates an OAuth configuration for the specified
 // environment. scopes may be nil for refresh-only use; login flows pass the
-// scope set composed for the safety level (dtctl's pkg/auth owns that
+// scope set composed for the safety level (dtctl's internal/auth owns that
 // composition).
 func OAuthConfigForEnvironment(env Environment, safetyLevel SafetyLevel, scopes []string) *OAuthConfig {
 	var authURL, tokenURL, userInfoURL, clientID string
@@ -505,15 +506,17 @@ func (f *OAuthFlow) stopCallbackServer() {
 }
 
 func (f *OAuthFlow) handleCallback(w http.ResponseWriter, r *http.Request) {
-	if errMsg := r.URL.Query().Get("error"); errMsg != "" {
-		errDesc := r.URL.Query().Get("error_description")
-		f.sendError(w, fmt.Errorf("authentication failed: %s - %s", errMsg, errDesc))
+	// Any web page can call the loopback URL, so only a callback with this
+	// flow's state may end the login. Error redirects carry the state too.
+	state := r.URL.Query().Get("state")
+	if subtle.ConstantTimeCompare([]byte(state), []byte(f.state)) != 1 {
+		f.writeErrorPage(w, fmt.Errorf("invalid state parameter; this request was ignored and the login is still waiting"))
 		return
 	}
 
-	state := r.URL.Query().Get("state")
-	if state != f.state {
-		f.sendError(w, fmt.Errorf("invalid state parameter"))
+	if errMsg := r.URL.Query().Get("error"); errMsg != "" {
+		errDesc := r.URL.Query().Get("error_description")
+		f.sendError(w, fmt.Errorf("authentication failed: %s - %s", errMsg, errDesc))
 		return
 	}
 
@@ -600,11 +603,15 @@ func (f *OAuthFlow) sendSuccess(w http.ResponseWriter) {
 }
 
 func (f *OAuthFlow) sendError(w http.ResponseWriter, err error) {
+	f.writeErrorPage(w, err)
+	f.publishResult(&authResult{err: err})
+}
+
+func (f *OAuthFlow) writeErrorPage(w http.ResponseWriter, err error) {
 	w.Header().Set("Content-Type", "text/html")
 	w.WriteHeader(http.StatusBadRequest)
 	htmlContent := strings.ReplaceAll(errorHTML, "{{ERROR}}", html.EscapeString(err.Error()))
 	w.Write([]byte(htmlContent))
-	f.publishResult(&authResult{err: err})
 }
 
 func (f *OAuthFlow) publishResult(result *authResult) {

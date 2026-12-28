@@ -216,8 +216,8 @@ dtctl config describe-context <name>
 ### Logging In
 
 `dtctl auth login` is the other writer of a context's level, and the browser
-flow requests the OAuth scopes of the level (`pkg/auth`, `GetScopesForSafetyLevel`).
-The rules live in `loginSafetyLevels` in `cmd/auth.go`:
+flow requests the OAuth scopes of the level (`internal/auth`, `GetScopesForSafetyLevel`).
+The rules live in `loginSafetyLevels` in `internal/cmd/auth.go`:
 
 - `--safety-level` given: the flag is saved. An empty value is a usage error.
 - Not given, context exists: the stored level is kept, and a context that
@@ -232,6 +232,12 @@ the login writes (`Config.EffectiveSafetyLevelFor`). What is saved follows the
 three rules above; the clamped level is never written. When several global
 contexts bind the token, the binding is the most restrictive of their levels by
 rank, and a level that is not valid in any of them stops the login.
+
+Once the levels are worked out, and before the keyring check and the token
+request, a login in a project config whose token the global config does not
+bind to the login's host, or whose environment names no host, is refused
+(`projectTokenBindingError`): `Config.GetToken` would refuse that token for the
+context the login activates.
 
 The clamp is by rank, and the scope sets are not nested (`readonly` requests six
 read scopes `readwrite-mine` does not), so in a project config the login requests
@@ -282,8 +288,7 @@ Operation not allowed:
    Reason: Bucket deletion requires 'dangerously-unrestricted' safety level
 
 Suggestions:
-  • Switch to a dangerously-unrestricted context
-  • Contact your administrator
+  • Bucket operations require 'dangerously-unrestricted' safety level
 ```
 
 ### Audit Logging (Future)
@@ -348,6 +353,6 @@ contexts:
 - [TOKEN_SCOPES.md](../TOKEN_SCOPES.md) - **Required API token scopes for each safety level**
 - [QUICK_START.md](../QUICK_START.md) - Configuration examples and usage
 - `config-example.yaml` - Example configuration with safety levels
-- `pkg/config/config.go` - Config structure definition
-- `pkg/safety/checker.go` - Safety validation logic
-- `cmd/config.go` - Context management commands
+- `internal/config/config.go` - Config structure definition
+- `internal/safety/checker.go` - Safety validation logic
+- `internal/cmd/config.go` - Context management commands

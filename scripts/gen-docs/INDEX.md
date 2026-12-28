@@ -35,6 +35,7 @@
 
 | Unmapped key |
 | --- |
+| action |
 | arrivals |
 | classic-pipelines |
 | current |

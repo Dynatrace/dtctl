@@ -24,8 +24,8 @@ Today, discovering how to invoke a Davis analyzer is awkward:
 
 Meanwhile, the analyzer API exposes three endpoints that dtctl already wraps but
 never surfaces. `grep` confirms `GetInputSchema`, `GetResultSchema`, and
-`GetDocumentation` are called **nowhere** in `cmd/` or `test/` — they are dead
-code in both `sdk/api/analyzer/analyzer.go` and `pkg/resources/analyzer/analyzer.go`:
+`GetDocumentation` are called **nowhere** in `internal/cmd/` or `test/` — they are dead
+code in both `sdk/api/analyzer/analyzer.go` and `internal/resources/analyzer/analyzer.go`:
 
 | Endpoint | Handler method | Returns |
 |---|---|---|
@@ -290,7 +290,7 @@ needed either way; both call the same `handler.Validate`.
 No SDK work — all four endpoints (`Get`, `GetInputSchema`, `GetResultSchema`,
 `Validate`, plus `GetDocumentation` for `--doc`) already exist in the handler.
 
-### Step 1: `cmd/describe_analyzers.go` (≈0.5 day)
+### Step 1: `internal/cmd/describe_analyzers.go` (≈0.5 day)
 
 1. Add `describeAnalyzerCmd` (`Use: "analyzer <name>"`, alias `az`, `ExactArgs(1)`).
 2. `RunE`: `Setup()`, build handler, `Get` + `GetInputSchema` + `GetResultSchema`
@@ -304,11 +304,11 @@ No SDK work — all four endpoints (`Get`, `GetInputSchema`, `GetResultSchema`,
 
 ### Step 2: Schema flattener helper (≈0.25 day)
 
-1. Small helper in `cmd/describe_analyzers.go` (or `pkg/resources/analyzer/`) that
+1. Small helper in `internal/cmd/describe_analyzers.go` (or `internal/resources/analyzer/`) that
    turns a `map[string]interface{}` JSON Schema into ordered `(name, type,
    required, description)` rows, with the composite/`$ref` fallback.
 
-### Step 3: `cmd/verify_analyzer.go` (≈0.25 day)
+### Step 3: `internal/cmd/verify_analyzer.go` (≈0.25 day)
 
 1. Add `verifyAnalyzerCmd` (`Use: "analyzer <name>"`, alias `az`, `ExactArgs(1)`)
    under `verifyCmd`.
@@ -321,7 +321,7 @@ No SDK work — all four endpoints (`Get`, `GetInputSchema`, `GetResultSchema`,
 
 ### Step 4: Tests (≈0.25–0.5 day)
 
-1. Golden tests for `describe` table + JSON output (`pkg/output/testdata/golden/describe/`),
+1. Golden tests for `describe` table + JSON output (`internal/output/testdata/golden/describe/`),
    using a real `AnalyzerDefinition` struct plus representative schemas.
 2. Unit test for the flattener: required vs optional, a composite property
    fallback, and an empty/missing `properties` schema.
@@ -370,12 +370,12 @@ No SDK work — all four endpoints (`Get`, `GetInputSchema`, `GetResultSchema`,
 
 ## References
 
-- Existing describe patterns: `cmd/describe_slos.go`, `cmd/describe_anomalydetector.go`
-- Analyzer handler (endpoints already implemented): `pkg/resources/analyzer/analyzer.go`,
+- Existing describe patterns: `internal/cmd/describe_slos.go`, `internal/cmd/describe_anomalydetector.go`
+- Analyzer handler (endpoints already implemented): `internal/resources/analyzer/analyzer.go`,
   `sdk/api/analyzer/analyzer.go`
-- Get/exec analyzer commands: `cmd/get_analyzers.go`, `cmd/exec_analyzers.go`
+- Get/exec analyzer commands: `internal/cmd/get_analyzers.go`, `internal/cmd/exec_analyzers.go`
   (note `--validate` already calls `handler.Validate`)
-- Verify verb + exit-code contract: `cmd/verify.go`, `cmd/verify_query.go`,
-  `cmd/verify_query_test.go`
-- Agent envelope + enrichment: `pkg/output/agent.go`, `enrichAgent` in `cmd/root.go`
-- Describe output helpers: `pkg/output/messages.go` (`DescribeKV`, `DescribeSection`)
+- Verify verb + exit-code contract: `internal/cmd/verify.go`, `internal/cmd/verify_query.go`,
+  `internal/cmd/verify_query_test.go`
+- Agent envelope + enrichment: `internal/output/agent.go`, `enrichAgent` in `internal/cmd/root.go`
+- Describe output helpers: `internal/output/messages.go` (`DescribeKV`, `DescribeSection`)

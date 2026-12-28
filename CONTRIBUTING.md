@@ -210,7 +210,7 @@ func NewHandler() *Handler { ... }
 
 - **Minimum**: 70% overall coverage
 - **New code**: 80% coverage for new packages
-- **Critical packages**: 90% coverage for `pkg/client`, `pkg/config`
+- **Critical packages**: 90% coverage for `internal/client`, `internal/config`
 
 ### Writing Tests
 
@@ -265,10 +265,10 @@ make test
 make coverage
 
 # Run specific package tests
-go test ./pkg/client/...
+go test ./internal/client/...
 
 # Run specific test
-go test -run TestClientNew ./pkg/client/
+go test -run TestClientNew ./internal/client/
 
 # Run tests with race detection
 go test -race ./...
@@ -331,7 +331,7 @@ Fixes #456
 
 ## Releases
 
-Releases use [release-please](https://github.com/googleapis/release-please) — **contributors never edit a changelog or bump a version**, and there is no `CHANGELOG.md` file (the GitHub Release is the changelog). Releases are **triggered manually by maintainers**; ordinary merges to `main` do **not** publish anything.
+Releases use [release-please](https://github.com/googleapis/release-please) — **contributors never edit a changelog or bump a version**. The GitHub Release is dtctl's changelog. The `sdk` module has no GitHub Release of its own, so release-please writes `sdk/CHANGELOG.md` for it. Releases are **triggered manually by maintainers**; ordinary merges to `main` do **not** publish anything.
 
 How it works (maintainers):
 

@@ -10,16 +10,19 @@ go get github.com/Dynatrace/dtctl/sdk@latest
 
 ## Versioning
 
-The SDK is tagged `sdk/vX.Y.Z` **in lockstep with the dtctl CLI release** it was
-cut from: dtctl `vX.Y.Z` and `sdk/vX.Y.Z` are the same commit. The two modules
-ship from one repository and are compiled against each other in CI, so aligning
-the numbers is what lets the CLI module declare a resolvable dependency on the
-SDK — and lets you pair a CLI version with the SDK that matches it.
+The SDK is part of dtctl and ships from this repository, with its own version
+line, tagged `sdk/vX.Y.Z`. It stays at v0, outside the Go compatibility promise
+that dtctl's `pkg/engine` makes from 1.0. What you can rely on:
 
-Two consequences: a new SDK tag appears on every CLI release, including ones that
-change nothing under `sdk/` (check [CHANGELOG.md](CHANGELOG.md) for what actually
-moved), and the version jumped from `sdk/v0.2.0` straight to the CLI's line when
-this alignment was introduced.
+- It is maintained together with dtctl.
+- Breaking changes bump the minor version and are listed in
+  [CHANGELOG.md](CHANGELOG.md).
+- There is no compatibility promise while it is 0.x.
+
+A dtctl release that changes anything under `sdk/` also releases the SDK, and
+`sdk/vX.Y.Z` is tagged at the same commit as dtctl's `vX.Y.Z`. A release that
+changes nothing here creates no SDK tag. The CLI module's `go.mod` at each dtctl
+tag names the SDK version that release was built with.
 
 ## What's in the SDK
 
@@ -40,6 +43,7 @@ Thin, typed Go clients for Dynatrace REST APIs. Each package covers one API surf
 | Package | API |
 |---------|-----|
 | `api/analyzer` | Query analyzer (DQL validation) |
+| `api/anomalydetector` | Custom Davis anomaly detectors (read, through the Settings API) |
 | `api/appengine` | App Engine (functions) |
 | `api/bucket` | Grail bucket management |
 | `api/classicpipelinestranslate` | Classic pipeline translation |
@@ -50,6 +54,7 @@ Thin, typed Go clients for Dynatrace REST APIs. Each package covers one API surf
 | `api/hub` | Dynatrace Hub items |
 | `api/iam` | Account-level IAM (groups, users, policies) |
 | `api/livedebugger` | Live debugger sessions |
+| `api/livedebugger/snapshot` | Decoding of Live Debugger snapshot records from DQL (`DecodeRecords`) |
 | `api/notification` | Notification/alerting configuration |
 | `api/platformtoken` | Account platform-token management |
 | `api/query` | DQL query execution |
@@ -69,14 +74,14 @@ Thin, typed Go clients for Dynatrace REST APIs. Each package covers one API surf
 
 - **Convenience wrappers that compose multiple APIs.** If a function calls API A then API B (e.g. creating an environment share link and then making the document public), it belongs in the CLI.
 - **Display/formatting logic.** Functions like `populateDisplayFields`, `GetRaw`, DQL-to-AST conversion, or anything that transforms data for human consumption.
-- **Packages that wrap non-Dynatrace APIs** or aggregate multiple API calls into a higher-level operation (e.g. `anomalydetector`, `azureconnection`, `gcpconnection`).
+- **Packages that wrap non-Dynatrace APIs** or aggregate multiple API calls into a higher-level operation (e.g. `azureconnection`, `gcpconnection`).
 - **CLI-specific types.** Structs with fields that only exist for display purposes (e.g. `VariablesDisplay`, computed summary fields).
 - **Lookup/resolution helpers.** Name-to-ID resolution, interactive disambiguation, resource resolvers.
 
 ## Design principles
 
 - **No global state.** Everything is constructed explicitly.
-- **No file I/O.** The SDK never reads from files or stdin. Functions like `ReadFileOrStdin` and `ParseInputFromFile` belong in the CLI layer (`pkg/resources/`). SDK functions accept Go types, never file paths.
+- **No file I/O.** The SDK never reads from files or stdin. Functions like `ReadFileOrStdin` and `ParseInputFromFile` belong in the CLI layer (`internal/resources/`). SDK functions accept Go types, never file paths.
 - **Minimal dependencies.** No Cobra, Viper, logrus, or OpenTelemetry.
 - **One-way dependency.** CLI -> SDK, never SDK -> CLI.
 - **Logging is injected.** The SDK accepts a `Logger` interface; it never imports a logging library.
@@ -84,5 +89,5 @@ Thin, typed Go clients for Dynatrace REST APIs. Each package covers one API surf
 
 ## Versioning
 
-- `sdk/v0.x.y` -- no stability promise during v0.
-- `sdk/v1.0.0` -- once at least two consumer CLIs have adopted the module.
+See [Versioning](#versioning) at the top: `sdk/v0.x.y`, with breaking changes in
+minor releases and no compatibility promise during v0.

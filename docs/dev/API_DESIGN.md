@@ -158,7 +158,7 @@ printed.
   disk are granted explicitly by the CLI and withheld from embedded callers, so
   they are structurally unreachable rather than merely discouraged
 - **Practical consequence for contributors** — user-supplied file paths go
-  through `pkg/vfs`, subprocess spawns go through a capability gateway, and
+  through `internal/vfs`, subprocess spawns go through a capability gateway, and
   command bodies return errors instead of calling `os.Exit`
 
 See [SERVICE_ENGINE_DESIGN.md](SERVICE_ENGINE_DESIGN.md).
@@ -313,7 +313,7 @@ Troubleshooting suggestions:
   • Re-run the same command with --check-scopes to verify the scopes it requires
   • Token scopes and IAM policy permissions are separate gates — if --check-scopes reports "ok", or "unknown" because the token is not introspectable, the tenant's IAM policy is what denies the request
   • View current context and safety level: 'dtctl config get-context'
-  • If using a 'readonly' context, switch to a context with write permissions
+  • If using a 'readonly' context, ask the user to run this in a context whose safety level allows writes
   • Review required token scopes in the documentation
 ```
 

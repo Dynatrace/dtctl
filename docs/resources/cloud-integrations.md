@@ -78,7 +78,7 @@ Resource commands take dtctl's **global flags** (`-o/--output`, `--context`, `--
 | `--clientSecret` | `--client-secret` |
 | `--serviceAccountId`, `--serviceaccountid` | `--service-account-id` |
 
-**Select by argument (0.48.0).** Commands that act on an existing connection or monitoring config take it as the positional `<id-or-name>`. `--name` no longer selects on `update <cloud> connection` and `update azure|gcp monitoring` (it fails with `unknown flag: --name (select by argument instead: ...)`). On `update aws monitoring` and `enable|disable|edit <cloud> monitoring` it still works but is deprecated, with removal planned in 0.50.0. `create … --name` still sets the name.
+**Select by argument (0.48.0).** Commands that act on an existing connection or monitoring config take it as the positional `<id-or-name>`. `--name` no longer selects on any of these commands, including `update <cloud> monitoring` and `enable|disable|edit <cloud> monitoring` (it fails with `unknown flag: --name (select by argument instead: ...)`). `create … --name` still sets the name.
 
 ## Required token scopes
 

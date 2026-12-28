@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -98,13 +99,66 @@ func NewTrashHandler(c *httpclient.Client) *TrashHandler {
 
 // List retrieves trashed documents matching the provided filters
 func (h *TrashHandler) List(ctx context.Context, opts TrashListOptions) ([]TrashDocumentListEntry, error) {
-	var allDocuments []TrashDocumentListEntry
-	nextPageKey := ""
+	page, err := h.ListPage(ctx, opts, httpclient.Cursor{}, 0)
+	if err != nil {
+		return nil, err
+	}
+	return page.Items, nil
+}
 
-	// Build filter query parameter
-	var filterStr string
+// ListPage returns up to limit trashed documents (0 = all) matching opts,
+// starting at start, and requests no page it does not need. With a limit
+// below ChunkSize the API is asked for pages of that size, so a first page
+// costs one request. A ChunkSize of 0 fetches the API's first page only.
+func (h *TrashHandler) ListPage(ctx context.Context, opts TrashListOptions, start httpclient.Cursor, limit int) (httpclient.PageResult[TrashDocumentListEntry], error) {
+	pageSize := opts.ChunkSize
+	if limit > 0 && pageSize > 0 && int64(limit) < pageSize {
+		pageSize = int64(limit)
+	}
+
+	pager := httpclient.KeyPager[TrashDocumentListEntry]{
+		// The Document API takes page-size next to page-key, and drops the
+		// filter on later pages unless it is sent again.
+		Params: httpclient.PaginationParams{
+			Style:         httpclient.PaginationDocumentAPI,
+			PageKeyParam:  "page-key",
+			PageSizeParam: "page-size",
+			PageSize:      pageSize,
+			Filters:       map[string]string{"filter": trashFilter(opts)},
+		},
+		Fetch: func(ctx context.Context, query url.Values) (httpclient.KeyPage[TrashDocumentListEntry], error) {
+			var result TrashList
+			resp, err := h.client.HTTP().R().SetContext(ctx).SetResult(&result).
+				SetQueryParamsFromValues(query).
+				Get("/platform/document/v1/trash/documents")
+			if err != nil {
+				return httpclient.KeyPage[TrashDocumentListEntry]{}, fmt.Errorf("failed to list trash: %w", err)
+			}
+			if err := httpclient.CheckResponse(resp); err != nil {
+				return httpclient.KeyPage[TrashDocumentListEntry]{}, fmt.Errorf("failed to list trash: %w", err)
+			}
+
+			// Populate computed fields
+			for i := range result.Documents {
+				doc := &result.Documents[i]
+				doc.DeletedBy = doc.DeletionInfo.DeletedBy
+				doc.DeletedAt = doc.DeletionInfo.DeletedTime
+			}
+
+			total := result.TotalCount
+			return httpclient.KeyPage[TrashDocumentListEntry]{
+				Items:       result.Documents,
+				NextPageKey: result.NextPageKey,
+				TotalCount:  &total,
+			}, nil
+		},
+	}
+	return pager.Collect(ctx, start, limit)
+}
+
+// trashFilter builds the filter expression for opts; empty when it sets none.
+func trashFilter(opts TrashListOptions) string {
 	var conditions []string
-
 	if opts.Type != "" {
 		conditions = append(conditions, fmt.Sprintf("type=='%s'", escapeFilterValue(opts.Type)))
 	}
@@ -117,55 +171,7 @@ func (h *TrashHandler) List(ctx context.Context, opts TrashListOptions) ([]Trash
 	if !opts.DeletedBefore.IsZero() {
 		conditions = append(conditions, fmt.Sprintf("deletionInfo.deletedTime<='%s'", opts.DeletedBefore.Format(time.RFC3339Nano)))
 	}
-
-	if len(conditions) > 0 {
-		filterStr = strings.Join(conditions, " and ")
-	}
-
-	for {
-		var result TrashList
-		req := h.client.HTTP().R().SetContext(ctx).SetResult(&result)
-
-		req.SetQueryParamsFromValues(httpclient.PaginationParams{
-			Style:         httpclient.PaginationDocumentAPI,
-			PageKeyParam:  "page-key",
-			PageSizeParam: "page-size",
-			NextPageKey:   nextPageKey,
-			PageSize:      int64(opts.ChunkSize),
-			Filters:       map[string]string{"filter": filterStr},
-		}.QueryParams())
-
-		resp, err := req.Get("/platform/document/v1/trash/documents")
-		if err != nil {
-			return nil, fmt.Errorf("failed to list trash: %w", err)
-		}
-
-		if err := httpclient.CheckResponse(resp); err != nil {
-			return nil, fmt.Errorf("failed to list trash: %w", err)
-		}
-
-		// Populate computed fields
-		for i := range result.Documents {
-			doc := &result.Documents[i]
-			doc.DeletedBy = doc.DeletionInfo.DeletedBy
-			doc.DeletedAt = doc.DeletionInfo.DeletedTime
-		}
-
-		allDocuments = append(allDocuments, result.Documents...)
-
-		// If chunking is disabled, return first page only
-		if opts.ChunkSize == 0 {
-			return result.Documents, nil
-		}
-
-		// Check if there are more pages
-		if result.NextPageKey == "" {
-			break
-		}
-		nextPageKey = result.NextPageKey
-	}
-
-	return allDocuments, nil
+	return strings.Join(conditions, " and ")
 }
 
 // Get retrieves a specific trashed document by ID

@@ -11,11 +11,76 @@
       "extra-files": [
         {
           "type": "generic",
-          "path": "pkg/version/version.go"
+          "path": "internal/version/version.go"
+        }
+      ]
+    },
+    "sdk": {
+      "package-name": "sdk",
+      "component": "sdk",
+      "include-component-in-tag": true,
+      "tag-separator": "/",
+      "bump-minor-pre-major": true,
+      "skip-github-release": true,
+      "skip-changelog": false,
+      "changelog-sections": [
+        {
+          "type": "feat",
+          "section": "Features"
+        },
+        {
+          "type": "fix",
+          "section": "Bug Fixes"
+        },
+        {
+          "type": "perf",
+          "section": "Performance"
+        },
+        {
+          "type": "revert",
+          "section": "Reverts"
+        },
+        {
+          "type": "refactor",
+          "section": "Refactoring"
+        },
+        {
+          "type": "deps",
+          "section": "Dependencies"
+        },
+        {
+          "type": "build",
+          "section": "Build"
+        },
+        {
+          "type": "docs",
+          "section": "Documentation"
+        },
+        {
+          "type": "test",
+          "section": "Tests"
+        },
+        {
+          "type": "chore",
+          "section": "Chores"
+        },
+        {
+          "type": "ci",
+          "section": "CI"
+        },
+        {
+          "type": "style",
+          "section": "Style"
+        }
+      ],
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "version.go"
         },
         {
           "type": "generic",
-          "path": "go.mod"
+          "path": "/go.mod"
         }
       ]
     }

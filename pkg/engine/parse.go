@@ -4,16 +4,14 @@ import (
 	"context"
 	"errors"
 
-	"github.com/Dynatrace/dtctl/cmd"
-	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/internal/cmd"
+	"github.com/Dynatrace/dtctl/internal/config"
 )
 
 // ParseRequest is one command line to analyse. Each field means what it means
 // on Request, so a host that restricts Execute gets the same answer from
 // Parse. It has no EnvironmentURL or Token: Parse needs neither, and requiring
 // them would make a host mint a credential for a call that uses none.
-//
-// Experimental: Parse and its types may change until a second host uses them.
 type ParseRequest struct {
 	Command string   // as Request.Command
 	Argv    []string // as Request.Argv; takes precedence over Command
@@ -29,14 +27,12 @@ type ParseRequest struct {
 }
 
 // Parsed is what a command line means, without running it.
-//
-// Experimental, as Parse.
 type Parsed struct {
 	Verb     string // "get", "apply", "exec", ...
 	Resource string // "" when the verb takes none (apply)
 
 	// InputFiles and OutputFiles are the files the command reads and writes,
-	// named the way Request.Files and Result.Files name them (vfs.Key), sorted,
+	// named the way Request.Files and Result.Files name them (FileKey), sorted,
 	// de-duplicated and never nil. The stdin values ("-", "@-") are never a path, but
 	// ./- is a file named "-" and is reported as one.
 	InputFiles  []string
@@ -91,8 +87,6 @@ type Parsed struct {
 
 // ParsedFlag is one flag value a command line set, as the command reads it: a
 // boolean is "true" or "false", a count its number.
-//
-// Experimental, as Parse.
 type ParsedFlag struct {
 	Name  string // the long name, without dashes
 	Value string
@@ -130,8 +124,6 @@ func (e *UsageError) Error() string { return e.Message }
 // serialized Execute runs (an Engine built without WithConcurrentExecution, or
 // the package-level Execute), Parse waits for it to finish, and ctx bounds the
 // wait.
-//
-// Experimental: Parse and its types may change until a second host uses them.
 func Parse(ctx context.Context, req ParseRequest) (*Parsed, error) {
 	return parse(ctx, req, engineOptions{})
 }
