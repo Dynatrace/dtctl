@@ -1267,3 +1267,65 @@ func TestInstall_GlobalFollowsSkillDirSymlink(t *testing.T) {
 		t.Fatalf("skill not installed through the link: %v", err)
 	}
 }
+
+// A skill checkout cloned in place at the global location is the project
+// directory itself: uninstall and a forced global install refuse to remove
+// it rather than delete the checkout.
+func TestGlobalSkillDirThatIsTheProjectIsNotRemoved(t *testing.T) {
+	agent, _ := FindAgent("claude")
+	setup := func(t *testing.T) (string, string) {
+		home := isolateHome(t)
+		checkout := filepath.Join(home, agent.GlobalPath)
+		if err := os.MkdirAll(checkout, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range []string{skillFileName, "work-in-progress.go"} {
+			if err := os.WriteFile(filepath.Join(checkout, f), []byte("keep"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return checkout, filepath.Join(checkout, "work-in-progress.go")
+	}
+
+	t.Run("uninstall", func(t *testing.T) {
+		checkout, work := setup(t)
+		removed, err := Uninstall(agent, checkout)
+		if err == nil || !strings.Contains(err.Error(), "current project directory") {
+			t.Fatalf("Uninstall = %v, %v; want a refusal", removed, err)
+		}
+		if len(removed) != 0 {
+			t.Fatalf("Uninstall removed %v", removed)
+		}
+		if _, err := os.Stat(work); err != nil {
+			t.Fatalf("checkout was removed: %v", err)
+		}
+	})
+
+	t.Run("forced global install", func(t *testing.T) {
+		checkout, work := setup(t)
+		if _, err := Install(agent, checkout, true, true); err == nil {
+			t.Fatal("Install --force replaced the checkout")
+		}
+		if _, err := os.Stat(work); err != nil {
+			t.Fatalf("checkout was removed: %v", err)
+		}
+	})
+
+	t.Run("link to the project is removed as a link", func(t *testing.T) {
+		home := isolateHome(t)
+		checkout := t.TempDir()
+		work := filepath.Join(checkout, skillFileName)
+		if err := os.WriteFile(work, []byte("keep"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(home, agent.GlobalPath)
+		symlinkOrSkip(t, checkout, link)
+		removed, err := Uninstall(agent, checkout)
+		if err != nil || len(removed) != 1 {
+			t.Fatalf("Uninstall = %v, %v; want the link removed", removed, err)
+		}
+		if _, err := os.Stat(work); err != nil {
+			t.Fatalf("checkout was removed: %v", err)
+		}
+	})
+}

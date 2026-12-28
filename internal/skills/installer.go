@@ -214,6 +214,11 @@ func Install(agent Agent, baseDir string, global bool, overwrite bool) (*Install
 
 	// Remove existing skill directory if replacing, to avoid stale files
 	if replaced {
+		if global {
+			if err := refuseRemovingProject(skillDir, baseDir); err != nil {
+				return nil, err
+			}
+		}
 		if err := dest.RemoveAll(rel); err != nil {
 			return nil, fmt.Errorf("failed to remove existing skill directory %s: %w", skillDir, err)
 		}
@@ -373,7 +378,9 @@ func Uninstall(agent Agent, baseDir string) ([]string, error) {
 			errs = append(errs, fmt.Sprintf("failed to determine home directory: %v", err))
 		} else if !sameDir(baseDir, home) || filepath.Clean(agent.GlobalPath) != filepath.Clean(agent.ProjectPath) {
 			globalDir := filepath.Join(home, agent.GlobalPath)
-			if present, err := removeAt(agent, baseDir, true); err != nil {
+			if err := refuseRemovingProject(globalDir, baseDir); err != nil {
+				errs = append(errs, err.Error())
+			} else if present, err := removeAt(agent, baseDir, true); err != nil {
 				errs = append(errs, fmt.Sprintf("failed to remove %s: %v", globalDir, err))
 			} else if present {
 				removed = append(removed, globalDir)
@@ -385,6 +392,21 @@ func Uninstall(agent Agent, baseDir string) ([]string, error) {
 		return removed, fmt.Errorf("%s", strings.Join(errs, "; "))
 	}
 	return removed, nil
+}
+
+// refuseRemovingProject refuses to remove a global skill directory that is
+// the project directory itself, such as a skill checkout cloned in place at
+// the global location: removing it would delete the checkout. A symlinked
+// global directory is fine, since removing it removes only the link.
+func refuseRemovingProject(globalDir, baseDir string) error {
+	info, err := os.Lstat(globalDir)
+	if err != nil || info.Mode()&fs.ModeSymlink != 0 {
+		return nil
+	}
+	if sameDir(globalDir, baseDir) {
+		return fmt.Errorf("refusing to remove %s: it is the current project directory", globalDir)
+	}
+	return nil
 }
 
 // sameDir reports whether a and b name the same directory, comparing files
