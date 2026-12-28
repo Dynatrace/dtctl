@@ -4,7 +4,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 )
+
+// The message and describe helpers below treat the format string as dtctl's
+// own text and every argument as untrusted: arguments are escaped before
+// formatting (see sanitizeArgs), so a tenant value cannot bring its own color
+// or attribute sequences even when color is enabled. Pass a dtctl-colored
+// argument as Styled to keep its colors.
 
 // PrintSuccess prints a success message with a green "OK" prefix.
 // Output goes to stderr so it doesn't interfere with structured stdout.
@@ -14,7 +21,7 @@ func PrintSuccess(format string, args ...interface{}) {
 
 // FprintSuccess prints a success message to the given writer.
 func FprintSuccess(w io.Writer, format string, args ...interface{}) {
-	msg := fmt.Sprintf(format, args...)
+	msg := sanitizeKeepSGR(fmt.Sprintf(format, sanitizeArgs(args)...))
 	prefix := Colorize(Bold+Green, "OK")
 	fmt.Fprintf(w, "%s %s\n", prefix, msg)
 }
@@ -27,7 +34,7 @@ func PrintWarning(format string, args ...interface{}) {
 
 // FprintWarning prints a warning message to the given writer.
 func FprintWarning(w io.Writer, format string, args ...interface{}) {
-	msg := fmt.Sprintf(format, args...)
+	msg := sanitizeKeepSGR(fmt.Sprintf(format, sanitizeArgs(args)...))
 	prefix := Colorize(Bold+Yellow, "Warning:")
 	fmt.Fprintf(w, "%s %s\n", prefix, msg)
 }
@@ -40,9 +47,34 @@ func PrintHumanError(format string, args ...interface{}) {
 
 // FprintHumanError prints a human-readable error message to the given writer.
 func FprintHumanError(w io.Writer, format string, args ...interface{}) {
-	msg := fmt.Sprintf(format, args...)
+	msg := sanitizeKeepSGR(fmt.Sprintf(format, sanitizeArgs(args)...))
 	prefix := Colorize(Bold+Red, "Error:")
 	fmt.Fprintf(w, "%s %s\n", prefix, msg)
+}
+
+// FprintDiff prints a unified diff, its removed lines red and its added lines
+// green when color is on. The "---" and "+++" lines before the first hunk are
+// its header; in a hunk they are content.
+func FprintDiff(w io.Writer, diff string) {
+	inHunk := false
+	for _, line := range strings.SplitAfter(diff, "\n") {
+		if line == "" {
+			continue
+		}
+		text := strings.TrimSuffix(line, "\n")
+		switch {
+		case !inHunk && (strings.HasPrefix(text, "--- ") || strings.HasPrefix(text, "+++ ")):
+			text = Colorize(Bold, text)
+		case strings.HasPrefix(text, "@@"):
+			inHunk = true
+			text = Colorize(Cyan, text)
+		case strings.HasPrefix(text, "-"):
+			text = Colorize(Red, text)
+		case strings.HasPrefix(text, "+"):
+			text = Colorize(Green, text)
+		}
+		fmt.Fprintln(w, text)
+	}
 }
 
 // PrintHint prints a hint message to stderr, indented with a cyan label.
@@ -53,7 +85,7 @@ func PrintHint(format string, args ...interface{}) {
 
 // FprintHint prints a hint message to the given writer.
 func FprintHint(w io.Writer, format string, args ...interface{}) {
-	msg := fmt.Sprintf(format, args...)
+	msg := sanitizeKeepSGR(fmt.Sprintf(format, sanitizeArgs(args)...))
 	label := Colorize(Cyan, "Hint:")
 	fmt.Fprintf(w, "  %s %s\n", label, msg)
 }
@@ -68,7 +100,7 @@ func PrintInfo(format string, args ...interface{}) {
 
 // FprintInfo prints an informational message to the given writer.
 func FprintInfo(w io.Writer, format string, args ...interface{}) {
-	fmt.Fprintf(w, format+"\n", args...)
+	fmt.Fprintln(w, sanitizeKeepSGR(fmt.Sprintf(format, sanitizeArgs(args)...)))
 }
 
 // doctorTagWidth is the fixed visual width for doctor status tags.
@@ -98,7 +130,7 @@ func DescribeSection(header string) {
 
 // FprintDescribeSection prints a bold section header to the given writer.
 func FprintDescribeSection(w io.Writer, header string) {
-	fmt.Fprintf(w, "%s\n", Colorize(Bold, header))
+	fmt.Fprintf(w, "%s\n", Colorize(Bold, SanitizeTerminal(header)))
 }
 
 // DescribeKV prints a key-value line with a bold label, right-padded to width.
@@ -113,7 +145,8 @@ func DescribeKV(label string, width int, format string, args ...interface{}) {
 
 // FprintDescribeKV prints a key-value line with a bold label to the given writer.
 func FprintDescribeKV(w io.Writer, label string, width int, format string, args ...interface{}) {
-	value := fmt.Sprintf(format, args...)
+	value := sanitizeKeepSGR(fmt.Sprintf(format, sanitizeArgs(args)...))
+	label = SanitizeTerminal(label)
 	boldLabel := Colorize(Bold, label)
 	// Pad with spaces after the (non-ANSI) label to reach the desired width
 	padding := width - len(label)

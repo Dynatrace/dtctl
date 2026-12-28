@@ -148,9 +148,9 @@ func (p *WatchPrinter) printTableRow(resource interface{}, prefix string, color 
 	if v.Kind() != reflect.Struct {
 		// Fallback for non-struct types
 		if p.colorize && color != "" {
-			fmt.Fprintf(p.writer, "%s%s%s %v\n", color, prefix, ColorCode(Reset), resource)
+			fmt.Fprintf(p.writer, "%s%s%s %s\n", color, prefix, ColorCode(Reset), SanitizeTerminal(fmt.Sprint(resource)))
 		} else {
-			fmt.Fprintf(p.writer, "%s %v\n", prefix, resource)
+			fmt.Fprintf(p.writer, "%s %s\n", prefix, SanitizeTerminal(fmt.Sprint(resource)))
 		}
 		return nil
 	}
@@ -162,7 +162,7 @@ func (p *WatchPrinter) printTableRow(resource interface{}, prefix string, color 
 	var values []string
 	for _, f := range fields {
 		value := getFieldByPath(v, f.indices)
-		values = append(values, formatValue(value))
+		values = append(values, SanitizeTerminal(formatValue(value)))
 	}
 
 	// Print prefix and row values with proper spacing

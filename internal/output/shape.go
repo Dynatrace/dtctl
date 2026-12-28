@@ -586,7 +586,7 @@ func (p *TablePrinter) printFlatRows(fr *FlatRows) error {
 		}
 	}
 	table.Header(toAny(headers)...)
-	for _, row := range fr.cells(func(v interface{}) string { return colorizeTableValue(formatTableMapValue(v)) }) {
+	for _, row := range fr.cells(func(v interface{}) string { return colorizeTableValue(SanitizeTerminal(formatTableMapValue(v))) }) {
 		_ = table.Append(toAny(row)...)
 	}
 	return table.Render()

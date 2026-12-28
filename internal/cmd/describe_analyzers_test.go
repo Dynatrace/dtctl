@@ -142,3 +142,24 @@ func TestPrintSchemaFields_CompositeMarker(t *testing.T) {
 		t.Errorf("expected composite marker\n---\n%s", out)
 	}
 }
+
+func TestPrintSchemaFields_EscapesControlSequences(t *testing.T) {
+	output.SetPlainMode(true)
+	output.ResetColorCache()
+	t.Cleanup(output.ResetColorCache)
+
+	fields := []analyzer.SchemaField{
+		{Name: "query\x1b]0;x\x07", Type: "string", Description: "a \x1b[2Jdescription"},
+	}
+
+	out := captureStdout(t, func() { printSchemaFields(context.Background(), "Input", fields) })
+
+	if strings.ContainsRune(out, 0x1b) || strings.ContainsRune(out, 0x07) {
+		t.Fatalf("control bytes reached the terminal: %q", out)
+	}
+	for _, want := range []string{`query\x1b]0;x\x07`, `a \x1b[2Jdescription`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expected escaped %q in output\n---\n%s", want, out)
+		}
+	}
+}

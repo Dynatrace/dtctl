@@ -97,9 +97,29 @@ dtctl config set-context my-env \
   --environment "https://abc12345.apps.dynatrace.com" \
   --token-ref my-token
 
-dtctl config set-credentials my-token \
-  --token "dt0s16.XXXXXXXX.YYYYYYYY"
+# The token comes from stdin, e.g. a CI secret exposed as DT_API_TOKEN
+printenv DT_API_TOKEN | dtctl config set-credentials my-token --token -
 ```
+
+A token on the command line is visible to other local users in the process
+list and stays in your shell history, so dtctl warns about it; `--token -`
+reads it from stdin instead, or pass a single-quoted `'${DT_API_TOKEN}'`
+reference that dtctl resolves at runtime. `auth login --client-secret` and the
+Azure `--client-secret` flags accept `-` the same way.
+
+Without an OS keyring, `set-credentials` refuses to write a literal token into an
+auto-discovered `.dtctl.yaml`, where it would sit in plaintext in the project.
+A project config never resolves an inline token: not its own (a `${VAR}`
+reference included) and not one stored in the global config, so `--global` and
+`${VAR}` do not help there either. Use one of these instead:
+
+- Keep the credential in a config file outside the project and select it with
+  `--config <path>` or `DTCTL_CONFIG=<path>`. dtctl reads inline tokens from a
+  config chosen this way.
+- Sign in with `dtctl auth login`. The OAuth token goes to dtctl's token store
+  (a file store when there is no keyring), not into the config file. A project
+  config resolves it only through a context in the global config that binds the
+  same token name to the same environment.
 
 ### Creating a Platform Token
 
@@ -307,6 +327,16 @@ Commit the file to version control without secrets -- each developer or CI syste
 > contexts, tokens, and other preferences. As an additional safeguard, an alias
 > can never shadow a built-in command (e.g. `get`, `apply`, `version`)
 > regardless of where it is defined.
+
+A project config borrows its tokens: dtctl uses a project context's
+`token-ref` only when a context of the global config uses the same `token-ref`
+on the same host. Otherwise commands refuse the token. When the context's
+environment names a host the global config does not bind that `token-ref` to,
+or names no host at all, such as an unset `${VAR}`, `dtctl auth login` stops
+before it requests a token. In a project config a variable reference is
+resolved only when it is the whole value (`environment: ${DT_ENVIRONMENT_URL}`)
+and holds the bare `https://` URL of a Dynatrace environment. The same file
+named with `--config` or `DTCTL_CONFIG` is trusted and not held to this.
 
 #### Trusting a prepared workspace with `DTCTL_CONFIG`
 

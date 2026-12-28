@@ -7,6 +7,7 @@ import (
 
 	"github.com/Dynatrace/dtctl/internal/resources/gcpconnection"
 	"github.com/Dynatrace/dtctl/internal/resources/gcpmonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/safety"
 )
 
 // gcpConnectionItem holds the envelope fields a GCP connection payload carries
@@ -92,6 +93,9 @@ func (a *Applier) applyGCPConnection(data []byte) ([]ApplyResult, error) {
 		}
 
 		if objectID == "" {
+			if err := a.checkSafety(safety.OperationCreate, safety.OwnershipUnknown); err != nil {
+				return nil, err
+			}
 			res, err := handler.Create(gcpconnection.GCPConnectionCreate{
 				SchemaID: schemaID,
 				Scope:    scope,
@@ -112,6 +116,9 @@ func (a *Applier) applyGCPConnection(data []byte) ([]ApplyResult, error) {
 				Scope:    scope,
 			})
 		} else {
+			if err := a.checkSafety(safety.OperationUpdate, safety.OwnershipUnknown); err != nil {
+				return nil, err
+			}
 			_, err := handler.Update(objectID, value)
 			if err != nil {
 				return nil, fmt.Errorf("failed to update GCP connection %s: %w", objectID, err)
@@ -185,6 +192,9 @@ func (a *Applier) applyGCPMonitoringConfig(data []byte) (ApplyResult, error) {
 			return nil, fmt.Errorf("failed to marshal clean config: %w", err)
 		}
 
+		if err := a.checkSafety(safety.OperationCreate, safety.OwnershipUnknown); err != nil {
+			return nil, err
+		}
 		res, err := handler.Create(cleanData)
 		if err != nil {
 			return nil, err
@@ -216,6 +226,9 @@ func (a *Applier) applyGCPMonitoringConfig(data []byte) (ApplyResult, error) {
 		return nil, fmt.Errorf("failed to marshal clean config: %w", err)
 	}
 
+	if err := a.checkSafety(safety.OperationUpdate, safety.OwnershipUnknown); err != nil {
+		return nil, err
+	}
 	res, err := handler.Update(objectID, cleanData)
 	if err != nil {
 		return nil, err

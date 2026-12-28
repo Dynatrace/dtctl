@@ -233,7 +233,7 @@ func execWorkflowShowResults(ctx context.Context, c *client.Client, executionID 
 	if len(tasks) > 0 {
 		fmt.Fprintf(currentStdout(ctx), "\nTask Results:\n")
 		for _, task := range tasks {
-			fmt.Fprintf(currentStdout(ctx), "\n--- %s [%s] ---\n", task.Name, task.State)
+			fmt.Fprintf(currentStdout(ctx), "\n--- %s [%s] ---\n", output.SanitizeTerminal(task.Name), output.SanitizeTerminal(task.State))
 			if task.Result == nil {
 				fmt.Fprintf(currentStdout(ctx), "(no structured return value)\n")
 				continue

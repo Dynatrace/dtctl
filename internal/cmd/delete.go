@@ -151,16 +151,24 @@ func newDeleteAzureMonitoringConfigCmd() *cobra.Command {
 
 			handler := azuremonitoringconfig.NewHandler(client)
 
-			objectID := identifier
-
-			// Try to find by description first to resolve ID if it's a name
-			item, err := handler.FindByName(identifier)
-			if err == nil {
-				// Found by name
-				objectID = item.ObjectID
+			objectID, authErr, err := resolveAzureMonitoringConfigForDelete(identifier, dryRun(cmdContext(cmd)), handler)
+			if err != nil {
+				return err
+			}
+			if authErr != nil {
+				// Write-only token: the config cannot be read before deleting.
+				// Try the supplied identifier as an object ID directly; a name
+				// lookup needs the same missing read permission. If DELETE fails,
+				// return the original authorization error: the ID was not confirmed.
+				if delErr := handler.Delete(objectID); delErr != nil {
+					return authErr
+				}
+				output.FprintSuccess(currentStderr(cmdContext(cmd)), "Azure monitoring config %s deleted", objectID)
+				return nil
+			}
+			if objectID != identifier {
 				output.FprintInfo(currentStderr(cmdContext(cmd)), "Resolved name %q to ID %s", identifier, objectID)
 			}
-			// If not found by name, assume identifier is an ID
 
 			if dryRun(cmdContext(cmd)) {
 				return deleteDryRun(cmd, "Azure monitoring config", identifier, objectID)

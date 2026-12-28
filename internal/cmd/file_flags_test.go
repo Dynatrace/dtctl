@@ -43,11 +43,16 @@ var fileFlagProbeFlagHints = map[string][]string{
 // does not reach, each with the reason. The list can only shrink: an entry
 // the probe reaches fails the test until it is removed.
 var fileFlagUnreached = map[string]string{
-	"apply --write-id":           "it writes only after a successful apply, which needs a server",
-	"apply dashboard --write-id": "it writes only after a successful apply, which needs a server",
-	"apply document --write-id":  "it writes only after a successful apply, which needs a server",
-	"apply notebook --write-id":  "it writes only after a successful apply, which needs a server",
-	"apply workflow --write-id":  "it writes only after a successful apply, which needs a server",
+	"apply --write-id":                "it writes only after a successful apply, which needs a server",
+	"apply dashboard --write-id":      "it writes only after a successful apply, which needs a server",
+	"apply document --write-id":       "it writes only after a successful apply, which needs a server",
+	"apply notebook --write-id":       "it writes only after a successful apply, which needs a server",
+	"apply workflow --write-id":       "it writes only after a successful apply, which needs a server",
+	"apply --write-version":           "it writes only after a successful document write, which needs a server",
+	"apply dashboard --write-version": "it writes only after a successful document write, which needs a server",
+	"apply document --write-version":  "it writes only after a successful document write, which needs a server",
+	"apply notebook --write-version":  "it writes only after a successful document write, which needs a server",
+	"update document --write-version": "it writes only after a successful document write, which needs a server",
 	// Development-tier commands are not in the tree the probe walks; their
 	// file flags are declared with markFileFlag all the same.
 	"featuremanagement_feature_write.go:newCreateFMFeatureCmd":                    "a development-tier command, not registered in the probed tree",
@@ -187,6 +192,7 @@ func TestFileFlagAnnotationsAreValid(t *testing.T) {
 		annotationLocal:                    true,
 		annotationRunsDQL:                  true,
 		annotationResolvesUser:             true,
+		annotationSecretStdin:              true,
 		commands.SafetyOperationAnnotation: true,
 	}
 	for _, k := range stabilityAnnotationKeys {
@@ -238,7 +244,7 @@ func TestFileFlagAnnotationsAreValid(t *testing.T) {
 					if len(v) != 1 || (v[0] != fileValuePath && v[0] != fileValueAtPath) {
 						t.Errorf("%s --%s: %s = %q, want %q or %q", c.CommandPath(), f.Name, k, v, fileValuePath, fileValueAtPath)
 					}
-				case annotationArgumentFlag:
+				case annotationArgumentFlag, annotationSecretStdin:
 					if len(v) != 1 || v[0] != "true" {
 						t.Errorf("%s --%s: %s = %q, want \"true\"", c.CommandPath(), f.Name, k, v)
 					}

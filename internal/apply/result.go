@@ -40,6 +40,8 @@ type DashboardApplyResult struct {
 	ApplyResultBase `yaml:",inline"`
 	URL             string `json:"url,omitempty"       yaml:"url,omitempty"       table:"URL,wide"`
 	TileCount       int    `json:"tileCount,omitempty" yaml:"tileCount,omitempty" table:"TILES"`
+	// Version is last so that -o wide appends its column.
+	Version int `json:"version,omitempty" yaml:"version,omitempty" table:"VERSION,wide"`
 }
 
 // NotebookApplyResult is the result of applying a notebook resource.
@@ -47,14 +49,17 @@ type NotebookApplyResult struct {
 	ApplyResultBase `yaml:",inline"`
 	URL             string `json:"url,omitempty"          yaml:"url,omitempty"          table:"URL,wide"`
 	SectionCount    int    `json:"sectionCount,omitempty" yaml:"sectionCount,omitempty" table:"SECTIONS"`
+	// Version is last so that -o wide appends its column.
+	Version int `json:"version,omitempty" yaml:"version,omitempty" table:"VERSION,wide"`
 }
 
 // DocumentApplyResult is the result of applying a document of a custom type
 // (any type other than dashboard or notebook, e.g. "launchpad" or "acme:config").
 type DocumentApplyResult struct {
 	ApplyResultBase `yaml:",inline"`
-	URL             string   `json:"url,omitempty"    yaml:"url,omitempty"    table:"URL,wide"`
-	Labels          []string `json:"labels,omitempty" yaml:"labels,omitempty" table:"-"`
+	URL             string   `json:"url,omitempty"     yaml:"url,omitempty"     table:"URL,wide"`
+	Version         int      `json:"version,omitempty" yaml:"version,omitempty" table:"VERSION,wide"`
+	Labels          []string `json:"labels,omitempty"  yaml:"labels,omitempty"  table:"-"`
 }
 
 // SLOApplyResult is the result of applying an SLO resource.
