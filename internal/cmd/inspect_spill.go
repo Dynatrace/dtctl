@@ -110,7 +110,7 @@ func maybeRespill(cmd *cobra.Command, cfg *config.Config, req inspect.Request, r
 				Columns:         cols,
 			})
 			if managed && baseDir != "" {
-				output.PruneOldSpills(baseDir, opts.TTL)
+				opts.PruneManagedCache(baseDir)
 			}
 		}
 	}

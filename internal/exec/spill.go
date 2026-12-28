@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Dynatrace/dtctl/internal/output"
 )
 
 // SpillMode is the tri-state core spill control (D4).
@@ -46,6 +48,22 @@ type SpillOptions struct {
 	Format    string
 	Threshold int64
 	TTL       time.Duration
+	// NoPrune keeps a spill from pruning the managed cache. The prune sweeps
+	// the whole cache (every context), so it is set when the config is an
+	// auto-discovered local .dtctl.yaml: that run's TTL is the built-in
+	// default, not the user's, and must not delete results a trusted run
+	// keeps longer. The spill itself is still written; the next trusted run
+	// prunes it by its own TTL.
+	NoPrune bool
+}
+
+// PruneManagedCache runs the opportunistic TTL prune of the managed cache at
+// baseDir, unless NoPrune is set.
+func (o SpillOptions) PruneManagedCache(baseDir string) {
+	if o.NoPrune {
+		return
+	}
+	output.PruneOldSpills(baseDir, o.TTL)
 }
 
 // Enabled reports whether spilling can occur at all (mode is not never).

@@ -369,7 +369,7 @@ func emitRawSpec(cmd *cobra.Command, cfg *config.Config, entry resapi.Entry, doc
 	// Opportunistic, throttled TTL prune of the managed cache — a spilled document
 	// is subject to the same exposure window as a spilled result.
 	if baseDir != "" {
-		output.PruneOldSpills(baseDir, opts.TTL)
+		opts.PruneManagedCache(baseDir)
 	}
 
 	if agentMode(cmdContext(cmd)) {

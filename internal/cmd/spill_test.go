@@ -9,6 +9,7 @@ import (
 
 	"github.com/Dynatrace/dtctl/internal/config"
 	"github.com/Dynatrace/dtctl/internal/exec"
+	"github.com/Dynatrace/dtctl/internal/output"
 )
 
 // newSpillTestCmd builds a command carrying the same spill flags as queryCmd so
@@ -263,5 +264,37 @@ func TestResolveSpillOptions_CLIKeepsSpilling(t *testing.T) {
 	}
 	if got.Mode != exec.SpillAuto {
 		t.Errorf("CLI agent-mode spill = %q, want auto", got.Mode)
+	}
+}
+
+// TestResolveSpillOptions_LocalConfigDoesNotPrune: the managed-cache prune
+// sweeps every context's results, so a discovered local config, whose TTL is
+// ignored, must not prune it; a trusted config does.
+func TestResolveSpillOptions_LocalConfigDoesNotPrune(t *testing.T) {
+	got, err := resolveSpillOptions(newSpillTestCmd(), emptyConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.NoPrune {
+		t.Error("trusted config: NoPrune = true, want false")
+	}
+
+	chdirWithLocalConfig(t)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.IsLocal() {
+		t.Fatal("fixture must load as a local config")
+	}
+	got, err = resolveSpillOptions(newSpillTestCmd(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.NoPrune {
+		t.Error("local config: NoPrune = false, want true")
+	}
+	if got.TTL != output.DefaultSpillTTL {
+		t.Errorf("local config TTL = %v, want the built-in default", got.TTL)
 	}
 }

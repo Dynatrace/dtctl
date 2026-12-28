@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/parquet-go/parquet-go"
 
@@ -1110,5 +1111,66 @@ func TestBuildSpillResponse_NoMetadataWhenNotRequested(t *testing.T) {
 	js, _ := json.Marshal(resp)
 	if strings.Contains(string(js), `"metadata"`) {
 		t.Errorf("metadata key should be absent:\n%s", js)
+	}
+}
+
+// TestBuildSpillResponse_NoPruneKeepsSharedCache: the managed-cache prune
+// sweeps every context's results. A run from a discovered local config
+// (NoPrune) still writes its spill but leaves older results alone, so a file
+// a trusted 7-day TTL keeps survives; trusted runs prune by their own TTL.
+func TestBuildSpillResponse_NoPruneKeepsSharedCache(t *testing.T) {
+	const day = 24 * time.Hour
+	tests := []struct {
+		name     string
+		ttl      time.Duration
+		noPrune  bool
+		wantKept bool
+	}{
+		{"local config does not prune", output.DefaultSpillTTL, true, true},
+		{"trusted 7-day TTL keeps it", 7 * day, false, true},
+		{"trusted 24h TTL prunes it", day, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			t.Setenv("XDG_CACHE_HOME", tmp) // Linux
+			t.Setenv("HOME", tmp)           // macOS uses $HOME/Library/Caches
+			t.Setenv("LocalAppData", tmp)   // Windows
+
+			base, managed, err := output.SpillBaseDir("")
+			if err != nil || !managed {
+				t.Fatalf("managed base dir: %q managed=%v err=%v", base, managed, err)
+			}
+			older := filepath.Join(base, "other", "older.json")
+			if err := os.MkdirAll(filepath.Dir(older), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(older, []byte("[]"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			past := time.Now().Add(-2 * day)
+			if err := os.Chtimes(older, past, past); err != nil {
+				t.Fatal(err)
+			}
+
+			e := &DQLExecutor{}
+			result, records := sampleResult(false)
+			opts := DQLExecuteOptions{
+				ContextName: "dev",
+				Spill:       SpillOptions{Mode: SpillAlways, Format: "json", TTL: tt.ttl, NoPrune: tt.noPrune},
+			}
+			resp, spilled, err := e.buildSpillResponse("fetch logs", result, records, "json", opts)
+			if err != nil || !spilled {
+				t.Fatalf("spilled=%v err=%v", spilled, err)
+			}
+			m := resp.Result.(*output.ResultFileManifest)
+			if _, err := os.Stat(m.Path); err != nil {
+				t.Fatalf("spill not written: %v", err)
+			}
+			_, err = os.Stat(older)
+			if kept := err == nil; kept != tt.wantKept {
+				t.Errorf("older result kept = %v, want %v", kept, tt.wantKept)
+			}
+		})
 	}
 }
