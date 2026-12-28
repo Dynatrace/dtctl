@@ -806,12 +806,28 @@ func TestConfigSetDevelopment_ProjectConfigRefused(t *testing.T) {
 		if code == 0 {
 			t.Fatalf("config set development.account %s succeeded in a project directory:\n%s", value, stderr)
 		}
-		if !strings.Contains(stderr, "--config") {
-			t.Errorf("%s: error does not point at --config:\n%s", value, stderr)
+		if !strings.Contains(stderr, "re-run with --global") {
+			t.Errorf("%s: error does not point at --global:\n%s", value, stderr)
 		}
 		if got := readConfigFile(t, localPath); got != local {
 			t.Errorf("%s: the project config was rewritten:\n%s", value, got)
 		}
+	}
+
+	// The suggested retry works from the same directory and leaves the
+	// project config alone.
+	if code, stderr := runCommandLine(t, "config", "set", "development.account", "on", "--global"); code != 0 {
+		t.Fatalf("config set development.account on --global: exit %d\n%s", code, stderr)
+	}
+	if got := readConfigFile(t, localPath); got != local {
+		t.Errorf("--global rewrote the project config:\n%s", got)
+	}
+	globalCfg, err := config.LoadFrom(config.DefaultConfigPath())
+	if err != nil {
+		t.Fatalf("load global config: %v", err)
+	}
+	if !globalCfg.Development["account"] {
+		t.Errorf("--global did not enable development.account in the global config: %v", globalCfg.Development)
 	}
 }
 

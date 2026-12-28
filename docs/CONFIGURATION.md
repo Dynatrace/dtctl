@@ -345,7 +345,8 @@ Commit the file to version control without secrets -- each developer or CI syste
 > does. `account login` there warns before it replaces a stored account token
 > that carries scopes the capped login does not request. A local
 > `development:` block is ignored and the global opt-ins apply;
-> `config set development.*` is refused in a local config, on or off.
+> `config set development.*` is refused in a local config, on or off; pass
+> `--global` to change the global opt-in from inside a project.
 
 A project config borrows its tokens: dtctl uses a project context's
 `token-ref` only when a context of the global config uses the same `token-ref`

@@ -651,7 +651,8 @@ Supported keys:
   - development.<feature>: Enable or disable a development-tier feature
     (value: on/off). Development features are unfinished, carry no stability
     guarantees, and are not registered at all until enabled. Run
-    'dtctl config list-development' to see them.`,
+    'dtctl config list-development' to see them. Only the global config's
+    value counts, so inside a project pass --global.`,
 		Args: exactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]

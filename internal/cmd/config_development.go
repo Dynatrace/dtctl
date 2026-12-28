@@ -41,7 +41,7 @@ func setDevelopmentKey(cfg *config.Config, key, value string) error {
 	// success while the global opt-in stays in force.
 	if cfg.IsLocal() {
 		return fmt.Errorf("development features are read only from the global config, not from local config %q; "+
-			"run with --config %s", cfg.LocalConfigPath(), config.DefaultConfigPath())
+			"re-run with --global", cfg.LocalConfigPath())
 	}
 	cfg.SetDevelopmentFeature(feature, on)
 	return nil
