@@ -72,6 +72,10 @@ type Config struct {
 	// globalEditor is the global config's preferences.editor. A local config
 	// cannot set the editor (dtctl runs it), so GetEditor returns this one.
 	globalEditor string
+	// globalSpillTTL is the global config's top-level spill.ttl. A local
+	// config cannot choose how long results are kept, so EffectiveSpillConfig
+	// uses this one instead of its own.
+	globalSpillTTL string
 	// rawEnvironments maps context name to the environment URL as written in an
 	// auto-discovered local config, for every context whose URL carries a '$' —
 	// whether or not the reference was adopted. SaveTo writes these back so
@@ -292,6 +296,16 @@ func (c *Config) EffectiveSpillConfig() SpillConfig {
 		if ov.TTL != "" {
 			merged.TTL = ov.TTL
 		}
+	}
+	if c.IsLocal() {
+		// A repository must not choose where query results are written, nor
+		// how long they are kept. With Dir cleared, spills land in the shared
+		// managed cache, and the TTL prunes that whole cache: a local TTL
+		// could delete other results (even the one just written) or keep
+		// them longer than the user chose. The global config's TTL applies
+		// (the built-in default when it sets none).
+		merged.Dir = ""
+		merged.TTL = c.globalSpillTTL
 	}
 	return merged
 }
@@ -564,6 +578,7 @@ func (c *Config) markLocal(path string) {
 	c.globalBindings = trust.bindings
 	c.globalAccountLevels, c.globalDevelopment = trust.accountLevels, trust.development
 	c.globalEditor = trust.editor
+	c.globalSpillTTL = trust.spillTTL
 }
 
 // globalBinding is what the global config records for one token-ref: the hosts
@@ -595,6 +610,9 @@ type globalTrust struct {
 	// editor is the global preferences.editor; a local config cannot set its
 	// own (see GetEditor).
 	editor string
+	// spillTTL is the global top-level spill.ttl; a local config cannot set
+	// its own (see EffectiveSpillConfig).
+	spillTTL string
 }
 
 func loadGlobalTrust() globalTrust {
@@ -618,6 +636,7 @@ func loadGlobalTrust() globalTrust {
 		accountLevels: accounts,
 		development:   globalCfg.Development,
 		editor:        globalCfg.Preferences.Editor,
+		spillTTL:      globalCfg.Spill.TTL,
 	}
 }
 
