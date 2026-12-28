@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"strings"
-
 	"github.com/Dynatrace/dtctl/internal/apply"
 	"github.com/Dynatrace/dtctl/internal/client"
 	"github.com/Dynatrace/dtctl/internal/resources/featuremanagement"
@@ -35,14 +33,8 @@ func (u *fmUserNames) name(id string) string {
 		return n
 	}
 	n := id
-	if user, err := u.lookup(id); err == nil && user != nil {
-		label := strings.TrimSpace(user.Name + " " + user.Surname)
-		if label == "" {
-			label = user.Email
-		}
-		if label != "" {
-			n = label + " (" + id[:8] + ")"
-		}
+	if user, err := u.lookup(id); err == nil {
+		n = resiam.Label(id, user)
 	}
 	u.cache[id] = n
 	return n

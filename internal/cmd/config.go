@@ -455,6 +455,15 @@ func newConfigSetCredentialsCmd() *cobra.Command {
 			name := args[0]
 			token, _ := cmd.Flags().GetString("token")
 			global, _ := cmd.Flags().GetBool("global")
+			token, err := secretFlagValue(cmdContext(cmd), "token", token)
+			if err != nil {
+				return err
+			}
+			// Checked on the resolved value, so a token read from stdin is
+			// refused as a literal, like one passed on the command line.
+			if err := refusePlaintextTokenInLocalConfig(cmdContext(cmd), global, token); err != nil {
+				return err
+			}
 
 			cfg, err := newConfigIfMissing(loadConfigForWrite(cmdContext(cmd), global))
 			if err != nil {
@@ -483,11 +492,39 @@ func newConfigSetCredentialsCmd() *cobra.Command {
 			return nil
 		},
 	}
-	c.Flags().String("token", "", "API token")
+	c.Flags().String("token", "", "API token; '-' reads it from stdin, a single-quoted '${VAR}' stores a reference resolved at runtime")
 	c.Flags().Bool("global", false, "write to the global config instead of a discovered .dtctl.yaml")
 	stability.MarkStable(c)
 	markFlagRequiredNonEmpty(c, "token")
+	markSecretFlag(c, "token")
 	return c
+}
+
+// refusePlaintextTokenInLocalConfig keeps a literal token out of a project
+// .dtctl.yaml when no keyring will hold it. dtctl ignores inline tokens there anyway.
+//
+// The error names only retries that resolve from the project directory. Neither
+// --global nor a ${VAR} reference does: GetToken refuses any inline value in a
+// discovered config, a reference included, and the project config does not read
+// tokens stored inline in the global one. A ${VAR} retry would also clear a
+// cached OAuth token of the same name through SetToken.
+func refusePlaintextTokenInLocalConfig(ctx context.Context, global bool, token string) error {
+	if global || config.IsEnvReference(token) || config.IsKeyringAvailable() {
+		return nil
+	}
+	if cfgFile(ctx) != "" || getenv(ctx, config.EnvConfig) != "" {
+		return nil
+	}
+	local := config.FindLocalConfig()
+	if local == "" {
+		return nil
+	}
+	return &invalidInputError{err: fmt.Errorf(
+		"refusing to write a plaintext token into the project config %s: no OS keyring is available, "+
+			"and dtctl does not read inline tokens from an auto-discovered .dtctl.yaml. "+
+			"Keep the credential in a config file outside the project and select it with --config <path> "+
+			"or DTCTL_CONFIG=<path>, or sign in with 'dtctl auth login', which keeps the token in "+
+			"dtctl's token store instead of the config file", local)}
 }
 
 // configDeleteCredentialsCmd removes a stored credential
@@ -607,7 +644,10 @@ func newConfigSetCmd() *cobra.Command {
 		Long: `Set a configuration value such as preferences.
 
 Supported keys:
-  - preferences.editor: Set the default editor for edit commands
+  - preferences.editor: Set the default editor for edit commands ($EDITOR,
+    when set, takes precedence). A discovered .dtctl.yaml cannot set it,
+    because dtctl runs the editor: inside a project, pass --global to write
+    it to the global config, which edit commands there use.
   - development.<feature>: Enable or disable a development-tier feature
     (value: on/off). Development features are unfinished, carry no stability
     guarantees, and are not registered at all until enabled. Run
@@ -616,14 +656,22 @@ Supported keys:
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]
 			value := args[1]
+			global, _ := cmd.Flags().GetBool("global")
 
-			cfg, err := newConfigIfMissing(loadConfigRaw(cmdContext(cmd)))
+			cfg, err := newConfigIfMissing(loadConfigForWrite(cmdContext(cmd), global))
 			if err != nil {
 				return err
 			}
 
 			switch {
 			case key == "preferences.editor":
+				// dtctl runs the editor, so a discovered .dtctl.yaml cannot set
+				// it (see Config.GetEditor): refuse rather than write a value
+				// edit commands ignore.
+				if cfg.IsLocal() {
+					return fmt.Errorf("the editor preference is read only from the global config, not from local config %q; "+
+						"re-run with --global", cfg.LocalConfigPath())
+				}
 				cfg.Preferences.Editor = value
 			case strings.HasPrefix(key, "development."):
 				if err := setDevelopmentKey(cfg, key, value); err != nil {
@@ -633,7 +681,7 @@ Supported keys:
 				return fmt.Errorf("unknown configuration key %q", key)
 			}
 
-			if err := saveConfig(cmdContext(cmd), cfg); err != nil {
+			if err := saveConfigForWrite(cmdContext(cmd), cfg, global); err != nil {
 				return err
 			}
 
@@ -641,7 +689,9 @@ Supported keys:
 			return nil
 		},
 	}
+	c.Flags().Bool("global", false, "write to the global config instead of a discovered .dtctl.yaml")
 	stability.MarkStable(c)
+	stability.MarkFlagStable(c, "global")
 	return c
 }
 

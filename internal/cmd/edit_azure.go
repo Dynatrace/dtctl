@@ -55,14 +55,9 @@ Examples:
 
 			handler := azuremonitoringconfig.NewHandler(c)
 
-			var existing *azuremonitoringconfig.AzureMonitoringConfig
-			identifier := args[0]
-			existing, err = handler.FindByName(identifier)
+			existing, err := resolveAzureMonitoringConfig(args[0], handler)
 			if err != nil {
-				existing, err = handler.Get(identifier)
-				if err != nil {
-					return fmt.Errorf("azure monitoring config %q not found by name or ID", identifier)
-				}
+				return err
 			}
 
 			data, err := handler.GetRaw(existing.ObjectID)
@@ -104,7 +99,7 @@ Examples:
 			}
 
 			// Open the editor (single gateway; enforces the Editor capability)
-			if err := launchEditor(cmdContext(cmd), cfg.Preferences.Editor, tmpfile.Name()); err != nil {
+			if err := launchEditor(cmdContext(cmd), cfg.GetEditor(), tmpfile.Name()); err != nil {
 				return err
 			}
 

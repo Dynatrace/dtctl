@@ -96,14 +96,14 @@ Examples:
 
 				// Create table header
 				if len(lu.Columns) > 0 {
-					fmt.Fprintln(currentStdout(cmdContext(cmd)), strings.Join(lu.Columns, "\t"))
+					fmt.Fprintln(currentStdout(cmdContext(cmd)), output.SanitizeTerminal(strings.Join(lu.Columns, "\t")))
 				}
 
 				// Print rows
 				for _, row := range dataResult.Records {
 					var values []string
 					for _, col := range lu.Columns {
-						val := fmt.Sprintf("%v", row[col])
+						val := output.SanitizeTerminal(fmt.Sprintf("%v", row[col]))
 						values = append(values, val)
 					}
 					fmt.Fprintln(currentStdout(cmdContext(cmd)), strings.Join(values, "\t"))

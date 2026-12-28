@@ -1075,7 +1075,7 @@ func TestErrorToDetail_SafetyError(t *testing.T) {
 		Operation:   safety.OperationDelete,
 		Reason:      "Context 'production' (readonly) does not allow delete operations",
 		Suggestions: []string{
-			"Switch to a context with write permissions",
+			"Ask the user to run this in a context whose safety level allows delete operations: 'readwrite-all' or higher ('readwrite-mine' for their own resources)",
 		},
 	}
 

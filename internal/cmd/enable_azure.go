@@ -75,14 +75,9 @@ Examples:
 			monitoringHandler := azuremonitoringconfig.NewHandler(c)
 			connectionHandler := azureconnection.NewHandler(c)
 
-			var existing *azuremonitoringconfig.AzureMonitoringConfig
-			identifier := args[0]
-			existing, err = monitoringHandler.FindByName(identifier)
+			existing, err := resolveAzureMonitoringConfig(args[0], monitoringHandler)
 			if err != nil {
-				existing, err = monitoringHandler.Get(identifier)
-				if err != nil {
-					return fmt.Errorf("azure monitoring config %q not found by name or ID", identifier)
-				}
+				return err
 			}
 
 			configName := existing.Value.Description

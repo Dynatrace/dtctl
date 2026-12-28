@@ -178,7 +178,7 @@ func printAPIDescribe(ctx context.Context, printer output.Printer, d *resapi.API
 
 	fmt.Fprintln(currentStdout(ctx))
 	fmt.Fprintf(currentStdout(ctx), "  Detail:  dtctl describe api %s --operation '%s'\n",
-		quoteCommandArg(d.Name), d.Operations[0].Operation)
+		output.SanitizeTerminal(quoteCommandArg(d.Name)), output.SanitizeTerminal(d.Operations[0].Operation))
 	return nil
 }
 
@@ -206,7 +206,7 @@ func printOperationDetail(ctx context.Context, d *resapi.OperationDetail) {
 	}
 	if d.Description != "" {
 		fmt.Fprintln(currentStdout(ctx))
-		fmt.Fprintln(currentStdout(ctx), indentBlock(unwrapHTMLBreaks(d.Description), "  "))
+		fmt.Fprintln(currentStdout(ctx), indentBlock(output.SanitizeTerminal(unwrapHTMLBreaks(d.Description)), "  "))
 	}
 
 	printOperationParameters(ctx, d.Parameters)
@@ -214,7 +214,7 @@ func printOperationDetail(ctx context.Context, d *resapi.OperationDetail) {
 	printOperationResponses(ctx, d.Responses)
 
 	fmt.Fprintln(currentStdout(ctx))
-	fmt.Fprintf(currentStdout(ctx), "  Call it:  %s\n", d.Example)
+	fmt.Fprintf(currentStdout(ctx), "  Call it:  %s\n", output.SanitizeTerminal(d.Example))
 }
 
 func printOperationParameters(ctx context.Context, params []resapi.Parameter) {
@@ -239,8 +239,8 @@ func printOperationParameters(ctx context.Context, params []resapi.Parameter) {
 		if typ == "" {
 			typ = "-"
 		}
-		fmt.Fprintf(currentStdout(ctx), "  %-*s  %-6s  %-8s  %s%s\n", nameW, p.Name, p.In, typ,
-			firstLineOf(p.Description), req)
+		fmt.Fprintf(currentStdout(ctx), "  %-*s  %-6s  %-8s  %s%s\n", nameW, output.SanitizeTerminal(p.Name), output.SanitizeTerminal(p.In), output.SanitizeTerminal(typ),
+			output.SanitizeTerminal(firstLineOf(p.Description)), req)
 	}
 }
 
@@ -256,7 +256,7 @@ func printOperationBody(ctx context.Context, body *resapi.RequestBody) {
 	output.FprintDescribeSection(currentStdout(ctx), title)
 
 	for _, mt := range body.Contents {
-		fmt.Fprintf(currentStdout(ctx), "  %s\n", mt.ContentType)
+		fmt.Fprintf(currentStdout(ctx), "  %s\n", output.SanitizeTerminal(mt.ContentType))
 		fields, ok := resapi.TopLevelFields(mt.Schema)
 		if !ok {
 			fmt.Fprintln(currentStdout(ctx), "    (schema not introspectable — use -o yaml for the full schema)")
@@ -281,7 +281,7 @@ func printOperationResponses(ctx context.Context, responses []resapi.Response) {
 		if len(types) > 0 {
 			line += fmt.Sprintf("  [%s]", strings.Join(types, ", "))
 		}
-		fmt.Fprintln(currentStdout(ctx), line)
+		fmt.Fprintln(currentStdout(ctx), output.SanitizeTerminal(line))
 	}
 }
 
@@ -305,7 +305,7 @@ func printSchemaFieldLines(ctx context.Context, fields []resapi.SchemaField) {
 		if typ == "" {
 			typ = "-"
 		}
-		fmt.Fprintf(currentStdout(ctx), "    %-*s  %-12s  %s%s\n", nameW, f.Name, typ, f.Description, req)
+		fmt.Fprintf(currentStdout(ctx), "    %-*s  %-12s  %s%s\n", nameW, output.SanitizeTerminal(f.Name), output.SanitizeTerminal(typ), output.SanitizeTerminal(f.Description), req)
 	}
 	fmt.Fprintln(currentStdout(ctx), "    (one level shown — use -o yaml for the full schema)")
 }

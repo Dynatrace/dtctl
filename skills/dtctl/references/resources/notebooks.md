@@ -41,6 +41,8 @@ dtctl apply -f notebook.yaml --create-snapshot --plain
 dtctl delete notebook <id> --plain
 ```
 
+An export carries its document version (root `version`; `content.version` is the schema version). The version is opaque and managed by the server, like Kubernetes' `resourceVersion`: never edit or compute it. If the notebook changed since the export, the apply still writes the file over the live version, and `context.warnings` has an entry that says so ("changed since the file's version …"): the message, a blank line, and a unified diff from the live content it replaced (`-`) to the file's (`+`), in the file's format (YAML or JSON) with keys sorted, cut to 40 lines. Lines you did not change are someone else's change, which the apply replaced: tell the user. A future release of dtctl will refuse such an apply with `conflict`. Don't remove the version or pass `--overwrite` to silence the warning: do that only when the user asks to replace the other change. To edit and apply the same file again, pass `--write-version`: after each successful apply dtctl sets the file's root `version` to the new one (`result.version`). For a file kept in git, used as a template with `--id`, or applied to other environments, export without the version: `dtctl get notebook <id> -o yaml --no-version`.
+
 ## Creating Notebooks
 
 Write a YAML file and apply with `dtctl apply -f notebook.yaml --plain`.

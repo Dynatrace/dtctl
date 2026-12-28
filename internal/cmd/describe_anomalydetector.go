@@ -136,7 +136,7 @@ func printAnomalyDetectorDescribe(ctx context.Context, c *client.Client, ad *ano
 		if query != "" {
 			fmt.Fprintln(currentStdout(ctx))
 			output.FprintDescribeSection(currentStdout(ctx), "Query:")
-			fmt.Fprintf(currentStdout(ctx), "  %s\n", query)
+			fmt.Fprintf(currentStdout(ctx), "  %s\n", output.SanitizeTerminal(query))
 		}
 	}
 
@@ -214,10 +214,10 @@ func printAnomalyDetectorRecentProblems(ctx context.Context, c *client.Client, a
 	output.FprintDescribeSection(currentStdout(ctx), "Recent Problems (last 7 days):")
 	fmt.Fprintf(currentStdout(ctx), "  %-16s  %-8s  %-20s  %s\n", "DISPLAY ID", "STATUS", "START", "CATEGORY")
 	for _, rec := range records {
-		displayID := stringFromRecord(rec, "display_id")
-		status := stringFromRecord(rec, "event.status")
-		start := stringFromRecord(rec, "event.start")
-		category := stringFromRecord(rec, "event.category")
+		displayID := output.SanitizeTerminal(stringFromRecord(rec, "display_id"))
+		status := output.SanitizeTerminal(stringFromRecord(rec, "event.status"))
+		start := output.SanitizeTerminal(stringFromRecord(rec, "event.start"))
+		category := output.SanitizeTerminal(stringFromRecord(rec, "event.category"))
 		fmt.Fprintf(currentStdout(ctx), "  %-16s  %-8s  %-20s  %s\n", displayID, status, start, category)
 	}
 	fmt.Fprintf(currentStdout(ctx), "  (%d problems in the last 7 days)\n", len(records))

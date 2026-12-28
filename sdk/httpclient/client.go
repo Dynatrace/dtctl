@@ -195,12 +195,19 @@ func (c *Client) BaseURL() string {
 	return c.baseURL
 }
 
-// sensitiveHeaders lists headers that should always be redacted in debug output.
 var sensitiveHeaders = map[string]bool{
-	"authorization": true,
-	"x-api-key":     true,
-	"cookie":        true,
-	"set-cookie":    true,
+	"authorization":       true,
+	"proxy-authorization": true,
+	"api-token":           true,
+	"x-api-key":           true,
+	"cookie":              true,
+	"set-cookie":          true,
+}
+
+// IsSensitiveHeader reports whether a header's value must be redacted in
+// debug output. Matching is case-insensitive.
+func IsSensitiveHeader(name string) bool {
+	return sensitiveHeaders[strings.ToLower(name)]
 }
 
 // sdkKeySecret matches a Feature Management SDK key,
@@ -209,12 +216,136 @@ var sensitiveHeaders = map[string]bool{
 // the credential.
 var sdkKeySecret = regexp.MustCompile(`(dt[0-9]{2}\.(?:web|mobile|server)_[a-z]{2}_[a-zA-Z0-9]{10,})\.[a-f0-9]{32,}_[a-f0-9]{10,}`)
 
+// dynatraceTokenSecret matches a Dynatrace access token or OAuth client
+// secret, dt0x00.{public id}.{secret}, wherever it appears.
+var dynatraceTokenSecret = regexp.MustCompile(`\b(dt0[a-z][0-9]{2}\.[A-Za-z0-9]{24})\.[A-Za-z0-9]{64}\b`)
+
+var authSchemeValue = regexp.MustCompile(`(?i)\b(Bearer|Api-Token)(\s+)[^\s"\\,]+`)
+
+var jsonStringField = regexp.MustCompile(`"([A-Za-z0-9_.\-]+)"(\s*:\s*)"((?:[^"\\]|\\.)*)"`)
+
+var formSecretField = regexp.MustCompile(`(?i)(^|[?&#;,\s"])(client_secret|refresh_token|access_token|id_token|code_verifier|password|token|api-token)=([^&\s"\\]+)`)
+
+// nonSecretTokenNames end in "token" but carry no credential.
+var nonSecretTokenNames = map[string]bool{
+	"requesttoken":      true,
+	"pagetoken":         true,
+	"nextpagetoken":     true,
+	"continuationtoken": true,
+	"messagetoken":      true,
+	"evaluationtoken":   true,
+}
+
+// isSecretFieldName reports whether a JSON member name names a credential.
+// tokenName and tokenRef do not.
+func isSecretFieldName(name string) bool {
+	n := strings.ToLower(strings.NewReplacer("_", "", "-", "", ".", "").Replace(name))
+	if len(n) > 1 && strings.HasSuffix(n, "s") {
+		n = strings.TrimSuffix(n, "s")
+	}
+	switch {
+	case strings.Contains(n, "secret"), strings.Contains(n, "password"), strings.Contains(n, "passphrase"):
+		return true
+	case strings.HasSuffix(n, "privatekey"), strings.HasSuffix(n, "apikey"):
+		return true
+	case strings.HasSuffix(n, "token"):
+		return !nonSecretTokenNames[n]
+	}
+	switch n {
+	case "credential", "credentials", "authorization", "cookie":
+		return true
+	}
+	return false
+}
+
 // RedactSecrets removes credentials that travel in URLs and bodies rather
 // than headers from debug output. A Feature Management SDK key keeps its
 // public identifier, so a log still says which key was involved. Every
 // verbose logger applies it to the URL and both bodies.
 func RedactSecrets(s string) string {
-	return sdkKeySecret.ReplaceAllString(s, "$1.[REDACTED]")
+	s = sdkKeySecret.ReplaceAllString(s, "$1.[REDACTED]")
+	s = dynatraceTokenSecret.ReplaceAllString(s, "$1.[REDACTED]")
+	s = authSchemeValue.ReplaceAllString(s, "$1$2[REDACTED]")
+	s = formSecretField.ReplaceAllString(s, "$1$2=[REDACTED]")
+	s = jsonStringField.ReplaceAllStringFunc(s, func(m string) string {
+		sub := jsonStringField.FindStringSubmatch(m)
+		if !isSecretFieldName(sub[1]) || sub[3] == "" {
+			return m
+		}
+		return `"` + sub[1] + `"` + sub[2] + `"[REDACTED]"`
+	})
+	return redactSecretArrays(s)
+}
+
+// redactSecretArrays redacts the string elements of arrays held by a member
+// with a secret name, including arrays nested in them but not objects. It is a
+// single pass that tolerates truncated or non-JSON text.
+func redactSecretArrays(s string) string {
+	var sb strings.Builder
+	var stack []bool // one entry per open container: true for a secret array
+	last := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '"':
+			end := i + 1
+			for end < len(s) && s[end] != '"' {
+				if s[end] == '\\' {
+					end++
+				}
+				end++
+			}
+			if end >= len(s) {
+				return finishRedaction(&sb, s, last)
+			}
+			if len(stack) > 0 && stack[len(stack)-1] && end > i+1 {
+				sb.WriteString(s[last : i+1])
+				sb.WriteString("[REDACTED]")
+				last = end
+			} else if j := arrayAfterMember(s, end+1); j > 0 && isSecretFieldName(s[i+1:end]) {
+				stack = append(stack, true)
+				end = j
+			}
+			i = end
+		case '[':
+			stack = append(stack, len(stack) > 0 && stack[len(stack)-1])
+		case '{':
+			stack = append(stack, false)
+		case ']', '}':
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+			}
+		}
+	}
+	return finishRedaction(&sb, s, last)
+}
+
+// arrayAfterMember returns the index of the '[' opening the value of the member
+// whose name ends just before i, or 0 when the value is not an array.
+func arrayAfterMember(s string, i int) int {
+	i = skipSpace(s, i)
+	if i >= len(s) || s[i] != ':' {
+		return 0
+	}
+	i = skipSpace(s, i+1)
+	if i >= len(s) || s[i] != '[' {
+		return 0
+	}
+	return i
+}
+
+func skipSpace(s string, i int) int {
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r') {
+		i++
+	}
+	return i
+}
+
+func finishRedaction(sb *strings.Builder, s string, last int) string {
+	if last == 0 {
+		return s
+	}
+	sb.WriteString(s[last:])
+	return sb.String()
 }
 
 // EnableVerboseLogging enables request/response debug logging.
@@ -232,7 +363,7 @@ func (c *Client) EnableVerboseLogging(level int, w io.Writer) {
 		if level >= 2 {
 			sb.WriteString("HEADERS:\n")
 			for k, v := range req.Header {
-				if sensitiveHeaders[strings.ToLower(k)] {
+				if IsSensitiveHeader(k) {
 					sb.WriteString(fmt.Sprintf("    %s: [REDACTED]\n", k))
 				} else {
 					sb.WriteString(fmt.Sprintf("    %s: %s\n", k, strings.Join(v, ", ")))
@@ -254,7 +385,7 @@ func (c *Client) EnableVerboseLogging(level int, w io.Writer) {
 		if level >= 2 {
 			sb.WriteString("HEADERS:\n")
 			for k, v := range resp.Header() {
-				if sensitiveHeaders[strings.ToLower(k)] {
+				if IsSensitiveHeader(k) {
 					sb.WriteString(fmt.Sprintf("    %s: [REDACTED]\n", k))
 				} else {
 					sb.WriteString(fmt.Sprintf("    %s: %s\n", k, strings.Join(v, ", ")))
