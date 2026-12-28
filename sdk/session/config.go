@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -76,6 +77,10 @@ type Config struct {
 	// config cannot choose how long results are kept, so EffectiveSpillConfig
 	// uses this one instead of its own.
 	globalSpillTTL string
+	// globalContextSpillTTLs maps each global context to its own spill.ttl
+	// (empty when it sets none). Pruning keeps each context's results for its own
+	// TTL (SpillRetentionTTLs), and a local config cannot set one.
+	globalContextSpillTTLs map[string]string
 	// rawEnvironments maps context name to the environment URL as written in an
 	// auto-discovered local config, for every context whose URL carries a '$' —
 	// whether or not the reference was adopted. SaveTo writes these back so
@@ -308,6 +313,23 @@ func (c *Config) EffectiveSpillConfig() SpillConfig {
 		merged.TTL = c.globalSpillTTL
 	}
 	return merged
+}
+
+// SpillRetentionTTLs returns how long spilled results are kept, per context,
+// for pruning the managed cache: byContext maps every context to its own
+// spill.ttl, empty when it sets none, and fallback is the top-level spill.ttl,
+// which applies to those contexts (empty: the built-in default). The managed cache holds
+// the results of every context, so each context's results are pruned with
+// that context's TTL, whichever run prunes.
+//
+// The values come from the trusted config: this one, or for an
+// auto-discovered local config the global config, whose contexts these are.
+// A local config chooses no TTL, for its own contexts either.
+func (c *Config) SpillRetentionTTLs() (fallback string, byContext map[string]string) {
+	if c.IsLocal() {
+		return c.globalSpillTTL, maps.Clone(c.globalContextSpillTTLs)
+	}
+	return c.Spill.TTL, contextSpillTTLs(c.Contexts)
 }
 
 // QueryLimits holds per-query execution caps for DQL-executing commands. They
@@ -579,6 +601,7 @@ func (c *Config) markLocal(path string) {
 	c.globalAccountLevels, c.globalDevelopment = trust.accountLevels, trust.development
 	c.globalEditor = trust.editor
 	c.globalSpillTTL = trust.spillTTL
+	c.globalContextSpillTTLs = trust.contextSpillTTLs
 }
 
 // globalBinding is what the global config records for one token-ref: the hosts
@@ -613,6 +636,9 @@ type globalTrust struct {
 	// spillTTL is the global top-level spill.ttl; a local config cannot set
 	// its own (see EffectiveSpillConfig).
 	spillTTL string
+	// contextSpillTTLs is each global context's own spill.ttl, for pruning
+	// (see SpillRetentionTTLs).
+	contextSpillTTLs map[string]string
 }
 
 func loadGlobalTrust() globalTrust {
@@ -637,7 +663,25 @@ func loadGlobalTrust() globalTrust {
 		development:   globalCfg.Development,
 		editor:        globalCfg.Preferences.Editor,
 		spillTTL:      globalCfg.Spill.TTL,
+
+		contextSpillTTLs: contextSpillTTLs(globalCfg.Contexts),
 	}
+}
+
+// contextSpillTTLs maps every context to its own spill.ttl, empty when it
+// sets none. Contexts without one are listed too: two contexts can share a
+// cache partition, and the partition is kept for the longer of their TTLs,
+// inherited or their own.
+func contextSpillTTLs(contexts []NamedContext) map[string]string {
+	ttls := make(map[string]string, len(contexts))
+	for _, nc := range contexts {
+		ttl := ""
+		if nc.Context.Spill != nil {
+			ttl = nc.Context.Spill.TTL
+		}
+		ttls[nc.Name] = ttl
+	}
+	return ttls
 }
 
 // canonicalAccountUUID returns the form account UUIDs are compared in. UUIDs

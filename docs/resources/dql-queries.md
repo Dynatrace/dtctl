@@ -108,7 +108,7 @@ dtctl query "fetch logs" --spill --spill-format parquet # jsonl (default), json,
 dtctl query "fetch logs" --spill=auto --spill-threshold 100KB  # output size that triggers a spill (default 50KB)
 ```
 
-Defaults: `never` for a bare command (so the `... -o csv > out.csv` pipeline path is untouched), `auto` in agent mode. Files go to the OS user cache dir, partitioned by context, written atomically and pruned after a 24h TTL. Spill is also configurable via a `spill:` config section and the `DTCTL_SPILL` / `DTCTL_SPILL_DIR` environment variables.
+Defaults: `never` for a bare command (so the `... -o csv > out.csv` pipeline path is untouched), `auto` in agent mode. Files go to the OS user cache dir, partitioned by context, written atomically and pruned after the context's TTL (24h by default). Spill is also configurable via a `spill:` config section and the `DTCTL_SPILL` / `DTCTL_SPILL_DIR` environment variables.
 
 Once a result has spilled, `dtctl inspect` interrogates the file locally without re-querying:
 
@@ -325,7 +325,7 @@ You can combine `--segment` and `--segments-file`. If the same segment ID appear
 
 ### Spilled result files
 
-Spilled files go to the OS user cache directory: `~/.cache/dtctl/results` on Linux, `~/Library/Caches/dtctl/results` on macOS, and `%LocalAppData%\dtctl\results` on Windows. Files are partitioned by context, written atomically with `0700`/`0600` permissions, and pruned after a 24h TTL. On a read-only filesystem, the command degrades to a summary without a path rather than dumping rows.
+Spilled files go to the OS user cache directory: `~/.cache/dtctl/results` on Linux, `~/Library/Caches/dtctl/results` on macOS, and `%LocalAppData%\dtctl\results` on Windows. Files are partitioned by context, written atomically with `0700`/`0600` permissions, and pruned after the TTL of the context that wrote them (24h by default). On a read-only filesystem, the command degrades to a summary without a path rather than dumping rows.
 
 `--spill-to` differs from shell redirection (`-o csv > out.csv`): redirection writes the raw bytes, while `--spill-to` writes the file and returns the summary or manifest in its place. Use redirection when you want the bytes, and `--spill-to` when you want the summary now and the bytes on disk for later. A user-chosen path opts out of the managed cache's TTL pruning and per-context partitioning; dtctl surfaces this as a warning.
 
