@@ -448,3 +448,32 @@ func TestBlockedError_NamesNativeCommandAndRefusesToOfferAnEscape(t *testing.T) 
 	require.NotContains(t, msg, "--op",
 		"the message must not advertise an override that does not exist")
 }
+
+func TestClassify_AppFunctionsAreNotReads(t *testing.T) {
+	cases := []struct {
+		method, path string
+		op           *Operation
+		want         safety.Operation
+	}{
+		{"GET", "/platform/app-engine/app-functions/v1/apps/my.app/api/report", nil, safety.OperationCreate},
+		{"POST", "/platform/app-engine/app-functions/v1/apps/my.app/api/nested/fn", nil, safety.OperationDelete},
+		{"GET", "/platform/app-engine/app-functions/v1/apps/my.app/api/report",
+			op("GET", "/apps/{appId}/api/{fn}", "app-engine:functions:run"), safety.OperationCreate},
+		{"POST", "/platform/app-engine/app-functions/v1/deferred-execution",
+			op("POST", "/deferred-execution", "app-engine:functions:run"), safety.OperationDelete},
+		{"POST", "/platform/app-engine/app-functions/v1/deferred-execution",
+			op("POST", "/deferred-execution", "app-engine:functions:read"), safety.OperationCreate},
+		{"POST", "/platform/app-engine/function-executor/v1/executions",
+			op("POST", "/executions", "app-engine:functions:run"), safety.OperationDelete},
+		// A :run or :execute scope alone does not make a GET a create: dtctl
+		// reads apps, intents, actions, sdk-versions and the current user
+		// with app-engine:apps:run, and the native get commands allow them.
+		{"GET", "/platform/app-engine/function-executor/v1/sdk-versions", op("GET", "/sdk-versions", "app-engine:apps:run"), safety.OperationRead},
+		{"GET", "/platform/app-engine/registry/v1/apps", op("GET", "/apps", "app-engine:apps:run"), safety.OperationRead},
+		{"GET", "/platform/example/v1/conversations", op("GET", "/conversations", "example:conversations:execute"), safety.OperationRead},
+	}
+	for _, tc := range cases {
+		c := Classify(tc.method, tc.path, "", tc.op)
+		require.Equal(t, tc.want, c.SafetyOp, "%s %s", tc.method, tc.path)
+	}
+}
