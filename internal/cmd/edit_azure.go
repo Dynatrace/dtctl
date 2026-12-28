@@ -55,14 +55,9 @@ Examples:
 
 			handler := azuremonitoringconfig.NewHandler(c)
 
-			var existing *azuremonitoringconfig.AzureMonitoringConfig
-			identifier := args[0]
-			existing, err = handler.FindByName(identifier)
+			existing, err := resolveAzureMonitoringConfig(args[0], handler)
 			if err != nil {
-				existing, err = handler.Get(identifier)
-				if err != nil {
-					return fmt.Errorf("azure monitoring config %q not found by name or ID", identifier)
-				}
+				return err
 			}
 
 			data, err := handler.GetRaw(existing.ObjectID)

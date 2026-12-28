@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/Dynatrace/dtctl/internal/resources/awsmonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/safety"
 )
 
 // applyAWSMonitoringConfig applies AWS monitoring configuration
@@ -53,6 +54,9 @@ func (a *Applier) applyAWSMonitoringConfig(data []byte) (ApplyResult, error) {
 			return nil, fmt.Errorf("failed to marshal clean config: %w", err)
 		}
 
+		if err := a.checkSafety(safety.OperationCreate, safety.OwnershipUnknown); err != nil {
+			return nil, err
+		}
 		res, err := handler.Create(cleanData)
 		if err != nil {
 			return nil, err
@@ -84,6 +88,9 @@ func (a *Applier) applyAWSMonitoringConfig(data []byte) (ApplyResult, error) {
 		return nil, fmt.Errorf("failed to marshal clean config: %w", err)
 	}
 
+	if err := a.checkSafety(safety.OperationUpdate, safety.OwnershipUnknown); err != nil {
+		return nil, err
+	}
 	res, err := handler.Update(objectID, cleanData)
 	if err != nil {
 		return nil, err

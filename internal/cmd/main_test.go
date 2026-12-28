@@ -85,6 +85,11 @@ func envWithout(environ []string, name string) []string {
 }
 
 func TestMain(m *testing.M) {
+	// Run as the editor an edit test launched (see fakeEditor), before the
+	// setup below, which is the test run's and not the editor's.
+	if os.Getenv(fakeEditorEnv) != "" {
+		os.Exit(runFakeEditor(os.Args[len(os.Args)-1]))
+	}
 	// Commands driven at unroutable or untrusted hosts would otherwise sit in
 	// the HTTP client's 1s→10s retry backoff.
 	client.ShortenRetryBackoffForTesting()

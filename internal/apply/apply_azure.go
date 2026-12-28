@@ -10,6 +10,7 @@ import (
 	"github.com/Dynatrace/dtctl/internal/output"
 	"github.com/Dynatrace/dtctl/internal/resources/azureconnection"
 	"github.com/Dynatrace/dtctl/internal/resources/azuremonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/safety"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
 
@@ -109,6 +110,9 @@ func (a *Applier) applyAzureConnection(data []byte) ([]ApplyResult, error) {
 				Scope:    scope,
 				Value:    value,
 			}
+			if err := a.checkSafety(safety.OperationCreate, safety.OwnershipUnknown); err != nil {
+				return nil, err
+			}
 			res, err := handler.Create(req)
 			if err != nil {
 				return nil, fmt.Errorf("failed to create Azure connection: %w", err)
@@ -131,6 +135,9 @@ func (a *Applier) applyAzureConnection(data []byte) ([]ApplyResult, error) {
 			})
 		} else {
 			// Update
+			if err := a.checkSafety(safety.OperationUpdate, safety.OwnershipUnknown); err != nil {
+				return nil, err
+			}
 			_, err := handler.Update(objectID, value)
 			if err != nil {
 				// Catch generic validation error that happens when Azure side is not ready/configured
@@ -227,6 +234,9 @@ func (a *Applier) applyAzureMonitoringConfig(data []byte) (ApplyResult, error) {
 			return nil, fmt.Errorf("failed to marshal clean config: %w", err)
 		}
 
+		if err := a.checkSafety(safety.OperationCreate, safety.OwnershipUnknown); err != nil {
+			return nil, err
+		}
 		res, err := handler.Create(cleanData)
 		if err != nil {
 			return nil, err
@@ -262,6 +272,9 @@ func (a *Applier) applyAzureMonitoringConfig(data []byte) (ApplyResult, error) {
 		return nil, fmt.Errorf("failed to marshal clean config: %w", err)
 	}
 
+	if err := a.checkSafety(safety.OperationUpdate, safety.OwnershipUnknown); err != nil {
+		return nil, err
+	}
 	res, err := handler.Update(objectID, cleanData)
 	if err != nil {
 		return nil, err
