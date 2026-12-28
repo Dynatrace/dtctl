@@ -65,6 +65,9 @@ type Config struct {
 	// token-ref rather than context name because that is the binding a local
 	// config actually borrows — it is free to rename its context.
 	globalBindings map[string]globalBinding
+	// globalEditor is the global config's preferences.editor. A local config
+	// cannot set the editor (dtctl runs it), so GetEditor returns this one.
+	globalEditor string
 	// rawEnvironments maps context name to the environment URL as written in an
 	// auto-discovered local config, for every context whose URL carries a '$' —
 	// whether or not the reference was adopted. SaveTo writes these back so
@@ -553,7 +556,9 @@ func (c *Config) markLocal(path string) {
 	c.localPath = path
 	c.ignoredExecKeys = c.hasExecKeys()
 	c.ignoredEnvRefs = c.hasEnvRefs()
-	c.globalBindings = buildGlobalBindings()
+	trust := loadGlobalTrust()
+	c.globalBindings = trust.bindings
+	c.globalEditor = trust.editor
 }
 
 // globalBinding is what the global config records for one token-ref: the hosts
@@ -575,16 +580,36 @@ func (b globalBinding) allows(host string) bool {
 	return slices.Contains(b.hosts, host)
 }
 
+// globalTrust is what an auto-discovered local config may borrow from the
+// global config, read once at load.
+type globalTrust struct {
+	bindings map[string]globalBinding
+	// editor is the global preferences.editor; a local config cannot set its
+	// own (see GetEditor).
+	editor string
+}
+
+func loadGlobalTrust() globalTrust {
+	globalCfg, err := LoadFrom(DefaultConfigPath())
+	if err != nil {
+		return globalTrust{}
+	}
+	return globalTrust{
+		bindings: bindingsOf(globalCfg),
+		editor:   globalCfg.Preferences.Editor,
+	}
+}
+
 // buildGlobalBindings loads the global config (best-effort, ignoring errors)
 // and returns the token-ref→binding map. GetToken uses the host to reject a
 // local config that redirects a credential elsewhere; GetEffectiveSafetyLevel
 // uses the level to clamp one that tries to escalate. Single disk read shared
 // by both concerns.
 func buildGlobalBindings() map[string]globalBinding {
-	globalCfg, err := LoadFrom(DefaultConfigPath())
-	if err != nil {
-		return nil
-	}
+	return loadGlobalTrust().bindings
+}
+
+func bindingsOf(globalCfg *Config) map[string]globalBinding {
 	bindings := make(map[string]globalBinding)
 	for _, nc := range globalCfg.Contexts {
 		ref := nc.Context.TokenRef
@@ -616,12 +641,16 @@ func buildGlobalBindings() map[string]globalBinding {
 }
 
 // hasExecKeys reports whether the config defines any code-execution key:
-// a top-level alias, a global (preferences) apply hook, or a per-context hook.
+// a top-level alias, a global (preferences) apply hook, a per-context hook, or
+// the editor preference.
 func (c *Config) hasExecKeys() bool {
 	if len(c.Aliases) > 0 {
 		return true
 	}
 	if c.Preferences.Hooks.PreApply != "" || c.Preferences.Hooks.PostApply != "" {
+		return true
+	}
+	if c.Preferences.Editor != "" {
 		return true
 	}
 	for i := range c.Contexts {
@@ -642,9 +671,9 @@ func (c *Config) IsLocal() bool { return c.localPath != "" }
 // config was loaded from, or "" if it was not loaded from a local config.
 func (c *Config) LocalConfigPath() string { return c.localPath }
 
-// IgnoredExecKeys reports whether code-execution keys (aliases, apply hooks)
-// are present in the auto-discovered local config and are therefore ignored at
-// runtime. See markLocal.
+// IgnoredExecKeys reports whether code-execution keys (aliases, apply hooks,
+// the editor preference) are present in the auto-discovered local config and
+// are therefore ignored at runtime. See markLocal.
 func (c *Config) IgnoredExecKeys() bool { return c.ignoredExecKeys }
 
 // hasEnvRefs reports whether inline token values contain a literal '$'
@@ -1499,6 +1528,16 @@ func (c *Config) restoreRawEnvironments() *Config {
 		}
 	}
 	return &out
+}
+
+// GetEditor returns the editor preference. A local .dtctl.yaml cannot set it,
+// because dtctl runs the editor: for a local config it is the global config's
+// preference instead, so the user's own editor still applies inside a project.
+func (c *Config) GetEditor() string {
+	if c.IsLocal() {
+		return c.globalEditor
+	}
+	return c.Preferences.Editor
 }
 
 // GetPreApplyHook returns the effective pre-apply hook command.
