@@ -277,10 +277,11 @@ func refuseSymlinks(root *os.Root, rel string) error {
 
 // openDest picks where the skill files of a location are written or removed,
 // and the path of the skill directory within it. A project-local location,
-// or a global one that lies inside the project (when the project is the home
-// directory, say), is reached through an os.Root at baseDir and refuses
-// symlinks, which a repository could ship. Links elsewhere under the home
-// directory are the user's own (a dotfile manager, say) and are followed.
+// or a global one that reaches into the project (when the project is the home
+// directory, or ~/.claude links into the checkout, say), is reached through an
+// os.Root at baseDir and refuses symlinks, which a repository could ship.
+// Links elsewhere under the home directory are the user's own (a dotfile
+// manager, say) and are followed.
 func openDest(agent Agent, baseDir string, global bool) (skillDest, string, func(), error) {
 	rel := filepath.Clean(agent.ProjectPath)
 	if global {
@@ -292,6 +293,10 @@ func openDest(agent Agent, baseDir string, global bool) (skillDest, string, func
 		if !ok {
 			return homeDest{}, filepath.Join(home, agent.GlobalPath), func() {}, nil
 		}
+		if inside == "." {
+			return nil, "", nil, fmt.Errorf("refusing to use %s: it resolves to the project directory %s",
+				filepath.Join(home, agent.GlobalPath), baseDir)
+		}
 		rel = inside
 	}
 	root, err := os.OpenRoot(baseDir)
@@ -301,16 +306,87 @@ func openDest(agent Agent, baseDir string, global bool) (skillDest, string, func
 	return projectDest{root}, rel, func() { root.Close() }, nil
 }
 
-// insideBase reports the path of home/globalPath relative to baseDir when it
-// lies strictly inside baseDir. Both directories are compared with their own
-// symlinks resolved; globalPath is joined lexically, since the links below
-// home are exactly what is being judged.
+// insideBase reports the path of home/globalPath relative to baseDir when the
+// path reaches into baseDir. The path is resolved one component at a time,
+// following symlinks, and judged at the first point where it enters baseDir:
+// the rest lies inside the checkout, so it is left for the project's symlink
+// checks rather than followed. A path that never enters baseDir is outside.
 func insideBase(baseDir, home, globalPath string) (string, bool) {
-	rel, err := filepath.Rel(resolveDir(baseDir), filepath.Join(resolveDir(home), globalPath))
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	base := resolveDir(baseDir)
+	start := filepath.Join(home, globalPath)
+	if abs, err := filepath.Abs(start); err == nil {
+		start = abs
+	}
+	hops := 0
+	at, ok := locate(base, start, &hops)
+	if !ok {
+		return "", false
+	}
+	rel, err := filepath.Rel(base, at)
+	if err != nil {
 		return "", false
 	}
 	return rel, true
+}
+
+// maxLinkHops bounds the symlinks locate follows, so a link loop ends.
+const maxLinkHops = 255
+
+// locate resolves the absolute path p one component at a time, following
+// symlinks, and stops as soon as the resolved prefix lies within base. It
+// returns the location reached (the resolved prefix plus the components not
+// yet walked) and whether that location is within base. Components that do
+// not exist are joined as they are.
+func locate(base, p string, hops *int) (string, bool) {
+	vol := filepath.VolumeName(p)
+	cur := vol + string(filepath.Separator)
+	parts := strings.Split(filepath.ToSlash(p[len(vol):]), "/")
+	for i, part := range parts {
+		if within(base, cur) {
+			return filepath.Join(append([]string{cur}, parts[i:]...)...), true
+		}
+		switch part {
+		case "", ".":
+			continue
+		case "..":
+			cur = filepath.Dir(cur)
+			continue
+		}
+		next := filepath.Join(cur, part)
+		info, err := os.Lstat(next)
+		if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+			if err != nil {
+				// Nothing below a missing component exists either.
+				rest := filepath.Join(append([]string{cur}, parts[i:]...)...)
+				return rest, within(base, rest)
+			}
+			cur = next
+			continue
+		}
+		*hops++
+		target, err := os.Readlink(next)
+		if err != nil || *hops > maxLinkHops {
+			rest := filepath.Join(append([]string{cur}, parts[i:]...)...)
+			return rest, within(base, rest)
+		}
+		if !filepath.IsAbs(target) {
+			// Not filepath.Join: it would clean "link/.." lexically, while
+			// the walk resolves the link first, as the kernel does.
+			target = cur + string(filepath.Separator) + target
+		}
+		var inside bool
+		cur, inside = locate(base, target, hops)
+		if inside {
+			return filepath.Join(append([]string{cur}, parts[i+1:]...)...), true
+		}
+	}
+	return cur, within(base, cur)
+}
+
+// within reports whether p is base or lies below it.
+func within(base, p string) bool {
+	rel, err := filepath.Rel(base, p)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func resolveDir(dir string) string {
@@ -392,8 +468,9 @@ func Uninstall(agent Agent, baseDir string) ([]string, error) {
 		removed = append(removed, projectDir)
 	}
 
-	// Check global, unless it is the project-local location seen from the
-	// home directory: that one was handled (or refused) above.
+	// Check global, unless it resolves to the project-local location (the
+	// project is the home directory, or a link below home leads into it):
+	// that one was handled (or refused) above.
 	if agent.GlobalPath != "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
