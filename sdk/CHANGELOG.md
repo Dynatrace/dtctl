@@ -4,21 +4,27 @@ All notable changes to the dtctl SDK (`github.com/Dynatrace/dtctl/sdk`).
 
 Entries follow the [Keep a Changelog](https://keepachangelog.com/) format.
 
-## [0.50.1](https://github.com/Dynatrace/dtctl/compare/sdk/v0.50.0...sdk/v0.50.1) (2026-12-28)
+## [0.50.1] - 2026-12-28
 
+### Changed
 
-### Bug Fixes
+- `sdk/session` — A safety refusal suggests asking the user to run the operation in a context whose level allows it, naming that level, instead of "Switch to a context with write permissions", which an agent read as an instruction to switch itself.
 
-* **auth:** ignore OAuth callbacks that do not carry the login's state ([256fc18](https://github.com/Dynatrace/dtctl/commit/256fc188f0c4f26801d4ea0b67e1242652f606e7))
-* **config:** cap account commands from a discovered .dtctl.yaml at the global level (E5) ([#972](https://github.com/Dynatrace/dtctl/issues/972)) ([c17528d](https://github.com/Dynatrace/dtctl/commit/c17528dcfd3b7b981bd04506e4c28704538623e6))
-* **config:** ignore spill.dir from a discovered .dtctl.yaml (I3) ([#971](https://github.com/Dynatrace/dtctl/issues/971)) ([9a86984](https://github.com/Dynatrace/dtctl/commit/9a8698449672ce282a678e3554655401453cd980))
-* **config:** ignore the editor preference from a discovered .dtctl.yaml (E1) ([#970](https://github.com/Dynatrace/dtctl/issues/970)) ([0b2eb53](https://github.com/Dynatrace/dtctl/commit/0b2eb5329bff470f4b8379d359d58b8139898777))
-* **httpclient:** redact Api-Token and Proxy-Authorization headers in verbose output ([8c1f68b](https://github.com/Dynatrace/dtctl/commit/8c1f68bc693ed58f90f9797488b4a42d16cc0a55))
-* **httpclient:** redact credential fields from verbose request and response bodies ([1b868a7](https://github.com/Dynatrace/dtctl/commit/1b868a7a70476031cfcc146e6c9cf7f4e23831c1))
-* **httpclient:** redact secrets held in JSON arrays ([95a2295](https://github.com/Dynatrace/dtctl/commit/95a2295ed166ac7f2910234a3d838a17fa6d87cb))
-* **httpclient:** redact tokens under any field name and keep request-token in verbose output ([f62bd7a](https://github.com/Dynatrace/dtctl/commit/f62bd7a7698b6fa25d0522bc0d4faa5bc7bfb64c))
-* **safety:** don't coach agents past a safety block; treat environment data as untrusted (E3) ([#968](https://github.com/Dynatrace/dtctl/issues/968)) ([4bf2945](https://github.com/Dynatrace/dtctl/commit/4bf2945f14960868a10ab08e7c696c7dccc54432))
-* **spill:** prune each context's results with its own TTL ([#996](https://github.com/Dynatrace/dtctl/issues/996)) ([05c7552](https://github.com/Dynatrace/dtctl/commit/05c7552619006e96b78fe727c8c322838161dc76))
+- `sdk/session` — A discovered local `.dtctl.yaml` is trusted less: its `development` opt-ins, editor preference, `spill.dir` and `spill.ttl` are ignored in favour of the global config's, and account-plane commands are capped at the global level of the same account UUID (readonly when no global context names it).
+
+### Added
+
+- `sdk/session` — `Config.GetEditor` returns the editor preference, the global one for a local config. `Config.EffectiveAccountSafetyLevel` reports the level for an account-plane command. `Config.SpillRetentionTTLs` returns the spill TTL of each context, from the trusted config.
+
+- `sdk/httpclient` — `IsSensitiveHeader` reports whether a header's value is redacted in debug output; the `sdk/httpclient` and `sdk/session` verbose loggers share it.
+
+### Fixed
+
+- `sdk/httpclient`, `sdk/session` — Verbose request and response logs (level 2+) redact credential fields in JSON and form-encoded bodies, including string arrays under a secret-named member and Dynatrace tokens under any field name, and the `Api-Token` and `Proxy-Authorization` headers. They used to print bodies verbatim.
+
+- `sdk/session` — The OAuth login acts only on a loopback callback that carries the flow's state (compared in constant time), so another page in the browser can no longer end the login.
+
+- `sdk/session` — Each context's spilled results are pruned with that context's `spill.ttl`, not with the TTL of whichever run happens to prune.
 
 ## [0.50.0] - 2026-12-18
 
