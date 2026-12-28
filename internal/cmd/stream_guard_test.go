@@ -19,9 +19,10 @@ var processStreamWrite = regexp.MustCompile(`\bos\.(Stdout|Stderr)\b(?:[^.]|$)|\
 // processStreamAllowed lists the files that may name the process streams,
 // each with the reason it is not a request's output.
 var processStreamAllowed = map[string]string{
-	"internal/cmd/stdio.go":       "the serialized path's stream swap itself",
-	"internal/cmd/invocation.go":  "the fallback when a context carries no invocation (the plain CLI)",
-	"internal/tracing/tracing.go": "OpenTelemetry export diagnostics: host configuration, not request output",
+	"internal/cmd/stdio.go":        "the serialized path's stream swap itself",
+	"internal/cmd/invocation.go":   "the fallback when a context carries no invocation (the plain CLI)",
+	"internal/tracing/tracing.go":  "OpenTelemetry export diagnostics: host configuration, not request output",
+	"internal/tracing/extended.go": "same, for the metric exporter",
 
 	// The internal/ files below name the process streams only as the default for a
 	// caller that did not hand them its own: every one has an explicit form that

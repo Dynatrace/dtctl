@@ -25,7 +25,7 @@ func (a *Applier) applyBucket(data []byte, opts ApplyOptions) (ApplyResult, erro
 		}
 
 		// Bucket doesn't exist, create it
-		if err := a.checkSafetyIfNamed(opts, safety.OperationCreate); err != nil {
+		if err := a.checkSafety(safety.OperationCreate, safety.OwnershipUnknown); err != nil {
 			return nil, err
 		}
 		result, err := handler.Create(b)
@@ -47,7 +47,7 @@ func (a *Applier) applyBucket(data []byte, opts ApplyOptions) (ApplyResult, erro
 	}
 
 	// Update existing bucket
-	if err := a.checkSafetyIfNamed(opts, safety.OperationUpdate); err != nil {
+	if err := a.checkSafety(safety.OperationUpdate, safety.OwnershipUnknown); err != nil {
 		return nil, err
 	}
 	update := bucket.BucketUpdate{

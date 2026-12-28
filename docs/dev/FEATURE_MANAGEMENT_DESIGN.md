@@ -101,7 +101,7 @@ dtctl delete fm feature new-checkout
 
 *Per feature and release stage: whether targeting is on, and the ordered rules that pick a variant. Each rule has conditions that must all match, the variant or split it serves, and an optional rollout.*
 
-Every stage of a feature always has a targeting. `feature-targeting` is the whole stage: reads, on/off, and a whole-stage `apply`. `feature-targeting-rule` (alias `targeting-rule`, used below) is one rule in it, with `create`, `update` and `delete` (decision 2). A targeting can have no rules and still be on; every request then gets the default defined in code. Rules are evaluated in order. A rule with no conditions and no rollout matches every request and shadows the rules after it, so dtctl warns about it; a rollout compiles to a match condition server-side, so requests outside the percentage, before the first step, or without the bucketing attribute fall through to the next rule.
+Every stage of a feature always has a targeting. `feature-targeting` is the whole stage: reads, on/off, and a whole-stage `apply`. `feature-targeting-rule` (alias `targeting-rule`, used below) is one rule in it, with `create`, `update` and `delete` (decision 2). A targeting can have no rules and still be on; every request then gets the default defined in code. Rules are evaluated in order. A rule with no conditions and no rollout matches every request and shadows the rules after it, so dtctl warns about it, and a new rule created without `--position` goes in front of the first such rule (or last when there is none), since every stage starts with an "all requests" rule; a rollout compiles to a match condition server-side, so requests outside the percentage, before the first step, or without the bucketing attribute fall through to the next rule.
 
 ```bash
 dtctl get fm feature-targeting new-checkout                          # every stage: on/off and its rules
@@ -185,15 +185,27 @@ dtctl describe fm override                                    # your targeting k
 dtctl get fm overrides                                        # your overrides across the project
 dtctl get fm override new-checkout                            # your override per stage for one feature
 dtctl update fm override --add-targeting-key my-user-id       # no feature: your targeting keys
-dtctl update fm override --targeting-keys my-user-id,my-device-id   # replace the list
+dtctl update fm override --targeting-key my-user-id,my-device-id    # replace the list
 dtctl update fm override new-checkout --stage staging --variant variation-a
 dtctl update fm override new-checkout --stage staging --clear
 dtctl delete fm override new-checkout
 dtctl delete fm override --all
-dtctl delete fm override --targeting-keys                     # clear your targeting keys
+dtctl delete fm override --targeting-key my-device-id         # remove some of your targeting keys
+dtctl delete fm override --all-targeting-keys                 # clear your targeting keys
 ```
 
-Singular and plural are aliases, as everywhere in dtctl. Without a feature, `update` takes only `--targeting-keys` / `--add-targeting-key` / `--remove-targeting-key`; with one, only `--stage`, `--variant` and `--clear`. Any other mix is an error.
+Singular and plural are aliases, as everywhere in dtctl. `self-targeting` is an alias of `override`. Without a feature, `update` takes only `--targeting-key` (replaces the list; repeatable or comma-separated) / `--add-targeting-key` / `--remove-targeting-key`; with one, only `--stage`, `--variant` and `--clear`. Any other mix is an error.
+
+### history
+
+*Who changed what, from the platform audit log.*
+
+```bash
+dtctl history fm project                                       # changes across the project
+dtctl history fm feature new-checkout -s production --since 7d # one feature, one stage
+```
+
+Read-only, under the existing `history` verb. It queries `dt.system.events` (Feature Management audit events) scoped by project, feature and stage; `--since`, `--until` and `--limit` work as on `get workflow-executions`, and the table prints the DQL as a `dtctl query` hint. It needs `storage:system:read` and `storage:buckets:read`, which login already requests. Events can take a minute or more to appear.
 
 ---
 
@@ -222,8 +234,8 @@ contexts:
 
 Targeting changes are the riskiest FM writes, so each one is an explicit command that says what it changes and in which stage, rather than a whole-stage file: `create` / `update` / `delete fm feature-targeting-rule <feature> [<rule>] --stage <s>` change one rule, and `enable` / `disable fm feature-targeting <feature> --stage <s>` turn a release stage's targeting on or off. `apply fm feature-targeting -f` covers anything else (decision 4).
 
-- **Two nouns, one API resource.** A stage's targeting always exists and the API has no create or delete for it; its only parts are `enabled` and the rules. So `feature-targeting` is the stage (`get`, `describe`, `enable`, `disable`, `apply -f`), and `feature-targeting-rule` (alias `targeting-rule`) is one rule (`create`, `update`, `delete`), so each verb means what it says. Rules are read through `get fm feature-targeting`. `delete fm feature-targeting-rule --all` clears every rule, asks first, and keeps the stage on or off as it was.
-- **Addressing.** Rules have no key, so the rule is a positional after its feature: a rule id, a unique id prefix, or a position. `create` takes `--position N` to place the new rule (default last), and `update --move-to N` moves a rule. Positions number from 1, as in the UI and as dtctl numbers lines and columns, and `get` and `describe` show the same numbers. A plain number is always a position, never an id prefix. Positions shift on reorder, so scripts and agents should use ids.
+- **Two nouns, one API resource.** A stage's targeting always exists and the API has no create or delete for it; its only parts are `enabled` and the rules. So `feature-targeting` is the stage (`get`, `describe`, `enable`, `disable`, `apply -f`), and `feature-targeting-rule` (alias `targeting-rule`) is one rule (`create`, `update`, `delete`), so each verb means what it says. Rules are read through `get fm feature-targeting`. `delete fm feature-targeting-rule --all` clears every rule, asks first, and keeps the stage on or off as it was. `create`, `update` and `delete fm feature-targeting` fail with a hint naming `feature-targeting-rule`.
+- **Addressing.** Rules have no key, so the rule is a positional after its feature: a rule id, a unique id prefix, or a position. `create` takes `--position N` to place the new rule exactly (N = count+1 appends); without it, the rule goes in front of the first rule with no conditions and no rollout, or last when there is none, and `update --move-to N` moves a rule. Positions number from 1, as in the UI and as dtctl numbers lines and columns, and `get` and `describe` show the same numbers. A plain number is always a position, never an id prefix. Positions shift on reorder, so scripts and agents should use ids.
 - **Safety.** Every write is a read-modify-write of the whole stage that preserves every rule `id`, since a new id re-buckets users. `--stage` (`-s`) is required and never defaulted, so the stage is always visible in the command. Rollback (`--rollout now=0`) is safe unattended: a no-op exits 0, and a 409 is retried once. The retry targets the rule id the first read resolved, not the position, and fails if that rule is gone; a `create --position N` retry places the new rule in front of the rule that was at N on the first read.
 - **Conditions.** A rule's conditions are rows that must all match (the API's `conditions[]`), and a rule can hold several rows on one key. Rows follow the grammar below, with operators by the attribute's value type. `create` takes `--condition`; `update` changes rows with `--add-condition`, `--remove-condition` (`'k'` matches every row on the key, `'k op'` the rows with that operator, `'k op v,...'` the row with exactly those values), `--clear-conditions`, and `--add-condition-values` / `--remove-condition-values 'k op v'` for the values in one row, which fail if no row or several rows have that key and operator. `--clear-conditions` combines only with `--add-condition`, to replace every row. Removes run before adds.
 
@@ -236,7 +248,7 @@ Targeting changes are the riskiest FM writes, so each one is an explicit command
                                              quoted: any text, with \" and \\ as escapes
   ```
 
-- **Serve and rollout.** `--variant` serves a variant, or a split (`--variant a=50,b=50`) once the service supports it. `--rollout <time>=<pct>[,linear]` takes `now`, an offset like `+1d`, an RFC 3339 time with a zone, or Unix seconds, resolved to UTC client-side; a time with no zone is an error. `DATE_TIME` condition values take the same forms.
+- **Serve and rollout.** `--variant` serves a variant, or a split (`--variant a=50,b=50`) once the service supports it. `--rollout <time>=<pct>[,linear]` takes `now`, an offset like `+1d` (counted from when the command runs), an RFC 3339 time with a zone, or Unix seconds, resolved to UTC client-side; a time with no zone is an error. `DATE_TIME` condition values take the same forms.
 - **Output.** `get` and `describe` print rules as the UI does, with conditions in `--condition` syntax, so what an agent reads is what it can write. `-o json` is the API's rules unchanged.
 
 ### 3. Resource names (needs sign-off)
@@ -251,7 +263,7 @@ Changes that the flags can't express, or that should land together, go through a
 - **Atomic.** The file keeps the version it was exported with, so if the object changed since, the write fails with a 409 and nothing is applied.
 - **Checked first.** dtctl runs the same checks as the write commands before sending: variants exist, condition types match, splits total 100, rollout steps are valid, and every flag has a value for every variant.
 - **Rule ids.** New rules have no id, and reordering is moving entries in the list. Dropping or changing an existing rule's id re-buckets users, so `--show-diff` flags it and the apply refuses it without `--force`.
-- **Shape.** The file is the API's read model (`valueType`, API operators, epoch seconds) plus a flat `kind` field that `get -o yaml` / `-o json` add from phase 1, for example `kind: feature-management/feature`. Typed apply checks it, fails on a wrong or unknown `kind`, accepts a file without one (the subcommand already names the resource), and strips it before sending. Field sniffing can't tell FM payloads apart, and their own `type` field would hit the generic document fallback, so the marker is what lets the untyped `apply -f` in phase 4 take files exported today.
+- **Shape.** The file is the API's read model (`valueType`, API operators, epoch seconds) plus a flat `kind` field that `get -o yaml` / `-o json` add from phase 1, for example `kind: feature-management/feature`. Typed apply checks it, fails on a wrong or unknown `kind`, accepts a file without one (the subcommand already names the resource), and strips it before sending. Field sniffing can't tell FM payloads apart, and their own `type` field would hit the generic document fallback, so the marker is what lets the untyped `apply -f` in phase 4 take files exported today. Until then, the untyped `apply -f` refuses a file with an FM `kind` before any API call, with a hint naming the typed command.
 - **Parents.** The feature positional and `--stage` stay required, so the target is visible in the command for approval policy. A file whose `projectKey`, `featureKey` or `releaseStageKey` disagrees with the command fails and changes nothing.
 - **One stage per file.** `get fm feature-targeting <feature> -o yaml` without `-s` prints one YAML document per stage; typed apply takes exactly one, and a file with several fails with a hint to export with `-s <stage>`.
 - **Flags.** `--dry-run` and `--show-diff`; `--bundle` arrives with change requests in phase 3.
@@ -325,6 +337,7 @@ Jira: [AI-1676](https://dt-rnd.atlassian.net/browse/AI-1676)
 - `create` / `update` / `delete fm feature-targeting-rule` and `enable` / `disable fm feature-targeting` first (decision 2), starting with `=` on string keys; the other operators and value types follow.
 - `create`, `update` and `delete` for every resource with read-modify-write and safety checks, including override writes.
 - `apply fm feature -f` and `apply fm feature-targeting -f` with `--dry-run` and `--show-diff` (decision 4).
+- `history fm project` and `history fm feature` over the audit log.
 - `classify.go` entries mapping project, release-stage and SDK key `DELETE` to `OperationDeleteBucket`.
 
 ### Later Phases

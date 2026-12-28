@@ -37,6 +37,12 @@ func setDevelopmentKey(cfg *config.Config, key, value string) error {
 		return fmt.Errorf("unknown development feature %q; this build has: %s",
 			feature, strings.Join(known, ", "))
 	}
+	// Refused both ways: a local value is ignored, so "off" would report
+	// success while the global opt-in stays in force.
+	if cfg.IsLocal() {
+		return fmt.Errorf("development features are read only from the global config, not from local config %q; "+
+			"re-run with --global", cfg.LocalConfigPath())
+	}
 	cfg.SetDevelopmentFeature(feature, on)
 	return nil
 }
