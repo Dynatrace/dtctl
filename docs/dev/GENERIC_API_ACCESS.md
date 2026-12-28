@@ -230,8 +230,10 @@ Feature Management deletes, and code execution: an app-function call
 (`apps/<app>/api/<fn>`, any method, gated as a create like `dtctl exec
 function`), a deferred execution, and ad-hoc code (`function-executor/.../executions`,
 gated as a delete like `exec function --code`). Add one whenever an endpoint's
-effect is invisible in its URL or method. Independently of the table, a declared
-`:run` or `:execute` scope lifts any method to at least a create.
+effect is invisible in its URL or method. A declared `:run` or `:execute` scope
+does not raise the gate by itself: dtctl reads apps, intents, actions and
+sdk-versions with `app-engine:apps:run`, so a GET that really runs code gets
+its own table entry instead.
 
 **The table matches spellings, not just strings.** The server-side router
 percent-decodes and normalizes a path before routing, so

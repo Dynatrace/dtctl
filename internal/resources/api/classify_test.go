@@ -465,8 +465,12 @@ func TestClassify_AppFunctionsAreNotReads(t *testing.T) {
 			op("POST", "/deferred-execution", "app-engine:functions:read"), safety.OperationCreate},
 		{"POST", "/platform/app-engine/function-executor/v1/executions",
 			op("POST", "/executions", "app-engine:functions:run"), safety.OperationDelete},
-		{"GET", "/platform/example/v1/jobs/1/run", op("GET", "/jobs/{id}/run", "example:jobs:execute"), safety.OperationCreate},
-		{"GET", "/platform/app-engine/function-executor/v1/sdk-versions", op("GET", "/sdk-versions", "app-engine:functions:read"), safety.OperationRead},
+		// A :run or :execute scope alone does not make a GET a create: dtctl
+		// reads apps, intents, actions, sdk-versions and the current user
+		// with app-engine:apps:run, and the native get commands allow them.
+		{"GET", "/platform/app-engine/function-executor/v1/sdk-versions", op("GET", "/sdk-versions", "app-engine:apps:run"), safety.OperationRead},
+		{"GET", "/platform/app-engine/registry/v1/apps", op("GET", "/apps", "app-engine:apps:run"), safety.OperationRead},
+		{"GET", "/platform/example/v1/conversations", op("GET", "/conversations", "example:conversations:execute"), safety.OperationRead},
 	}
 	for _, tc := range cases {
 		c := Classify(tc.method, tc.path, "", tc.op)

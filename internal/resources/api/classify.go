@@ -148,10 +148,6 @@ func Classify(method, requestPath string, apiName string, op *Operation) Classif
 	c.Resolved = c.Access != apispec.AccessUnknown
 
 	c.SafetyOp = stricter(methodFloor(method), accessFloor(method, c.Access))
-	if runsCode(c.Scopes) {
-		// Running code is at least a create, whatever the method.
-		c.SafetyOp = stricter(c.SafetyOp, safety.OperationCreate)
-	}
 
 	if escalated, why := escalateDestructive(method, requestPath, c.SafetyOp); why != "" {
 		c.SafetyOp = escalated
@@ -293,17 +289,6 @@ var destructivePatterns = []destructivePattern{
 		why: "ad-hoc code can call any API the token reaches, so it is gated as a " +
 			"delete, like 'dtctl exec function --code'",
 	},
-}
-
-// runsCode reports whether a scope grants running or executing something.
-func runsCode(scopes []string) bool {
-	for _, s := range scopes {
-		switch apispec.ScopeVerb(s) {
-		case "run", "execute":
-			return true
-		}
-	}
-	return false
 }
 
 // escalateDestructive raises the gate for a curated set of irreversible
