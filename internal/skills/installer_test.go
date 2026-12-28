@@ -1371,3 +1371,81 @@ func TestInstall_GlobalGuardMatchesProjectSpelledDifferently(t *testing.T) {
 		})
 	}
 }
+
+// A symlink at the global skill directory itself is the user's link: removing
+// the skill removes the link and keeps what it points to.
+func TestUninstall_GlobalSkillDirSymlinkRemovesOnlyTheLink(t *testing.T) {
+	agent, _ := FindAgent("claude")
+	// Each case returns the checkout and the directory the link points to.
+	cases := map[string]func(t *testing.T, home string) (string, string){
+		"into the checkout": func(t *testing.T, home string) (string, string) {
+			checkout := t.TempDir()
+			return checkout, filepath.Join(checkout, "somedir")
+		},
+		"outside the checkout": func(t *testing.T, home string) (string, string) {
+			return t.TempDir(), filepath.Join(t.TempDir(), "somedir")
+		},
+		"parent through the checkout": func(t *testing.T, home string) (string, string) {
+			checkout := linkHomeIntoCheckout(t, home)
+			return checkout, filepath.Join(checkout, "somedir")
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			home := isolateHome(t)
+			checkout, target := setup(t, home)
+			file := filepath.Join(target, skillFileName)
+			if err := os.MkdirAll(target, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte("keep"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(home, agent.GlobalPath)
+			symlinkOrSkip(t, target, link)
+
+			removed, err := Uninstall(agent, checkout)
+			if err != nil || len(removed) != 1 {
+				t.Fatalf("Uninstall = %v, %v; want the link removed", removed, err)
+			}
+			if _, err := os.Lstat(link); !os.IsNotExist(err) {
+				t.Fatalf("link still present: %v", err)
+			}
+			if got, err := os.ReadFile(file); err != nil || string(got) != "keep" {
+				t.Fatalf("link target changed: %q, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestInstall_GlobalSkillDirSymlink(t *testing.T) {
+	agent, _ := FindAgent("claude")
+
+	t.Run("into the checkout is refused", func(t *testing.T) {
+		home := isolateHome(t)
+		checkout := t.TempDir()
+		target := filepath.Join(checkout, "somedir")
+		if err := os.MkdirAll(target, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		symlinkOrSkip(t, target, filepath.Join(home, agent.GlobalPath))
+		if _, err := Install(agent, checkout, true, false); err == nil {
+			t.Fatal("global Install wrote through a link into the checkout")
+		}
+		if entries, _ := os.ReadDir(target); len(entries) != 0 {
+			t.Fatalf("install wrote into the checkout: %v", entries)
+		}
+	})
+
+	t.Run("elsewhere is followed", func(t *testing.T) {
+		home := isolateHome(t)
+		target := t.TempDir()
+		symlinkOrSkip(t, target, filepath.Join(home, agent.GlobalPath))
+		if _, err := Install(agent, t.TempDir(), true, false); err != nil {
+			t.Fatalf("Install refused the user's own link: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(target, skillFileName)); err != nil {
+			t.Fatalf("skill not installed through the link: %v", err)
+		}
+	})
+}

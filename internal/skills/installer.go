@@ -192,7 +192,7 @@ func Install(agent Agent, baseDir string, global bool, overwrite bool) (*Install
 	if err != nil {
 		return nil, err
 	}
-	dest, rel, closeDest, err := openDest(agent, baseDir, global)
+	dest, rel, closeDest, err := openDest(agent, baseDir, global, true)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open %s: %w", baseDir, err)
 	}
@@ -277,12 +277,17 @@ func refuseSymlinks(root *os.Root, rel string) error {
 
 // openDest picks where the skill files of a location are written or removed,
 // and the path of the skill directory within it. A project-local location,
-// or a global one that reaches into the project (when the project is the home
-// directory, or ~/.claude links into the checkout, say), is reached through an
-// os.Root at baseDir and refuses symlinks, which a repository could ship.
-// Links elsewhere under the home directory are the user's own (a dotfile
-// manager, say) and are followed.
-func openDest(agent Agent, baseDir string, global bool) (skillDest, string, func(), error) {
+// or a global one whose parent reaches into the project (when the project is
+// the home directory, or ~/.claude links into the checkout, say), is reached
+// through an os.Root at baseDir and refuses symlinks, which a repository
+// could ship. Links elsewhere under the home directory are the user's own (a
+// dotfile manager, say) and are followed.
+//
+// The skill directory itself is never resolved: if it is a symlink, removing
+// it removes the link, not what it points to. A global install refuses a
+// skill directory that leads into the project, since it would write through
+// the project's links.
+func openDest(agent Agent, baseDir string, global, install bool) (skillDest, string, func(), error) {
 	rel := filepath.Clean(agent.ProjectPath)
 	if global {
 		home, err := os.UserHomeDir()
@@ -291,11 +296,12 @@ func openDest(agent Agent, baseDir string, global bool) (skillDest, string, func
 		}
 		inside, ok := insideBase(baseDir, home, agent.GlobalPath)
 		if !ok {
-			return homeDest{}, filepath.Join(home, agent.GlobalPath), func() {}, nil
-		}
-		if inside == "." {
-			return nil, "", nil, fmt.Errorf("refusing to use %s: it resolves to the project directory %s",
-				filepath.Join(home, agent.GlobalPath), baseDir)
+			globalDir := filepath.Join(home, agent.GlobalPath)
+			if _, enters := reachBase(baseDir, globalDir); install && enters {
+				return nil, "", nil, fmt.Errorf("refusing to install through %s: it leads into the project directory %s",
+					globalDir, baseDir)
+			}
+			return homeDest{}, globalDir, func() {}, nil
 		}
 		rel = inside
 	}
@@ -306,22 +312,33 @@ func openDest(agent Agent, baseDir string, global bool) (skillDest, string, func
 	return projectDest{root}, rel, func() { root.Close() }, nil
 }
 
-// insideBase reports the path of home/globalPath relative to baseDir when the
-// path reaches into baseDir. The path is resolved one component at a time,
-// following symlinks, and judged at the first point where it enters baseDir:
-// the rest lies inside the checkout, so it is left for the project's symlink
-// checks rather than followed. A path that never enters baseDir is outside.
+// insideBase reports the path of home/globalPath relative to baseDir when its
+// parent reaches into baseDir (see reachBase). The last component, the skill
+// directory, is kept as it is: a symlink there is judged, or removed, as a
+// link.
 func insideBase(baseDir, home, globalPath string) (string, bool) {
+	parent, ok := reachBase(baseDir, filepath.Join(home, filepath.Dir(globalPath)))
+	if !ok {
+		return "", false
+	}
+	return filepath.Join(parent, filepath.Base(globalPath)), true
+}
+
+// reachBase reports the path of p relative to baseDir when p reaches into
+// baseDir. The path is resolved one component at a time, following symlinks,
+// and judged at the first point where it enters baseDir: the rest lies inside
+// the checkout, so it is left for the project's symlink checks rather than
+// followed. A path that never enters baseDir is outside.
+func reachBase(baseDir, p string) (string, bool) {
 	base, err := os.Stat(baseDir)
 	if err != nil {
 		return "", false
 	}
-	start := filepath.Join(home, globalPath)
-	if abs, err := filepath.Abs(start); err == nil {
-		start = abs
+	if abs, err := filepath.Abs(p); err == nil {
+		p = abs
 	}
 	hops := 0
-	_, rel, ok := locate(base, start, &hops)
+	_, rel, ok := locate(base, p, &hops)
 	return rel, ok
 }
 
@@ -498,7 +515,7 @@ func Uninstall(agent Agent, baseDir string) ([]string, error) {
 // removeAt removes the skill directory of a location, chosen and guarded as
 // Install would write it (see openDest), and reports whether it existed.
 func removeAt(agent Agent, baseDir string, global bool) (bool, error) {
-	dest, rel, closeDest, err := openDest(agent, baseDir, global)
+	dest, rel, closeDest, err := openDest(agent, baseDir, global, false)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
