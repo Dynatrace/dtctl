@@ -296,6 +296,9 @@ func newParseResult(c *cobra.Command, args []string) *ParseResult {
 		if len(f.Annotations[annotationArgumentFlag]) > 0 && f.Value.String() != "" {
 			argumentGiven = true
 		}
+		if len(f.Annotations[annotationSecretStdin]) > 0 && f.Value.String() == "-" {
+			res.RequiresInput = true
+		}
 		kind := firstAnnotation(f, annotationFile)
 		if kind == "" {
 			return

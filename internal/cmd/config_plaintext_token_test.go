@@ -186,3 +186,35 @@ tokens:
 		t.Errorf("GetToken = %q, want the OAuth access token", got)
 	}
 }
+
+// TestSetCredentialsRefusesStdinTokenInProjectConfig: a token read from stdin
+// with --token - is a literal like one on the command line, so it is refused
+// the same way, and it never reaches the project file or the output.
+func TestSetCredentialsRefusesStdinTokenInProjectConfig(t *testing.T) {
+	projectDir, _ := noKeyringProject(t)
+	localPath := filepath.Join(projectDir, config.LocalConfigName)
+	before, err := os.ReadFile(localPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var out, errOut bytes.Buffer
+	code := Run([]string{"config", "set-credentials", "my-token", "--token", "-"},
+		RunOptions{Stdout: &out, Stderr: &errOut, Stdin: strings.NewReader("dt0c01.STDINSECRET\n")})
+	if code == 0 {
+		t.Fatalf("set-credentials succeeded; stderr: %s", errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "--config") {
+		t.Errorf("refusal does not name --config: %s", errOut.String())
+	}
+	after, err := os.ReadFile(localPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Errorf("project config changed:\n%s", after)
+	}
+	if strings.Contains(out.String()+errOut.String(), "STDINSECRET") {
+		t.Error("the token was echoed in the output")
+	}
+}

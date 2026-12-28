@@ -97,9 +97,15 @@ dtctl config set-context my-env \
   --environment "https://abc12345.apps.dynatrace.com" \
   --token-ref my-token
 
-dtctl config set-credentials my-token \
-  --token "dt0s16.XXXXXXXX.YYYYYYYY"
+# The token comes from stdin, e.g. a CI secret exposed as DT_API_TOKEN
+printenv DT_API_TOKEN | dtctl config set-credentials my-token --token -
 ```
+
+A token on the command line is visible to other local users in the process
+list and stays in your shell history, so dtctl warns about it; `--token -`
+reads it from stdin instead, or pass a single-quoted `'${DT_API_TOKEN}'`
+reference that dtctl resolves at runtime. `auth login --client-secret` and the
+Azure `--client-secret` flags accept `-` the same way.
 
 Without an OS keyring, `set-credentials` refuses to write a literal token into an
 auto-discovered `.dtctl.yaml`, where it would sit in plaintext in the project.

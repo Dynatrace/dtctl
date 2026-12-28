@@ -192,6 +192,7 @@ func TestFileFlagAnnotationsAreValid(t *testing.T) {
 		annotationLocal:                    true,
 		annotationRunsDQL:                  true,
 		annotationResolvesUser:             true,
+		annotationSecretStdin:              true,
 		commands.SafetyOperationAnnotation: true,
 	}
 	for _, k := range stabilityAnnotationKeys {
@@ -243,7 +244,7 @@ func TestFileFlagAnnotationsAreValid(t *testing.T) {
 					if len(v) != 1 || (v[0] != fileValuePath && v[0] != fileValueAtPath) {
 						t.Errorf("%s --%s: %s = %q, want %q or %q", c.CommandPath(), f.Name, k, v, fileValuePath, fileValueAtPath)
 					}
-				case annotationArgumentFlag:
+				case annotationArgumentFlag, annotationSecretStdin:
 					if len(v) != 1 || v[0] != "true" {
 						t.Errorf("%s --%s: %s = %q, want \"true\"", c.CommandPath(), f.Name, k, v)
 					}
