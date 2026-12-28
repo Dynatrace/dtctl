@@ -161,8 +161,8 @@ func TestSetContextUsageTrackingRefusesLocalConfig(t *testing.T) {
 
 // TestConfigSetEditorRefusesLocalConfig: edit commands ignore the editor of a
 // discovered .dtctl.yaml, so setting it there is refused (and the file left
-// alone). --global writes the global config, whose editor then applies inside
-// the project too.
+// alone). --config with the global config path writes it there, and that
+// editor then applies inside the project too.
 func TestConfigSetEditorRefusesLocalConfig(t *testing.T) {
 	projectDir, globalPath := chdirWithLocalConfig(t)
 	localPath := filepath.Join(projectDir, config.LocalConfigName)
@@ -172,23 +172,23 @@ func TestConfigSetEditorRefusesLocalConfig(t *testing.T) {
 	}
 
 	code, stderr := runCommandLine(t, "config", "set", "preferences.editor", "nano")
-	if code == 0 || !strings.Contains(stderr, "--global") {
-		t.Fatalf("config set preferences.editor on a local config: exit %d, want a refusal pointing at --global:\n%s", code, stderr)
+	if code == 0 || !strings.Contains(stderr, "--config "+config.DefaultConfigPath()) {
+		t.Fatalf("config set preferences.editor on a local config: exit %d, want a refusal pointing at --config %s:\n%s", code, config.DefaultConfigPath(), stderr)
 	}
 	if after, _ := os.ReadFile(localPath); string(after) != string(before) {
 		t.Errorf("refused write modified the local config:\n%s", after)
 	}
 
-	code, stderr = runCommandLine(t, "config", "set", "preferences.editor", "nano", "--global")
+	code, stderr = runCommandLine(t, "config", "set", "preferences.editor", "nano", "--config", globalPath)
 	if code != 0 {
-		t.Fatalf("config set preferences.editor --global: exit %d\n%s", code, stderr)
+		t.Fatalf("config set preferences.editor --config <global>: exit %d\n%s", code, stderr)
 	}
 	globalData, err := os.ReadFile(globalPath)
 	if err != nil || !strings.Contains(string(globalData), "editor: nano") {
 		t.Errorf("global config should carry editor: nano (err %v):\n%s", err, globalData)
 	}
 	if after, _ := os.ReadFile(localPath); string(after) != string(before) {
-		t.Errorf("--global write modified the local config:\n%s", after)
+		t.Errorf("--config <global> write modified the local config:\n%s", after)
 	}
 
 	cfg, err := config.Load()
@@ -217,6 +217,6 @@ func TestConfigSetDevelopmentStillWritesLocalConfig(t *testing.T) {
 		t.Errorf("local config should carry development account: true (err %v):\n%s", err, localData)
 	}
 	if _, err := os.Stat(globalPath); !os.IsNotExist(err) {
-		t.Errorf("global config should not exist without --global (stat err = %v)", err)
+		t.Errorf("global config should not have been written (stat err = %v)", err)
 	}
 }

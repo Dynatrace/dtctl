@@ -609,8 +609,8 @@ func newConfigSetCmd() *cobra.Command {
 Supported keys:
   - preferences.editor: Set the default editor for edit commands ($EDITOR,
     when set, takes precedence). A discovered .dtctl.yaml cannot set it,
-    because dtctl runs the editor: inside a project, pass --global to write
-    it to the global config, which edit commands there use.
+    because dtctl runs the editor: inside a project, write it to the global
+    config with --config <global config path>; edit commands there use it.
   - development.<feature>: Enable or disable a development-tier feature
     (value: on/off). Development features are unfinished, carry no stability
     guarantees, and are not registered at all until enabled. Run
@@ -619,9 +619,8 @@ Supported keys:
 		RunE: func(cmd *cobra.Command, args []string) error {
 			key := args[0]
 			value := args[1]
-			global, _ := cmd.Flags().GetBool("global")
 
-			cfg, err := newConfigIfMissing(loadConfigForWrite(cmdContext(cmd), global))
+			cfg, err := newConfigIfMissing(loadConfigRaw(cmdContext(cmd)))
 			if err != nil {
 				return err
 			}
@@ -632,7 +631,8 @@ Supported keys:
 				// it (see Config.GetEditor): refuse rather than write a value
 				// edit commands ignore.
 				if cfg.IsLocal() {
-					return fmt.Errorf("the editor can only be set in the global config, not the local config %s; re-run with --global", cfg.LocalConfigPath())
+					return fmt.Errorf("the editor preference is read only from the global config, not from local config %q; "+
+						"run with --config %s", cfg.LocalConfigPath(), config.DefaultConfigPath())
 				}
 				cfg.Preferences.Editor = value
 			case strings.HasPrefix(key, "development."):
@@ -643,7 +643,7 @@ Supported keys:
 				return fmt.Errorf("unknown configuration key %q", key)
 			}
 
-			if err := saveConfigForWrite(cmdContext(cmd), cfg, global); err != nil {
+			if err := saveConfig(cmdContext(cmd), cfg); err != nil {
 				return err
 			}
 
@@ -651,9 +651,7 @@ Supported keys:
 			return nil
 		},
 	}
-	c.Flags().Bool("global", false, "write to the global config instead of a discovered .dtctl.yaml")
 	stability.MarkStable(c)
-	stability.MarkFlagStable(c, "global")
 	return c
 }
 

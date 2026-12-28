@@ -65,10 +65,8 @@ type Config struct {
 	// token-ref rather than context name because that is the binding a local
 	// config actually borrows — it is free to rename its context.
 	globalBindings map[string]globalBinding
-	// globalEditor is the global config's preferences.editor, captured by
-	// markLocal from the same load as globalBindings. A local config cannot set
-	// the editor (dtctl runs it), so GetEditor falls back to this one: the
-	// user's own editor keeps working inside a project.
+	// globalEditor is the global config's preferences.editor. A local config
+	// cannot set the editor (dtctl runs it), so GetEditor returns this one.
 	globalEditor string
 	// rawEnvironments maps context name to the environment URL as written in an
 	// auto-discovered local config, for every context whose URL carries a '$' —
@@ -558,18 +556,9 @@ func (c *Config) markLocal(path string) {
 	c.localPath = path
 	c.ignoredExecKeys = c.hasExecKeys()
 	c.ignoredEnvRefs = c.hasEnvRefs()
-	c.globalBindings, c.globalEditor = loadGlobalTrust()
-}
-
-// loadGlobalTrust loads the global config once (best-effort, ignoring errors)
-// for what a local config borrows from it: the token-ref bindings (see
-// buildGlobalBindings) and the editor preference (see GetEditor).
-func loadGlobalTrust() (map[string]globalBinding, string) {
-	globalCfg, err := LoadFrom(DefaultConfigPath())
-	if err != nil {
-		return nil, ""
-	}
-	return globalCfg.bindingsByTokenRef(), globalCfg.Preferences.Editor
+	trust := loadGlobalTrust()
+	c.globalBindings = trust.bindings
+	c.globalEditor = trust.editor
 }
 
 // globalBinding is what the global config records for one token-ref: the hosts
@@ -591,21 +580,38 @@ func (b globalBinding) allows(host string) bool {
 	return slices.Contains(b.hosts, host)
 }
 
+// globalTrust is what an auto-discovered local config may borrow from the
+// global config, read once at load.
+type globalTrust struct {
+	bindings map[string]globalBinding
+	// editor is the global preferences.editor; a local config cannot set its
+	// own (see GetEditor).
+	editor string
+}
+
+func loadGlobalTrust() globalTrust {
+	globalCfg, err := LoadFrom(DefaultConfigPath())
+	if err != nil {
+		return globalTrust{}
+	}
+	return globalTrust{
+		bindings: bindingsOf(globalCfg),
+		editor:   globalCfg.Preferences.Editor,
+	}
+}
+
 // buildGlobalBindings loads the global config (best-effort, ignoring errors)
 // and returns the token-ref→binding map. GetToken uses the host to reject a
 // local config that redirects a credential elsewhere; GetEffectiveSafetyLevel
 // uses the level to clamp one that tries to escalate. Single disk read shared
 // by both concerns.
 func buildGlobalBindings() map[string]globalBinding {
-	bindings, _ := loadGlobalTrust()
-	return bindings
+	return loadGlobalTrust().bindings
 }
 
-// bindingsByTokenRef returns the token-ref→binding map of c, which is the
-// global config. See buildGlobalBindings.
-func (c *Config) bindingsByTokenRef() map[string]globalBinding {
+func bindingsOf(globalCfg *Config) map[string]globalBinding {
 	bindings := make(map[string]globalBinding)
-	for _, nc := range c.Contexts {
+	for _, nc := range globalCfg.Contexts {
 		ref := nc.Context.TokenRef
 		host := urls.Host(nc.Context.Environment)
 		if ref == "" || host == "" {
