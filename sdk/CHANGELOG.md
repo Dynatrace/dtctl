@@ -2,13 +2,63 @@
 
 All notable changes to the dtctl SDK (`github.com/Dynatrace/dtctl/sdk`).
 
-From the first release after 0.49.0, release-please writes each entry from the
-conventional commits that changed `sdk/`, and lists breaking changes under
-"BREAKING CHANGES". Don't edit those entries by hand. The SDK has no GitHub
-Release of its own, so this file is its release notes.
+Entries follow the [Keep a Changelog](https://keepachangelog.com/) format.
 
-The entries below were written by hand, in the
-[Keep a Changelog](https://keepachangelog.com/) format.
+## [0.50.1] - 2026-12-28
+
+### Changed
+
+- `sdk/session` — A safety refusal suggests asking the user to run the operation in a context whose level allows it, naming that level, instead of "Switch to a context with write permissions", which an agent read as an instruction to switch itself.
+
+- `sdk/session` — A discovered local `.dtctl.yaml` is trusted less: its `development` opt-ins, editor preference, `spill.dir` and `spill.ttl` are ignored in favour of the global config's, and account-plane commands are capped at the global level of the same account UUID (readonly when no global context names it).
+
+### Added
+
+- `sdk/session` — `Config.GetEditor` returns the editor preference, the global one for a local config. `Config.EffectiveAccountSafetyLevel` reports the level for an account-plane command. `Config.SpillRetentionTTLs` returns the spill TTL of each context, from the trusted config.
+
+- `sdk/httpclient` — `IsSensitiveHeader` reports whether a header's value is redacted in debug output; the `sdk/httpclient` and `sdk/session` verbose loggers share it.
+
+### Fixed
+
+- `sdk/httpclient`, `sdk/session` — Verbose request and response logs (level 2+) redact credential fields in JSON and form-encoded bodies, including string arrays under a secret-named member and Dynatrace tokens under any field name, and the `Api-Token` and `Proxy-Authorization` headers. They used to print bodies verbatim.
+
+- `sdk/session` — The OAuth login acts only on a loopback callback that carries the flow's state (compared in constant time), so another page in the browser can no longer end the login.
+
+- `sdk/session` — Each context's spilled results are pruned with that context's `spill.ttl`, not with the TTL of whichever run happens to prune.
+
+## [0.50.0] - 2026-12-18
+
+### Changed
+
+- **The SDK has its own version line.** It is no longer tagged in lockstep with the dtctl CLI: it is released, from the same release PR, only when `sdk/` changed, and the root module requires the matching `sdk/vX.Y.Z`. It stays at v0, so a breaking change bumps the minor version and is listed here. `sdk.Version` reports the SDK's own version; it had been stuck at `0.2.0`. dtctl's own `pkg/*` packages are now internal, so the SDK is the supported way to reach platform APIs from Go (see `README.md`).
+
+- `sdk/api/appengine` — Listing functions returns each app's functions sorted by name, instead of in a different order on every call.
+
+- `sdk/httpclient`, `sdk/session` — Verbose request logs (level 2+) redact Feature Management SDK key secrets in URLs and bodies, keeping the key's public identifier so a log still says which key was involved.
+
+### Added
+
+- `sdk/api/featuremanagement` — Client for the public Feature Management API (`/platform/feature-management/v0.1`): projects, release stages, features and their flags, targeting, context attributes, SDK keys and overrides, read and write. Methods are named after the API's operationIds (`ListProjects`, `GetProject`), and the hand-written types take the shape generated code would, so generated code can replace them without renaming anything a caller uses.
+
+- `sdk/session` — `Context.FeatureManagement` (`FeatureManagementSettings`) holds a context's default Feature Management project, stored under `feature-management:` in the config. `Config.FMProject` returns it for the current context, or `""`.
+
+- `sdk/httpclient` — `KeyPager`, `KeyPage`, `Cursor` and `PageResult`: key-based paging that fetches the next page only while it still needs items, checks the context before every request, and returns a `Cursor` where it stopped, so a list can be continued later. `RedactSecrets` removes the credentials that travel in URLs and bodies from debug output.
+
+- `sdk/api/document`, `sdk/api/slo`, `sdk/api/iam`, `sdk/api/settings`, `sdk/api/extension`, `sdk/api/hub` — A page variant of each key-paged list: `ListPage` (documents, trash, SLOs, extensions), `ListUsersPage`, `ListGroupsPage`, `ListObjectsPage`, `ListMonitoringConfigurationsPage`, `ListExtensionsPage` and `ListExtensionReleasesPage`. Each takes a `Cursor` and a limit and returns one page; a limit below the chunk size asks the API for pages of that size. The existing `List` functions run on them and send the same requests as before.
+
+- `sdk/api/anomalydetector` — Lists and gets custom Davis anomaly detectors (settings objects of `builtin:davis.anomaly-detectors`), decoded into their common fields, on top of `sdk/api/settings`. `FromSettingsObject` decodes a single object.
+
+- `sdk/api/livedebugger/snapshot` — `DecodeRecords(records, simplify)` decodes the protobuf `snapshot.data` of Live Debugger snapshot records returned by DQL. It is a package of its own, so importing `sdk/api/livedebugger` does not link the protobuf types. Those are generated into `sdk/proto/livedebugger` under the proto package `dtctl.sdk.livedebugger`, so a program that links them with dtctl 0.49.0 or older, which registers the same messages under `com.rookout`, does not panic at startup.
+
+- `sdk/agentmode` — `ResponseContext` gains `Truncated`, `NextPageKey`, `Next` and `Format`, the envelope fields a host needs to tell a bounded result, follow a paged list and parse an `-o auto` result.
+
+### Fixed
+
+- `sdk/api/segment` — A 404 wraps the `*httpclient.APIError` in `ErrNotFound` instead of replacing it, so callers see the status again (`errors.As`). `errors.Is(err, ErrNotFound)` still holds.
+
+### Dependencies
+
+- Go 1.26.12 and `golang.org/x/net` v0.64.0, fixing `govulncheck` findings. `google.golang.org/protobuf` v1.36.12 is a direct dependency.
 
 ## 0.3.0 to 0.49.0
 

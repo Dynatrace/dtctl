@@ -25,7 +25,7 @@ func TestCappedBuffer_WriteNeverShortWrites(t *testing.T) {
 }
 
 // TestCappedBuffer_SurvivesIOCopy exercises the type through io.Copy, the
-// real-world caller (cmd/stdio.go's pipe drain): a short write there aborts
+// real-world caller (internal/cmd/stdio.go's pipe drain): a short write there aborts
 // the copy with io.ErrShortWrite.
 func TestCappedBuffer_SurvivesIOCopy(t *testing.T) {
 	b := &cappedBuffer{limit: 100}

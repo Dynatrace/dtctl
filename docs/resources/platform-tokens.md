@@ -1,4 +1,4 @@
-<!-- Authored from the dtctl binary (cmd/account_token.go); SME to verify against the current dtctl binary. -->
+<!-- Authored from the dtctl binary (internal/cmd/account_token.go); SME to verify against the current dtctl binary. -->
 
 # Platform Tokens
 

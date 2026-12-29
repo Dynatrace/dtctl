@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/appengine"
+	"github.com/Dynatrace/dtctl/internal/resources/appengine"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 	"github.com/Dynatrace/dtctl/test/integration"
 )

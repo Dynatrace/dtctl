@@ -16,8 +16,7 @@ that dtctl's `pkg/engine` makes from 1.0. What you can rely on:
 
 - It is maintained together with dtctl.
 - Breaking changes bump the minor version and are listed in
-  [CHANGELOG.md](CHANGELOG.md), which release-please writes from the
-  conventional commits that changed `sdk/`.
+  [CHANGELOG.md](CHANGELOG.md).
 - There is no compatibility promise while it is 0.x.
 
 A dtctl release that changes anything under `sdk/` also releases the SDK, and
@@ -82,7 +81,7 @@ Thin, typed Go clients for Dynatrace REST APIs. Each package covers one API surf
 ## Design principles
 
 - **No global state.** Everything is constructed explicitly.
-- **No file I/O.** The SDK never reads from files or stdin. Functions like `ReadFileOrStdin` and `ParseInputFromFile` belong in the CLI layer (`pkg/resources/`). SDK functions accept Go types, never file paths.
+- **No file I/O.** The SDK never reads from files or stdin. Functions like `ReadFileOrStdin` and `ParseInputFromFile` belong in the CLI layer (`internal/resources/`). SDK functions accept Go types, never file paths.
 - **Minimal dependencies.** No Cobra, Viper, logrus, or OpenTelemetry.
 - **One-way dependency.** CLI -> SDK, never SDK -> CLI.
 - **Logging is injected.** The SDK accepts a `Logger` interface; it never imports a logging library.

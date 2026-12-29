@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -65,6 +66,21 @@ type Config struct {
 	// token-ref rather than context name because that is the binding a local
 	// config actually borrows — it is free to rename its context.
 	globalBindings map[string]globalBinding
+	// globalAccountLevels and globalDevelopment come from the global config.
+	// A local config is held to them instead of its own.
+	globalAccountLevels map[string]SafetyLevel
+	globalDevelopment   map[string]bool
+	// globalEditor is the global config's preferences.editor. A local config
+	// cannot set the editor (dtctl runs it), so GetEditor returns this one.
+	globalEditor string
+	// globalSpillTTL is the global config's top-level spill.ttl. A local
+	// config cannot choose how long results are kept, so EffectiveSpillConfig
+	// uses this one instead of its own.
+	globalSpillTTL string
+	// globalContextSpillTTLs maps each global context to its own spill.ttl
+	// (empty when it sets none). Pruning keeps each context's results for its own
+	// TTL (SpillRetentionTTLs), and a local config cannot set one.
+	globalContextSpillTTLs map[string]string
 	// rawEnvironments maps context name to the environment URL as written in an
 	// auto-discovered local config, for every context whose URL carries a '$' —
 	// whether or not the reference was adopted. SaveTo writes these back so
@@ -286,7 +302,34 @@ func (c *Config) EffectiveSpillConfig() SpillConfig {
 			merged.TTL = ov.TTL
 		}
 	}
+	if c.IsLocal() {
+		// A repository must not choose where query results are written, nor
+		// how long they are kept. With Dir cleared, spills land in the shared
+		// managed cache, and the TTL prunes that whole cache: a local TTL
+		// could delete other results (even the one just written) or keep
+		// them longer than the user chose. The global config's TTL applies
+		// (the built-in default when it sets none).
+		merged.Dir = ""
+		merged.TTL = c.globalSpillTTL
+	}
 	return merged
+}
+
+// SpillRetentionTTLs returns how long spilled results are kept, per context,
+// for pruning the managed cache: byContext maps every context to its own
+// spill.ttl, empty when it sets none, and fallback is the top-level spill.ttl,
+// which applies to those contexts (empty: the built-in default). The managed cache holds
+// the results of every context, so each context's results are pruned with
+// that context's TTL, whichever run prunes.
+//
+// The values come from the trusted config: this one, or for an
+// auto-discovered local config the global config, whose contexts these are.
+// A local config chooses no TTL, for its own contexts either.
+func (c *Config) SpillRetentionTTLs() (fallback string, byContext map[string]string) {
+	if c.IsLocal() {
+		return c.globalSpillTTL, maps.Clone(c.globalContextSpillTTLs)
+	}
+	return c.Spill.TTL, contextSpillTTLs(c.Contexts)
 }
 
 // QueryLimits holds per-query execution caps for DQL-executing commands. They
@@ -319,7 +362,7 @@ func (q QueryLimits) IsZero() bool {
 }
 
 // Validate rejects negative limits. Only a positive value is ever sent to the
-// server (see pkg/exec), so a negative one would be dropped silently — leaving
+// server (see internal/exec), so a negative one would be dropped silently — leaving
 // the caller believing a ceiling is in force when none is. For a cap whose
 // whole purpose is to hold without being re-checked per invocation, that
 // failure mode is worse than refusing to start.
@@ -553,7 +596,12 @@ func (c *Config) markLocal(path string) {
 	c.localPath = path
 	c.ignoredExecKeys = c.hasExecKeys()
 	c.ignoredEnvRefs = c.hasEnvRefs()
-	c.globalBindings = buildGlobalBindings()
+	trust := loadGlobalTrust()
+	c.globalBindings = trust.bindings
+	c.globalAccountLevels, c.globalDevelopment = trust.accountLevels, trust.development
+	c.globalEditor = trust.editor
+	c.globalSpillTTL = trust.spillTTL
+	c.globalContextSpillTTLs = trust.contextSpillTTLs
 }
 
 // globalBinding is what the global config records for one token-ref: the hosts
@@ -575,16 +623,84 @@ func (b globalBinding) allows(host string) bool {
 	return slices.Contains(b.hosts, host)
 }
 
+// globalTrust is what an auto-discovered local config may borrow from the
+// global config, read once at load.
+type globalTrust struct {
+	bindings map[string]globalBinding
+	// accountLevels holds the strictest level of the global contexts per account UUID.
+	accountLevels map[string]SafetyLevel
+	development   map[string]bool
+	// editor is the global preferences.editor; a local config cannot set its
+	// own (see GetEditor).
+	editor string
+	// spillTTL is the global top-level spill.ttl; a local config cannot set
+	// its own (see EffectiveSpillConfig).
+	spillTTL string
+	// contextSpillTTLs is each global context's own spill.ttl, for pruning
+	// (see SpillRetentionTTLs).
+	contextSpillTTLs map[string]string
+}
+
+func loadGlobalTrust() globalTrust {
+	globalCfg, err := LoadFrom(DefaultConfigPath())
+	if err != nil {
+		return globalTrust{}
+	}
+	accounts := make(map[string]SafetyLevel)
+	for _, nc := range globalCfg.Contexts {
+		uuid := canonicalAccountUUID(nc.Context.AccountUUID)
+		if uuid == "" {
+			continue
+		}
+		level := nc.Context.GetEffectiveSafetyLevel()
+		if prev, seen := accounts[uuid]; !seen || safetyLevelRank(level) < safetyLevelRank(prev) {
+			accounts[uuid] = level
+		}
+	}
+	return globalTrust{
+		bindings:      bindingsOf(globalCfg),
+		accountLevels: accounts,
+		development:   globalCfg.Development,
+		editor:        globalCfg.Preferences.Editor,
+		spillTTL:      globalCfg.Spill.TTL,
+
+		contextSpillTTLs: contextSpillTTLs(globalCfg.Contexts),
+	}
+}
+
+// contextSpillTTLs maps every context to its own spill.ttl, empty when it
+// sets none. Contexts without one are listed too: two contexts can share a
+// cache partition, and the partition is kept for the longer of their TTLs,
+// inherited or their own.
+func contextSpillTTLs(contexts []NamedContext) map[string]string {
+	ttls := make(map[string]string, len(contexts))
+	for _, nc := range contexts {
+		ttl := ""
+		if nc.Context.Spill != nil {
+			ttl = nc.Context.Spill.TTL
+		}
+		ttls[nc.Name] = ttl
+	}
+	return ttls
+}
+
+// canonicalAccountUUID returns the form account UUIDs are compared in. UUIDs
+// are case-insensitive, so differently cased spellings of one account must not
+// select different levels.
+func canonicalAccountUUID(uuid string) string {
+	return strings.ToLower(strings.TrimSpace(uuid))
+}
+
 // buildGlobalBindings loads the global config (best-effort, ignoring errors)
 // and returns the token-ref→binding map. GetToken uses the host to reject a
 // local config that redirects a credential elsewhere; GetEffectiveSafetyLevel
 // uses the level to clamp one that tries to escalate. Single disk read shared
 // by both concerns.
 func buildGlobalBindings() map[string]globalBinding {
-	globalCfg, err := LoadFrom(DefaultConfigPath())
-	if err != nil {
-		return nil
-	}
+	return loadGlobalTrust().bindings
+}
+
+func bindingsOf(globalCfg *Config) map[string]globalBinding {
 	bindings := make(map[string]globalBinding)
 	for _, nc := range globalCfg.Contexts {
 		ref := nc.Context.TokenRef
@@ -616,12 +732,16 @@ func buildGlobalBindings() map[string]globalBinding {
 }
 
 // hasExecKeys reports whether the config defines any code-execution key:
-// a top-level alias, a global (preferences) apply hook, or a per-context hook.
+// a top-level alias, a global (preferences) apply hook, a per-context hook, or
+// the editor preference.
 func (c *Config) hasExecKeys() bool {
 	if len(c.Aliases) > 0 {
 		return true
 	}
 	if c.Preferences.Hooks.PreApply != "" || c.Preferences.Hooks.PostApply != "" {
+		return true
+	}
+	if c.Preferences.Editor != "" {
 		return true
 	}
 	for i := range c.Contexts {
@@ -642,9 +762,9 @@ func (c *Config) IsLocal() bool { return c.localPath != "" }
 // config was loaded from, or "" if it was not loaded from a local config.
 func (c *Config) LocalConfigPath() string { return c.localPath }
 
-// IgnoredExecKeys reports whether code-execution keys (aliases, apply hooks)
-// are present in the auto-discovered local config and are therefore ignored at
-// runtime. See markLocal.
+// IgnoredExecKeys reports whether code-execution keys (aliases, apply hooks,
+// the editor preference) are present in the auto-discovered local config and
+// are therefore ignored at runtime. See markLocal.
 func (c *Config) IgnoredExecKeys() bool { return c.ignoredExecKeys }
 
 // hasEnvRefs reports whether inline token values contain a literal '$'
@@ -1358,6 +1478,24 @@ func (c *Config) EffectiveSafetyLevelFor(ctx *Context) SafetyLevel {
 	return ceiling
 }
 
+// EffectiveAccountSafetyLevel reports the level for an account-plane command.
+// A local config is capped at the global contexts naming the same account UUID,
+// and at readonly when none does.
+func (c *Config) EffectiveAccountSafetyLevel(accountUUID string) SafetyLevel {
+	level := c.GetEffectiveSafetyLevel()
+	if !c.IsLocal() {
+		return level
+	}
+	ceiling := SafetyLevelReadOnly
+	if l, ok := c.globalAccountLevels[canonicalAccountUUID(accountUUID)]; ok {
+		ceiling = l
+	}
+	if safetyLevelRank(level) <= safetyLevelRank(ceiling) {
+		return level
+	}
+	return ceiling
+}
+
 // resolveLocalEnvironments expands ${VAR} references in the environment URL of
 // every context of an auto-discovered local config — but only adopts an
 // expansion that yields a bare Dynatrace origin. The unexpanded value is
@@ -1499,6 +1637,16 @@ func (c *Config) restoreRawEnvironments() *Config {
 		}
 	}
 	return &out
+}
+
+// GetEditor returns the editor preference. A local .dtctl.yaml cannot set it,
+// because dtctl runs the editor: for a local config it is the global config's
+// preference instead, so the user's own editor still applies inside a project.
+func (c *Config) GetEditor() string {
+	if c.IsLocal() {
+		return c.globalEditor
+	}
+	return c.Preferences.Editor
 }
 
 // GetPreApplyHook returns the effective pre-apply hook command.

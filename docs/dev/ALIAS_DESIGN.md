@@ -160,7 +160,7 @@ Project-local `.dtctl.yaml` files can define project-specific aliases.
 ### Config Struct Change
 
 ```go
-// pkg/config/config.go
+// internal/config/config.go
 
 type Config struct {
     APIVersion     string            `yaml:"apiVersion"`
@@ -176,7 +176,7 @@ type Config struct {
 ### Alias Package
 
 ```go
-// pkg/config/alias.go
+// internal/config/alias.go
 package config
 
 import (
@@ -318,12 +318,12 @@ func (c *Config) ImportAliases(path string, overwrite bool, builtinCheck func(st
 
 ### Alias Resolution
 
-Resolution happens in `cmd/root.go` before Cobra parses args. This is the same
+Resolution happens in `internal/cmd/root.go` before Cobra parses args. This is the same
 approach used by `gh` -- intercept `os.Args`, check if the first non-flag argument
 matches an alias, expand it, and either re-invoke Cobra or exec a shell.
 
 ```go
-// cmd/alias_resolve.go
+// internal/cmd/alias_resolve.go
 package cmd
 
 import (
@@ -334,7 +334,7 @@ import (
     "strconv"
     "strings"
 
-    "github.com/Dynatrace/dtctl/pkg/config"
+    "github.com/Dynatrace/dtctl/internal/config"
 )
 
 // resolveAlias checks if the first argument is an alias and expands it.
@@ -457,7 +457,7 @@ is one of the top-level commands removed from the service surface
 ### Integration into Execute()
 
 ```go
-// cmd/root.go (modified)
+// internal/cmd/root.go (modified)
 
 func Execute() {
     setupErrorHandlers(rootCmd)
@@ -498,7 +498,7 @@ The builtin check is passed as a function so the `config` package doesn't depend
 on Cobra:
 
 ```go
-// cmd/alias.go
+// internal/cmd/alias.go
 
 // isBuiltinCommand returns true if name matches any registered Cobra command.
 func isBuiltinCommand(name string) bool {
@@ -519,7 +519,7 @@ func isBuiltinCommand(name string) bool {
 ### Command Definitions
 
 ```go
-// cmd/alias.go
+// internal/cmd/alias.go
 package cmd
 
 import (
@@ -709,7 +709,7 @@ When dtctl receives a command, resolution follows this order:
    config, alias, ctx, doctor, etc.). Built-ins always win.
 3. **Aliases** -- If no built-in matches, check the alias map. Expand and re-parse.
 4. **Unknown command** -- If no alias matches either, fall through to Cobra's error
-   handling (which already provides "did you mean?" suggestions via `pkg/suggest`).
+   handling (which already provides "did you mean?" suggestions via `internal/suggest`).
 
 This means aliases can never accidentally override built-in commands, even if a
 future dtctl release adds a command with the same name as an existing alias. In
@@ -795,7 +795,7 @@ aliases:
 
 ## Testing Strategy
 
-### Unit Tests (`pkg/config/alias_test.go`)
+### Unit Tests (`internal/config/alias_test.go`)
 
 ```go
 func TestSetAlias(t *testing.T) {
@@ -866,7 +866,7 @@ func TestImportAliases_RejectsBuiltinShadow(t *testing.T) { /* shadow in file */
 func TestExportAliases_RoundTrip(t *testing.T) { /* export then import */ }
 ```
 
-### Resolution Tests (`cmd/alias_resolve_test.go`)
+### Resolution Tests (`internal/cmd/alias_resolve_test.go`)
 
 ```go
 func TestResolveAlias(t *testing.T) {
@@ -938,7 +938,7 @@ func TestSplitCommand_Quotes(t *testing.T) {
 }
 ```
 
-### Integration Tests (`cmd/alias_test.go`)
+### Integration Tests (`internal/cmd/alias_test.go`)
 
 ```go
 func TestAliasSetAndList(t *testing.T) { /* set, then list, verify output */ }
@@ -1013,14 +1013,14 @@ added later if there is demand:
 
 ## Implementation Checklist
 
-1. Add `Aliases map[string]string` to `Config` struct in `pkg/config/config.go`
-2. Create `pkg/config/alias.go` with `SetAlias`, `DeleteAlias`, `GetAlias`,
+1. Add `Aliases map[string]string` to `Config` struct in `internal/config/config.go`
+2. Create `internal/config/alias.go` with `SetAlias`, `DeleteAlias`, `GetAlias`,
    `ListAliases`, `ImportAliases`, `ExportAliases`, `ValidateAliasName`
-3. Create `pkg/config/alias_test.go` with table-driven tests
-4. Create `cmd/alias.go` with `alias set/list/delete/import/export` commands
-5. Create `cmd/alias_resolve.go` with `resolveAlias`, `splitCommand`, `substituteParams`
-6. Create `cmd/alias_resolve_test.go` with resolution and quote-parsing tests
-7. Modify `cmd/root.go` `Execute()` to call `resolveAlias` before `rootCmd.Execute()`
+3. Create `internal/config/alias_test.go` with table-driven tests
+4. Create `internal/cmd/alias.go` with `alias set/list/delete/import/export` commands
+5. Create `internal/cmd/alias_resolve.go` with `resolveAlias`, `splitCommand`, `substituteParams`
+6. Create `internal/cmd/alias_resolve_test.go` with resolution and quote-parsing tests
+7. Modify `internal/cmd/root.go` `Execute()` to call `resolveAlias` before `rootCmd.Execute()`
 8. Update `examples/config-example.yaml` with alias examples
 9. Update `docs/dev/IMPLEMENTATION_STATUS.md`
 

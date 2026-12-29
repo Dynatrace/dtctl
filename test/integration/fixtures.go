@@ -10,10 +10,10 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/awsconnection"
-	"github.com/Dynatrace/dtctl/pkg/resources/awsmonitoringconfig"
-	"github.com/Dynatrace/dtctl/pkg/resources/document"
-	"github.com/Dynatrace/dtctl/pkg/resources/extension"
+	"github.com/Dynatrace/dtctl/internal/resources/awsconnection"
+	"github.com/Dynatrace/dtctl/internal/resources/awsmonitoringconfig"
+	"github.com/Dynatrace/dtctl/internal/resources/document"
+	"github.com/Dynatrace/dtctl/internal/resources/extension"
 )
 
 // WorkflowFixture returns a minimal workflow JSON for integration testing
@@ -612,7 +612,7 @@ func SegmentFixtureComplexFilter(prefix string) []byte {
 
 // AWSMonitoringConfigFixture returns a minimal AWS monitoring configuration in
 // the disabled state, shaped the way `dtctl create aws monitoring` shapes it
-// (see buildAWSMonitoringConfig in cmd/create_aws.go).
+// (see buildAWSMonitoringConfig in internal/cmd/create_aws.go).
 //
 // credential must come from a connection that already exists in the
 // environment: the extension validates the account id behind the connection's

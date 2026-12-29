@@ -393,7 +393,7 @@ class SinceTest(unittest.TestCase):
             self.assertEqual(findings(self.RELEASED, head, "0.40.0", "0.40.0"), [], since)
 
     def test_new_declaration_naming_a_shipped_release_is_refused(self):
-        # 0.40.0 is pkg/version on main, i.e. it already shipped without it.
+        # 0.40.0 is internal/version on main, i.e. it already shipped without it.
         for since in ("0.39.0", "0.40.0"):
             head = self.RELEASED + ["get gadgets                   experimental  since " + since]
             out = findings(self.RELEASED, head, "0.40.0", "0.40.0")
@@ -622,7 +622,7 @@ class MinorBumpPendingTest(unittest.TestCase):
 
 
 class CommitsSinceReleaseTest(unittest.TestCase):
-    """The base's commits after the last change to pkg/version's Version line."""
+    """The base's commits after the last change to the Version line."""
 
     def git(self, *args):
         subprocess.run(["git", *args], cwd=self.dir, check=True, capture_output=True,
@@ -658,6 +658,20 @@ class CommitsSinceReleaseTest(unittest.TestCase):
         self.commit("fix: one\n\nbody", other="1")
         self.commit("feat: two", other="2")
         self.assertEqual(cc.commits_since_release("main"), ["feat: two", "fix: one\n\nbody"])
+
+    def test_moving_the_version_file_is_not_a_release(self):
+        legacy = os.path.join(self.dir, cc.LEGACY_VERSION_FILE)
+        os.makedirs(os.path.dirname(legacy))
+        with open(legacy, "w", encoding="utf-8") as fh:
+            fh.write('package version\n\nvar Version = "0.49.0"\n')
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "chore(main): release 0.49.0")
+        self.commit("feat: before the move", other="1")
+        os.makedirs(os.path.dirname(os.path.join(self.dir, cc.VERSION_FILE)))
+        self.git("mv", cc.LEGACY_VERSION_FILE, cc.VERSION_FILE)
+        self.git("commit", "-q", "-m", "refactor!: move to internal")
+        self.assertEqual(cc.commits_since_release("main"),
+                         ["refactor!: move to internal", "feat: before the move"])
 
     def test_nothing_since_the_release(self):
         self.commit("chore(main): release 0.49.0", version="0.49.0")

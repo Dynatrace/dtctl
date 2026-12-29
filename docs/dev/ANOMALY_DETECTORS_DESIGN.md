@@ -64,7 +64,7 @@ This feature does NOT add a separate `problem` resource. However, `describe anom
 
 ### Handler
 
-New package: `pkg/resources/anomalydetector/`
+New package: `internal/resources/anomalydetector/`
 
 This wraps the Settings API directly (same pattern as `gcpconnection` and `azureconnection`), not delegating to the generic `settings` handler.
 
@@ -115,13 +115,13 @@ Fetch `builtin:davis.anomaly-detectors` (single schema, up to 1000 objects per t
 
 | Command | File | Notes |
 |---------|------|-------|
-| `dtctl get anomaly-detectors` | `cmd/get_anomalydetector.go` | List all. Flag: `--enabled` (tri-state: absent=all, `--enabled`=enabled only, `--enabled=false`=disabled only) |
-| `dtctl get anomaly-detector <id>` | `cmd/get_anomalydetector.go` | Get single by objectId or interactive title match |
-| `dtctl describe anomaly-detector <id-or-title>` | `cmd/describe_anomalydetector.go` | Rich detail with recent problems |
-| `dtctl create anomaly-detector -f ad.yaml` | `cmd/create_anomalydetector.go` | Create detector from YAML. Safety check. |
-| `dtctl edit anomaly-detector <id-or-title>` | `cmd/edit_anomalydetector.go` | Open in $EDITOR. Safety check. |
-| `dtctl delete anomaly-detector <id-or-title>` | `cmd/delete_anomalydetector.go` | Delete detector. Safety check. |
-| `dtctl apply -f ad.yaml` | (modify `pkg/apply/`) | Idempotent create-or-update |
+| `dtctl get anomaly-detectors` | `internal/cmd/get_anomalydetector.go` | List all. Flag: `--enabled` (tri-state: absent=all, `--enabled`=enabled only, `--enabled=false`=disabled only) |
+| `dtctl get anomaly-detector <id>` | `internal/cmd/get_anomalydetector.go` | Get single by objectId or interactive title match |
+| `dtctl describe anomaly-detector <id-or-title>` | `internal/cmd/describe_anomalydetector.go` | Rich detail with recent problems |
+| `dtctl create anomaly-detector -f ad.yaml` | `internal/cmd/create_anomalydetector.go` | Create detector from YAML. Safety check. |
+| `dtctl edit anomaly-detector <id-or-title>` | `internal/cmd/edit_anomalydetector.go` | Open in $EDITOR. Safety check. |
+| `dtctl delete anomaly-detector <id-or-title>` | `internal/cmd/delete_anomalydetector.go` | Delete detector. Safety check. |
+| `dtctl apply -f ad.yaml` | (modify `internal/apply/`) | Idempotent create-or-update |
 
 ### Table Output
 
@@ -269,15 +269,15 @@ The event name is extracted from the detector's `eventTemplate.properties` where
 
 | File | Change |
 |------|--------|
-| `cmd/get.go` init() | `getCmd.AddCommand(getAnomalyDetectorsCmd)` |
-| `cmd/describe.go` init() | `describeCmd.AddCommand(describeAnomalyDetectorCmd)` |
-| `cmd/create.go` init() | `createCmd.AddCommand(createAnomalyDetectorCmd)` |
-| `cmd/edit.go` init() | `editCmd.AddCommand(editAnomalyDetectorCmd)` |
-| `cmd/delete.go` init() | `deleteCmd.AddCommand(deleteAnomalyDetectorCmd)` |
-| `pkg/apply/applier.go` | Add `ResourceTypeAnomalyDetector`, detection heuristic, `applyAnomalyDetector()` |
-| `pkg/resources/resolver/resolver.go` | Add title-based name resolution for interactive mode |
-| `pkg/commands/listing.go` | Add `anomaly-detector` aliases: `ad`, `anomaly-detectors` |
-| `pkg/output/golden_test.go` | Add test cases with real structs |
+| `internal/cmd/get.go` init() | `getCmd.AddCommand(getAnomalyDetectorsCmd)` |
+| `internal/cmd/describe.go` init() | `describeCmd.AddCommand(describeAnomalyDetectorCmd)` |
+| `internal/cmd/create.go` init() | `createCmd.AddCommand(createAnomalyDetectorCmd)` |
+| `internal/cmd/edit.go` init() | `editCmd.AddCommand(editAnomalyDetectorCmd)` |
+| `internal/cmd/delete.go` init() | `deleteCmd.AddCommand(deleteAnomalyDetectorCmd)` |
+| `internal/apply/applier.go` | Add `ResourceTypeAnomalyDetector`, detection heuristic, `applyAnomalyDetector()` |
+| `internal/resources/resolver/resolver.go` | Add title-based name resolution for interactive mode |
+| `internal/commands/listing.go` | Add `anomaly-detector` aliases: `ad`, `anomaly-detectors` |
+| `internal/output/golden_test.go` | Add test cases with real structs |
 
 ### Safety Checks
 
@@ -313,17 +313,17 @@ Agent mode output wraps results in the standard envelope with context:
 
 ### Phase 1: Core handler and read commands
 
-1. `pkg/resources/anomalydetector/anomalydetector.go` — Handler with List, Get
-2. `cmd/get_anomalydetector.go` — get/list command with `--enabled` flag
-3. `cmd/describe_anomalydetector.go` — describe with analyzer detail (no problems cross-ref yet)
+1. `internal/resources/anomalydetector/anomalydetector.go` — Handler with List, Get
+2. `internal/cmd/get_anomalydetector.go` — get/list command with `--enabled` flag
+3. `internal/cmd/describe_anomalydetector.go` — describe with analyzer detail (no problems cross-ref yet)
 4. Golden tests for table output
 
 ### Phase 2: Mutations
 
-1. `cmd/create_anomalydetector.go` — create from YAML (flattened + raw format) with safety check
-2. `cmd/edit_anomalydetector.go` — edit with $EDITOR, safety check
-3. `cmd/delete_anomalydetector.go` — delete with safety check
-4. `pkg/apply/` integration for idempotent apply (see apply detection heuristic below)
+1. `internal/cmd/create_anomalydetector.go` — create from YAML (flattened + raw format) with safety check
+2. `internal/cmd/edit_anomalydetector.go` — edit with $EDITOR, safety check
+3. `internal/cmd/delete_anomalydetector.go` — delete with safety check
+4. `internal/apply/` integration for idempotent apply (see apply detection heuristic below)
 
 ### Phase 3: Problems cross-reference
 
@@ -341,7 +341,7 @@ Agent mode output wraps results in the standard envelope with context:
 
 ## Apply Detection Heuristic
 
-The `detectResourceType()` function in `pkg/apply/applier.go` needs a new heuristic for anomaly detectors:
+The `detectResourceType()` function in `internal/apply/applier.go` needs a new heuristic for anomaly detectors:
 
 1. **Raw Settings format**: object has `schemaId == "builtin:davis.anomaly-detectors"` — detected as part of existing Settings heuristic, routed to anomaly detector handler instead of generic settings apply.
 2. **Flattened format**: object has `analyzer` field (with `name` + `input` subfields) AND `eventTemplate` field — detected as anomaly detector.

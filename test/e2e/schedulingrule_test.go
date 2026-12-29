@@ -6,7 +6,7 @@ package e2e
 import (
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/schedulingrule"
+	"github.com/Dynatrace/dtctl/internal/resources/schedulingrule"
 	"github.com/Dynatrace/dtctl/test/integration"
 )
 

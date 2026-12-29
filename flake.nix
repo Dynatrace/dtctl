@@ -19,9 +19,9 @@
     forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
     pkgsFor = forAllSystems (system: import nixpkgs {inherit system;});
 
-    # Read default version from pkg/version/version.go so the flake
+    # Read default version from internal/version/version.go so the flake
     # tracks the in-tree value without a second source of truth.
-    versionFile = builtins.readFile ./pkg/version/version.go;
+    versionFile = builtins.readFile ./internal/version/version.go;
     versionMatch = builtins.match ".*Version = \"([^\"]+)\".*" versionFile;
     defaultVersion =
       if versionMatch == null
@@ -62,9 +62,9 @@
         ldflags = [
           "-s"
           "-w"
-          "-X github.com/Dynatrace/dtctl/pkg/version.Version=${defaultVersion}"
-          "-X github.com/Dynatrace/dtctl/pkg/version.Commit=${rev}"
-          "-X github.com/Dynatrace/dtctl/pkg/version.Date=1970-01-01T00:00:00Z"
+          "-X github.com/Dynatrace/dtctl/internal/version.Version=${defaultVersion}"
+          "-X github.com/Dynatrace/dtctl/internal/version.Commit=${rev}"
+          "-X github.com/Dynatrace/dtctl/internal/version.Date=1970-01-01T00:00:00Z"
         ];
 
         # Reproducible builds: no cgo, no VCS stamping by the Go toolchain.

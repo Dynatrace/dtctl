@@ -11,7 +11,7 @@
       "extra-files": [
         {
           "type": "generic",
-          "path": "pkg/version/version.go"
+          "path": "internal/version/version.go"
         }
       ]
     },

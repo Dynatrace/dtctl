@@ -7,7 +7,7 @@ name: Release
 #
 #   1. If there are releasable commits since the last release and no release PR is
 #      merged yet → release-please opens/updates the release PR (version bump in
-#      the manifest + pkg/version/version.go, plus generated notes). Review it.
+#      the manifest + internal/version/version.go, plus generated notes). Review it.
 #   2. After you merge that release PR → run this workflow AGAIN; release-please
 #      detects the merged release PR, creates the git tag and GitHub Release, and
 #      the gated build, sign and GoReleaser jobs below build, sign, and publish the
@@ -35,8 +35,9 @@ name: Release
 # release PR, which bumps .release-please-manifest.json, sdk.Version and the root
 # go.mod's `require github.com/Dynatrace/dtctl/sdk` together. The sdk package skips
 # its own GitHub Release, so a dtctl release stays the repository's latest release;
-# instead the tag-sdk job below tags sdk/vX.Y.Z at the release commit when the
-# release raised the sdk version. That is what makes the require resolvable for
+# instead the release-please job tags sdk/vX.Y.Z at the release commit when the
+# release raised the sdk version, before it opens the next release PR (which
+# needs that tag to find the sdk's last release); the tag-sdk job re-checks it. That is what makes the require resolvable for
 # anyone importing pkg/engine — the local `replace` in go.mod is ignored
 # downstream. verify-consumable then proves it from outside the repo.
 #
@@ -46,9 +47,9 @@ name: Release
 # the release-please job fails on a release PR that changes sdk/ but keeps the
 # sdk version.
 #
-# RECOVERY: tag-sdk only runs on the dispatch that creates the release, because
-# that is the only run where release_created is true. If it fails then (transient
-# API error), simply re-dispatching will NOT retry it — the release already exists,
+# RECOVERY: the sdk tag is only created on the dispatch that creates the release,
+# because that is the only run where release_created is true. If it fails then
+# (transient API error), simply re-dispatching will NOT retry it — the release already exists,
 # so release_created is false and the job is skipped, leaving a published release
 # whose sdk tag is missing and which therefore cannot be imported. Re-dispatch with
 # the `retag_sdk` input set to that release tag to create the sdk tag and re-verify.
@@ -97,8 +98,20 @@ on:
 permissions: {}
 
 jobs:
+  # Release gate: govulncheck must pass on the dispatched commit before
+  # release-please may tag it. A failure skips release-please and, through it,
+  # every build, sign and publish job. The recovery paths skip the gate along
+  # with release-please: they rebuild a tag that already passed it.
+  security:
+    name: Security Gate
+    if: ${{ inputs.republish_tag == '' && inputs.plugin_tag == '' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/security.yml
+
   release-please:
     name: Release Please
+    needs: security
     # A republish must not open or update a release PR for the fix commits.
     if: ${{ inputs.republish_tag == '' && inputs.plugin_tag == '' }}
     runs-on: ubuntu-latest
@@ -109,30 +122,72 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
-      - name: Run release-please
+      # Releases first, the next release PR second, with the sdk tag in between.
+      # The sdk package has no GitHub Release, so release-please finds its last
+      # release by the sdk/vX.Y.Z tag. Opening the PR in the same pass as the
+      # release, before that tag existed, made it treat the whole history as
+      # unreleased and open a PR re-releasing every commit since 0.1.0 (#998).
+      - name: Create releases from a merged release PR
         id: release
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          skip-github-pull-request: true
+
+      - name: Check out the workflow scripts
+        if: ${{ steps.release.outputs.release_created == 'true' || inputs.retag_sdk != '' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A retag_sdk recovery repairs its tag here too, for the same reason: the
+      # PR step below must not run while a released sdk version has no tag.
+      - name: Tag the sdk version at the release commit
+        if: ${{ steps.release.outputs.release_created == 'true' || inputs.retag_sdk != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          CREATED: ${{ steps.release.outputs.tag_name }}
+          RETAG: ${{ inputs.retag_sdk }}
+        run: |
+          set -euo pipefail
+          for TAG in $(printf '%s\n' "$CREATED" "$RETAG" | awk 'NF && !seen[$0]++'); do
+            TAG="$TAG" .github/scripts/tag-sdk.sh
+          done
+
+      - name: Open or update the release PR
+        id: pr
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: true
 
       # A release PR opened with GITHUB_TOKEN runs no pull_request workflows, so the
       # check that it releases the sdk whenever sdk/ changed runs here.
       - name: Check out the release PR
-        if: ${{ steps.release.outputs.pr != '' }}
+        if: ${{ steps.pr.outputs.pr != '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ fromJSON(steps.release.outputs.pr).headBranchName }}
+          ref: ${{ fromJSON(steps.pr.outputs.pr).headBranchName }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Check that a changed sdk/ is released
-        if: ${{ steps.release.outputs.pr != '' }}
+        if: ${{ steps.pr.outputs.pr != '' }}
+        # A step's env is evaluated even when its `if` skips it, so it must not
+        # call fromJSON: on a run that opens no release PR (every run that
+        # creates a release) the output is empty and fromJSON('') fails the job.
         env:
-          BASE: ${{ fromJSON(steps.release.outputs.pr).baseBranchName || github.event.repository.default_branch }}
+          PR: ${{ steps.pr.outputs.pr }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
+          BASE=$(jq -r '.baseBranchName // empty' <<<"$PR")
+          BASE=${BASE:-$DEFAULT_BRANCH}
           req=$(sed -nE 's#^[[:space:]]*github\.com/Dynatrace/dtctl/sdk[[:space:]]+(v[^[:space:]]+)[[:space:]]*//.*#\1#p' go.mod)
           new=$(jq -r '.sdk' .release-please-manifest.json)
           old=$(git show "origin/$BASE:.release-please-manifest.json" | jq -r '.sdk')
@@ -165,65 +220,17 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check out the workflow scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Tag the sdk version at the release commit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           TAG: ${{ inputs.retag_sdk || needs.release-please.outputs.tag_name }}
-        run: |
-          set -euo pipefail
-          # TAG can come from a hand-typed recovery input, and a Go module tag is
-          # effectively permanent once the proxy observes it. Reject anything that is
-          # not a release tag rather than minting a ref nobody can retract.
-          # Hyphens are disallowed inside the prerelease on purpose: that is what
-          # rejects a Go pseudo-version (v0.0.0-00010101000000-000000000000) while
-          # still accepting a release candidate (v0.36.0-rc.1). Kept in a variable
-          # because an inline =~ pattern is parsed differently by other shells.
-          release_tag_re='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$'
-          if [[ ! "$TAG" =~ $release_tag_re ]]; then
-            echo "::error::Refusing to tag: '$TAG' is not a release tag (vX.Y.Z[-rc.N])."
-            exit 1
-          fi
-          # Resolve the commit release-please tagged, rather than trusting HEAD.
-          # /commits/<ref> dereferences to a commit whether the tag is lightweight
-          # or annotated; Go needs the tag to point at the commit either way.
-          sha=$(gh api "repos/$REPO/commits/$TAG" --jq '.sha')
-          echo "Release $TAG is at $sha"
-          # The sdk's own version, as the release commit's manifest records it.
-          sdk_version=$(gh api "repos/$REPO/contents/.release-please-manifest.json?ref=$sha" \
-            -H "Accept: application/vnd.github.raw" | jq -r '.sdk')
-          sdk_tag="sdk/v$sdk_version"
-          if [[ ! "v$sdk_version" =~ $release_tag_re ]]; then
-            echo "::error::The manifest at $TAG has no valid sdk version ('$sdk_version')."
-            exit 1
-          fi
-          # The sdk/ tree of a commit: equal trees mean identical sdk/ contents.
-          sdk_tree() { gh api "repos/$REPO/git/trees/$1" --jq '.tree[] | select(.path == "sdk") | .sha'; }
-          if existing=$(gh api "repos/$REPO/commits/$sdk_tag" --jq '.sha' 2>/dev/null); then
-            # The release did not raise the sdk version. The require then names this
-            # older tag, so its sdk/ must be the release's sdk/.
-            if [ "$(sdk_tree "$existing")" != "$(sdk_tree "$sha")" ]; then
-              echo "::error::$sdk_tag exists at $existing, but sdk/ changed between it and $TAG. The release requires a tag without those changes: release the sdk in a follow-up release."
-              exit 1
-            fi
-            echo "$sdk_tag already exists and sdk/ is unchanged — nothing to do."
-            exit 0
-          fi
-          # A missing tag is created only at the release that raised the sdk
-          # version. Otherwise the tag belongs at an earlier release, and tagging
-          # this commit would give that release a different sdk/.
-          parent=$(gh api "repos/$REPO/commits/$sha" --jq '.parents[0].sha')
-          prev_version=$(gh api "repos/$REPO/contents/.release-please-manifest.json?ref=$parent" \
-            -H "Accept: application/vnd.github.raw" | jq -r '.sdk')
-          if [ "$prev_version" = "$sdk_version" ]; then
-            echo "::error::$sdk_tag is missing, but $TAG did not raise the sdk version ($sdk_version before and after). Dispatch with retag_sdk set to the release that raised it."
-            exit 1
-          fi
-          gh api "repos/$REPO/git/refs" \
-            -f "ref=refs/tags/$sdk_tag" \
-            -f "sha=$sha" >/dev/null
-          echo "Created $sdk_tag at $sha"
-
+        run: .github/scripts/tag-sdk.sh
   verify-consumable:
     name: Verify Module Is Importable
     needs: [release-please, tag-sdk]
@@ -327,7 +334,8 @@ jobs:
       - name: Build with GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: latest
+          # Pinned deliberately; Dependabot does not bump it. Update both jobs and lint.yml.
+          version: v2.20.6
           args: build --clean ${{ steps.config.outputs.args }}
         env:
           # The release commit can also carry sdk/vX.Y.Z (tag-sdk), which is not a
@@ -463,7 +471,7 @@ jobs:
 
       - name: Generate Homebrew tap token
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.HOMEBREW_TAP_APP_ID }}
           private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}
@@ -477,7 +485,8 @@ jobs:
         id: goreleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: latest
+          # Pinned deliberately; Dependabot does not bump it. Update both jobs and lint.yml.
+          version: v2.20.6
           args: release --clean ${{ steps.config.outputs.args }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -3,15 +3,15 @@
 **Status:** Implemented; `dtctl serve` is a development-tier feature, registered
 only when opted in (see [Maturity](#maturity))
 **Created:** 2026-08-13
-**Audience:** anyone changing `cmd/`, adding a command, or reading a user-supplied file.
+**Audience:** anyone changing `internal/cmd/`, adding a command, or reading a user-supplied file.
 
-> **Implementation:** `cmd/run.go` (`Run`, `RunOptions`, tree isolation, serialization),
-> `cmd/root_factory.go` and `cmd/invocation.go` (a tree and state per invocation,
+> **Implementation:** `internal/cmd/run.go` (`Run`, `RunOptions`, tree isolation, serialization),
+> `internal/cmd/root_factory.go` and `internal/cmd/invocation.go` (a tree and state per invocation,
 > see [CONCURRENT_EXECUTION.md](CONCURRENT_EXECUTION.md)),
-> `cmd/capabilities.go` (subprocess gate), `cmd/session.go` (per-request tenant),
-> `cmd/stdio.go` (stream redirection), `cmd/blocked.go` (surface mask),
-> `pkg/vfs/` (file seam), `pkg/engine/` (the embedding surface),
-> `pkg/serve/` (`dtctl serve http`, reference server).
+> `internal/cmd/capabilities.go` (subprocess gate), `internal/cmd/session.go` (per-request tenant),
+> `internal/cmd/stdio.go` (stream redirection), `internal/cmd/blocked.go` (surface mask),
+> `internal/vfs/` (file seam), `pkg/engine/` (the embedding surface),
+> `internal/serve/` (`dtctl serve http`, reference server).
 
 ## Overview
 
@@ -62,7 +62,7 @@ res, err := engine.Execute(ctx, engine.Request{
 - **Intra-process parallelism by default.** Invocations serialize unless the host
   opts in; see "Serialization" below. Otherwise scale with more instances or
   processes.
-- **Authentication.** `pkg/serve` has none of its own. A deployment puts its own
+- **Authentication.** `internal/serve` has none of its own. A deployment puts its own
   authn/TLS/rate limiting in front, or embeds `pkg/engine` directly.
 
 ## The five seams
@@ -214,7 +214,7 @@ costs about 1.4 ms and 1.1 MiB allocated, almost all of it building the tree
 What a command reads is declared next to its flags (`markFileFlag`,
 `markWritesTo`, `markInputWithoutArgs`, `markArgumentFlag`, and `markPrompts`
 for a confirmation prompt), and the guards in
-`cmd/file_flags_test.go` run every command on a recording filesystem, so a file
+`internal/cmd/file_flags_test.go` run every command on a recording filesystem, so a file
 flag without a declaration fails a test. `TestParseAgreesWithExecute` runs the
 same command lines through both and holds Parse to every file Execute reads.
 Only the literal `-` (and `@-`) means stdin: `./-` and `/-` name a file called
@@ -299,9 +299,9 @@ Do not conflate these; each answers a different question.
 
 | Axis | Question | Mechanism | Agent error code |
 |---|---|---|---|
-| Safety level | What may this command *do* to the tenant? | `pkg/safety` checks | `safety_blocked` |
+| Safety level | What may this command *do* to the tenant? | `internal/safety` checks | `safety_blocked` |
 | Profile | Which commands *exist* for this caller? | `applyProfile` mask | `profile_blocked` |
-| Stability floor | Which commands *carry a contract* here? | `pkg/stability` mask | `stability_blocked` |
+| Stability floor | Which commands *carry a contract* here? | `internal/stability` mask | `stability_blocked` |
 | Environment | Which commands *make sense* here at all? | `BlockedCommands` mask | `unsupported_in_service` |
 | Capability | Which *host abilities* may this process use? | `cmd.Capabilities` gates | `capability_disabled` |
 
@@ -350,7 +350,7 @@ These are the invariants the design rests on. Each has a guard test, because
 each was violated at least once during development — including twice in the
 implementing PR itself.
 
-### 1. User-supplied file paths go through `pkg/vfs`
+### 1. User-supplied file paths go through `internal/vfs`
 
 ```go
 // NO — reads the server's disk on a service request
@@ -367,11 +367,11 @@ invocation those files exist only in the request; a direct `os.ReadFile` silentl
 reads the *server's* filesystem instead — a broken feature and a traversal into
 host state in one line.
 
-The rule follows the path, not the package. `cmd/diff.go` read its `-f` flags
-through the seam while the `pkg/diff` helper one call deeper used `os.ReadFile`,
+The rule follows the path, not the package. `internal/cmd/diff.go` read its `-f` flags
+through the seam while the `internal/diff` helper one call deeper used `os.ReadFile`,
 which is the same hole with an extra stack frame — and `dtctl inspect` took a
-path argument straight to `os.Open`. Both survived a `cmd/`-only guard; both are
-why the guard now scans `pkg/` too.
+path argument straight to `os.Open`. Both survived an `internal/cmd/`-only guard; both are
+why the guard now scans `internal/` too.
 
 Paths **dtctl chose itself** — editor round-trip temp files, the config file,
 spill buffers — are host state and stay on `os`. That is the whole test: whose
@@ -384,13 +384,13 @@ Also never open `/dev/stdin` as a path. The stream seam swaps the `os.Stdin`
 does not exist on Windows. Use `os.Stdin` (the variable) or
 `vfs.ReadFileOrStdin`.
 
-**Guard:** `TestUserFilePathsGoThroughVFS` (`cmd/vfs_guard_test.go`) fails on any
-direct `os` file call under `cmd/` or `pkg/` outside an annotated allowlist,
+**Guard:** `TestUserFilePathsGoThroughVFS` (`internal/cmd/vfs_guard_test.go`) fails on any
+direct `os` file call under `internal/` or `internal/` outside an annotated allowlist,
 where each entry names what keeps that path unreachable from a service request.
 
 ### 2. Never reach the host without a capability gate
 
-Every path in `cmd/` that spawns or replaces the process goes through one of the
+Every path in `internal/cmd/` that spawns or replaces the process goes through one of the
 five gateway files, each gated on a `cmd.Capabilities` field. The same applies to
 host-disk features that live outside the vfs seam: result spilling writes a file
 the caller cannot read and that outlives the request, so it is gated on
@@ -402,15 +402,15 @@ blocked command (rule 6) is right when the whole command is meaningless without
 one. `--spill` is the former (the rows come back inline instead); `inspect`, a
 reader for spilled files, is the latter.
 
-**Guard:** `TestSubprocessSpawnsConfinedToGateways` (`cmd/capabilities_test.go`)
-confines `exec.Command`/`syscall.Exec` in `cmd/` to the gateway files.
+**Guard:** `TestSubprocessSpawnsConfinedToGateways` (`internal/cmd/capabilities_test.go`)
+confines `exec.Command`/`syscall.Exec` in `internal/cmd/` to the gateway files.
 
 ### 3. Command bodies never call `os.Exit`
 
 An in-process caller dies with it. Return an error — `*silentExitError` when you
 need a specific exit code with no additional message.
 
-**Guard:** `TestNoOsExitOutsideExecute` (`cmd/silent_exit_test.go`).
+**Guard:** `TestNoOsExitOutsideExecute` (`internal/cmd/silent_exit_test.go`).
 
 ### 4. Credentials and config come from the invocation, not the process
 
@@ -422,7 +422,7 @@ tenant's request the host's (or another tenant's) credentials.
 
 ### 5. Output goes to the process streams, and stays byte-identical
 
-Print via `pkg/output`, `fmt.Print*`, or cobra — all of which resolve
+Print via `internal/output`, `fmt.Print*`, or cobra — all of which resolve
 `os.Stdout`/`os.Stderr` dynamically, so the stream seam catches them. Do not
 cache a writer across invocations, and do not add host-environment-dependent
 output (TTY probes are fine; they already resolve to "not a TTY" for a service).
@@ -433,10 +433,10 @@ real binary and diffs CLI vs. engine stdout/stderr/exit code.
 ### 6. Per-run mutation of the command tree must be restorable
 
 If you mutate a command at runtime (hide it, wrap its `RunE`, flip
-`DisableFlagParsing`), the pristine-tree snapshot in `cmd/run.go` must know
+`DisableFlagParsing`), the pristine-tree snapshot in `internal/cmd/run.go` must know
 about the field, or the mutation leaks into the next invocation. Add the field
 to the snapshot, and a leak test beside
-`TestRunProfileMaskDoesNotLeakBetweenInvocations` (`cmd/run_test.go`).
+`TestRunProfileMaskDoesNotLeakBetweenInvocations` (`internal/cmd/run_test.go`).
 
 ### 7. A new top-level command decides whether it belongs in a service
 
@@ -459,7 +459,7 @@ beside `http` rather than competing with an incumbent. An unrecognized protocol
 name is an error with a non-zero exit, not a help dump, so a supervisor cannot
 mistake a typo for a started server.
 
-Adding a protocol: a new file in `pkg/serve/`, a `newXCommand()` constructor
+Adding a protocol: a new file in `internal/serve/`, a `newXCommand()` constructor
 registered in `NewCommand()`, and the same `cmd.RunActive()` guard in its
 `RunE`. It calls `engine.Execute` per request and translates the result into its
 own wire format — protocol servers hold no dtctl logic of their own.
@@ -482,7 +482,7 @@ The service is not a perfect mirror, and the differences are intentional:
 
 `pkg/engine` lives in the **root** module, `github.com/Dynatrace/dtctl` — not
 in `sdk/`, and it cannot move there: `engine.Execute` runs the real command tree,
-so it depends on `cmd/`, which depends on every `pkg/resources/*`, which depends
+so it depends on `internal/cmd/`, which depends on every `internal/resources/*`, which depends
 back on `sdk/api/*`. The SDK is deliberately the opposite kind of artifact (a few
 typed API wrappers, 8 direct dependencies, no CLI concerns); the engine pulls in
 601 packages. A service embeds the CLI or it uses the SDK — those are different
@@ -512,7 +512,7 @@ Three pieces keep it honest, and all three are load-bearing:
   as a second package in the same release PR, and the require carries
   `// x-release-please-version` for that package, so the release PR rewrites it to
   the new sdk version — the same generic-updater mechanism as
-  `pkg/version/version.go`.
+  `internal/version/version.go`.
 - The `tag-sdk` job in `.github/workflows/release.yml` tags `sdk/vX.Y.Z` at the
   release commit when the release raised the sdk version, which is the tag that
   require then names; a release that left `sdk/` alone keeps naming the previous
@@ -520,7 +520,7 @@ Three pieces keep it honest, and all three are load-bearing:
   releasing it. `verify-consumable` then does the real thing from a scratch module
   outside the repo — `go get` the freshly tagged root module and build a program
   that imports `pkg/engine`.
-- `TestSDKRequireIsResolvable` (`pkg/version/`) rejects a pseudo-version, a
+- `TestSDKRequireIsResolvable` (`internal/version/`) rejects a pseudo-version, a
   missing annotation, a missing replace, and drift between the require, the sdk
   version in `.release-please-manifest.json` and `sdk.Version`.
 
@@ -560,7 +560,7 @@ on:
   `cmd.Context()`. But cancellation is opt-in per command body: one that never
   checks its context, or issues an HTTP call on a context of its own, still
   runs to completion and holds the single invocation slot regardless of the
-  budget. `cmd/query.go`'s DQL execution is the tracked exception today (see
+  budget. `internal/cmd/query.go`'s DQL execution is the tracked exception today (see
   its own comments); auditing the rest of the tree for the same gap is not
   done.
 - **Admission control exists, coarsely.** `engine.Limits.MaxQueued`

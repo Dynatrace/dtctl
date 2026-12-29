@@ -23,9 +23,9 @@ builds:
       - arm64
     ldflags:
       - -s -w
-      - -X github.com/Dynatrace/dtctl/pkg/version.Version={{.Version}}
-      - -X github.com/Dynatrace/dtctl/pkg/version.Commit={{.ShortCommit}}
-      - -X github.com/Dynatrace/dtctl/pkg/version.Date={{.CommitDate}}
+      - -X github.com/Dynatrace/dtctl/internal/version.Version={{.Version}}
+      - -X github.com/Dynatrace/dtctl/internal/version.Commit={{.ShortCommit}}
+      - -X github.com/Dynatrace/dtctl/internal/version.Date={{.CommitDate}}
     hooks:
       post:
         # Release pipeline only: with SIGNED_WINDOWS_DIR set, replace the freshly

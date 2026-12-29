@@ -1,0 +1,513 @@
+// Package skills provides installation and management of AI coding assistant
+// skill files for dtctl. It copies the embedded skill directory (SKILL.md +
+// references/) to the appropriate agent-specific location following the
+// agentskills.io open standard.
+package skills
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"github.com/Dynatrace/dtctl/internal/aidetect"
+	dtctlskill "github.com/Dynatrace/dtctl/skills/dtctl"
+)
+
+// Agent represents a supported AI coding assistant.
+type Agent struct {
+	// Name is the canonical identifier (e.g. "claude", "copilot").
+	Name string
+	// DisplayName is the human-readable name (e.g. "Claude Code").
+	DisplayName string
+	// ProjectPath is the relative path from the project root for project-local install.
+	// This points to the skill *directory* (e.g. ".claude/skills/dtctl").
+	ProjectPath string
+	// GlobalPath is the relative path from the user's home directory for global install.
+	// Empty means global install is not supported.
+	// This points to the skill *directory* (e.g. ".claude/skills/dtctl").
+	GlobalPath string
+	// EnvVar is the environment variable used to detect this agent.
+	EnvVar string
+	// DetectName is the name returned by aidetect.Detect() for this agent.
+	DetectName string
+}
+
+// CrossClientAgent is a pseudo-agent representing the cross-client shared
+// directory defined by the agentskills.io convention. Skills installed here
+// are automatically discovered by any agent that scans ~/.agents/skills/ or
+// <project>/.agents/skills/.
+var CrossClientAgent = Agent{
+	Name:        "cross-client",
+	DisplayName: "Cross-Client (agentskills.io)",
+	ProjectPath: filepath.Join(".agents", "skills", "dtctl"),
+	GlobalPath:  filepath.Join(".agents", "skills", "dtctl"),
+	EnvVar:      "",
+	DetectName:  "",
+}
+
+// agents is the registry of all supported AI coding assistants.
+// All agents follow the agentskills.io standard: <client>/skills/<name>/SKILL.md
+var agents = []Agent{
+	{
+		Name:        "claude",
+		DisplayName: "Claude Code",
+		ProjectPath: filepath.Join(".claude", "skills", "dtctl"),
+		GlobalPath:  filepath.Join(".claude", "skills", "dtctl"),
+		EnvVar:      "CLAUDECODE",
+		DetectName:  "claude-code",
+	},
+	{
+		Name:        "codex",
+		DisplayName: "OpenAI Codex CLI",
+		ProjectPath: filepath.Join(".codex", "skills", "dtctl"),
+		GlobalPath:  filepath.Join(".codex", "skills", "dtctl"),
+		EnvVar:      "CODEX",
+		DetectName:  "codex",
+	},
+	{
+		Name:        "copilot",
+		DisplayName: "GitHub Copilot",
+		ProjectPath: filepath.Join(".github", "skills", "dtctl"),
+		GlobalPath:  filepath.Join(".copilot", "skills", "dtctl"),
+		EnvVar:      "GITHUB_COPILOT",
+		DetectName:  "github-copilot",
+	},
+	{
+		Name:        "cursor",
+		DisplayName: "Cursor",
+		ProjectPath: filepath.Join(".cursor", "skills", "dtctl"),
+		GlobalPath:  "",
+		EnvVar:      "CURSOR_AGENT",
+		DetectName:  "cursor",
+	},
+	{
+		Name:        "kiro",
+		DisplayName: "Kiro",
+		ProjectPath: filepath.Join(".kiro", "skills", "dtctl"),
+		GlobalPath:  "",
+		EnvVar:      "KIRO",
+		DetectName:  "kiro",
+	},
+	{
+		Name:        "junie",
+		DisplayName: "Junie",
+		ProjectPath: filepath.Join(".junie", "skills", "dtctl"),
+		GlobalPath:  filepath.Join(".junie", "skills", "dtctl"),
+		EnvVar:      "JUNIE",
+		DetectName:  "junie",
+	},
+	{
+		Name:        "opencode",
+		DisplayName: "OpenCode",
+		ProjectPath: filepath.Join(".opencode", "skills", "dtctl"),
+		GlobalPath:  filepath.Join(".config", "opencode", "skills", "dtctl"),
+		EnvVar:      "OPENCODE",
+		DetectName:  "opencode",
+	},
+	{
+		Name:        "openclaw",
+		DisplayName: "OpenClaw",
+		ProjectPath: filepath.Join("skills", "dtctl"),
+		GlobalPath:  filepath.Join(".openclaw", "workspace", "skills", "dtctl"),
+		EnvVar:      "OPENCLAW",
+		DetectName:  "openclaw",
+	},
+}
+
+// InstallResult describes the outcome of an install operation.
+type InstallResult struct {
+	Agent    Agent
+	Path     string
+	Global   bool
+	Replaced bool
+}
+
+// StatusResult describes the current installation state for an agent.
+type StatusResult struct {
+	Agent     Agent
+	Installed bool
+	Path      string
+	Global    bool
+}
+
+// SupportedAgents returns the list of all supported agent names
+// (excluding the cross-client pseudo-agent).
+func SupportedAgents() []string {
+	names := make([]string, len(agents))
+	for i, a := range agents {
+		names[i] = a.Name
+	}
+	return names
+}
+
+// AllAgents returns the full agent registry (excluding the cross-client
+// pseudo-agent).
+func AllAgents() []Agent {
+	return agents
+}
+
+// FindAgent looks up an agent by canonical name. Also matches "cross-client".
+func FindAgent(name string) (Agent, bool) {
+	if name == CrossClientAgent.Name {
+		return CrossClientAgent, true
+	}
+	for _, a := range agents {
+		if a.Name == name {
+			return a, true
+		}
+	}
+	return Agent{}, false
+}
+
+// DetectAgent uses aidetect to find the current agent and maps it to our registry.
+func DetectAgent() (Agent, bool) {
+	info := aidetect.Detect()
+	if !info.Detected {
+		return Agent{}, false
+	}
+	for _, a := range agents {
+		if a.DetectName == info.Name {
+			return a, true
+		}
+	}
+	return Agent{}, false
+}
+
+// skillFileName is the SKILL.md filename used for installation checks.
+const skillFileName = "SKILL.md"
+
+// Install copies the embedded skill directory (SKILL.md + references/) into
+// the agent's skill directory. If global is true, it installs to the user's
+// home directory; otherwise to the project root (baseDir). It returns an
+// error if the directory already exists and overwrite is false.
+// A project-local install refuses to write through a symlink, which a
+// repository could ship; a global install follows links under the home
+// directory, which are the user's own (see openDest).
+func Install(agent Agent, baseDir string, global bool, overwrite bool) (*InstallResult, error) {
+	skillDir, err := resolvePath(agent, baseDir, global)
+	if err != nil {
+		return nil, err
+	}
+	dest, rel, closeDest, err := openDest(agent, baseDir, global)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open %s: %w", baseDir, err)
+	}
+	defer closeDest()
+
+	// Check every destination path before writing or removing anything, so
+	// a refused link leaves no partial install behind.
+	if err := preflight(dtctlskill.Content, dest, rel); err != nil {
+		return nil, err
+	}
+	skillFile := filepath.Join(skillDir, skillFileName)
+	replaced := false
+	if _, err := dest.Lstat(filepath.Join(rel, skillFileName)); err == nil {
+		if !overwrite {
+			return nil, fmt.Errorf("skill file already exists at %s (use --force to overwrite)", skillFile)
+		}
+		replaced = true
+	}
+
+	// Remove existing skill directory if replacing, to avoid stale files
+	if replaced {
+		if global {
+			if err := refuseRemovingProject(skillDir, baseDir); err != nil {
+				return nil, err
+			}
+		}
+		if err := dest.RemoveAll(rel); err != nil {
+			return nil, fmt.Errorf("failed to remove existing skill directory %s: %w", skillDir, err)
+		}
+	}
+
+	// Copy the entire embedded filesystem to the skill directory
+	if err := copyEmbeddedFS(dtctlskill.Content, dest, rel); err != nil {
+		return nil, fmt.Errorf("failed to install skill files: %w", err)
+	}
+
+	return &InstallResult{
+		Agent:    agent,
+		Path:     skillDir,
+		Global:   global,
+		Replaced: replaced,
+	}, nil
+}
+
+// skillDest is where Install writes: the host disk for a global install, the
+// project root for a project-local one.
+type skillDest interface {
+	refuseSymlinks(name string) error
+	Lstat(name string) (fs.FileInfo, error)
+	MkdirAll(name string, perm fs.FileMode) error
+	RemoveAll(name string) error
+	WriteFile(name string, data []byte, perm fs.FileMode) error
+}
+
+type projectDest struct{ *os.Root }
+
+func (d projectDest) refuseSymlinks(name string) error { return refuseSymlinks(d.Root, name) }
+
+type homeDest struct{}
+
+func (homeDest) refuseSymlinks(string) error                       { return nil }
+func (homeDest) Lstat(name string) (fs.FileInfo, error)            { return os.Lstat(name) }
+func (homeDest) MkdirAll(name string, perm fs.FileMode) error      { return os.MkdirAll(name, perm) }
+func (homeDest) RemoveAll(name string) error                       { return os.RemoveAll(name) }
+func (homeDest) WriteFile(n string, b []byte, p fs.FileMode) error { return os.WriteFile(n, b, p) }
+
+func refuseSymlinks(root *os.Root, rel string) error {
+	prefix := ""
+	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+		if part == "" || part == "." {
+			continue
+		}
+		prefix = filepath.Join(prefix, part)
+		info, err := root.Lstat(prefix)
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("checking %s: %w", filepath.Join(root.Name(), prefix), err)
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("refusing to follow the symbolic link %s", filepath.Join(root.Name(), prefix))
+		}
+	}
+	return nil
+}
+
+// openDest picks where the skill files of a location are written or removed,
+// and the path of the skill directory within it. A project-local location is
+// reached through an os.Root at baseDir and refuses symlinks, which a
+// repository could ship. A global location is under the user's own home
+// directory and is used as a plain path, following links there (a dotfile
+// manager, say).
+func openDest(agent Agent, baseDir string, global bool) (skillDest, string, func(), error) {
+	if global {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, "", nil, fmt.Errorf("failed to determine home directory: %w", err)
+		}
+		return homeDest{}, filepath.Join(home, agent.GlobalPath), func() {}, nil
+	}
+	root, err := os.OpenRoot(baseDir)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	return projectDest{root}, filepath.Clean(agent.ProjectPath), func() { root.Close() }, nil
+}
+
+// preflight checks every path the embedded skill would occupy below rel in
+// dest, so Install refuses a symlink before it writes or removes anything.
+func preflight(embeddedFS fs.FS, dest skillDest, rel string) error {
+	if err := dest.refuseSymlinks(rel); err != nil {
+		return err
+	}
+	return fs.WalkDir(embeddedFS, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == "." || filepath.Ext(path) == ".go" {
+			return nil
+		}
+		return dest.refuseSymlinks(filepath.Join(rel, path))
+	})
+}
+
+// copyEmbeddedFS copies all files from the embedded filesystem to destDir
+// in dest, preserving the directory structure.
+func copyEmbeddedFS(embeddedFS fs.FS, dest skillDest, destDir string) error {
+	return fs.WalkDir(embeddedFS, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+
+		// Skip the embed.go file (it's Go source, not skill content)
+		if filepath.Ext(path) == ".go" {
+			return nil
+		}
+
+		destPath := filepath.Join(destDir, path)
+		if err := dest.refuseSymlinks(destPath); err != nil {
+			return err
+		}
+
+		if d.IsDir() {
+			return dest.MkdirAll(destPath, 0o755)
+		}
+
+		data, err := fs.ReadFile(embeddedFS, path)
+		if err != nil {
+			return fmt.Errorf("reading %s: %w", path, err)
+		}
+
+		dir := filepath.Dir(destPath)
+		if err := dest.MkdirAll(dir, 0o755); err != nil {
+			return fmt.Errorf("creating directory %s: %w", dir, err)
+		}
+
+		return dest.WriteFile(destPath, data, 0o644)
+	})
+}
+
+// Uninstall removes installed skill directories. It checks both project-local
+// and global locations and removes any that exist. Returns the paths that were
+// successfully removed. If some removals fail, the successfully removed paths
+// are still returned alongside the error.
+func Uninstall(agent Agent, baseDir string) ([]string, error) {
+	var removed []string
+	var errs []string
+
+	// Check project-local.
+	projectDir := filepath.Join(baseDir, agent.ProjectPath)
+	if present, err := removeAt(agent, baseDir, false); err != nil {
+		errs = append(errs, fmt.Sprintf("failed to remove %s: %v", projectDir, err))
+	} else if present {
+		removed = append(removed, projectDir)
+	}
+
+	// Check global, unless the project is the home directory and both name
+	// the same path: that location was handled (or refused) above.
+	if agent.GlobalPath != "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("failed to determine home directory: %v", err))
+		} else if !sameDir(baseDir, home) || filepath.Clean(agent.GlobalPath) != filepath.Clean(agent.ProjectPath) {
+			globalDir := filepath.Join(home, agent.GlobalPath)
+			if err := refuseRemovingProject(globalDir, baseDir); err != nil {
+				errs = append(errs, err.Error())
+			} else if present, err := removeAt(agent, baseDir, true); err != nil {
+				errs = append(errs, fmt.Sprintf("failed to remove %s: %v", globalDir, err))
+			} else if present {
+				removed = append(removed, globalDir)
+			}
+		}
+	}
+
+	if len(errs) > 0 {
+		return removed, fmt.Errorf("%s", strings.Join(errs, "; "))
+	}
+	return removed, nil
+}
+
+// refuseRemovingProject refuses to remove a global skill directory that is
+// the project directory itself, such as a skill checkout cloned in place at
+// the global location: removing it would delete the checkout. A symlinked
+// global directory is fine, since removing it removes only the link.
+func refuseRemovingProject(globalDir, baseDir string) error {
+	info, err := os.Lstat(globalDir)
+	if err != nil || info.Mode()&fs.ModeSymlink != 0 {
+		return nil
+	}
+	if sameDir(globalDir, baseDir) {
+		return fmt.Errorf("refusing to remove %s: it is the current project directory", globalDir)
+	}
+	return nil
+}
+
+// sameDir reports whether a and b name the same directory, comparing files
+// rather than spellings.
+func sameDir(a, b string) bool {
+	ai, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	bi, err := os.Stat(b)
+	return err == nil && os.SameFile(ai, bi)
+}
+
+// removeAt removes the skill directory of a location, chosen and guarded as
+// Install would write it (see openDest), and reports whether it existed.
+func removeAt(agent Agent, baseDir string, global bool) (bool, error) {
+	dest, rel, closeDest, err := openDest(agent, baseDir, global)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer closeDest()
+	return removeBelow(dest, rel)
+}
+
+// removeBelow removes rel in dest and reports whether it existed. A path
+// that is missing, or runs through a regular file, is not installed; any
+// other error is returned rather than mistaken for absence.
+func removeBelow(dest skillDest, rel string) (bool, error) {
+	if err := dest.refuseSymlinks(filepath.Dir(rel)); err != nil {
+		return false, err
+	}
+	if _, err := dest.Lstat(rel); err != nil {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, dest.RemoveAll(rel)
+}
+
+// Status checks the installation state for a given agent.
+func Status(agent Agent, baseDir string) *StatusResult {
+	// Check project-local first — look for SKILL.md inside the skill directory
+	projectDir := filepath.Join(baseDir, agent.ProjectPath)
+	skillFile := filepath.Join(projectDir, skillFileName)
+	if _, err := os.Stat(skillFile); err == nil {
+		return &StatusResult{
+			Agent:     agent,
+			Installed: true,
+			Path:      projectDir,
+			Global:    false,
+		}
+	}
+
+	// Check global (best-effort: if home dir lookup fails, treat as not installed)
+	if agent.GlobalPath != "" {
+		if home, err := os.UserHomeDir(); err == nil {
+			globalDir := filepath.Join(home, agent.GlobalPath)
+			globalSkillFile := filepath.Join(globalDir, skillFileName)
+			if _, err := os.Stat(globalSkillFile); err == nil {
+				return &StatusResult{
+					Agent:     agent,
+					Installed: true,
+					Path:      globalDir,
+					Global:    true,
+				}
+			}
+		}
+	}
+
+	return &StatusResult{
+		Agent:     agent,
+		Installed: false,
+	}
+}
+
+// StatusAll checks installation state for all supported agents and the
+// cross-client location.
+func StatusAll(baseDir string) []*StatusResult {
+	results := make([]*StatusResult, 0, len(agents)+1)
+	results = append(results, Status(CrossClientAgent, baseDir))
+	for _, a := range agents {
+		results = append(results, Status(a, baseDir))
+	}
+	return results
+}
+
+// resolvePath determines the absolute path for the skill directory.
+func resolvePath(agent Agent, baseDir string, global bool) (string, error) {
+	if global {
+		if agent.GlobalPath == "" {
+			return "", fmt.Errorf("%s does not support global installation", agent.DisplayName)
+		}
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("failed to determine home directory: %w", err)
+		}
+		return filepath.Join(home, agent.GlobalPath), nil
+	}
+	return filepath.Join(baseDir, agent.ProjectPath), nil
+}

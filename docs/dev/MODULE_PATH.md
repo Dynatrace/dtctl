@@ -25,7 +25,7 @@
   release exists, in-repo builds are green only because of the `replace`; the
   release-please version bump supplies the real tag, and `.github/workflows/release.yml`
   tags it at the release commit. Guard:
-  `go test ./pkg/version/ -run TestSDKRequireIsResolvable`.
+  `go test ./internal/version/ -run TestSDKRequireIsResolvable`.
 - Embedders update their imports from `dynatrace-oss` to `Dynatrace` (case matters).
 - `dynatrace-oss/tap`, `dynatrace-oss/homebrew-tap` and other sibling
   repositories are separate repositories and are unchanged.

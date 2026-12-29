@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/Dynatrace/dtctl/cmd"
-	"github.com/Dynatrace/dtctl/pkg/config"
+	"github.com/Dynatrace/dtctl/internal/cmd"
+	"github.com/Dynatrace/dtctl/internal/config"
 )
 
 // ParseRequest is one command line to analyse. Each field means what it means
@@ -32,7 +32,7 @@ type Parsed struct {
 	Resource string // "" when the verb takes none (apply)
 
 	// InputFiles and OutputFiles are the files the command reads and writes,
-	// named the way Request.Files and Result.Files name them (vfs.Key), sorted,
+	// named the way Request.Files and Result.Files name them (FileKey), sorted,
 	// de-duplicated and never nil. The stdin values ("-", "@-") are never a path, but
 	// ./- is a file named "-" and is reported as one.
 	InputFiles  []string

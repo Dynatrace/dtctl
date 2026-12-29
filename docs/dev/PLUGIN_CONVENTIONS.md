@@ -36,10 +36,19 @@ dtctl sets these variables for the plugin process:
 | Variable | Meaning |
 |---|---|
 | `DTCTL_CONTEXT` | Context-name override (reflects `--context` when given; otherwise inherited from the caller's environment, where it has the same meaning) |
-| `DTCTL_CONFIG` | Config file path in effect (explicit `--config`, discovered `.dtctl.yaml`, or the default global path) |
+| `DTCTL_CONFIG` | Trusted config file in effect: explicit `--config`, an inherited `DTCTL_CONFIG`, or the default global path. **Not set** when an auto-discovered `.dtctl.yaml` is in effect: `DTCTL_CONFIG` marks a config as trusted, and a discovered file is untrusted. The plugin rediscovers it from the same working directory, and the sdk loads it as local |
+| `DTCTL_LOCAL_CONFIG` | Path of the auto-discovered `.dtctl.yaml` in effect, set instead of `DTCTL_CONFIG`. Informational only: it confers no trust, and the sdk does not read it |
 | `DTCTL_AGENT=1` | Agent mode is active — emit the structured JSON envelope |
 | `DTCTL_PLAIN=1` | Plain mode — no colors, no interactive prompts |
 | `DTCTL_CALLER_VERSION` | The dispatching dtctl's version, for compatibility decisions |
+
+**Run nested `dtctl` from the original working directory.** When a discovered
+`.dtctl.yaml` is in effect, a nested `dtctl` (or sdk) call finds it again only
+by discovery from its working directory. A plugin that changes directory first
+gets whatever config that directory resolves to, usually the user's global
+config, like any script that changes directory. Run nested calls from the
+directory the plugin started in, or `cd` to the directory of
+`DTCTL_LOCAL_CONFIG` before calling `dtctl`.
 
 **No tokens from dtctl.** dtctl never passes credentials via argv, and it
 strips its documented credential variables (`DTCTL_TOKEN`, `DT_API_TOKEN`,

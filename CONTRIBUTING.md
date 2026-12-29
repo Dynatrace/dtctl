@@ -210,7 +210,7 @@ func NewHandler() *Handler { ... }
 
 - **Minimum**: 70% overall coverage
 - **New code**: 80% coverage for new packages
-- **Critical packages**: 90% coverage for `pkg/client`, `pkg/config`
+- **Critical packages**: 90% coverage for `internal/client`, `internal/config`
 
 ### Writing Tests
 
@@ -265,10 +265,10 @@ make test
 make coverage
 
 # Run specific package tests
-go test ./pkg/client/...
+go test ./internal/client/...
 
 # Run specific test
-go test -run TestClientNew ./pkg/client/
+go test -run TestClientNew ./internal/client/
 
 # Run tests with race detection
 go test -race ./...

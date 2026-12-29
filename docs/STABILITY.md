@@ -113,7 +113,7 @@ variable is scrubbed from a session-backed run, like the floor is.
 
 ### Embedded and service callers
 
-When dtctl is embedded (`pkg/engine`, `cmd.Session`) the floor is a
+When dtctl is embedded (`pkg/engine`) the floor is a
 per-request field, and it defaults to `stable` rather than
 `experimental`. A request is unattended automation: nobody reads the
 `[Experimental]` badge on its behalf. Widen it deliberately, and prefer
@@ -131,6 +131,43 @@ Environment variables do not reach a session-backed run: `DTCTL_MIN_STABILITY`
 and `DTCTL_DEVELOPMENT` are scrubbed, because which commands exist is the
 request's decision and not the host process's. See
 `docs/dev/SERVICE_ENGINE_DESIGN.md`.
+
+## The Go API
+
+dtctl is also a Go module. These packages can be imported:
+
+| Import path | What it is | Promise |
+|---|---|---|
+| `github.com/Dynatrace/dtctl/pkg/engine` | Runs dtctl command lines in-process, for a service that embeds dtctl. | Go compatibility from 1.0 |
+| `github.com/Dynatrace/dtctl/sdk/...` | The SDK, a module of its own: sessions, credentials, the HTTP client and the platform API clients. | Supported, at v0: no compatibility promise |
+
+Every other package is under `internal/`, which Go does not let another
+module import: the command tree (`internal/cmd`) and everything behind it
+can change in any release. Two directories outside it hold a package without
+being supported: `skills/dtctl` (the embedded agent skill, kept there
+because `go:embed` cannot reach outside its package's directory) and
+`test/integration` (the integration-test harness).
+
+From 1.0, the exported names of `pkg/engine` follow Go's
+compatibility rules: a name is not removed or changed incompatibly without a
+new major version of the module (`/v2`). There is no experimental
+tier in the Go API: a name that is not ready to keep belongs under
+`internal/`.
+
+`pkg/engine`'s API uses no type from the SDK, so an SDK change cannot change
+the engine's API (guard: `TestEngineAPIUsesNoSDKType`). For the agent-mode
+envelope, it has its own `engine.Envelope`, which holds the envelope's stable
+fields.
+
+The SDK has its own version line, tagged `sdk/vX.Y.Z` when a release
+changes it. It is part of dtctl and maintained with it, but stays at v0: a
+breaking change bumps its minor version and is announced in
+`sdk/CHANGELOG.md`.
+
+The Go API carries the call, not what the command prints. What
+`engine.Execute` returns in `Result.Stdout` is the CLI's output for that
+command line, so it carries that command's tier in this file, and a request's
+`MinStability` keeps a host on `stable` commands.
 
 ## What `stable` promises before 1.0
 
@@ -211,9 +248,9 @@ deprecation cycle. Nothing stated here is relaxed by reaching 1.0.
 
 ## Summary
 
-- commands: 270 stable, 32 experimental, 61 development
+- commands: 275 stable, 27 experimental, 61 development
 - global flags (accepted on every command): 11
-- entries below (commands + flags): 1241
+- entries below (commands + flags): 1260
 
 ## Surface
 
@@ -274,11 +311,13 @@ apply                                             stable
   --id                                            stable
   --label                                         stable
   --no-hooks                                      stable
+  --overwrite                                     stable  (declared)
   --set                                           stable
   --show-diff                                     stable
   --snapshot-description                          stable
   --type                                          stable
   --write-id                                      stable
+  --write-version                                 stable  (declared)
 apply anomaly-detector                            experimental  since 0.50.0
   --dry-run                                       experimental
   --file                                          experimental
@@ -300,10 +339,12 @@ apply dashboard                                   experimental  since 0.50.0
   --id                                            experimental
   --label                                         experimental
   --no-hooks                                      experimental
+  --overwrite                                     experimental
   --set                                           experimental
   --show-diff                                     experimental
   --snapshot-description                          experimental
   --write-id                                      experimental
+  --write-version                                 experimental
 apply document                                    experimental  since 0.50.0
   --create-snapshot                               experimental
   --dry-run                                       experimental
@@ -311,11 +352,13 @@ apply document                                    experimental  since 0.50.0
   --id                                            experimental
   --label                                         experimental
   --no-hooks                                      experimental
+  --overwrite                                     experimental
   --set                                           experimental
   --show-diff                                     experimental
   --snapshot-description                          experimental
   --type                                          experimental
   --write-id                                      experimental
+  --write-version                                 experimental
 apply extension-config                            stable
   --dry-run                                       stable
   --file                                          stable
@@ -342,10 +385,12 @@ apply notebook                                    experimental  since 0.50.0
   --id                                            experimental
   --label                                         experimental
   --no-hooks                                      experimental
+  --overwrite                                     experimental
   --set                                           experimental
   --show-diff                                     experimental
   --snapshot-description                          experimental
   --write-id                                      experimental
+  --write-version                                 experimental
 apply segment                                     experimental  since 0.50.0
   --dry-run                                       experimental
   --file                                          experimental
@@ -417,6 +462,7 @@ config init                                       stable
 config list-development                           stable
 config migrate-tokens                             stable
 config set                                        stable
+  --global                                        stable  (declared)
 config set-context                                stable
   --description                                   stable
   --environment                                   stable
@@ -442,19 +488,19 @@ create aws                                        stable
 create aws connection                             stable
   --dry-run                                       stable
   --name                                          stable
-  --role-arn                                      experimental  since 0.48.0  (declared)
+  --role-arn                                      stable  (declared)
 create aws monitoring                             stable
   --central-enrichment                            stable
   --credentials                                   stable
   --dry-run                                       stable
-  --feature-sets                                  experimental  since 0.48.0  (declared)
+  --feature-sets                                  stable  (declared)
   --name                                          stable
   --regions                                       stable
 create azure                                      stable
 create azure connection                           stable
-  --application-id                                experimental  since 0.48.0  (declared)
-  --client-secret                                 experimental  since 0.48.0  (declared)
-  --directory-id                                  experimental  since 0.48.0  (declared)
+  --application-id                                stable  (declared)
+  --client-secret                                 stable  (declared)
+  --directory-id                                  stable  (declared)
   --dry-run                                       stable
   --issuer                                        stable
   --name                                          stable
@@ -463,8 +509,8 @@ create azure monitoring                           stable
   --central-enrichment                            stable
   --credentials                                   stable
   --dry-run                                       stable
-  --feature-sets                                  experimental  since 0.48.0  (declared)
-  --locations                                     experimental  since 0.48.0  (declared)
+  --feature-sets                                  stable  (declared)
+  --locations                                     stable  (declared)
   --name                                          stable
 create breakpoint                                 experimental  since 0.39.0
   --dry-run                                       experimental
@@ -555,13 +601,13 @@ create gcp                                        stable
 create gcp connection                             stable
   --dry-run                                       stable
   --name                                          stable
-  --service-account-id                            experimental  since 0.48.0  (declared)
+  --service-account-id                            stable  (declared)
 create gcp monitoring                             stable
   --central-enrichment                            stable
   --credentials                                   stable
   --dry-run                                       stable
-  --feature-sets                                  experimental  since 0.48.0  (declared)
-  --locations                                     experimental  since 0.48.0  (declared)
+  --feature-sets                                  stable  (declared)
+  --locations                                     stable  (declared)
   --name                                          stable
 create lookup                                     stable
   --description                                   stable
@@ -820,10 +866,12 @@ edit azure monitoring                             stable
 edit dashboard                                    stable
   --create-snapshot                               stable
   --format                                        stable
+  --overwrite                                     stable  (declared)
   --snapshot-description                          stable
 edit document                                     stable
   --create-snapshot                               stable
   --format                                        stable
+  --overwrite                                     stable  (declared)
   --snapshot-description                          stable
 edit gcp                                          stable
 edit gcp monitoring                               stable
@@ -831,6 +879,7 @@ edit gcp monitoring                               stable
 edit notebook                                     stable
   --create-snapshot                               stable
   --format                                        stable
+  --overwrite                                     stable  (declared)
   --snapshot-description                          stable
 edit segment                                      stable
   --format                                        stable
@@ -845,11 +894,11 @@ enable                                            stable
 enable aws                                        stable
 enable aws monitoring                             stable
   --dry-run                                       stable
-  --role-arn                                      experimental  since 0.48.0  (declared)
+  --role-arn                                      stable  (declared)
 enable azure                                      stable
 enable azure monitoring                           stable
-  --application-id                                experimental  since 0.48.0  (declared)
-  --directory-id                                  experimental  since 0.48.0  (declared)
+  --application-id                                stable  (declared)
+  --directory-id                                  stable  (declared)
   --dry-run                                       stable
 enable feature-management                         development  (opt-in key: feature-management)
   --project                                       development
@@ -859,7 +908,7 @@ enable feature-management feature-targeting       development
 enable gcp                                        stable
 enable gcp monitoring                             stable
   --dry-run                                       stable
-  --service-account-id                            experimental  since 0.48.0  (declared)
+  --service-account-id                            stable  (declared)
 exec                                              stable
 exec analyzer                                     stable
   --file                                          stable
@@ -868,7 +917,7 @@ exec analyzer                                     stable
   --precision                                     experimental  since 0.42.0  (declared)
   --query                                         stable
   --series                                        experimental  since 0.42.0  (declared)
-  --timeout                                       experimental  since 0.39.0  (declared)
+  --timeout                                       stable  (declared)
   --validate                                      stable
 exec api                                          stable
   --data                                          stable
@@ -920,7 +969,7 @@ exec profiling hotspots                           experimental  since 0.47.0
   --state                                         experimental
   --view                                          experimental
 exec slo                                          stable
-  --timeout                                       experimental  since 0.39.0  (declared)
+  --timeout                                       stable  (declared)
 exec workflow                                     stable
   --input                                         stable
   --no-wait                                       stable  (declared)
@@ -967,6 +1016,7 @@ get dashboards                                    stable
   --interval                                      stable
   --mine                                          stable
   --name                                          stable
+  --no-version                                    stable  (declared)
   --sort                                          stable
   --watch                                         stable
   --watch-only                                    stable
@@ -977,6 +1027,7 @@ get documents                                     stable
   --interval                                      stable
   --mine                                          stable
   --name                                          stable
+  --no-version                                    stable  (declared)
   --sort                                          stable
   --type                                          stable
   --types                                         stable
@@ -1027,6 +1078,7 @@ get notebooks                                     stable
   --interval                                      stable
   --mine                                          stable
   --name                                          stable
+  --no-version                                    stable  (declared)
   --sort                                          stable
   --watch                                         stable
   --watch-only                                    stable
@@ -1148,7 +1200,7 @@ logs                                              stable
 logs workflow-execution                           stable
   --admin-access                                  experimental  since 0.48.0  (declared)
   --all                                           stable
-  --follow                                        experimental  since 0.39.0  (declared)
+  --follow                                        stable  (declared)
   --task                                          stable
   --tasks                                         stable
 open                                              stable
@@ -1222,6 +1274,8 @@ restore workflow                                  stable
 serve                                             development  (opt-in key: serve)
 serve http                                        development
   --addr                                          development
+  --allow-any-environment                         development
+  --allow-any-host                                development
   --idle-timeout                                  development
   --max-duration                                  development
   --max-queued                                    development
@@ -1294,23 +1348,23 @@ unshare notebook                                  stable
   --user                                          stable
 update                                            stable
 update aws                                        stable
-update aws connection                             experimental  since 0.39.0
-  --dry-run                                       experimental
-  --role-arn                                      experimental  since 0.48.0  (declared)
+update aws connection                             stable
+  --dry-run                                       stable
+  --role-arn                                      stable
 update aws monitoring                             stable
   --dry-run                                       stable
-  --feature-sets                                  experimental  since 0.48.0  (declared)
+  --feature-sets                                  stable  (declared)
   --regions                                       stable
 update azure                                      stable
-update azure connection                           experimental  since 0.39.0
-  --application-id                                experimental  since 0.48.0  (declared)
-  --client-secret                                 experimental  since 0.48.0  (declared)
-  --directory-id                                  experimental  since 0.48.0  (declared)
-  --dry-run                                       experimental
-update azure monitoring                           experimental  since 0.39.0
-  --dry-run                                       experimental
-  --feature-sets                                  experimental  since 0.48.0  (declared)
-  --locations                                     experimental  since 0.48.0  (declared)
+update azure connection                           stable
+  --application-id                                stable
+  --client-secret                                 stable
+  --directory-id                                  stable
+  --dry-run                                       stable
+update azure monitoring                           stable
+  --dry-run                                       stable
+  --feature-sets                                  stable
+  --locations                                     stable
 update breakpoint                                 experimental  since 0.39.0
   --condition                                     experimental
   --dry-run                                       experimental
@@ -1324,10 +1378,12 @@ update document                                   stable
   --file                                          stable
   --id                                            stable
   --label                                         stable
+  --overwrite                                     stable  (declared)
   --set                                           stable
   --show-diff                                     stable
   --snapshot-description                          stable
   --type                                          stable
+  --write-version                                 stable  (declared)
 update extension                                  stable
   --dry-run                                       stable
   --hub-latest                                    stable
@@ -1403,13 +1459,13 @@ update feature-management release-stage           development
   --name                                          development
   --type                                          development
 update gcp                                        stable
-update gcp connection                             experimental  since 0.39.0
-  --dry-run                                       experimental
-  --service-account-id                            experimental  since 0.48.0  (declared)
-update gcp monitoring                             experimental  since 0.39.0
-  --dry-run                                       experimental
-  --feature-sets                                  experimental  since 0.48.0  (declared)
-  --locations                                     experimental  since 0.48.0  (declared)
+update gcp connection                             stable
+  --dry-run                                       stable
+  --service-account-id                            stable
+update gcp monitoring                             stable
+  --dry-run                                       stable
+  --feature-sets                                  stable
+  --locations                                     stable
 update settings                                   stable
 usage                                             experimental  since 0.43.0
   --all-contexts                                  experimental

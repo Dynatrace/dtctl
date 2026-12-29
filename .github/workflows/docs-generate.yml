@@ -3,7 +3,7 @@ name: Docs - Generated Reference Freshness
 on:
   pull_request:
     paths:
-      - 'cmd/**'
+      - 'internal/**'
       - 'pkg/**'
       - 'scripts/gen-docs/**'
       - 'scripts/stability/**'
@@ -14,7 +14,7 @@ on:
     branches:
       - main
     paths:
-      - 'cmd/**'
+      - 'internal/**'
       - 'pkg/**'
       - 'scripts/gen-docs/**'
       - 'scripts/stability/**'

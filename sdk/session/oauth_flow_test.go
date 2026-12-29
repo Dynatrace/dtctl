@@ -109,7 +109,7 @@ func TestOAuthConfigForEnvironment(t *testing.T) {
 			if config.Port != callbackPort {
 				t.Errorf("Port = %v, want %v", config.Port, callbackPort)
 			}
-			// Scope composition lives CLI-side (dtctl's pkg/auth); the
+			// Scope composition lives CLI-side (dtctl's internal/auth); the
 			// session constructors carry whatever the caller passes.
 			if config.Scopes != nil {
 				t.Errorf("Scopes = %v, want nil when none are passed", config.Scopes)

@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/Dynatrace/dtctl/pkg/client"
+	"github.com/Dynatrace/dtctl/internal/client"
 )
 
 // TestMain shortens the HTTP client's retry backoff. Tests here run commands

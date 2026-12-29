@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Dynatrace/dtctl/pkg/resources/slo"
+	"github.com/Dynatrace/dtctl/internal/resources/slo"
 	"github.com/Dynatrace/dtctl/test/integration"
 )
 

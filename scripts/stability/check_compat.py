@@ -45,11 +45,11 @@ The deprecated-in version of a deprecation record ("deprecated 0.48.0 →
 remove 0.50.0") is held to the same rules, so a record that is new against the
 base must name the upcoming release and cannot backdate the window it opens.
 
-"Shipped at the base" means at or below the base's pkg/version.Version, which
+"Shipped at the base" means at or below the base's internal/version.Version, which
 release-please bumps only in the release commit itself.
 
 The upcoming release is known exactly in two cases: on release-please's PR,
-where the head's pkg/version has moved past the base's, and when
+where the head's internal/version has moved past the base's, and when
 release-please-config.json pins `release-as` above the base (how a major such
 as 1.0.0 is cut). Otherwise release-please picks it from commit types when the
 release is cut: the next patch for fixes only, the next minor for features --
@@ -63,7 +63,7 @@ The next patch drops out once the base itself rules it out: release-please
 never cuts a patch over a `feat` commit (unless bump-patch-for-minor-pre-major
 says so before 1.0) or, pre-1.0 under bump-minor-pre-major, over a breaking
 one. So the commits the base carries since its last release -- the last change
-to pkg/version's Version line -- are read, and with such a commit among them
+to the Version line in internal/version -- are read, and with such a commit among them
 the next minor is the only upcoming release. Only the base's commits count: a
 pull request's own commits are not what gets merged, its squashed title is.
 
@@ -92,7 +92,10 @@ import subprocess
 import sys
 
 MANIFEST = "docs/STABILITY.md"
-VERSION_FILE = "pkg/version/version.go"
+VERSION_FILE = "internal/version/version.go"
+# Where VERSION_FILE was before the move to internal/ (#807). A base that
+# predates the move keeps it there.
+LEGACY_VERSION_FILE = "pkg/version/version.go"
 RELEASE_PLEASE_CONFIG = "release-please-config.json"
 VERSION_LINE = re.compile(r'^var Version = "(?P<v>[^"]+)"', re.M)
 ROW = re.compile(
@@ -100,9 +103,9 @@ ROW = re.compile(
     r"(?P<level>stable|experimental|development)\b(?P<rest>.*)$"
 )
 SINCE = re.compile(r"\bsince (?P<v>\S+)")
-# Must match entry.render in pkg/stability/manifest.go.
+# Must match entry.render in internal/stability/manifest.go.
 SCHEDULE = re.compile(r"\bdeprecated (?P<since>[^\s,]+) → remove (?P<remove>[^\s,]+)")
-# Must match declaredMarker in pkg/stability/manifest.go.
+# Must match declaredMarker in internal/stability/manifest.go.
 DECLARED = "(declared)"
 FLAG_SEP = " --"
 
@@ -236,7 +239,7 @@ def premature_removals(base, head, base_version, releases):
         via = "" if owner == key else " (via %s)" % owner
         if since > base_version:
             out.append((key, "removed, but its deprecation%s in %s has not shipped yet "
-                             "(base pkg/version %s): no release has warned about it"
+                             "(base internal/version %s): no release has warned about it"
                              % (via, show(since), show(base_version))))
         elif remove > shipping:
             out.append((key, "removed in %s, but its deprecation%s schedules the removal "
@@ -260,7 +263,7 @@ def show(v):
 def next_releases(base_version, head_version, release_as=None, minor_at_least=False):
     """The releases this change can ship in, earliest first.
 
-    One when it is decided: the head's pkg/version on release-please's PR, a
+    One when it is decided: the head's internal/version on release-please's PR, a
     `release-as` above the base, or the next minor when the base already
     carries a commit that rules out a patch (`minor_at_least`, see
     minor_bump_pending). Otherwise the next patch or the next minor after the
@@ -306,12 +309,14 @@ def minor_bump_pending(messages, base_version, config):
 
 def commits_since_release(ref):
     """Full messages of the commits on ref after its last release commit (the
-    last change to pkg/version's Version line), newest first. Empty when ref
-    is not a git ref or its history is not available (a shallow clone): the
-    check then keeps both candidates, never fewer.
+    last change to the Version line), newest first. Empty when ref is not a
+    git ref or its history is not available (a shallow clone): the check then
+    keeps both candidates, never fewer. --follow tracks the file across its
+    move from pkg/version (#807), so the move itself is not taken for a
+    release.
     """
     release = subprocess.run(
-        ["git", "log", "-1", "-G", "^var Version = ", "--format=%H", ref, "--", VERSION_FILE],
+        ["git", "log", "-1", "--follow", "-G", "^var Version = ", "--format=%H", ref, "--", VERSION_FILE],
         capture_output=True, text=True, check=False,
     )
     if release.returncode != 0 or not release.stdout.strip():
@@ -434,17 +439,21 @@ def git_show(ref, path):
 
 
 def version_of(ref):
-    """pkg/version.Version at a git ref, or in the working tree for None."""
+    """internal/version.Version at a git ref, or in the working tree for None."""
+    path = VERSION_FILE
     if ref is None:
-        with open(VERSION_FILE, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             text = fh.read()
     else:
-        text, err = git_show(ref, VERSION_FILE)
+        text, err = git_show(ref, path)
+        if text is None:
+            path = LEGACY_VERSION_FILE
+            text, _ = git_show(ref, path)
         if text is None:
             sys.exit("cannot read %s at %r: %s (pass --base-version)" % (VERSION_FILE, ref, err))
     m = VERSION_LINE.search(text)
     if not m:
-        sys.exit("no 'var Version = \"...\"' in %s at %s" % (VERSION_FILE, ref or "the working tree"))
+        sys.exit("no 'var Version = \"...\"' in %s at %s" % (path, ref or "the working tree"))
     return parse_version(m["v"])
 
 
@@ -475,10 +484,10 @@ def main():
                     help="git ref or file to compare against (default: origin/main)")
     ap.add_argument("--head", default=MANIFEST, help="manifest to check")
     ap.add_argument("--base-version",
-                    help="pkg/version.Version on the base (default: read at --base; "
+                    help="internal/version.Version on the base (default: read at --base; "
                          "required when --base is a file)")
     ap.add_argument("--head-version",
-                    help="pkg/version.Version on the head (default: the working tree's)")
+                    help="internal/version.Version on the head (default: the working tree's)")
     ap.add_argument("--release-please-config", default=RELEASE_PLEASE_CONFIG,
                     help="config whose release-as pins the upcoming release "
                          "(default: the working tree's)")
@@ -489,7 +498,7 @@ def main():
     if args.base_version:
         base_version = parse_version(args.base_version)
     elif read_file(args.base) is not None:
-        sys.exit("--base is a file, so its pkg/version is unknown: pass --base-version")
+        sys.exit("--base is a file, so its internal/version is unknown: pass --base-version")
     else:
         base_version = version_of(args.base)
     head_version = (parse_version(args.head_version) if args.head_version
@@ -543,7 +552,7 @@ def main():
             print()
         sections += 1
         print("Deprecated surface removed ahead of its schedule relative to %s "
-              "(base pkg/version %s, head %s):\n"
+              "(base internal/version %s, head %s):\n"
               % (args.base, show(base_version), show(head_version)))
         for key, msg in premature:
             print("  %s: %s" % (key, msg))
@@ -560,7 +569,7 @@ def main():
             print()
         sections += 1
         print("Since- or deprecated-in versions that misdate their change relative to %s "
-              "(base pkg/version %s, head %s):\n"
+              "(base internal/version %s, head %s):\n"
               % (args.base, show(base_version), show(head_version)))
         for key, msg in misdated:
             print("  %s: %s" % (key, msg))
@@ -568,7 +577,7 @@ def main():
             "\nA since-version or deprecation records the release that changed the\n"
             "contract, so it names the release the change first ships in and never\n"
             "changes after; a backdated deprecation would shorten its own window.\n"
-            "Fix the declaration in cmd/ and run `make stability-manifest`."
+            "Fix the declaration in internal/cmd/ and run `make stability-manifest`."
         )
     if undeclared:
         if sections:
