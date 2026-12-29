@@ -53,16 +53,18 @@ func (a *Applier) applyWorkflowDraft(data []byte, opts ApplyOptions) (ApplyResul
 
 	action := ActionUpdated
 	var warnings []string
+	// An id from --id was injected into data, so hadID alone does not mean
+	// the file has one: `--write-id --id X` must stamp X on a create (an
+	// unknown id) as on an update (the recovery the hint prints), or the
+	// next plain apply creates another workflow. The write-back itself is a
+	// no-op when the file has an id.
+	fileHasID := hadID && opts.OverrideID == ""
 	switch {
-	case created && (opts.WriteID || hadID):
-		a.applyWriteBack(a.sourceFile, result.ID, "workflow", opts.WriteID, hadID, &warnings)
+	case fileHasID:
+	case opts.WriteID && (created || opts.OverrideID != ""):
+		a.applyWriteBack(a.sourceFile, result.ID, "workflow", true, false, &warnings)
 	case created:
 		a.printDraftWriteIDHint(a.sourceFile, result.ID)
-	case opts.WriteID && opts.OverrideID != "":
-		// The recovery the hint prints: --id names the draft, the file has no
-		// id yet, and the apply is an update. Stamp it, or the next plain
-		// apply creates another workflow. A no-op when the file has an id.
-		a.applyWriteBack(a.sourceFile, result.ID, "workflow", true, false, &warnings)
 	}
 	if created {
 		action = ActionCreated

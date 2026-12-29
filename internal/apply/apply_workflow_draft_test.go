@@ -173,36 +173,48 @@ func TestApplyWorkflowDraft_NoIDKeepsNumbersExact(t *testing.T) {
 	}
 }
 
-// The recovery the create hint prints, `--draft --write-id --id <id>`, is an
-// update: it must still stamp the id into the file, or the next plain apply
-// creates another workflow.
-func TestApplyWorkflowDraft_WriteIDWithOverrideIDStampsOnUpdate(t *testing.T) {
-	var seen []string
-	var body map[string]any
-	srv, c := newApplyTestServer(t, draftServer(t, true, http.StatusOK, &seen, &body))
-	defer srv.Close()
+// `--draft --write-id --id <id>` must stamp the id into a file without one,
+// or the next plain apply creates another workflow: on an update (the
+// recovery the create hint prints) and on a create (an id no workflow has,
+// so the PUT returns 201).
+func TestApplyWorkflowDraft_WriteIDWithOverrideIDStamps(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		existing bool
+		status   int
+		want     string
+	}{
+		{"update", true, http.StatusOK, ActionUpdated},
+		{"create", false, http.StatusCreated, ActionCreated},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var seen []string
+			var body map[string]any
+			srv, c := newApplyTestServer(t, draftServer(t, tc.existing, tc.status, &seen, &body))
+			defer srv.Close()
 
-	file := filepath.Join(t.TempDir(), "wf.yaml")
-	if err := os.WriteFile(file, []byte("title: T\ntasks: {}\n"), 0o600); err != nil {
-		t.Fatal(err)
+			file := filepath.Join(t.TempDir(), "wf.yaml")
+			if err := os.WriteFile(file, []byte("title: T\ntasks: {}\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var stderr strings.Builder
+			results, err := NewApplier(c).WithSourceFile(file).WithStderr(&stderr).
+				Apply([]byte(`{"title":"T","tasks":{}}`), ApplyOptions{Draft: true, WriteID: true, OverrideID: "wf-1"})
+			if err != nil {
+				t.Fatalf("Apply: %v", err)
+			}
+			if res := results[0].(*WorkflowApplyResult); res.Action != tc.want {
+				t.Fatalf("result = %+v, want %s", res, tc.want)
+			}
+			written, _ := os.ReadFile(file)
+			if !strings.HasPrefix(string(written), "id: wf-1\n") {
+				t.Errorf("file = %q, want the id stamped", written)
+			}
+			if !strings.Contains(stderr.String(), "Wrote id wf-1") {
+				t.Errorf("stderr = %q, want the write-back reported", stderr.String())
+			}
+		})
 	}
-	var stderr strings.Builder
-	results, err := NewApplier(c).WithSourceFile(file).WithStderr(&stderr).
-		Apply([]byte(`{"title":"T","tasks":{}}`), ApplyOptions{Draft: true, WriteID: true, OverrideID: "wf-1"})
-	if err != nil {
-		t.Fatalf("Apply: %v", err)
-	}
-	if res := results[0].(*WorkflowApplyResult); res.Action != ActionUpdated {
-		t.Fatalf("result = %+v, want an update", res)
-	}
-	written, _ := os.ReadFile(file)
-	if !strings.HasPrefix(string(written), "id: wf-1\n") {
-		t.Errorf("file = %q, want the id stamped", written)
-	}
-	if !strings.Contains(stderr.String(), "Wrote id wf-1") {
-		t.Errorf("stderr = %q, want the write-back reported", stderr.String())
-	}
-
 }
 
 // A draft dry run resolves the action the way the draft PUT will, with reads
