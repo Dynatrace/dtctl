@@ -9,6 +9,7 @@ import (
 
 	"github.com/Dynatrace/dtctl/internal/client"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
+	"github.com/go-resty/resty/v2"
 )
 
 // WorkflowExecutor handles workflow execution
@@ -23,9 +24,12 @@ func NewWorkflowExecutor(c *client.Client) *WorkflowExecutor {
 
 // WorkflowExecutionRequest represents a workflow execution request
 type WorkflowExecutionRequest struct {
-	Input   map[string]any         `json:"input,omitempty"`
-	Params  map[string]interface{} `json:"params,omitempty"`
-	Monitor bool                   `json:"-"`
+	Input  map[string]any         `json:"input,omitempty"`
+	Params map[string]interface{} `json:"params,omitempty"`
+	// Monitor asks the run endpoint of a deployed workflow to keep the
+	// execution's details available for polling (monitor=true). The draft
+	// run endpoint has no such parameter, so ExecuteDraft ignores it.
+	Monitor bool `json:"-"`
 }
 
 // WorkflowExecutionResponse represents a workflow execution response
@@ -37,30 +41,29 @@ type WorkflowExecutionResponse struct {
 
 // Execute executes a workflow
 func (e *WorkflowExecutor) Execute(workflowID string, req WorkflowExecutionRequest) (*WorkflowExecutionResponse, error) {
-	return e.run(fmt.Sprintf("/platform/automation/v1/workflows/%s/run", httpclient.PathSegment(workflowID)), req, req.Monitor)
+	httpReq := e.client.HTTP().R()
+	if req.Monitor {
+		httpReq.SetQueryParam("monitor", "true")
+	}
+	return postRun(httpReq, fmt.Sprintf("/platform/automation/v1/workflows/%s/run", httpclient.PathSegment(workflowID)), req)
 }
 
 // ExecuteDraft runs the draft of a workflow (or an undeployed workflow)
-// without deploying it. Draft runs are always monitored by the server, so the
-// monitor parameter is never sent.
+// without deploying it. The draft run endpoint takes no monitor parameter
+// (draft runs are always monitored), so req.Monitor is not consulted.
 func (e *WorkflowExecutor) ExecuteDraft(workflowID string, req WorkflowExecutionRequest) (*WorkflowExecutionResponse, error) {
-	return e.run(fmt.Sprintf("/platform/automation/v1/workflows/%s/draft/run", httpclient.PathSegment(workflowID)), req, false)
+	return postRun(e.client.HTTP().R(), fmt.Sprintf("/platform/automation/v1/workflows/%s/draft/run", httpclient.PathSegment(workflowID)), req)
 }
 
-// run posts a run request.
-func (e *WorkflowExecutor) run(path string, req WorkflowExecutionRequest, monitor bool) (*WorkflowExecutionResponse, error) {
+// postRun posts the run request body to path.
+func postRun(httpReq *resty.Request, path string, req WorkflowExecutionRequest) (*WorkflowExecutionResponse, error) {
 	var result WorkflowExecutionResponse
 
-	httpReq := e.client.HTTP().R().
+	resp, err := httpReq.
 		SetHeader("Content-Type", "application/json").
 		SetBody(req).
-		SetResult(&result)
-
-	if monitor {
-		httpReq.SetQueryParam("monitor", "true")
-	}
-
-	resp, err := httpReq.Post(path)
+		SetResult(&result).
+		Post(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute workflow: %w", err)
 	}

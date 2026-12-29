@@ -130,14 +130,16 @@ object via --input.`,
 				return err
 			}
 			wait := execWorkflowWaits(cmd)
-			// Simple workflow execution details are only available from the API for monitored
-			// runs. The waiting path polls that API surface, so it must opt into monitor=true.
-			request.Monitor = wait
 
 			var result *exec.WorkflowExecutionResponse
 			if draft, _ := cmd.Flags().GetBool("draft"); draft {
+				// Draft runs are always monitored; the draft run endpoint
+				// takes no monitor parameter.
 				result, err = executor.ExecuteDraft(workflowID, request)
 			} else {
+				// Simple workflow execution details are only available from the API for monitored
+				// runs. The waiting path polls that API surface, so it must opt into monitor=true.
+				request.Monitor = wait
 				result, err = executor.Execute(workflowID, request)
 			}
 			if err != nil {
