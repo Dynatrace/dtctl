@@ -5,15 +5,16 @@ updates:
     schedule:
       interval: weekly
     labels:
-      - deps
-      - cli
+      - dependencies
+      - go
   - package-ecosystem: gomod
     directory: /sdk
     schedule:
       interval: weekly
     labels:
-      - deps
-      - sdk
+      - dependencies
+      - go
+      - area/sdk
   # Actions are pinned by commit SHA, which nothing updates by hand -- without
   # this entry the pins silently rot. Dependabot rewrites both the SHA and the
   # trailing version comment.
