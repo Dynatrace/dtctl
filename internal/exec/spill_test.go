@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/parquet-go/parquet-go"
 
@@ -1110,5 +1111,17 @@ func TestBuildSpillResponse_NoMetadataWhenNotRequested(t *testing.T) {
 	js, _ := json.Marshal(resp)
 	if strings.Contains(string(js), `"metadata"`) {
 		t.Errorf("metadata key should be absent:\n%s", js)
+	}
+}
+
+// Options built without a resolved retention prune everything with their TTL.
+func TestSpillOptions_PruneRetentionFallsBackToTTL(t *testing.T) {
+	r := SpillOptions{TTL: 3 * time.Hour}.PruneRetention()
+	if r.TTL != 3*time.Hour || r.Fallback != 3*time.Hour {
+		t.Errorf("PruneRetention() = %+v, want TTL and Fallback 3h", r)
+	}
+	r = SpillOptions{TTL: 3 * time.Hour, Retention: output.SpillRetention{Fallback: 72 * time.Hour}}.PruneRetention()
+	if r.TTL != 3*time.Hour || r.Fallback != 72*time.Hour {
+		t.Errorf("PruneRetention() = %+v, want TTL 3h, Fallback 72h", r)
 	}
 }

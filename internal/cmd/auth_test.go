@@ -1449,7 +1449,11 @@ func TestLoginSafetyLevels_ProjectConfigCannotRaiseTheScopes(t *testing.T) {
 		t.Fatal("the project config was not picked up")
 	}
 
-	levels, err := loginSafetyLevels(cfg, globalContextsFor(cfg), "project", "prod-oauth", config.DefaultSafetyLevel, false)
+	globalContexts, err := globalContextsFor(cfg)
+	if err != nil {
+		t.Fatalf("load the global config: %v", err)
+	}
+	levels, err := loginSafetyLevels(cfg, globalContexts, "project", "prod-oauth", config.DefaultSafetyLevel, false)
 	if err != nil {
 		t.Fatalf("loginSafetyLevels: %v", err)
 	}
@@ -2190,9 +2194,7 @@ func TestAuthLogin_ProjectConfigRequestsNoMoreThanTheTokensBinding(t *testing.T)
 	global := loginConfigYAML("prod", loginTestContext{"prod", envURL, "prod-oauth", config.SafetyLevelReadOnly})
 
 	tests := []struct {
-		name string
-		// global replaces the global config of the other rows when set.
-		global    string
+		name      string
 		project   loginTestContext
 		args      []string
 		wantLevel config.SafetyLevel
@@ -2228,22 +2230,6 @@ func TestAuthLogin_ProjectConfigRequestsNoMoreThanTheTokensBinding(t *testing.T)
 			wantNotice: `The default level is readwrite-all; the global config allows token "prod-oauth" readonly, so the login requests readonly scopes.`,
 		},
 		{
-			name:       "a token the global config does not bind",
-			project:    loginTestContext{"project", envURL, "mine-oauth", config.SafetyLevelDangerouslyUnrestricted},
-			args:       []string{"--context", "project"},
-			wantLevel:  config.SafetyLevelReadWriteAll,
-			wantNotice: `The context declares dangerously-unrestricted; the global config binds no context to token "mine-oauth", which limits a project config to readwrite-all, so the login requests readwrite-all scopes.`,
-		},
-		{
-			// The sdk binds a token to hosts; an environment without one binds nothing.
-			name:       "a global context whose environment has no host binds nothing",
-			global:     loginConfigYAML("prod", loginTestContext{"prod", "not-a-url", "mine-oauth", config.SafetyLevelDangerouslyUnrestricted}),
-			project:    loginTestContext{"project", envURL, "mine-oauth", config.SafetyLevelDangerouslyUnrestricted},
-			args:       []string{"--context", "project"},
-			wantLevel:  config.SafetyLevelReadWriteAll,
-			wantNotice: `The context declares dangerously-unrestricted; the global config binds no context to token "mine-oauth", which limits a project config to readwrite-all, so the login requests readwrite-all scopes.`,
-		},
-		{
 			name:      "a level within the binding needs no explanation",
 			project:   loginTestContext{"project", envURL, "prod-oauth", config.SafetyLevelReadOnly},
 			args:      []string{"--context", "project"},
@@ -2252,11 +2238,10 @@ func TestAuthLogin_ProjectConfigRequestsNoMoreThanTheTokensBinding(t *testing.T)
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			globalConfig := global
-			if tt.global != "" {
-				globalConfig = tt.global
-			}
-			setupLoginProject(t, globalConfig, loginConfigYAML("project", tt.project))
+			// A token the global config does not bind to the environment's
+			// host is refused before this, and so is an environment without a
+			// host (TestAuthLogin_ProjectTokenTheGlobalConfigDoesNotBind).
+			setupLoginProject(t, global, loginConfigYAML("project", tt.project))
 
 			stderr, oauthConfig, runErr := runBrowserLogin(t, tt.args...)
 			if !errors.Is(runErr, errBrowserLoginStubbed) {

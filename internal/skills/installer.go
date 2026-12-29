@@ -5,11 +5,13 @@
 package skills
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/Dynatrace/dtctl/internal/aidetect"
 	dtctlskill "github.com/Dynatrace/dtctl/skills/dtctl"
@@ -182,15 +184,28 @@ const skillFileName = "SKILL.md"
 // the agent's skill directory. If global is true, it installs to the user's
 // home directory; otherwise to the project root (baseDir). It returns an
 // error if the directory already exists and overwrite is false.
+// A project-local install refuses to write through a symlink, which a
+// repository could ship; a global install follows links under the home
+// directory, which are the user's own (see openDest).
 func Install(agent Agent, baseDir string, global bool, overwrite bool) (*InstallResult, error) {
 	skillDir, err := resolvePath(agent, baseDir, global)
 	if err != nil {
 		return nil, err
 	}
+	dest, rel, closeDest, err := openDest(agent, baseDir, global)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open %s: %w", baseDir, err)
+	}
+	defer closeDest()
 
+	// Check every destination path before writing or removing anything, so
+	// a refused link leaves no partial install behind.
+	if err := preflight(dtctlskill.Content, dest, rel); err != nil {
+		return nil, err
+	}
 	skillFile := filepath.Join(skillDir, skillFileName)
 	replaced := false
-	if _, err := os.Stat(skillFile); err == nil {
+	if _, err := dest.Lstat(filepath.Join(rel, skillFileName)); err == nil {
 		if !overwrite {
 			return nil, fmt.Errorf("skill file already exists at %s (use --force to overwrite)", skillFile)
 		}
@@ -199,13 +214,18 @@ func Install(agent Agent, baseDir string, global bool, overwrite bool) (*Install
 
 	// Remove existing skill directory if replacing, to avoid stale files
 	if replaced {
-		if err := os.RemoveAll(skillDir); err != nil {
+		if global {
+			if err := refuseRemovingProject(skillDir, baseDir); err != nil {
+				return nil, err
+			}
+		}
+		if err := dest.RemoveAll(rel); err != nil {
 			return nil, fmt.Errorf("failed to remove existing skill directory %s: %w", skillDir, err)
 		}
 	}
 
 	// Copy the entire embedded filesystem to the skill directory
-	if err := copyEmbeddedFS(dtctlskill.Content, skillDir); err != nil {
+	if err := copyEmbeddedFS(dtctlskill.Content, dest, rel); err != nil {
 		return nil, fmt.Errorf("failed to install skill files: %w", err)
 	}
 
@@ -217,9 +237,90 @@ func Install(agent Agent, baseDir string, global bool, overwrite bool) (*Install
 	}, nil
 }
 
-// copyEmbeddedFS copies all files from the embedded filesystem to destDir,
-// preserving the directory structure.
-func copyEmbeddedFS(embeddedFS fs.FS, destDir string) error {
+// skillDest is where Install writes: the host disk for a global install, the
+// project root for a project-local one.
+type skillDest interface {
+	refuseSymlinks(name string) error
+	Lstat(name string) (fs.FileInfo, error)
+	MkdirAll(name string, perm fs.FileMode) error
+	RemoveAll(name string) error
+	WriteFile(name string, data []byte, perm fs.FileMode) error
+}
+
+type projectDest struct{ *os.Root }
+
+func (d projectDest) refuseSymlinks(name string) error { return refuseSymlinks(d.Root, name) }
+
+type homeDest struct{}
+
+func (homeDest) refuseSymlinks(string) error                       { return nil }
+func (homeDest) Lstat(name string) (fs.FileInfo, error)            { return os.Lstat(name) }
+func (homeDest) MkdirAll(name string, perm fs.FileMode) error      { return os.MkdirAll(name, perm) }
+func (homeDest) RemoveAll(name string) error                       { return os.RemoveAll(name) }
+func (homeDest) WriteFile(n string, b []byte, p fs.FileMode) error { return os.WriteFile(n, b, p) }
+
+func refuseSymlinks(root *os.Root, rel string) error {
+	prefix := ""
+	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+		if part == "" || part == "." {
+			continue
+		}
+		prefix = filepath.Join(prefix, part)
+		info, err := root.Lstat(prefix)
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("checking %s: %w", filepath.Join(root.Name(), prefix), err)
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("refusing to follow the symbolic link %s", filepath.Join(root.Name(), prefix))
+		}
+	}
+	return nil
+}
+
+// openDest picks where the skill files of a location are written or removed,
+// and the path of the skill directory within it. A project-local location is
+// reached through an os.Root at baseDir and refuses symlinks, which a
+// repository could ship. A global location is under the user's own home
+// directory and is used as a plain path, following links there (a dotfile
+// manager, say).
+func openDest(agent Agent, baseDir string, global bool) (skillDest, string, func(), error) {
+	if global {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, "", nil, fmt.Errorf("failed to determine home directory: %w", err)
+		}
+		return homeDest{}, filepath.Join(home, agent.GlobalPath), func() {}, nil
+	}
+	root, err := os.OpenRoot(baseDir)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	return projectDest{root}, filepath.Clean(agent.ProjectPath), func() { root.Close() }, nil
+}
+
+// preflight checks every path the embedded skill would occupy below rel in
+// dest, so Install refuses a symlink before it writes or removes anything.
+func preflight(embeddedFS fs.FS, dest skillDest, rel string) error {
+	if err := dest.refuseSymlinks(rel); err != nil {
+		return err
+	}
+	return fs.WalkDir(embeddedFS, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == "." || filepath.Ext(path) == ".go" {
+			return nil
+		}
+		return dest.refuseSymlinks(filepath.Join(rel, path))
+	})
+}
+
+// copyEmbeddedFS copies all files from the embedded filesystem to destDir
+// in dest, preserving the directory structure.
+func copyEmbeddedFS(embeddedFS fs.FS, dest skillDest, destDir string) error {
 	return fs.WalkDir(embeddedFS, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -231,9 +332,12 @@ func copyEmbeddedFS(embeddedFS fs.FS, destDir string) error {
 		}
 
 		destPath := filepath.Join(destDir, path)
+		if err := dest.refuseSymlinks(destPath); err != nil {
+			return err
+		}
 
 		if d.IsDir() {
-			return os.MkdirAll(destPath, 0o755)
+			return dest.MkdirAll(destPath, 0o755)
 		}
 
 		data, err := fs.ReadFile(embeddedFS, path)
@@ -242,11 +346,11 @@ func copyEmbeddedFS(embeddedFS fs.FS, destDir string) error {
 		}
 
 		dir := filepath.Dir(destPath)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := dest.MkdirAll(dir, 0o755); err != nil {
 			return fmt.Errorf("creating directory %s: %w", dir, err)
 		}
 
-		return os.WriteFile(destPath, data, 0o644)
+		return dest.WriteFile(destPath, data, 0o644)
 	})
 }
 
@@ -258,29 +362,28 @@ func Uninstall(agent Agent, baseDir string) ([]string, error) {
 	var removed []string
 	var errs []string
 
-	// Check project-local
+	// Check project-local.
 	projectDir := filepath.Join(baseDir, agent.ProjectPath)
-	if _, err := os.Stat(projectDir); err == nil {
-		if err := os.RemoveAll(projectDir); err != nil {
-			errs = append(errs, fmt.Sprintf("failed to remove %s: %v", projectDir, err))
-		} else {
-			removed = append(removed, projectDir)
-		}
+	if present, err := removeAt(agent, baseDir, false); err != nil {
+		errs = append(errs, fmt.Sprintf("failed to remove %s: %v", projectDir, err))
+	} else if present {
+		removed = append(removed, projectDir)
 	}
 
-	// Check global
+	// Check global, unless the project is the home directory and both name
+	// the same path: that location was handled (or refused) above.
 	if agent.GlobalPath != "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("failed to determine home directory: %v", err))
-		} else {
+		} else if !sameDir(baseDir, home) || filepath.Clean(agent.GlobalPath) != filepath.Clean(agent.ProjectPath) {
 			globalDir := filepath.Join(home, agent.GlobalPath)
-			if _, err := os.Stat(globalDir); err == nil {
-				if err := os.RemoveAll(globalDir); err != nil {
-					errs = append(errs, fmt.Sprintf("failed to remove %s: %v", globalDir, err))
-				} else {
-					removed = append(removed, globalDir)
-				}
+			if err := refuseRemovingProject(globalDir, baseDir); err != nil {
+				errs = append(errs, err.Error())
+			} else if present, err := removeAt(agent, baseDir, true); err != nil {
+				errs = append(errs, fmt.Sprintf("failed to remove %s: %v", globalDir, err))
+			} else if present {
+				removed = append(removed, globalDir)
 			}
 		}
 	}
@@ -289,6 +392,62 @@ func Uninstall(agent Agent, baseDir string) ([]string, error) {
 		return removed, fmt.Errorf("%s", strings.Join(errs, "; "))
 	}
 	return removed, nil
+}
+
+// refuseRemovingProject refuses to remove a global skill directory that is
+// the project directory itself, such as a skill checkout cloned in place at
+// the global location: removing it would delete the checkout. A symlinked
+// global directory is fine, since removing it removes only the link.
+func refuseRemovingProject(globalDir, baseDir string) error {
+	info, err := os.Lstat(globalDir)
+	if err != nil || info.Mode()&fs.ModeSymlink != 0 {
+		return nil
+	}
+	if sameDir(globalDir, baseDir) {
+		return fmt.Errorf("refusing to remove %s: it is the current project directory", globalDir)
+	}
+	return nil
+}
+
+// sameDir reports whether a and b name the same directory, comparing files
+// rather than spellings.
+func sameDir(a, b string) bool {
+	ai, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	bi, err := os.Stat(b)
+	return err == nil && os.SameFile(ai, bi)
+}
+
+// removeAt removes the skill directory of a location, chosen and guarded as
+// Install would write it (see openDest), and reports whether it existed.
+func removeAt(agent Agent, baseDir string, global bool) (bool, error) {
+	dest, rel, closeDest, err := openDest(agent, baseDir, global)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer closeDest()
+	return removeBelow(dest, rel)
+}
+
+// removeBelow removes rel in dest and reports whether it existed. A path
+// that is missing, or runs through a regular file, is not installed; any
+// other error is returned rather than mistaken for absence.
+func removeBelow(dest skillDest, rel string) (bool, error) {
+	if err := dest.refuseSymlinks(filepath.Dir(rel)); err != nil {
+		return false, err
+	}
+	if _, err := dest.Lstat(rel); err != nil {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, dest.RemoveAll(rel)
 }
 
 // Status checks the installation state for a given agent.

@@ -234,7 +234,7 @@ func printFMTargetingDescribe(w io.Writer, ft *featuremanagement.FeatureTargetin
 	const kw = 15
 	output.FprintDescribeKV(w, "Feature:", kw, "%s", ft.FeatureKey)
 	output.FprintDescribeKV(w, "Stage:", kw, "%s", ft.ReleaseStageKey)
-	output.FprintDescribeKV(w, "Targeting:", kw, "%s", onOffColored(ft.Enabled, 0))
+	output.FprintDescribeKV(w, "Targeting:", kw, "%s", output.Styled(onOffColored(ft.Enabled, 0)))
 	output.FprintDescribeKV(w, "Version:", kw, "%d", ft.Version)
 	printFMModificationInfo(w, kw, ft.ModificationInfo)
 

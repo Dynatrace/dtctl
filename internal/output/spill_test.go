@@ -194,3 +194,85 @@ func TestMeasureSerializedBytes(t *testing.T) {
 		t.Errorf("csv encoding = %q, want csv", enc)
 	}
 }
+
+// Each context partition is pruned with its own TTL, whichever run prunes;
+// a partition with no TTL of its own (or of a removed context) takes the
+// fallback, and stray .tmp files and files outside any partition take the
+// pruning run's TTL.
+func TestPruneSpills_PerPartition(t *testing.T) {
+	base := t.TempDir()
+	files := map[string]bool{ // path relative to base -> want kept
+		filepath.Join("a", "q-1.jsonl"):      true,  // a keeps 168h
+		filepath.Join("a", "q-1.123.tmp"):    false, // stray tmp: run TTL
+		filepath.Join("b", "q-2.jsonl"):      false, // b: fallback 24h
+		filepath.Join("gone", "q-3.jsonl"):   false, // removed context: fallback
+		filepath.Join("prod-eu", "q-4.json"): true,  // sanitized partition name
+		"loose.jsonl":                        false, // outside any partition: run TTL
+	}
+	past := time.Now().Add(-48 * time.Hour)
+	for rel := range files {
+		p := filepath.Join(base, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chtimes(p, past, past)
+	}
+
+	PruneSpills(base, SpillRetention{
+		TTL:      24 * time.Hour,
+		Fallback: 24 * time.Hour,
+		Partitions: map[string]time.Duration{
+			"a":       168 * time.Hour,
+			"prod-eu": 168 * time.Hour,
+		},
+	})
+
+	for rel, wantKept := range files {
+		_, err := os.Stat(filepath.Join(base, rel))
+		if kept := err == nil; kept != wantKept {
+			t.Errorf("%s kept = %v, want %v", rel, kept, wantKept)
+		}
+	}
+}
+
+// A partition's own TTL can also be shorter than the pruning run's.
+func TestPruneSpills_PartitionShorterThanRun(t *testing.T) {
+	base := t.TempDir()
+	p := filepath.Join(base, "short", "q.jsonl")
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-2 * time.Hour)
+	_ = os.Chtimes(p, past, past)
+	PruneSpills(base, SpillRetention{TTL: 168 * time.Hour, Fallback: 168 * time.Hour,
+		Partitions: map[string]time.Duration{"short": time.Hour}})
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Errorf("2h-old result in a 1h partition should be pruned")
+	}
+}
+
+// Partitions are looked up case-folded: on a case-insensitive filesystem
+// "Stage" and "stage" are one directory, whichever context created it.
+func TestPruneSpills_PartitionLookupIgnoresCase(t *testing.T) {
+	base := t.TempDir()
+	p := filepath.Join(base, "Stage", "q.jsonl")
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-48 * time.Hour)
+	_ = os.Chtimes(p, past, past)
+	PruneSpills(base, SpillRetention{TTL: 24 * time.Hour, Fallback: 24 * time.Hour,
+		Partitions: map[string]time.Duration{PartitionKey("stage"): 168 * time.Hour}})
+	if _, err := os.Stat(p); err != nil {
+		t.Errorf("2-day-old result in a 168h partition spelled in another case was pruned: %v", err)
+	}
+}

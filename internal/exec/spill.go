@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Dynatrace/dtctl/internal/output"
 )
 
 // SpillMode is the tri-state core spill control (D4).
@@ -46,6 +48,23 @@ type SpillOptions struct {
 	Format    string
 	Threshold int64
 	TTL       time.Duration
+	// Retention is how long a prune keeps each context's results in the
+	// managed cache (resolved from the trusted config). Unset fields fall
+	// back to TTL; see PruneRetention.
+	Retention output.SpillRetention
+}
+
+// PruneRetention returns the retention a prune of the managed cache uses:
+// Retention, with TTL filling whatever it leaves unset.
+func (o SpillOptions) PruneRetention() output.SpillRetention {
+	r := o.Retention
+	if r.TTL <= 0 {
+		r.TTL = o.TTL
+	}
+	if r.Fallback <= 0 {
+		r.Fallback = r.TTL
+	}
+	return r
 }
 
 // Enabled reports whether spilling can occur at all (mode is not never).
