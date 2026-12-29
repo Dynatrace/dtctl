@@ -88,7 +88,7 @@ Examples:
 		},
 	}
 	addTriggerInputFlags(c, "trigger configuration", "trigger.eventTrigger.triggerConfiguration")
-	stability.Mark(c, stability.Experimental, "0.50.0")
+	stability.Mark(c, stability.Experimental, "0.52.0")
 	return c
 }
 

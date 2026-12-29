@@ -759,11 +759,11 @@ delete trash                                      stable
   --yes                                           stable
 delete workflow                                   stable
   --admin-access                                  experimental  since 0.48.0  (declared)
-  --draft                                         experimental  since 0.50.0  (declared)
+  --draft                                         experimental  since 0.52.0  (declared)
   --dry-run                                       stable
   --yes                                           stable
-deploy                                            experimental  since 0.50.0
-deploy workflow                                   experimental  since 0.50.0
+deploy                                            experimental  since 0.52.0
+deploy workflow                                   experimental  since 0.52.0
   --admin-access                                  experimental
   --dry-run                                       experimental
 describe                                          stable
@@ -951,7 +951,7 @@ exec function                                     stable
   --method                                        stable
   --payload                                       stable
   --sdk-major-versions                            stable  (declared)
-exec preview-expression                           experimental  since 0.50.0
+exec preview-expression                           experimental  since 0.52.0
   --expression-context                            experimental
   --file                                          experimental
   --task                                          experimental
@@ -959,7 +959,7 @@ exec preview-expression                           experimental  since 0.50.0
 exec preview-processor                            stable
   --config-id                                     stable
   --file                                          stable
-exec preview-schedule-trigger                     experimental  since 0.50.0
+exec preview-schedule-trigger                     experimental  since 0.52.0
   --file                                          experimental
   --workflow                                      experimental
 exec profiling                                    experimental  since 0.47.0
@@ -985,7 +985,7 @@ exec profiling hotspots                           experimental  since 0.47.0
 exec slo                                          stable
   --timeout                                       stable  (declared)
 exec workflow                                     stable
-  --draft                                         experimental  since 0.50.0  (declared)
+  --draft                                         experimental  since 0.52.0  (declared)
   --input                                         stable
   --no-wait                                       stable  (declared)
   --show-results                                  stable
@@ -1151,7 +1151,7 @@ get workflow-executions                           stable
   --workflow                                      stable
 get workflows                                     stable
   --admin-access                                  experimental  since 0.48.0  (declared)
-  --draft                                         experimental  since 0.50.0  (declared)
+  --draft                                         experimental  since 0.52.0  (declared)
   --interval                                      stable
   --limit                                         stable
   --mine                                          stable
@@ -1493,7 +1493,7 @@ verify analyzer                                   stable
   --file                                          stable
   --input                                         stable
   --query                                         stable
-verify event-trigger                              experimental  since 0.50.0
+verify event-trigger                              experimental  since 0.52.0
   --file                                          experimental
   --workflow                                      experimental
 verify openpipeline-dql-processor                 stable

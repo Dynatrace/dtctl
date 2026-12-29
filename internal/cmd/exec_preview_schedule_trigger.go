@@ -61,6 +61,6 @@ Examples:
 	}
 	addTriggerInputFlags(c, "schedule", "trigger.schedule")
 	markSafetyOperation(c, safety.OperationRead)
-	stability.Mark(c, stability.Experimental, "0.50.0")
+	stability.Mark(c, stability.Experimental, "0.52.0")
 	return c
 }

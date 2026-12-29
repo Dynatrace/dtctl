@@ -198,7 +198,7 @@ Examples:
 	c.Flags().String("type", "", "Filter by workflow type: "+strings.ToLower(strings.Join(workflowTypes, " or ")))
 	c.Flags().Int64("limit", 0, "Maximum number of workflows to return (0 = unlimited)")
 	c.Flags().Bool("draft", false, "get the workflow's draft instead of the live workflow (requires an id)")
-	stability.MarkFlag(c, "draft", stability.Experimental, "0.50.0")
+	stability.MarkFlag(c, "draft", stability.Experimental, "0.52.0")
 	addWorkflowAdminAccessFlag(c)
 	stability.MarkStable(c)
 	markResolvesUserWithFlag(c, "mine")
@@ -480,7 +480,7 @@ it has nothing to revert to.
 	}
 	c.Flags().BoolVarP(&forceDelete, "yes", "y", false, "Skip confirmation prompt")
 	c.Flags().Bool("draft", false, "delete only the draft of a deployed workflow, keeping the live workflow (an undeployed workflow is deleted entirely)")
-	stability.MarkFlag(c, "draft", stability.Experimental, "0.50.0")
+	stability.MarkFlag(c, "draft", stability.Experimental, "0.52.0")
 	markPrompts(c, "yes", "dry-run")
 	addWorkflowAdminAccessFlag(c)
 	stability.MarkStable(c)

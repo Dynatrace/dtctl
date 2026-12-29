@@ -190,7 +190,7 @@ object via --input.`,
 	}
 	registerWorkflowExecFlags(c)
 	c.Flags().Bool("draft", false, "run the workflow's draft (or the undeployed workflow) instead of the live workflow; it does not deploy")
-	stability.MarkFlag(c, "draft", stability.Experimental, "0.50.0")
+	stability.MarkFlag(c, "draft", stability.Experimental, "0.52.0")
 	stability.MarkFlagStable(c, "no-wait")
 	markSafetyOperation(c, safety.OperationCreate)
 	stability.MarkStable(c)

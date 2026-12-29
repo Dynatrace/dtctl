@@ -147,7 +147,7 @@ dtctl delete workflow workflow-123
 
 ## Author workflows with drafts
 
-A deployed workflow can have a draft that you edit, verify and run before it goes live; an undeployed workflow is its own draft. These commands are experimental (since 0.50.0).
+A deployed workflow can have a draft that you edit, verify and run before it goes live; an undeployed workflow is its own draft. These commands are experimental (since 0.52.0).
 
 ```bash
 # Create or update the draft (an unknown or missing id creates an undeployed workflow)

@@ -30,7 +30,7 @@ func newDeployCmd() *cobra.Command {
 		Long:  `Deploy the draft of a resource, replacing its live version.`,
 		RunE:  requireSubcommand,
 	}
-	stability.Mark(c, stability.Experimental, "0.50.0")
+	stability.Mark(c, stability.Experimental, "0.52.0")
 	return c
 }
 
@@ -126,7 +126,7 @@ Examples:
 	}
 	// As new as the command, so it inherits the command's tier.
 	addApplyTypedAdminAccessFlag(c, "a workflow", auth.WorkflowAdminScope)
-	stability.Mark(c, stability.Experimental, "0.50.0")
+	stability.Mark(c, stability.Experimental, "0.52.0")
 	markResolvesUser(c)
 	return c
 }
