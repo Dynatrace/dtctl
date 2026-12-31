@@ -197,10 +197,11 @@ func hasSubcommand(parent, child *cobra.Command) bool {
 // --- Resolution --------------------------------------------------------------
 
 // configForArgs loads the config that shapes this invocation's surface,
-// honoring the pre-parse --config (which file to read) and --context (whose
-// binding to use) overrides. Cobra has not parsed flags yet at this point — the
-// surface filters must shape the tree before dispatch — so the two overrides
-// are read straight from the raw args.
+// honoring the pre-parse --config (which file to read) and --context /
+// DTCTL_CONTEXT (whose binding to use) overrides. Cobra has not parsed flags
+// yet at this point — the surface filters must shape the tree before dispatch —
+// so the flag overrides are read straight from the raw args, falling back to
+// DTCTL_CONTEXT with the same precedence as loadLocalConfig.
 //
 // Returns nil when there is no usable config, which every caller treats as "no
 // constraint": the real command surfaces the config error later, with context.
@@ -222,7 +223,7 @@ func configForArgs(ctx context.Context, args []string) *config.Config {
 	if err != nil {
 		return nil
 	}
-	if ctxOverride := extractContextOverride(args); ctxOverride != "" {
+	if ctxOverride := contextOverride(ctx, extractContextOverride(args)); ctxOverride != "" {
 		cfg.CurrentContext = ctxOverride
 	}
 	return withInvocationEnv(ctx, cfg)

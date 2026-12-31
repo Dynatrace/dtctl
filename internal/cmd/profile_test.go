@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -367,6 +369,51 @@ func TestApplyProfile_AncestorAnswersMisspelledSubcommand(t *testing.T) {
 	}
 	if len(ran) > 0 {
 		t.Errorf("ran %v; a typo or a block must run nothing", ran)
+	}
+}
+
+func TestResolveActiveProfile_HonorsDTCTLContext(t *testing.T) {
+	cfg := config.NewConfig()
+	cfg.CurrentContext = "dev"
+	cfg.Contexts = []config.NamedContext{
+		{Name: "dev", Context: config.Context{Environment: "https://dev.apps.dynatrace.com"}},
+		{Name: "agent", Context: config.Context{Environment: "https://agent.apps.dynatrace.com", Profile: "query"}},
+	}
+	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+	if err := cfg.SaveTo(cfgPath); err != nil {
+		t.Fatalf("SaveTo: %v", err)
+	}
+
+	// Ensure DTCTL_PROFILE does not mask context profile resolution.
+	t.Setenv("DTCTL_PROFILE", "")
+
+	// Default current-context (dev) has no profile.
+	t.Setenv("DTCTL_CONTEXT", "")
+	p, err := resolveActiveProfile(context.Background(), []string{"--config", cfgPath, "delete", "workflow"})
+	if err != nil {
+		t.Fatalf("resolveActiveProfile (default): %v", err)
+	}
+	if p != nil {
+		t.Fatalf("expected nil profile for dev, got %q", p.Name)
+	}
+
+	// DTCTL_CONTEXT selects agent's bound profile without --context.
+	t.Setenv("DTCTL_CONTEXT", "agent")
+	p, err = resolveActiveProfile(context.Background(), []string{"--config", cfgPath, "delete", "workflow"})
+	if err != nil {
+		t.Fatalf("resolveActiveProfile (DTCTL_CONTEXT=agent): %v", err)
+	}
+	if p == nil || p.Name != "query" {
+		t.Fatalf("expected profile %q for DTCTL_CONTEXT=agent, got %v", "query", p)
+	}
+
+	// Explicit --context flag takes precedence over DTCTL_CONTEXT.
+	p, err = resolveActiveProfile(context.Background(), []string{"--config", cfgPath, "--context", "dev", "delete", "workflow"})
+	if err != nil {
+		t.Fatalf("resolveActiveProfile (--context dev): %v", err)
+	}
+	if p != nil {
+		t.Fatalf("expected nil profile when --context dev overrides DTCTL_CONTEXT=agent, got %q", p.Name)
 	}
 }
 

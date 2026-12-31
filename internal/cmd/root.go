@@ -2293,6 +2293,16 @@ func loadConfig(ctx context.Context) (*config.Config, error) {
 	return loadLocalConfig(ctx)
 }
 
+// contextOverride returns flagOverride if non-empty, otherwise DTCTL_CONTEXT
+// from ctx. Both configForArgs and loadLocalConfig use this precedence so the
+// command surface and command execution always resolve against the same context.
+func contextOverride(ctx context.Context, flagOverride string) string {
+	if flagOverride != "" {
+		return flagOverride
+	}
+	return getenv(ctx, "DTCTL_CONTEXT")
+}
+
 // loadLocalConfig is loadConfig without the session: it always reads the
 // config file. It is for the host-local commands (doctor), which the engine
 // blocks, so that they never take an environment from a service request.
@@ -2311,11 +2321,7 @@ func loadLocalConfig(ctx context.Context) (*config.Config, error) {
 		return nil, err
 	}
 
-	override := contextName
-	if override == "" {
-		override = getenv(ctx, "DTCTL_CONTEXT")
-	}
-	if override != "" {
+	if override := contextOverride(ctx, contextName); override != "" {
 		cfg.CurrentContext = override
 	}
 
