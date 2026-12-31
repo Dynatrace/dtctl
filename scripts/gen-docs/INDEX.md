@@ -46,6 +46,7 @@
 | describe |
 | describe-context |
 | environment-share |
+| event-trigger |
 | export |
 | get-contexts |
 | import |
@@ -59,7 +60,9 @@
 | migrate-tokens |
 | openpipeline-dql-processor |
 | openpipeline-matcher |
+| preview-expression |
 | preview-processor |
+| preview-schedule-trigger |
 | profiling |
 | query |
 | refresh |

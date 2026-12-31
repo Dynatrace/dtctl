@@ -318,6 +318,7 @@ var dryRunCommands = append([]*cobra.Command{
 	deleteSLOCmd,
 	deleteTrashCmd,
 	deleteWorkflowCmd,
+	deployWorkflowCmd,
 	disableAWSMonitoringCmd,
 	disableAzureMonitoringCmd,
 	disableGCPMonitoringCmd,

@@ -437,6 +437,7 @@ Generated reference of the API token scopes each resource requires, grouped by s
 | edgeconnect | `app-engine:edge-connects:read` |
 | environment | `app-engine:apps:run` |
 | environment | or instead any one of: `app-engine:functions:run`; `platform-management:environments:read` |
+| event-trigger | `automation:workflows:read` |
 | extension | `extensions:definitions:read` |
 | extension-config | `extensions:configurations:read` |
 | function | `app-engine:apps:run` |
@@ -456,7 +457,9 @@ Generated reference of the API token scopes each resource requires, grouped by s
 | notification | `notification:notifications:read` |
 | openpipeline-dql-processor | `openpipeline:configurations:read` |
 | openpipeline-matcher | `openpipeline:configurations:read` |
+| preview-expression | `automation:workflows:read` |
 | preview-processor | `openpipeline:configurations:read` |
+| preview-schedule-trigger | `automation:workflows:read` |
 | runtime-type-definition | `app-engine:functions:run` |
 | scheduling-rule | `automation:rules:read` |
 | sdk-version | `app-engine:apps:run` |

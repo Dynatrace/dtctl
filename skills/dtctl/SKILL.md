@@ -60,6 +60,7 @@ Resources and aliases are discoverable via `dtctl commands` (run at init). They 
 | query / wait | `dtctl query "fetch logs \| limit 10"` · `dtctl wait query ... --for=any` |
 | inspect | `dtctl inspect <file> --head 20` · `--tail`, `--page --offset N --limit M`, `--fields a,b`, `--schema`, `--stats`, `--sample N`, `--list` (row access over a spilled result file — no Grail re-query) |
 | logs / history / restore | `dtctl logs workflow-execution <id>` · `dtctl history dashboard <id>` · `dtctl restore dashboard <id> 3` (version is positional; snapshots exist only if the update passed `--create-snapshot`) |
+| workflow drafts (experimental) | `dtctl describe api automation --raw` (the workflow schema is `WorkflowDraftRequest`) → `dtctl apply workflow -f wf.yaml --draft --write-id` → `dtctl verify event-trigger --workflow wf.yaml` · `dtctl exec preview-expression '<expr>' --workflow wf.yaml` → `dtctl exec workflow <id> --draft` → `dtctl deploy workflow <id>` (`delete workflow <id> --draft` on an undeployed workflow deletes it) |
 | share / unshare | `dtctl share dashboard <id> --user a@example.com` |
 | find / open | `dtctl find intents --data trace.id=abc` · `dtctl open intent <app/intent> --data k=v` |
 | diff / verify | `dtctl diff -f wf.yaml` · `dtctl verify query 'fetch logs' --fail-on-warn` · `dtctl verify analyzer <id> -f in.json` |
