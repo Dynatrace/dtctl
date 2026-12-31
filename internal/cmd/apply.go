@@ -124,11 +124,11 @@ Version history (--create-snapshot):
 
 Version check (documents, --overwrite):
   A document exported with 'dtctl get <dashboard|notebook|document> -o yaml'
-  carries the version it was exported at. If someone changed the document since,
-  applying it replaces their change: the apply goes ahead, and warns with a diff
-  of what it replaced. A future release of dtctl will refuse such an apply as a
-  conflict. Pass --overwrite to replace the live version on purpose, without the
-  warning:
+  carries the version it was exported at. Applying it updates the document only
+  if that is still the live version; if someone changed the document since, the
+  apply is refused (a conflict) rather than undoing their change. Export the
+  document again and redo your edits, or pass --overwrite to replace the live
+  version anyway:
 
     dtctl apply -f dashboard.yaml --overwrite
 
@@ -227,7 +227,7 @@ resources in sync with their file definitions.
 	c.Flags().String("snapshot-description", "", "description for the snapshot created by --create-snapshot (max 128 characters)")
 	c.Flags().Bool("write-version", false, "after a document is written, set the root \"version\" in the file to its new version, so the file can be applied again (documents only)")
 	markWritesTo(c, "write-version", "file")
-	c.Flags().Bool("overwrite", false, "replace the changes made to a document since the file's version without a warning; a future release will refuse such an update without it (documents only)")
+	c.Flags().Bool("overwrite", false, "update a document even if the file was exported at another version than the live one, replacing the changes made since (documents only)")
 	addApplyAdminAccessFlag(c)
 	stability.MarkStable(c)
 	stability.MarkFlagStable(c, "overwrite")

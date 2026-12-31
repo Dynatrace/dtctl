@@ -401,9 +401,13 @@ type ErrorDetail struct {
 	// Query-error fields, populated when the DQL API reports where in the
 	// query the error is: the span, and the offending line with a caret line
 	// marking it.
-	Position    *ErrorPosition `json:"position,omitempty"`
-	Snippet     string         `json:"snippet,omitempty"`
-	Suggestions []string       `json:"suggestions,omitempty"`
+	Position *ErrorPosition `json:"position,omitempty"`
+	Snippet  string         `json:"snippet,omitempty"`
+	// Diff, on a write refused as a conflict, is a unified diff from the live
+	// content to the content the write would have stored, cut to its first
+	// lines.
+	Diff        string   `json:"diff,omitempty"`
+	Suggestions []string `json:"suggestions,omitempty"`
 }
 
 // ErrorPosition locates an error in a query: 1-based line and column, in

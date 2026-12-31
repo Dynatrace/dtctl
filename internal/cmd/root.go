@@ -432,6 +432,12 @@ func executeTree(root, get *cobra.Command, argv []string) (exitCode int) {
 		}
 
 		output.FprintHumanError(currentStderr(cmdContext(root)), "%s", errorText(err))
+		// A write refused as a conflict shows how its content differs from
+		// the live version; the agent envelope carries it as diff.
+		if d := conflictDiff(err); d != "" {
+			fmt.Fprintln(currentStderr(cmdContext(root)))
+			output.FprintDiff(currentStderr(cmdContext(root)), d)
+		}
 		// The agent envelope carries an input error's hint as a suggestion
 		// (errorToDetail); a person gets it as a hint line.
 		var formatInput *format.InputError
@@ -1502,6 +1508,7 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 			Code:        output.ClassifyHTTPError(apiErr.StatusCode),
 			Message:     errorText(err),
 			StatusCode:  apiErr.StatusCode,
+			Diff:        conflictDiff(err),
 			Suggestions: suggestions,
 		}
 	}
@@ -1511,6 +1518,16 @@ func errorToDetail(ctx context.Context, err error) *output.ErrorDetail {
 		Code:    classifyGenericError(ctx, err),
 		Message: err.Error(),
 	}
+}
+
+// conflictDiff is the diff an error refusing a conflicting write carries
+// (apply.StaleDocumentError, EditConflictError), or "".
+func conflictDiff(err error) string {
+	var d interface{ ConflictDiff() string }
+	if errors.As(err, &d) {
+		return d.ConflictDiff()
+	}
+	return ""
 }
 
 // classifyGenericError picks the agent error code of an error that matched no

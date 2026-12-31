@@ -189,17 +189,16 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 		return nil, err
 	}
 
-	// A file exported at another version undoes the changes made since. The
-	// update below sends the live version, so this is the check that holds
-	// the file to the version it was exported at: for now it goes ahead, with
-	// a warning that a future release will refuse it.
-	version, hasVersion, versionWarning := lockVersion(payload.Envelope, doc["version"], opts)
-	if versionWarning != "" {
-		a.warn(&resultWarnings, versionWarning)
+	// A file exported at another version would undo the changes made since.
+	// The update below sends the live version, so this is the check that
+	// holds the file to the version it was exported at.
+	version, hasVersion, err := lockVersion(payload.Envelope, doc["version"], opts)
+	if err != nil {
+		return nil, err
 	}
-	stale := checkFileVersion(version, hasVersion, opts, docType, id, metadata, a.nameUser)
-	if stale != nil {
+	if stale := checkFileVersion(version, hasVersion, opts, docType, id, metadata, a.nameUser); stale != nil {
 		stale.addDiff(handler, contentData, a.sourceFile, opts.inputFormat)
+		return nil, stale
 	}
 
 	// Show diff if requested
@@ -222,9 +221,6 @@ func (a *Applier) applyDocument(data []byte, docType string, det detected, opts 
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply %s: %w", docType, err)
-	}
-	if stale != nil {
-		a.warnStale(&resultWarnings, stale)
 	}
 
 	// Use name from input/metadata if result doesn't have it
@@ -688,14 +684,14 @@ func (a *Applier) dryRunDocument(docType string, data []byte, doc map[string]int
 			}
 			action = ActionUpdated
 			existingName = metadata.Name
-			// The preview warns of what the update would replace, as the
-			// update itself does.
-			version, hasVersion, versionWarning := lockVersion(payload.Envelope, doc["version"], opts)
-			if versionWarning != "" {
-				a.warn(&warnings, versionWarning)
+			// The preview warns of what the update would refuse, and still
+			// succeeds: it previews, it does not write.
+			version, hasVersion, err := lockVersion(payload.Envelope, doc["version"], opts)
+			if err != nil {
+				return nil, err
 			}
 			if stale := checkFileVersion(version, hasVersion, opts, docType, id, metadata, a.nameUser); stale != nil {
-				a.warn(&warnings, stale.Warning(true))
+				a.warn(&warnings, "the update would be refused: "+stale.Error())
 			}
 		}
 	}

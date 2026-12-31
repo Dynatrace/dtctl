@@ -2,6 +2,7 @@ package apply
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -135,9 +136,7 @@ func TestApply_WriteVersion(t *testing.T) {
 	}{
 		{name: "update at the live version", file: export, opts: ApplyOptions{WriteVersion: true},
 			wantFile: strings.Replace(export, "version: 3", "version: 4", 1)},
-		// For now a stale file is written, with a warning, and so is its new version.
-		{name: "stale", file: stale, opts: ApplyOptions{WriteVersion: true},
-			wantFile: strings.Replace(stale, "version: 2", "version: 4", 1)},
+		{name: "refused as stale", file: stale, opts: ApplyOptions{WriteVersion: true}, wantFile: stale, wantErr: true},
 		{name: "stale with --overwrite", file: stale, opts: ApplyOptions{WriteVersion: true, Overwrite: true},
 			wantFile: strings.Replace(stale, "version: 2", "version: 4", 1)},
 		{name: "dry run", file: export, opts: ApplyOptions{WriteVersion: true, DryRun: true}, wantFile: export},
@@ -232,30 +231,27 @@ func TestApply_WriteVersion_Markdown(t *testing.T) {
 
 // TestApply_WriteVersion_TwoRounds: with --write-version the same file can
 // be applied again after the document moved to the version it wrote; without
-// it the second round warns that it went over the first round's own write.
+// it the second round is refused against the first round's own write.
 func TestApply_WriteVersion_TwoRounds(t *testing.T) {
 	const export = "id: dash-1\ntype: dashboard\nversion: 3\ncontent:\n  version: 21\n  tiles: {}\n"
 	for _, writeVersion := range []bool{true, false} {
 		fs := vfs.NewMapFS(map[string][]byte{"dash.yaml": []byte(export)})
 		opts := ApplyOptions{WriteVersion: writeVersion}
-		var warning string
+		var err error
 		for live := 3; live <= 4; live++ { // round 1 writes version 4
 			_, a, done := newVersionDocServer(t, live, map[string]string{"dash-1": "dashboard"})
-			results, err := a.WithVFS(vfs.Env{FS: fs}).WithSourceFile("dash.yaml").Apply(fs.Files()["dash.yaml"], opts)
+			_, err = a.WithVFS(vfs.Env{FS: fs}).WithSourceFile("dash.yaml").Apply(fs.Files()["dash.yaml"], opts)
 			done()
-			if err != nil {
-				t.Fatalf("round %d (--write-version %v): %v", live-2, writeVersion, err)
-			}
-			warning = staleWarning(resultWarnings(t, results[0]))
-			if live == 3 && warning != "" {
-				t.Fatalf("round 1 (--write-version %v) warns: %s", writeVersion, warning)
+			if live == 3 && err != nil {
+				t.Fatalf("round 1 (--write-version %v): %v", writeVersion, err)
 			}
 		}
-		if writeVersion && warning != "" {
-			t.Errorf("round 2 with --write-version warns: %s", warning)
+		var stale *StaleDocumentError
+		if writeVersion && err != nil {
+			t.Errorf("round 2 with --write-version: %v", err)
 		}
-		if !writeVersion && warning == "" {
-			t.Errorf("round 2 without --write-version: no warning, want one that it went over round 1's write")
+		if !writeVersion && !errors.As(err, &stale) {
+			t.Errorf("round 2 without --write-version: error = %v, want a *StaleDocumentError", err)
 		}
 	}
 }
