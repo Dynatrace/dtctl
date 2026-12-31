@@ -48,19 +48,6 @@ func (a *Applier) warn(warnings *[]string, msg string) {
 	*warnings = append(*warnings, msg)
 }
 
-// warnStale says that an update went over changes made since its file's
-// version (stale.Warning), with the diff of what it replaced under it.
-func (a *Applier) warnStale(warnings *[]string, stale *StaleDocumentError) {
-	msg := stale.Warning(false)
-	output.FprintWarning(a.stderrW(), "%s", msg)
-	if stale.Diff != "" {
-		fmt.Fprintln(a.stderrW())
-		output.FprintDiff(a.stderrW(), stale.Diff)
-		msg += "\n\n" + stale.Diff
-	}
-	*warnings = append(*warnings, msg)
-}
-
 // isUUID checks if a string is a UUID format
 func isUUID(s string) bool {
 	return uuidRegex.MatchString(s)
@@ -91,9 +78,8 @@ type Applier struct {
 	hookStderr    io.Writer // where hook stderr is forwarded (nil = os.Stderr)
 	stderr        io.Writer // where notes, diffs and instructions go (nil = os.Stderr)
 	vfsEnv        vfs.Env   // file access for the id write-back (zero value = the process's)
-	// userLabel names a user, by id, in a warning: who last modified a
-	// document an update replaced changes of (see UserLabel). nil leaves the
-	// id.
+	// userLabel names a user, by id, in an error: who last modified a
+	// document an update is refused for (see UserLabel). nil leaves the id.
 	userLabel func(id string) string
 }
 
@@ -264,16 +250,16 @@ type ApplyOptions struct {
 	// (from --snapshot-description); ignored without CreateSnapshot.
 	SnapshotDescription string
 
-	// Overwrite updates a document over the changes made since the file's
-	// version without a warning (from --overwrite). Without it such an update
-	// goes ahead with a warning (StaleDocumentError.Warning), which a future
-	// release will turn into a refusal. Documents only.
+	// Overwrite updates a document even when the file was exported at another
+	// version than the live one, replacing the changes made since (from
+	// --overwrite). Without it such an update is refused with a
+	// *StaleDocumentError. Documents only.
 	Overwrite bool
 
 	// WriteVersion writes a document's new version into the source file's root
 	// "version" after a successful write, so that the file can be applied again
 	// (from --write-version). Documents only, from a file that wraps the
-	// content under "content"; never on a dry run or a failed write.
+	// content under "content"; never on a dry run or a refusal.
 	WriteVersion bool
 
 	// AdminAccess sends adminAccess=true on every API call a workflow or
@@ -282,9 +268,8 @@ type ApplyOptions struct {
 	// settings objects only.
 	AdminAccess bool
 
-	// inputFormat is the format the file is written in, set by Apply: the
-	// warning of an update over changes made since shows the file's content
-	// in it (see StaleDocumentError.Diff).
+	// inputFormat is the format the file is written in, set by Apply: a
+	// conflict shows the file's content in it (see StaleDocumentError.Diff).
 	inputFormat format.Format
 
 	// Resource is the resource type the caller named (`apply <type> -f`). When

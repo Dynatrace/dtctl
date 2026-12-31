@@ -53,14 +53,13 @@ replaces the document's entire label set; omitting them leaves labels unchanged.
 Labels cannot be cleared, only replaced.
 
 A document exported with 'dtctl get document -o yaml' carries the version it was
-exported at. If someone changed the document since, the update replaces their
-change: it goes ahead, and warns with a diff of what it replaced. A future
-release of dtctl will refuse such an update as a conflict. Pass --overwrite to
-replace the live version on purpose, without the warning. The version counts
-also when --id names the document. A file without a root "version" is written
-over the live version. Pass --write-version to set the file's version to the
-new one after each successful update, so you can edit and update the same file
-again.
+exported at. The update goes ahead only if that is still the live version; if
+someone changed the document since, it is refused (a conflict) rather than
+undoing their change. Export it again and redo your edits, or pass --overwrite to
+replace the live version anyway. The version counts also when --id names the
+document. A file without a root "version" is written over the live version.
+Pass --write-version to set the file's version to the new one after each
+successful update, so you can edit and update the same file again.
 
 Updates overwrite the document's content in place. Pass --create-snapshot to keep
 the pre-update state as a snapshot, recoverable via 'dtctl history document' and
@@ -117,7 +116,7 @@ See also:
 	c.Flags().Bool("show-diff", false, "show a diff of the change")
 	c.Flags().Bool("write-version", false, "after a document is written, set the root \"version\" in the file to its new version, so the file can be applied again")
 	markWritesTo(c, "write-version", "file")
-	c.Flags().Bool("overwrite", false, "replace the changes made to the document since the file's version without a warning; a future release will refuse such an update without it")
+	c.Flags().Bool("overwrite", false, "update a document even if the file was exported at another version than the live one, replacing the changes made since")
 	stability.MarkStable(c)
 	stability.MarkFlagStable(c, "overwrite")
 	stability.MarkFlagStable(c, "write-version")

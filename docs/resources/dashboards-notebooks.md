@@ -102,7 +102,7 @@ Edit a dashboard in your `$EDITOR` — on save, dtctl computes the diff and upda
 dtctl edit dashboard dash-123
 ```
 
-If the dashboard changes while it is open in your editor, the save replaces that change, and warns with a diff from the live version it replaced to your edit. A future release of dtctl will refuse such a save as a conflict and keep your edit in its temp file. Pass `--overwrite` to save over such a change on purpose, without the warning. An edit that cannot be saved, such as content the API rejects, stays in its temp file, whose path the error gives.
+If the dashboard changes while it is open in your editor, the save is refused as a conflict instead of undoing that change: the error shows how your edit differs from the live version, and your edit stays in its temp file, whose path the error gives. Run the edit again and merge your changes from it, or pass `--overwrite` to save over the change instead. An edit that cannot be saved for another reason, such as content the API rejects, stays in its temp file too.
 
 Create from a YAML file, or apply for idempotent create-or-update:
 
@@ -128,9 +128,9 @@ $EDITOR dashboard.yaml
 dtctl apply -f dashboard.yaml
 ```
 
-The export carries the version it was taken at (the root `version`; `content.version` is the dashboard's schema version). If someone changed the dashboard since, the apply replaces their change, and warns with a diff of what it replaced; a future release of dtctl will refuse such an apply as a conflict. To replace the live version on purpose, pass `--overwrite`. Pass `--write-version` to have dtctl write the new version into the file after each apply, so you can edit and apply the same file again.
+The export carries the version it was taken at (the root `version`; `content.version` is the dashboard's schema version). If someone changed the dashboard since, the apply is refused as a conflict instead of undoing their change, and the error shows how the file differs from the live version: export it again and redo your edits, or pass `--overwrite` to replace the live version. Pass `--write-version` to have dtctl write the new version into the file after each apply, so you can edit and apply the same file again.
 
-Leave the version out of files you keep in git, use as templates with `--id`, or apply to several environments: every apply writes a new version, so a committed one warns of a conflict on the next run, which a future release of dtctl will refuse.
+Leave the version out of files you keep in git, use as templates with `--id`, or apply to several environments: every apply writes a new version, so a committed one conflicts on the next run.
 
 ```bash
 dtctl get dashboard abc-123 -o yaml --no-version > dashboards/ops-overview.yaml

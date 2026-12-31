@@ -2,13 +2,13 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -53,7 +53,7 @@ func staleDocServer(t *testing.T) (*httptest.Server, func() []string) {
 	})
 	mux.HandleFunc("/platform/document/v1/documents/dash-1", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
-			// The live content, which a stale update diffs against.
+			// The live content, which a refused update diffs against.
 			w.Header().Set("Content-Type", "multipart/form-data; boundary=b")
 			fmt.Fprint(w, "--b\r\nContent-Disposition: form-data; name=\"metadata\"\r\nContent-Type: application/json\r\n\r\n"+
 				`{"id":"dash-1","name":"Dash","type":"dashboard","version":3}`+
@@ -79,10 +79,9 @@ func staleDocServer(t *testing.T) (*httptest.Server, func() []string) {
 	}
 }
 
-// TestApply_StaleDocumentExport covers a stale export end to end: written over
-// the live version, as before, with a warning that shows what it replaced and
-// that a future release will refuse it, and written without the warning with
-// --overwrite.
+// TestApply_StaleDocumentExport covers a stale export end to end: refused as a
+// 409 conflict with advice of its own and exit code 1, and written over the
+// live version with --overwrite.
 func TestApply_StaleDocumentExport(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "dashboard.yaml")
 	export := "id: dash-1\ntype: dashboard\nname: Dash\nversion: 2\ncontent:\n  version: 21\n  tiles: {}\n"
@@ -97,41 +96,37 @@ func TestApply_StaleDocumentExport(t *testing.T) {
 			setupDocumentCmdTest(t, srv.URL, config.SafetyLevelReadWriteAll)
 			gFlags.plainMode = true
 
-			var err error
-			stderr := captureDocStderr(t, func() {
-				rootCmd.SetArgs(command)
-				err = rootCmd.Execute()
-			})
-			if err != nil {
-				t.Fatalf("the stale export: %v", err)
+			rootCmd.SetArgs(command)
+			err := rootCmd.Execute()
+			if err == nil {
+				t.Fatal("expected the stale export to be refused")
 			}
-			if got := patches(); len(got) != 1 || got[0] != "3" {
-				t.Errorf("optimistic-locking-version sent = %v, want [3] (the live version)", got)
+			if got := patches(); len(got) != 0 {
+				t.Errorf("updates sent = %v, want none", got)
 			}
-			for _, want := range []string{
-				`Warning: dashboard "dash-1" changed since the file's version 2`,
-				"applying the file replaced those changes",
-				"A future release of dtctl will refuse such an update as a conflict",
-				"To replace the live version on purpose, pass --overwrite",
-				"\n-  \"1\": {}\n", // the live tile the file removed
-			} {
-				if !strings.Contains(stderr, want) {
-					t.Errorf("stderr =\n%s\nwant it to contain %q", stderr, want)
-				}
+			detail := errorToDetail(context.Background(), err)
+			if detail.Code != "conflict" || detail.StatusCode != http.StatusConflict {
+				t.Errorf("error code = %q, status = %d; want conflict, 409", detail.Code, detail.StatusCode)
+			}
+			if len(detail.Suggestions) != 2 || !strings.Contains(detail.Suggestions[1], "--overwrite") {
+				t.Errorf("suggestions = %v, want the stale document's own advice", detail.Suggestions)
+			}
+			if !strings.Contains(detail.Message, "changed since the file's version 2") {
+				t.Errorf("message = %q", detail.Message)
+			}
+			if !strings.Contains(detail.Diff, "\n-  \"1\": {}\n") {
+				t.Errorf("diff = %q, want the live tile the file would remove", detail.Diff)
+			}
+			if code := exitCodeForError(err); code != 1 {
+				t.Errorf("exit code = %d, want 1", code)
 			}
 
-			stderr = captureDocStderr(t, func() {
-				rootCmd.SetArgs(append(command, "--overwrite"))
-				err = rootCmd.Execute()
-			})
-			if err != nil {
+			rootCmd.SetArgs(append(command, "--overwrite"))
+			if err := rootCmd.Execute(); err != nil {
 				t.Fatalf("with --overwrite: %v", err)
 			}
-			if got := patches(); len(got) != 2 || got[1] != "3" {
-				t.Errorf("with --overwrite, optimistic-locking-version sent = %v, want a second [3]", got)
-			}
-			if strings.Contains(stderr, "Warning:") {
-				t.Errorf("with --overwrite, stderr = %q, want no warning", stderr)
+			if got := patches(); len(got) != 1 || got[0] != "3" {
+				t.Errorf("with --overwrite, optimistic-locking-version sent = %v, want [3]", got)
 			}
 		})
 	}
@@ -176,10 +171,9 @@ func TestWriteVersionFlag(t *testing.T) {
 	}
 }
 
-// TestStaleDocument_ShowsDiff: an apply or update document over changes made
-// since its file's version shows how the file's content differs from the live
-// version's, what it replaced: under the warning for a person, and in the
-// warning in the envelope's context.warnings for an agent.
+// TestStaleDocument_ShowsDiff: a refused apply shows how the file's content
+// differs from the live version's, under the error for a person and as the
+// envelope's diff for an agent, and writes nothing.
 func TestStaleDocument_ShowsDiff(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "dashboard.yaml")
 	export := "id: dash-1\ntype: dashboard\nname: Dash\nversion: 2\ncontent:\n  version: 21\n  title: Mine\n"
@@ -191,17 +185,8 @@ func TestStaleDocument_ShowsDiff(t *testing.T) {
 	wantDiff := "--- live dashboard (version 3)\n+++ " + file + " (version 2)\n" +
 		"@@ -1,2 +1,2 @@\n-title: Theirs\n+title: Mine\n version: 21\n"
 
-	for _, tc := range []struct {
-		command []string
-		mode    string
-	}{
-		{[]string{"apply"}, "--no-agent"},
-		{[]string{"apply"}, "--agent"},
-		{[]string{"update", "document"}, "--no-agent"},
-		{[]string{"update", "document"}, "--agent"},
-	} {
-		mode := tc.mode
-		t.Run(strings.Join(tc.command, " ")+" "+mode, func(t *testing.T) {
+	for _, mode := range []string{"--no-agent", "--agent"} {
+		t.Run(mode, func(t *testing.T) {
 			m := newMockEnvironmentAt(t, "readwrite-all")
 			m.respond(http.MethodGet, "/platform/document/v1/documents/dash-1/metadata", mockResponse{
 				status: http.StatusOK, contentType: "application/json",
@@ -216,45 +201,41 @@ func TestStaleDocument_ShowsDiff(t *testing.T) {
 					`{"version":21,"title":"Theirs"}` + "\r\n--b--\r\n",
 			})
 			m.respond(http.MethodGet, "/platform/metadata/v1/user", mockResponse{status: http.StatusUnauthorized})
-			m.respond(http.MethodPatch, "/platform/document/v1/documents/dash-1", updatedDash)
 
 			var stdout, stderr bytes.Buffer
-			code := Run(append(tc.command, "-f", file, mode), RunOptions{Stdout: &stdout, Stderr: &stderr})
-			if code != 0 {
-				t.Fatalf("exit code = %d, want 0\nstdout: %s\nstderr: %s", code, stdout.String(), stderr.String())
+			code := Run([]string{"apply", "-f", file, mode}, RunOptions{Stdout: &stdout, Stderr: &stderr})
+			if code != 1 {
+				t.Fatalf("exit code = %d, want 1\nstdout: %s\nstderr: %s", code, stdout.String(), stderr.String())
 			}
-			if !m.called(http.MethodPatch, "/platform/document/v1/documents/dash-1") {
-				t.Error("the update was not sent")
+			if m.called(http.MethodPatch, "/platform/document/v1/documents/dash-1") {
+				t.Error("the refused update was sent")
 			}
 
-			// The warning line, a blank line, then the diff.
-			if !strings.Contains(stderr.String(), "Warning: dashboard \"dash-1\" changed since the file's version 2") || !strings.Contains(stderr.String(), "\n\n"+wantDiff) {
-				t.Errorf("stderr =\n%s\nwant the warning, then\n%s", stderr.String(), wantDiff)
-			}
 			if mode == "--no-agent" {
+				// The error line, a blank line, then the diff.
+				if !strings.Contains(stderr.String(), "would undo those changes") || !strings.Contains(stderr.String(), "\n\n"+wantDiff) {
+					t.Errorf("stderr =\n%s\nwant the error, then\n%s", stderr.String(), wantDiff)
+				}
 				return
 			}
 			var envelope struct {
-				OK      bool `json:"ok"`
-				Context struct {
-					Warnings []string `json:"warnings"`
-				} `json:"context"`
+				Error struct {
+					Code string `json:"code"`
+					Diff string `json:"diff"`
+				} `json:"error"`
 			}
 			if err := json.Unmarshal(stdout.Bytes(), &envelope); err != nil {
 				t.Fatalf("stdout is not an envelope: %v\n%s", err, stdout.String())
 			}
-			if !envelope.OK || !slices.ContainsFunc(envelope.Context.Warnings, func(w string) bool {
-				return strings.Contains(w, "A future release of dtctl will refuse such an update") && strings.HasSuffix(w, "\n\n"+wantDiff)
-			}) {
-				t.Errorf("ok = %v, warnings = %q; want the warning with\n%s", envelope.OK, envelope.Context.Warnings, wantDiff)
+			if envelope.Error.Code != "conflict" || envelope.Error.Diff != wantDiff {
+				t.Errorf("error code = %q, diff =\n%s\nwant conflict and\n%s", envelope.Error.Code, envelope.Error.Diff, wantDiff)
 			}
 		})
 	}
 }
 
-// TestStaleDocument_NamesModifier: the warning of an apply over changes made
-// since names who last modified the document when IAM can tell, and keeps
-// the user id when it cannot.
+// TestStaleDocument_NamesModifier: a refused apply names who last modified the
+// document when IAM can tell, and keeps the user id when it cannot.
 func TestStaleDocument_NamesModifier(t *testing.T) {
 	const modifier = "11111111-2222-4333-8444-555555555555"
 	file := filepath.Join(t.TempDir(), "dashboard.yaml")
@@ -292,11 +273,10 @@ func TestStaleDocument_NamesModifier(t *testing.T) {
 			m.respond(http.MethodGet, "/platform/metadata/v1/user", mockResponse{status: http.StatusUnauthorized})
 			// The test server's host is 127.0.0.1, so its environment id is "127".
 			m.respond(http.MethodGet, "/platform/iam/v1/organizational-levels/environment/127/users/"+modifier, tt.iam)
-			m.respond(http.MethodPatch, "/platform/document/v1/documents/dash-1", updatedDash)
 
 			var stdout, stderr bytes.Buffer
-			if code := Run([]string{"apply", "-f", file, "--no-agent"}, RunOptions{Stdout: &stdout, Stderr: &stderr}); code != 0 {
-				t.Fatalf("exit code = %d, want 0\nstderr: %s", code, stderr.String())
+			if code := Run([]string{"apply", "-f", file, "--no-agent"}, RunOptions{Stdout: &stdout, Stderr: &stderr}); code != 1 {
+				t.Fatalf("exit code = %d, want 1\nstderr: %s", code, stderr.String())
 			}
 			if !strings.Contains(stderr.String(), tt.want) {
 				t.Errorf("stderr =\n%s\nwant it to contain %q", stderr.String(), tt.want)
@@ -304,7 +284,3 @@ func TestStaleDocument_NamesModifier(t *testing.T) {
 		})
 	}
 }
-
-// updatedDash answers the update of dash-1: it is at version 4 now.
-var updatedDash = mockResponse{status: http.StatusOK, contentType: "application/json",
-	body: `{"id":"dash-1","name":"Dash","type":"dashboard","version":4}`}

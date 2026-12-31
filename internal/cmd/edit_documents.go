@@ -46,12 +46,10 @@ defaults to vim), and updated when you save and close the editor.
 By default, resources are edited in YAML format for better readability.
 Use --format=json to edit in JSON format.
 
-If the dashboard changes while it is open in your editor, saving replaces that
-change: the save goes ahead, and warns with a diff of what it replaced. A
-future release of dtctl will refuse such a save as a conflict and keep your
-edit in its temp file. Pass --overwrite to save over the change on purpose,
-without the warning. An edit that cannot be saved, such as content the API
-rejects, is kept in its temp file.
+If the dashboard changes while it is open in your editor, the save is refused (a
+conflict) instead of undoing that change, and your edit is kept in its temp
+file. Pass --overwrite to save over the change instead. An edit that cannot be
+saved for another reason, such as content the API rejects, is kept there too.
 
 Saving replaces the current content. Pass --create-snapshot to keep the
 pre-edit state as a snapshot, recoverable via 'dtctl history' and 'dtctl restore'.
@@ -114,7 +112,10 @@ Examples:
 			}
 
 			// The version the edit is saved over: the one the editor opens
-			readVersion := editReadVersion(cmd, doc, dashboardID)
+			readVersion, err := editReadVersion(cmd, doc, dashboardID)
+			if err != nil {
+				return err
+			}
 
 			// Get format preference
 			editFormat, _ := cmd.Flags().GetString("format")
@@ -216,12 +217,10 @@ defaults to vim), and updated when you save and close the editor.
 By default, resources are edited in YAML format for better readability.
 Use --format=json to edit in JSON format.
 
-If the notebook changes while it is open in your editor, saving replaces that
-change: the save goes ahead, and warns with a diff of what it replaced. A
-future release of dtctl will refuse such a save as a conflict and keep your
-edit in its temp file. Pass --overwrite to save over the change on purpose,
-without the warning. An edit that cannot be saved, such as content the API
-rejects, is kept in its temp file.
+If the notebook changes while it is open in your editor, the save is refused (a
+conflict) instead of undoing that change, and your edit is kept in its temp
+file. Pass --overwrite to save over the change instead. An edit that cannot be
+saved for another reason, such as content the API rejects, is kept there too.
 
 Saving replaces the current content. Pass --create-snapshot to keep the
 pre-edit state as a snapshot, recoverable via 'dtctl history' and 'dtctl restore'.
@@ -284,7 +283,10 @@ Examples:
 			}
 
 			// The version the edit is saved over: the one the editor opens
-			readVersion := editReadVersion(cmd, doc, notebookID)
+			readVersion, err := editReadVersion(cmd, doc, notebookID)
+			if err != nil {
+				return err
+			}
 
 			// Get format preference
 			editFormat, _ := cmd.Flags().GetString("format")
@@ -388,12 +390,10 @@ defaults to vim), and updated when you save and close the editor.
 By default, resources are edited in YAML format for better readability.
 Use --format=json to edit in JSON format.
 
-If the document changes while it is open in your editor, saving replaces that
-change: the save goes ahead, and warns with a diff of what it replaced. A
-future release of dtctl will refuse such a save as a conflict and keep your
-edit in its temp file. Pass --overwrite to save over the change on purpose,
-without the warning. An edit that cannot be saved, such as content the API
-rejects, is kept in its temp file.
+If the document changes while it is open in your editor, the save is refused (a
+conflict) instead of undoing that change, and your edit is kept in its temp
+file. Pass --overwrite to save over the change instead. An edit that cannot be
+saved for another reason, such as content the API rejects, is kept there too.
 
 Saving replaces the current content. Pass --create-snapshot to keep the
 pre-edit state as a snapshot, recoverable via 'dtctl history' and 'dtctl restore'.
@@ -452,7 +452,10 @@ Examples:
 			}
 
 			// The version the edit is saved over: the one the editor opens
-			readVersion := editReadVersion(cmd, doc, documentID)
+			readVersion, err := editReadVersion(cmd, doc, documentID)
+			if err != nil {
+				return err
+			}
 
 			// Get format preference
 			editFormat, _ := cmd.Flags().GetString("format")
@@ -547,7 +550,7 @@ func addEditDocumentFlags(c *cobra.Command) {
 	c.Flags().StringP("format", "", "yaml", "edit format (yaml|json)")
 	c.Flags().Bool("create-snapshot", false, "snapshot the current content before saving the edit, so the previous version stays available via 'dtctl history'/'dtctl restore'")
 	c.Flags().String("snapshot-description", "", "description for the snapshot created by --create-snapshot (max 128 characters)")
-	c.Flags().Bool("overwrite", false, "replace a change made to the document while it was open in the editor without a warning; a future release will refuse such a save without it")
+	c.Flags().Bool("overwrite", false, "save the edit even if the document changed while it was open in the editor, replacing that change")
 	stability.MarkFlagStable(c, "overwrite")
 	// Reject an orphaned --snapshot-description before the editor opens,
 	// rather than after the user has already written their changes.

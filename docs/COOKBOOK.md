@@ -50,7 +50,7 @@ dtctl apply -f template.yaml --id $DASHBOARD_ID
 
 ## Documents in git
 
-A dashboard, notebook or other document exported with `dtctl get dashboard <id> -o yaml` (or `get notebook`, `get document`) carries its document `version`, and an apply of that file warns of a conflict if the document changed since (a future release of dtctl will refuse it). That protects an export you edit and apply back, but gets in the way of a file you keep in git: every apply writes a new version, so the committed one is out of date after the first apply. Export such files without it:
+A dashboard, notebook or other document exported with `dtctl get dashboard <id> -o yaml` (or `get notebook`, `get document`) carries its document `version`, and an apply of that file is refused as a conflict if the document changed since. That protects an export you edit and apply back, but gets in the way of a file you keep in git: every apply writes a new version, so the committed one is out of date after the first apply. Export such files without it:
 
 ```bash
 # Export the desired state without the version, and commit it

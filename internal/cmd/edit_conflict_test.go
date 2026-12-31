@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,10 +12,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/Dynatrace/dtctl/internal/config"
-	"github.com/Dynatrace/dtctl/internal/resources/document"
 )
 
 // editServer describes the document doc-1 an edit test serves.
@@ -192,10 +191,9 @@ func editTempFiles(t *testing.T, dir, resource string) []string {
 }
 
 // TestEdit_VersionLock covers edit's save end to end: over the version the
-// editor opened when nothing changed meanwhile; over the live version, as
-// before, with a warning that shows what it replaced and that a future release
-// will refuse it, when something did; without the warning with --overwrite;
-// and kept in its temp file when the save itself fails.
+// editor opened when nothing changed meanwhile, refused as a conflict that
+// keeps the edit when something did, and over the live version with
+// --overwrite.
 func TestEdit_VersionLock(t *testing.T) {
 	for _, resource := range []struct{ name, docType string }{
 		{"dashboard", "dashboard"}, {"notebook", "notebook"}, {"document", "acme:config"},
@@ -207,13 +205,12 @@ func TestEdit_VersionLock(t *testing.T) {
 				overwrite  bool
 				race       bool
 				wantLocks  []string
-				wantWarn   bool
 				wantErr    bool
 				json       bool // edit with --format=json
 			}{
 				{name: "unchanged while open", wantLocks: []string{"3"}},
-				{name: "changed while open", changeLive: true, wantLocks: []string{"4"}, wantWarn: true},
-				{name: "changed while open, edited as JSON", changeLive: true, wantLocks: []string{"4"}, wantWarn: true, json: true},
+				{name: "changed while open", changeLive: true, wantLocks: nil, wantErr: true},
+				{name: "changed while open, edited as JSON", changeLive: true, wantLocks: nil, wantErr: true, json: true},
 				{name: "changed while open, --overwrite", changeLive: true, overwrite: true, wantLocks: []string{"4"}},
 				{name: "changed after the check", race: true, wantLocks: []string{"3"}, wantErr: true},
 			}
@@ -234,59 +231,72 @@ func TestEdit_VersionLock(t *testing.T) {
 					if tt.json {
 						args = append(args, "--format=json")
 					}
-					var err error
-					stderr := captureDocStderr(t, func() {
-						rootCmd.SetArgs(args)
-						err = rootCmd.Execute()
-					})
+					rootCmd.SetArgs(args)
+					err := rootCmd.Execute()
 
 					if got := srv.updates(); strings.Join(got, ",") != strings.Join(tt.wantLocks, ",") {
 						t.Errorf("optimistic-locking-version sent = %v, want %v", got, tt.wantLocks)
 					}
 					kept := editTempFiles(t, tmp, resource.name)
-					if tt.wantErr {
-						// A change that landed after the check: the API refuses
-						// the save, and the edit stays in its temp file.
-						if err == nil {
-							t.Fatal("expected the save to fail")
+					if !tt.wantErr {
+						if err != nil {
+							t.Fatalf("edit: %v", err)
 						}
-						if code := exitCodeForError(err); code != 1 {
-							t.Errorf("exit code = %d, want 1", code)
-						}
-						if len(kept) != 1 || !strings.Contains(err.Error(), "it is kept in "+kept[0]) {
-							t.Fatalf("temp files left = %v, error = %q; want the edit kept", kept, err)
-						}
-						if data, _ := os.ReadFile(kept[0]); !strings.Contains(string(data), "New") {
-							t.Errorf("kept file = %q, want the edit", data)
-						}
-						return
-					}
-					if err != nil {
-						t.Fatalf("edit: %v", err)
-					}
-					if len(kept) != 0 {
-						t.Errorf("temp files left = %v, want none", kept)
-					}
-					if !tt.wantWarn {
-						if strings.Contains(stderr, "Warning:") {
-							t.Errorf("stderr = %q, want no warning", stderr)
+						if len(kept) != 0 {
+							t.Errorf("temp files left = %v, want none", kept)
 						}
 						return
 					}
 
-					want := fmt.Sprintf("Warning: %s \"doc-1\" changed while it was open in the editor (you opened version 3, it is at version 4 now, "+
-						"last modified by user-b at 2026-10-20T10:02:00Z): saving the edit replaced that change. "+
-						"A future release of dtctl will refuse such a save as a conflict", resource.name)
-					if !strings.Contains(stderr, want) || !strings.Contains(stderr, "To save over such a change on purpose, pass --overwrite") {
-						t.Errorf("stderr =\n%s\nwant it to contain\n%s", stderr, want)
+					if err == nil {
+						t.Fatal("expected the edit to be refused")
 					}
-					// Under the warning, the diff, in the format of the edit.
-					wantDiff := fmt.Sprintf("--- live %s (version 4)\n+++ your edit\n@@ -1,2 +1,2 @@\n-title: Old\n+title: New\n version: 21\n", resource.name)
+					detail := errorToDetail(context.Background(), err)
+					if detail.Code != "conflict" || detail.StatusCode != http.StatusConflict {
+						t.Errorf("error code = %q, status = %d; want conflict, 409", detail.Code, detail.StatusCode)
+					}
+					if code := exitCodeForError(err); code != 1 {
+						t.Errorf("exit code = %d, want 1", code)
+					}
+					if len(kept) != 1 {
+						t.Fatalf("temp files left = %v, want the edit kept", kept)
+					}
+					if !strings.Contains(err.Error(), filepath.Base(kept[0])) {
+						t.Errorf("error = %q, want the kept file's path", err)
+					}
+					data, readErr := os.ReadFile(kept[0])
+					if readErr != nil || !strings.Contains(string(data), "New") {
+						t.Errorf("kept file = %q (%v), want the edit", data, readErr)
+					}
+					if tt.race {
+						return
+					}
+
+					var conflict *EditConflictError
+					if !errors.As(err, &conflict) {
+						t.Fatalf("error %T is not an EditConflictError", err)
+					}
+					// The diff is in the format of the edit.
+					wantDiff := fmt.Sprintf("--- live %s (version 4)\n+++ your edit (%s)\n@@ -1,2 +1,2 @@\n-title: Old\n+title: New\n version: 21\n", resource.name, kept[0])
 					if tt.json {
-						wantDiff = fmt.Sprintf("--- live %s (version 4)\n+++ your edit\n@@ -1,4 +1,4 @@\n {\n-  \"title\": \"Old\",\n+  \"title\": \"New\",\n   \"version\": 21\n }\n", resource.name)
+						wantDiff = fmt.Sprintf("--- live %s (version 4)\n+++ your edit (%s)\n@@ -1,4 +1,4 @@\n {\n-  \"title\": \"Old\",\n+  \"title\": \"New\",\n   \"version\": 21\n }\n", resource.name, kept[0])
 					}
-					if !strings.Contains(stderr, "\n\n"+wantDiff) {
-						t.Errorf("stderr =\n%s\nwant the diff\n%s", stderr, wantDiff)
+					if detail.Diff != wantDiff {
+						t.Errorf("diff =\n%s\nwant\n%s", detail.Diff, wantDiff)
+					}
+					want := fmt.Sprintf("%s \"doc-1\" changed while it was open in the editor (you opened version 3, it is at version 4 now, last modified by user-b at 2026-10-20T10:02:00Z)", resource.name)
+					if !strings.Contains(detail.Message, want) {
+						t.Errorf("message = %q, want it to contain %q", detail.Message, want)
+					}
+					// The way back is a fresh edit: the kept file is content,
+					// which apply or update could misread as an envelope.
+					if len(detail.Suggestions) != 2 || !strings.Contains(detail.Suggestions[0], "'dtctl edit "+resource.name+" doc-1' again") {
+						t.Errorf("suggestions = %v, want the edit conflict's own advice", detail.Suggestions)
+					}
+					for _, s := range append(detail.Suggestions, detail.Message) {
+						if strings.Contains(s, "update document") || strings.Contains(s, "apply") {
+							t.Errorf("advice %q sends the kept content through update or apply", s)
+						}
 					}
 				})
 			}
@@ -295,9 +305,8 @@ func TestEdit_VersionLock(t *testing.T) {
 }
 
 // TestEdit_NoReadVersion: content served without its version cannot lock the
-// edit, so the edit warns that a change made while it is open would be saved
-// over, and goes ahead over the live version, as before; --overwrite edits it
-// without the warning.
+// edit, so the edit is refused before the editor opens, and --overwrite edits
+// it over the live version anyway.
 func TestEdit_NoReadVersion(t *testing.T) {
 	for _, overwrite := range []bool{false, true} {
 		t.Run(fmt.Sprintf("overwrite=%v", overwrite), func(t *testing.T) {
@@ -313,21 +322,26 @@ func TestEdit_NoReadVersion(t *testing.T) {
 			if overwrite {
 				args = append(args, "--overwrite")
 			}
-			var err error
-			stderr := captureDocStderr(t, func() {
-				rootCmd.SetArgs(args)
-				err = rootCmd.Execute()
-			})
-			if err != nil {
-				t.Fatalf("edit: %v", err)
+			rootCmd.SetArgs(args)
+			err := rootCmd.Execute()
+
+			if overwrite {
+				if err != nil {
+					t.Fatalf("edit --overwrite: %v", err)
+				}
+				if got := srv.updates(); len(got) != 1 || got[0] != "3" {
+					t.Errorf("optimistic-locking-version sent = %v, want [3] (the live version)", got)
+				}
+				return
 			}
-			if got := srv.updates(); len(got) != 1 || got[0] != "3" {
-				t.Errorf("optimistic-locking-version sent = %v, want [3] (the live version)", got)
+			if err == nil || !strings.Contains(err.Error(), "came without its version") {
+				t.Fatalf("edit: error = %v, want the refusal", err)
 			}
-			warned := strings.Contains(stderr, `Warning: the content of "doc-1" came without its version`) &&
-				strings.Contains(stderr, "A future release of dtctl will refuse to edit it without --overwrite")
-			if warned == overwrite {
-				t.Errorf("stderr = %q; want the warning only without --overwrite", stderr)
+			if got := srv.updates(); len(got) != 0 {
+				t.Errorf("updates sent = %v, want none", got)
+			}
+			if kept := editTempFiles(t, tmp, "dashboard"); len(kept) != 0 {
+				t.Errorf("temp files = %v, want none: the editor should not have opened", kept)
 			}
 		})
 	}
@@ -391,9 +405,9 @@ func TestEdit_KeptOnFailedSave(t *testing.T) {
 	}
 }
 
-// TestEdit_ConflictNamesModifier: the warning of an edit saved over a change
-// made while it was open names who changed the document when IAM can tell,
-// and keeps the user id when it cannot.
+// TestEdit_ConflictNamesModifier: an edit refused as a conflict names who
+// changed the document when IAM can tell, and keeps the user id when it
+// cannot.
 func TestEdit_ConflictNamesModifier(t *testing.T) {
 	const unknown = "99999999-2222-4333-8444-555555555555"
 	for _, tt := range []struct{ name, modifiedBy, want string }{
@@ -408,55 +422,18 @@ func TestEdit_ConflictNamesModifier(t *testing.T) {
 			gFlags.plainMode = true
 			fakeEditor(t, marker, true)
 
-			var err error
-			stderr := captureDocStderr(t, func() {
-				rootCmd.SetArgs([]string{"edit", "dashboard", "doc-1"})
-				err = rootCmd.Execute()
-			})
-			if err != nil {
-				t.Fatalf("edit: %v", err)
+			rootCmd.SetArgs([]string{"edit", "dashboard", "doc-1"})
+			err := rootCmd.Execute()
+			var conflict *EditConflictError
+			if !errors.As(err, &conflict) {
+				t.Fatalf("error = %v, want an EditConflictError", err)
 			}
-			if !strings.Contains(stderr, "Warning: ") || !strings.Contains(stderr, tt.want) {
-				t.Errorf("stderr = %q, want the warning to contain %q", stderr, tt.want)
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error = %q, want it to contain %q", err, tt.want)
+			}
+			if conflict.ModifiedBy != tt.modifiedBy {
+				t.Errorf("ModifiedBy = %q, want the id %q", conflict.ModifiedBy, tt.modifiedBy)
 			}
 		})
-	}
-}
-
-// TestEditConflictError pins the refusal a future release will make in place
-// of the edit's warning: a 409 conflict that says where the edit is kept, and
-// advice that leads back to a fresh edit, never to apply or update.
-func TestEditConflictError(t *testing.T) {
-	live := &document.DocumentMetadata{Version: 4}
-	live.ModificationInfo.LastModifiedBy = "user-b"
-	live.ModificationInfo.LastModifiedTime = time.Date(2026, 10, 20, 10, 2, 0, 0, time.UTC)
-	const kept = "/tmp/dtctl-dashboard-123.yaml"
-	var err error = editConflict("dashboard", "dashboard", "doc-1", 3, live, kept, nil)
-
-	want := `dashboard "doc-1" changed while it was open in the editor (you opened version 3, it is at version 4 now, ` +
-		"last modified by user-b at 2026-10-20T10:02:00Z): saving the edit would undo that change. The edit was not saved: it is kept in " + kept
-	if !strings.Contains(err.Error(), want) {
-		t.Errorf("error = %q, want it to contain %q", err, want)
-	}
-	detail := errorToDetail(context.Background(), err)
-	if detail.Code != "conflict" || detail.StatusCode != http.StatusConflict {
-		t.Errorf("error code = %q, status = %d; want conflict, 409", detail.Code, detail.StatusCode)
-	}
-	if code := exitCodeForError(err); code != 1 {
-		t.Errorf("exit code = %d, want 1", code)
-	}
-	if len(detail.Suggestions) != 2 || !strings.Contains(detail.Suggestions[0], "'dtctl edit dashboard doc-1' again") {
-		t.Errorf("suggestions = %v, want the edit conflict's own advice", detail.Suggestions)
-	}
-	// The kept file is content, which apply or update could misread as an
-	// envelope.
-	for _, s := range append(detail.Suggestions, detail.Message) {
-		if strings.Contains(s, "update document") || strings.Contains(s, "apply") {
-			t.Errorf("advice %q sends the kept content through update or apply", s)
-		}
-	}
-	// The warning a save over the change makes today starts the same way.
-	if w := err.(*EditConflictError).Warning(); !strings.HasPrefix(w, strings.SplitN(want, ":", 2)[0]) {
-		t.Errorf("Warning() = %q", w)
 	}
 }

@@ -7,13 +7,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
-	"github.com/Dynatrace/dtctl/internal/resources/document"
 	"github.com/Dynatrace/dtctl/internal/util/format"
 	"github.com/Dynatrace/dtctl/sdk/httpclient"
 )
@@ -25,7 +22,7 @@ type versionDocServer struct {
 	patches map[string][]string // document id -> optimistic-locking-version per PATCH
 	uploads map[string][]string // document id -> content part per PATCH
 	content map[string]string   // document id -> live content, when set
-	stderr  bytes.Buffer        // what the applier writes to stderr
+	stderr  bytes.Buffer        // what the applier prints there
 }
 
 // setContent sets the live content GET serves for document id.
@@ -68,7 +65,7 @@ func newVersionDocServer(t *testing.T, live int, docs map[string]string) (*versi
 		}
 		handlers["/platform/document/v1/documents/"+id] = func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodGet {
-				// The live content, which a stale update diffs against.
+				// The live content, which a refused update diffs against.
 				s.mu.Lock()
 				content, ok := s.content[id]
 				s.mu.Unlock()
@@ -108,38 +105,10 @@ func newVersionDocServer(t *testing.T, live int, docs map[string]string) (*versi
 	return s, NewApplier(c).WithStderr(&s.stderr), srv.Close
 }
 
-// resultWarnings is the warnings of a document apply's result.
-func resultWarnings(t *testing.T, r ApplyResult) []string {
-	t.Helper()
-	switch v := r.(type) {
-	case *DashboardApplyResult:
-		return v.Warnings
-	case *NotebookApplyResult:
-		return v.Warnings
-	case *DocumentApplyResult:
-		return v.Warnings
-	case *DryRunResult:
-		return v.Warnings
-	}
-	t.Fatalf("result %T is not a document result", r)
-	return nil
-}
-
-// staleWarning is the warning among warnings that an update went over changes
-// made since its file's version, or "" when there is none.
-func staleWarning(warnings []string) string {
-	for _, w := range warnings {
-		if strings.Contains(w, "A future release of dtctl will refuse such an update") {
-			return w
-		}
-	}
-	return ""
-}
-
 // TestApply_DocumentVersion covers which files carry a document version and
-// what an update does with it: every file is written over the live version,
-// as before, and one at another version with a warning that a future release
-// will refuse it, whichever document --id targets.
+// what an update does with it: a file at the live version is written, one at
+// another version is refused, whichever document --id targets, and every other
+// file is written over the live version as before.
 func TestApply_DocumentVersion(t *testing.T) {
 	const live = 3
 	tests := []struct {
@@ -147,7 +116,7 @@ func TestApply_DocumentVersion(t *testing.T) {
 		file      string
 		opts      ApplyOptions
 		wantStale bool
-		wantWarn  string
+		wantErr   string
 	}{
 		{
 			name: "export at the live version",
@@ -266,14 +235,14 @@ func TestApply_DocumentVersion(t *testing.T) {
 			opts: ApplyOptions{Type: "acme:config", OverrideID: "cfg-1"},
 		},
 		{
-			name:     "root version that is not a version",
-			file:     `{"id":"dash-1","type":"dashboard","version":"1.2.0","content":{"tiles":{}}}`,
-			wantWarn: `the file's version 1.2.0 is not a document version: it must be the whole number 'dtctl get document -o yaml' writes, or left out. It was ignored, but a future release of dtctl will refuse the file`,
+			name:    "root version that is not a version",
+			file:    `{"id":"dash-1","type":"dashboard","version":"1.2.0","content":{"tiles":{}}}`,
+			wantErr: `the file's version 1.2.0 is not a document version`,
 		},
 		{
-			name:     "fractional root version",
-			file:     `{"id":"dash-1","type":"dashboard","version":2.5,"content":{"tiles":{}}}`,
-			wantWarn: `the file's version 2.5 is not a document version`,
+			name:    "fractional root version",
+			file:    `{"id":"dash-1","type":"dashboard","version":2.5,"content":{"tiles":{}}}`,
+			wantErr: `the file's version 2.5 is not a document version`,
 		},
 		{
 			// --overwrite writes over the live version whatever the file says.
@@ -289,72 +258,53 @@ func TestApply_DocumentVersion(t *testing.T) {
 			defer done()
 
 			results, err := a.Apply([]byte(tt.file), tt.opts)
+			sent := append(srv.sent("dash-1"), srv.sent("cfg-1")...)
+
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("Apply() error = %v, want %q", err, tt.wantErr)
+				}
+				if len(sent) != 0 {
+					t.Errorf("updates sent = %v, want none", sent)
+				}
+				return
+			}
+			if tt.wantStale {
+				var stale *StaleDocumentError
+				if !errors.As(err, &stale) {
+					t.Fatalf("Apply() error = %v, want a *StaleDocumentError", err)
+				}
+				if len(sent) != 0 {
+					t.Errorf("updates sent = %v, want none for a stale file", sent)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatalf("Apply() error = %v", err)
 			}
-			sent := append(srv.sent("dash-1"), srv.sent("cfg-1")...)
 			if len(sent) != 1 || sent[0] != "3" {
 				t.Errorf("optimistic-locking-version sent = %v, want [3] (the live version)", sent)
 			}
 			if len(results) != 1 {
 				t.Fatalf("results = %d, want 1", len(results))
 			}
-			warnings := resultWarnings(t, results[0])
-			if got := staleWarning(warnings) != ""; got != tt.wantStale {
-				t.Errorf("stale warning = %v, want %v (warnings %q)", got, tt.wantStale, warnings)
-			}
-			if tt.wantWarn != "" && !slices.ContainsFunc(warnings, func(w string) bool { return strings.Contains(w, tt.wantWarn) }) {
-				t.Errorf("warnings = %q, want one containing %q", warnings, tt.wantWarn)
-			}
-			if (tt.wantStale || tt.wantWarn != "") != strings.Contains(srv.stderr.String(), "Warning: ") {
-				t.Errorf("stderr = %q, want a warning only with one in the result", srv.stderr.String())
-			}
 		})
 	}
 }
 
-// TestApply_DocumentVersion_StaleWarning pins what an update over changes
-// made since its file's version says: what it replaced, naming the live
-// version, who wrote it and when, that a future release will refuse it, and
-// how to replace the live version on purpose without the warning. It sends
-// nobody to export the document again: the changes are already replaced.
-func TestApply_DocumentVersion_StaleWarning(t *testing.T) {
-	srv, a, done := newVersionDocServer(t, 3, map[string]string{"dash-1": "dashboard"})
+// TestApply_DocumentVersion_StaleError pins what a refusal says and how it
+// classifies: a 409 conflict, naming the live version, who wrote it and when,
+// and the two ways out.
+func TestApply_DocumentVersion_StaleError(t *testing.T) {
+	_, a, done := newVersionDocServer(t, 3, map[string]string{"dash-1": "dashboard"})
 	defer done()
 
-	results, err := a.Apply([]byte(`{"id":"dash-1","type":"dashboard","version":2,"content":{"tiles":{}}}`), ApplyOptions{})
-	if err != nil {
-		t.Fatalf("Apply() error = %v", err)
-	}
-	warning := staleWarning(resultWarnings(t, results[0]))
-	for _, want := range []string{
-		`dashboard "dash-1" changed since the file's version 2`,
-		"it is at version 3 now, last modified by user-b at 2026-10-20T10:02:00Z",
-		"applying the file replaced those changes",
-		"A future release of dtctl will refuse such an update as a conflict",
-		"To replace the live version on purpose, pass --overwrite",
-	} {
-		if !strings.Contains(warning, want) {
-			t.Errorf("warning %q does not contain %q", warning, want)
-		}
-	}
-	if strings.Contains(warning, "dtctl get") {
-		t.Errorf("warning %q sends the user to export again", warning)
-	}
-	if !strings.Contains(srv.stderr.String(), "Warning: "+warning) {
-		t.Errorf("stderr = %q, want the warning", srv.stderr.String())
-	}
-}
+	_, err := a.Apply([]byte(`{"id":"dash-1","type":"dashboard","version":2,"content":{"tiles":{}}}`), ApplyOptions{})
 
-// TestStaleDocumentError pins the refusal a future release will make in place
-// of the warning: a 409 conflict, naming the live version, who wrote it and
-// when, and the two ways out.
-func TestStaleDocumentError(t *testing.T) {
-	live := &document.DocumentMetadata{Version: 3}
-	live.ModificationInfo.LastModifiedBy = "user-b"
-	live.ModificationInfo.LastModifiedTime = time.Date(2026, 10, 20, 10, 2, 0, 0, time.UTC)
-	var err error = staleDocument("dashboard", "dash-1", 2, live, nil)
-	stale := err.(*StaleDocumentError)
+	var stale *StaleDocumentError
+	if !errors.As(err, &stale) {
+		t.Fatalf("Apply() error = %v, want a *StaleDocumentError", err)
+	}
 	if stale.ID != "dash-1" || stale.DocType != "dashboard" || stale.FileVersion != 2 || stale.LiveVersion != 3 || stale.ModifiedBy != "user-b" {
 		t.Errorf("error fields = %+v", stale)
 	}
@@ -386,18 +336,12 @@ func TestApply_DocumentVersion_NewerFile(t *testing.T) {
 	_, a, done := newVersionDocServer(t, 3, map[string]string{"cfg-1": "acme:config"})
 	defer done()
 
-	results, err := a.Apply([]byte(`{"id":"cfg-1","type":"acme:config","version":9,"content":{"enabled":true}}`), ApplyOptions{})
-	if err != nil {
+	_, err := a.Apply([]byte(`{"id":"cfg-1","type":"acme:config","version":9,"content":{"enabled":true}}`), ApplyOptions{})
+	if err == nil || !strings.Contains(err.Error(), `the file's version 9 doesn't match the current version 3 of acme:config "cfg-1"`) {
 		t.Fatalf("Apply() error = %v", err)
 	}
-	warning := staleWarning(resultWarnings(t, results[0]))
-	if !strings.Contains(warning, `the file's version 9 doesn't match the current version 3 of acme:config "cfg-1": the file was written over the current version`) {
-		t.Errorf("warning = %q", warning)
-	}
-	// The refusal a future release will make names the export command of a
-	// custom type.
-	if err := staleDocument("acme:config", "cfg-1", 9, &document.DocumentMetadata{Version: 3}, nil); !strings.Contains(err.Error(), "dtctl get document cfg-1 -o yaml") {
-		t.Errorf("error %q does not name the export command for a custom type", err)
+	if !strings.Contains(err.Error(), "dtctl get document cfg-1 -o yaml") {
+		t.Errorf("error %q does not name the export command for a custom type", err.Error())
 	}
 }
 
@@ -417,8 +361,8 @@ func TestApply_DocumentVersion_ResultCarriesNewVersion(t *testing.T) {
 	}
 }
 
-// TestApply_DocumentVersion_DryRun: a preview of an update over changes made
-// since sends nothing, and says what the update would replace.
+// TestApply_DocumentVersion_DryRun: a preview of a refused update succeeds,
+// sends nothing, and says the update would be refused.
 func TestApply_DocumentVersion_DryRun(t *testing.T) {
 	srv, a, done := newVersionDocServer(t, 3, map[string]string{"dash-1": "dashboard"})
 	defer done()
@@ -434,14 +378,13 @@ func TestApply_DocumentVersion_DryRun(t *testing.T) {
 	if res.Action != ActionUpdated {
 		t.Errorf("action = %q, want %q", res.Action, ActionUpdated)
 	}
-	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "applying the file would replace those changes") || !strings.Contains(res.Warnings[0], "--overwrite") {
-		t.Errorf("warnings = %v, want what the update would replace", res.Warnings)
+	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "the update would be refused") || !strings.Contains(res.Warnings[0], "--overwrite") {
+		t.Errorf("warnings = %v, want the refusal", res.Warnings)
 	}
 	// A person sees it too: the table does not show the result's warnings.
-	if !strings.Contains(srv.stderr.String(), "Warning: dashboard \"dash-1\" changed since the file's version 2") {
+	if !strings.Contains(srv.stderr.String(), "Warning: the update would be refused: dashboard \"dash-1\" changed since the file's version 2") {
 		t.Errorf("stderr = %q, want the warning", srv.stderr.String())
 	}
-	srv.stderr.Reset()
 
 	// At the live version, or with --overwrite, the preview has nothing to say.
 	for _, opts := range []ApplyOptions{{DryRun: true}, {DryRun: true, Overwrite: true}} {
@@ -457,13 +400,10 @@ func TestApply_DocumentVersion_DryRun(t *testing.T) {
 			t.Errorf("Apply(%+v) warnings = %v, want none", opts, w)
 		}
 	}
-	if srv.stderr.Len() != 0 {
-		t.Errorf("stderr = %q, want no warning", srv.stderr.String())
-	}
 }
 
-// TestApply_DocumentVersion_List: in a list, a stale item is written with a
-// warning of its own, and the others as before.
+// TestApply_DocumentVersion_List: in a list, a stale item fails on its own
+// and the others are written.
 func TestApply_DocumentVersion_List(t *testing.T) {
 	srv, a, done := newVersionDocServer(t, 3, map[string]string{"dash-1": "dashboard", "dash-2": "dashboard"})
 	defer done()
@@ -473,19 +413,18 @@ func TestApply_DocumentVersion_List(t *testing.T) {
 		{"id":"dash-2","type":"dashboard","version":3,"content":{"tiles":{}}}
 	]`
 	results, err := a.Apply([]byte(file), ApplyOptions{})
-	if err != nil {
-		t.Fatalf("Apply() error = %v", err)
+	var listErr *ListApplyError
+	if !errors.As(err, &listErr) || listErr.Failed != 1 || !strings.Contains(listErr.Messages[0], "item 1:") {
+		t.Fatalf("Apply() error = %v, want item 1 to fail", err)
 	}
-	if len(results) != 2 {
-		t.Fatalf("results = %d, want 2", len(results))
+	if len(results) != 1 {
+		t.Errorf("results = %d, want 1", len(results))
 	}
-	if staleWarning(resultWarnings(t, results[0])) == "" || staleWarning(resultWarnings(t, results[1])) != "" {
-		t.Errorf("warnings = %q, %q; want one for item 1 only", resultWarnings(t, results[0]), resultWarnings(t, results[1]))
+	if sent := srv.sent("dash-1"); len(sent) != 0 {
+		t.Errorf("dash-1 updates = %v, want none", sent)
 	}
-	for _, id := range []string{"dash-1", "dash-2"} {
-		if sent := srv.sent(id); len(sent) != 1 || sent[0] != "3" {
-			t.Errorf("%s updates = %v, want one at the live version", id, sent)
-		}
+	if sent := srv.sent("dash-2"); len(sent) != 1 {
+		t.Errorf("dash-2 updates = %v, want one", sent)
 	}
 }
 
@@ -515,12 +454,22 @@ func TestApply_DocumentVersion_Markdown(t *testing.T) {
 			defer done()
 
 			results, err := a.WithSourceFile(tt.source).Apply([]byte(tt.file), tt.opts)
+			if tt.wantStale {
+				var stale *StaleDocumentError
+				if !errors.As(err, &stale) {
+					t.Fatalf("Apply() error = %v, want a *StaleDocumentError", err)
+				}
+				if sent := srv.sent("md-1"); len(sent) != 0 {
+					t.Errorf("updates sent = %v, want none", sent)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatalf("Apply() error = %v", err)
 			}
 			if tt.opts.DryRun {
 				w := results[0].(*DryRunResult).Warnings
-				if tt.wantWarn != (len(w) == 1 && strings.Contains(w[0], "applying the file would replace those changes")) {
+				if tt.wantWarn != (len(w) == 1 && strings.Contains(w[0], "the update would be refused")) {
 					t.Errorf("warnings = %v", w)
 				}
 				return
@@ -528,16 +477,13 @@ func TestApply_DocumentVersion_Markdown(t *testing.T) {
 			if sent := srv.sent("md-1"); len(sent) != 1 || sent[0] != "3" {
 				t.Errorf("optimistic-locking-version sent = %v, want [3]", sent)
 			}
-			if got := staleWarning(resultWarnings(t, results[0])) != ""; got != tt.wantStale {
-				t.Errorf("stale warning = %v, want %v", got, tt.wantStale)
-			}
 		})
 	}
 }
 
-// TestApply_DocumentVersion_StaleDiff: the warning carries how the file's
-// content differs from the live version's, what the update replaced, compared
-// as data: key order is no change.
+// TestApply_DocumentVersion_StaleDiff: a refusal carries how the file's
+// content differs from the live version's, what the edits are to be redone
+// on, compared as data: key order is no change.
 func TestApply_DocumentVersion_StaleDiff(t *testing.T) {
 	const file = `{"id":"dash-1","type":"dashboard","version":2,"content":{"version":21,"tiles":{"1":{"title":"CPU"},"2":{"title":"Memory"}}}}`
 	tests := []struct {
@@ -603,30 +549,29 @@ func TestApply_DocumentVersion_StaleDiff(t *testing.T) {
 			if tt.file != "" {
 				input = tt.file
 			}
-			results, err := a.WithSourceFile(tt.source).Apply([]byte(input), ApplyOptions{})
-			if err != nil {
-				t.Fatalf("Apply() error = %v", err)
+			_, err := a.WithSourceFile(tt.source).Apply([]byte(input), ApplyOptions{})
+			var stale *StaleDocumentError
+			if !errors.As(err, &stale) {
+				t.Fatalf("Apply() error = %v, want a *StaleDocumentError", err)
 			}
-			warning := staleWarning(resultWarnings(t, results[0]))
-			_, diff, _ := strings.Cut(warning, "\n\n")
-			if len(tt.want) == 0 && diff != "" {
-				t.Errorf("diff = %q, want none", diff)
+			if stale.ConflictDiff() != stale.Diff {
+				t.Errorf("ConflictDiff() = %q, want Diff", stale.ConflictDiff())
+			}
+			if len(tt.want) == 0 && stale.Diff != "" {
+				t.Errorf("Diff = %q, want none", stale.Diff)
 			}
 			for _, want := range tt.want {
-				if !strings.Contains(diff, want) {
-					t.Errorf("diff does not contain %q:\n%s", want, diff)
-				}
-				if !strings.Contains(srv.stderr.String(), want) {
-					t.Errorf("stderr does not show the diff's %q:\n%s", want, srv.stderr.String())
+				if !strings.Contains(stale.Diff, want) {
+					t.Errorf("Diff does not contain %q:\n%s", want, stale.Diff)
 				}
 			}
 			for _, not := range tt.wantNot {
-				if strings.Contains(diff, "-"+not) || strings.Contains(diff, "+"+not) {
-					t.Errorf("diff shows unchanged %q as a change:\n%s", not, diff)
+				if strings.Contains(stale.Diff, "-"+not) || strings.Contains(stale.Diff, "+"+not) {
+					t.Errorf("Diff shows unchanged %q as a change:\n%s", not, stale.Diff)
 				}
 			}
-			if sent := srv.sent("dash-1"); len(sent) != 1 || sent[0] != "3" {
-				t.Errorf("updates sent = %v, want one at the live version", sent)
+			if sent := srv.sent("dash-1"); len(sent) != 0 {
+				t.Errorf("updates sent = %v, want none", sent)
 			}
 		})
 	}
@@ -639,13 +584,14 @@ func TestApply_DocumentVersion_StaleDiffMarkdown(t *testing.T) {
 	defer done()
 	srv.setContent("md-1", "# Notes\nadded by a colleague\n")
 
-	results, err := a.WithSourceFile("notes.yaml").Apply([]byte("id: md-1\ntype: markdown\nversion: 2\ncontent: |\n  # Notes\n  my line\n"), ApplyOptions{})
-	if err != nil {
-		t.Fatalf("Apply() error = %v", err)
+	_, err := a.WithSourceFile("notes.yaml").Apply([]byte("id: md-1\ntype: markdown\nversion: 2\ncontent: |\n  # Notes\n  my line\n"), ApplyOptions{})
+	var stale *StaleDocumentError
+	if !errors.As(err, &stale) {
+		t.Fatalf("Apply() error = %v, want a *StaleDocumentError", err)
 	}
 	want := "--- live markdown (version 3)\n+++ notes.yaml (version 2)\n@@ -1,2 +1,2 @@\n # Notes\n-added by a colleague\n+my line\n"
-	if _, diff, _ := strings.Cut(staleWarning(resultWarnings(t, results[0])), "\n\n"); diff != want {
-		t.Errorf("diff =\n%s\nwant\n%s", diff, want)
+	if stale.Diff != want {
+		t.Errorf("Diff =\n%s\nwant\n%s", stale.Diff, want)
 	}
 }
 

@@ -28,8 +28,7 @@ import (
 // included: a file that carries one says which version it overwrites.
 //
 // Without a version the update goes ahead over the live version, as it always
-// has. A root "version" that is not a version number is an error (which an
-// update reports as a warning, see lockVersion).
+// has. A root "version" that is not a version number is an error.
 func fileVersion(envelope bool, version interface{}) (int, bool, error) {
 	if !envelope || version == nil {
 		return 0, false, nil
@@ -47,29 +46,21 @@ func fileVersion(envelope bool, version interface{}) (int, bool, error) {
 	return 0, false, fmt.Errorf("the file's version %v is not a document version: it must be the whole number 'dtctl get document -o yaml' writes, or left out", version)
 }
 
-// lockVersion is fileVersion for an update made with opts. A root "version"
-// that is not a document version leaves the file without a lock: the update
-// goes ahead as it always has, and warning says that a future release will
-// refuse the file. Under --overwrite, which writes over the live version
-// whatever the file says, there is no warning.
-func lockVersion(envelope bool, version interface{}, opts ApplyOptions) (v int, has bool, warning string) {
+// lockVersion is fileVersion for an update made with opts. --overwrite writes
+// over the live version whatever the file says, so under it a root "version"
+// that is not a document version is no error: the file just has no lock.
+func lockVersion(envelope bool, version interface{}, opts ApplyOptions) (int, bool, error) {
 	v, has, err := fileVersion(envelope, version)
-	if err != nil {
-		if opts.Overwrite {
-			return 0, false, ""
-		}
-		return 0, false, err.Error() + ". It was ignored, but a future release of dtctl will refuse the file"
+	if err != nil && opts.Overwrite {
+		return 0, false, nil
 	}
-	return v, has, ""
+	return v, has, err
 }
 
 // StaleDocumentError is a document update whose file was exported at another
 // version than the live document's: writing it would undo the changes made
 // since. It unwraps to a 409, so the agent envelope reports a conflict, as the
 // API does for a write at a version that is not the current one.
-//
-// For now an update goes ahead over the live version all the same, and says
-// so with Warning: a future release will refuse it with this error instead.
 type StaleDocumentError struct {
 	// ID is the document's id, and DocType its type.
 	ID      string
@@ -86,37 +77,17 @@ type StaleDocumentError struct {
 	// the live content could not be read, or either is not text.
 	Diff string
 
-	// state says how the file's version and the live one differ, and who
-	// wrote the live one: the start of Error and of Warning.
-	state string
-	msg   string
-	err   error
+	msg string
+	err error
 }
 
 func (e *StaleDocumentError) Error() string { return e.msg }
 
-// Warning is what an update that goes ahead over the live version says of it:
-// what the update replaced, or on a dry run would replace, that a future
-// release will refuse such an update, and how to replace the live version on
-// purpose without this warning.
-func (e *StaleDocumentError) Warning(dryRun bool) string {
-	var outcome string
-	switch {
-	case e.FileVersion < e.LiveVersion && dryRun:
-		outcome = "applying the file would replace those changes"
-	case e.FileVersion < e.LiveVersion:
-		outcome = "applying the file replaced those changes"
-	case dryRun:
-		outcome = "the file would be written over the current version"
-	default:
-		outcome = "the file was written over the current version"
-	}
-	return fmt.Sprintf("%s: %s. A future release of dtctl will refuse such an update as a conflict. "+
-		"To replace the live version on purpose, pass --overwrite",
-		e.state, outcome)
-}
-
 func (e *StaleDocumentError) Unwrap() error { return e.err }
+
+// ConflictDiff is the diff an error report shows after the message: to a
+// person under it, to an agent as the envelope's diff.
+func (e *StaleDocumentError) ConflictDiff() string { return e.Diff }
 
 // addDiff sets e.Diff to the diff from the live content of the document to
 // content, the content the file would have written, shown in the file's
@@ -178,23 +149,20 @@ func staleDocument(docType, id string, fileVersion int, live *document.DocumentM
 	what := fmt.Sprintf("%s %q", docType, id)
 	if fileVersion < live.Version {
 		who := LastModified(e.ModifiedBy, e.ModifiedTime, nameUser)
-		e.state = fmt.Sprintf("%s changed since the file's version %d (it is at version %d now%s)",
+		e.msg = fmt.Sprintf("%s changed since the file's version %d (it is at version %d now%s): applying the file would undo those changes",
 			what, fileVersion, live.Version, who)
-		e.msg = e.state + ": applying the file would undo those changes"
 	} else {
 		// A file version above the live one has not been "changed since".
-		e.state = fmt.Sprintf("the file's version %d doesn't match the current version %d of %s", fileVersion, live.Version, what)
-		e.msg = e.state
+		e.msg = fmt.Sprintf("the file's version %d doesn't match the current version %d of %s", fileVersion, live.Version, what)
 	}
 	e.msg += fmt.Sprintf(". Export it again with '%s', redo your edits, and apply that, or pass --overwrite to replace the live version", e.exportCommand())
 	e.err = httpclient.NewAPIError(http.StatusConflict, e.msg, "")
 	return e
 }
 
-// checkFileVersion finds an update whose file was exported at another version
-// than live's (see fileVersion), unless opts.Overwrite. The update goes ahead
-// with the returned error's Warning, which a future release will make a
-// refusal. nameUser names the live version's last modifier in it.
+// checkFileVersion refuses an update whose file was exported at another
+// version than live's (see fileVersion), unless opts.Overwrite. nameUser
+// names the live version's last modifier in the refusal.
 func checkFileVersion(version int, hasVersion bool, opts ApplyOptions, docType, id string, live *document.DocumentMetadata, nameUser func(string) string) *StaleDocumentError {
 	if !hasVersion || opts.Overwrite || version == live.Version {
 		return nil

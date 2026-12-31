@@ -169,18 +169,17 @@ func (a *Applier) updateRawDocument(handler *document.Handler, metadata *documen
 	if metadata.Type != docType {
 		return nil, fmt.Errorf("document %q is a %s, not a %s document: refusing to overwrite it with %s content", id, metadata.Type, docType, docType)
 	}
-	// An envelope exported at another version undoes the changes made since:
-	// for now the update goes ahead, with a warning that a future release will
-	// refuse it.
-	version, hasVersion, versionWarning := lockVersion(true, doc.version, opts)
+	// An envelope exported at another version would undo the changes made
+	// since; a dry run reports the refusal as a warning.
+	version, hasVersion, err := lockVersion(true, doc.version, opts)
+	if err != nil {
+		return nil, err
+	}
 	stale := checkFileVersion(version, hasVersion, opts, docType, id, metadata, a.nameUser)
 	if opts.DryRun {
 		var warnings []string
-		if versionWarning != "" {
-			a.warn(&warnings, versionWarning)
-		}
 		if stale != nil {
-			a.warn(&warnings, stale.Warning(true))
+			a.warn(&warnings, "the update would be refused: "+stale.Error())
 		}
 		return rawDryRunResult(ActionUpdated, docType, id, firstNonEmpty(doc.name, metadata.Name), metadata.Name, warnings), nil
 	}
@@ -188,12 +187,9 @@ func (a *Applier) updateRawDocument(handler *document.Handler, metadata *documen
 	if err := a.checkSafety(safety.OperationUpdate, ownership); err != nil {
 		return nil, err
 	}
-	var warnings []string
-	if versionWarning != "" {
-		a.warn(&warnings, versionWarning)
-	}
 	if stale != nil {
 		stale.addDiff(handler, doc.content, a.sourceFile, opts.inputFormat)
+		return nil, stale
 	}
 	if opts.ShowDiff {
 		if existing, err := handler.Get(id); err == nil {
@@ -212,9 +208,7 @@ func (a *Applier) updateRawDocument(handler *document.Handler, metadata *documen
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply %s: %w", docType, err)
 	}
-	if stale != nil {
-		a.warnStale(&warnings, stale)
-	}
+	var warnings []string
 	a.applyVersionWriteBack(opts, firstNonEmpty(result.ID, id), result.Version, &warnings)
 	return a.buildDocumentResult(ActionUpdated, docType, firstNonEmpty(result.ID, id), firstNonEmpty(result.Name, doc.name, metadata.Name), result.Version, 0, warnings, opts.Labels), nil
 }
