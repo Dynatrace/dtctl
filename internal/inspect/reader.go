@@ -30,8 +30,8 @@ type Reader interface {
 // authoritative format from the sidecar when present, else inferred from the
 // extension by the caller. A missing file is reported as a not-found error and a
 // reader that cannot initialise (truncated/corrupt header) as unreadable, both
-// carrying the original query for a concrete re-query suggestion.
-func openReader(path, format, query string) (Reader, error) {
+// carrying the original query and its segments for a concrete re-query suggestion.
+func openReader(path, format string, query requery) (Reader, error) {
 	f, err := os.Open(path) //nolint:gosec // path is a user/agent-provided spill file by design
 	if err != nil {
 		if os.IsNotExist(err) {

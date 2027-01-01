@@ -16,10 +16,10 @@ type csvReader struct {
 	r      *csv.Reader
 	header []string
 	path   string
-	q      string
+	q      requery
 }
 
-func newCSVReader(rc io.ReadCloser, path, query string) (*csvReader, error) {
+func newCSVReader(rc io.ReadCloser, path string, query requery) (*csvReader, error) {
 	cr := csv.NewReader(rc)
 	cr.FieldsPerRecord = -1 // tolerate ragged rows rather than erroring the read
 	cr.ReuseRecord = true   // we copy what we keep; lets the reader reuse its buffer

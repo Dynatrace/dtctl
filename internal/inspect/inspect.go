@@ -93,11 +93,11 @@ func Run(req Request) (*Result, error) {
 	// older/hand-copied file; present is the common fresh-spill case.
 	sidecar, err := output.ReadSidecar(req.Path)
 	if err != nil {
-		return nil, errUnreadable(req.Path, "", err)
+		return nil, errUnreadable(req.Path, requery{}, err)
 	}
-	query := ""
+	var query requery
 	if sidecar != nil {
-		query = sidecar.Query
+		query = requery{query: sidecar.Query, segments: sidecar.Segments}
 	}
 
 	// Refuse a file that belongs to another context/tenant — without opening it
