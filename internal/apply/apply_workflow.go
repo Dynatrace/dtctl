@@ -10,6 +10,9 @@ import (
 
 // applyWorkflow applies a workflow resource
 func (a *Applier) applyWorkflow(data []byte, opts ApplyOptions) (ApplyResult, error) {
+	if opts.Draft {
+		return a.applyWorkflowDraft(data, opts)
+	}
 	// Parse to check for ID
 	var wf map[string]interface{}
 	if err := json.Unmarshal(data, &wf); err != nil {

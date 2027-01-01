@@ -299,6 +299,8 @@ SLOs, queries, and other Dynatrace platform capabilities.`,
 		execCopilot,
 		newExecSLOCmd(),
 		newExecPreviewProcessorCmd(),
+		newExecPreviewScheduleTriggerCmd(),
+		newExecPreviewExpressionCmd(),
 		newExecAPICmd(),
 		newExecProfilingCmd(),
 	)
@@ -335,6 +337,7 @@ SLOs, queries, and other Dynatrace platform capabilities.`,
 	verify := newVerifyCmd()
 	verify.AddCommand(
 		newVerifyOpenPipelineMatcherCmd(),
+		newVerifyEventTriggerCmd(),
 		newVerifyOpenPipelineDQLProcessorCmd(),
 		newVerifyAnalyzerCmd(),
 		newVerifyQueryCmd(),
@@ -442,6 +445,10 @@ SLOs, queries, and other Dynatrace platform capabilities.`,
 		newRestoreTrashCmd(),
 	)
 
+	// --- deploy ---
+	deploy := newDeployCmd()
+	deploy.AddCommand(newDeployWorkflowCmd())
+
 	// --- claim ---
 	claim := newClaimCmd()
 	claim.AddCommand(newClaimEnvironmentShareCmd())
@@ -470,7 +477,7 @@ SLOs, queries, and other Dynatrace platform capabilities.`,
 		alias, apply, auth, claim, commands, newCompletionCmd(), cfg, create, ctx,
 		del, describe, newDiffCmd(), disable, newDoctorCmd(), download, edit,
 		enable, exec, find, get, history, newInspectCmd(), inventory, logs,
-		open, plugin, newQueryCmd(), restore, share, unshare, skills,
+		open, plugin, newQueryCmd(), restore, deploy, share, unshare, skills,
 		newTokenScopesHelpTopicCmd(), translate, update, verify,
 		newVersionCmd(), wait,
 	)

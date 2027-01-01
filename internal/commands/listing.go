@@ -157,6 +157,7 @@ var MutatingVerbs = map[string]string{
 	"edit":    "OperationUpdate",
 	"delete":  "OperationDelete",
 	"restore": "OperationUpdate",
+	"deploy":  "OperationUpdate",
 	"share":   "OperationUpdate",
 	"claim":   "OperationCreate",
 	"unshare": "OperationUpdate",

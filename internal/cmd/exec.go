@@ -30,6 +30,8 @@ Available operations:
   slo                     Evaluate a service-level objective
   copilot (chat)          Chat with Davis CoPilot interactively
   preview-processor       Preview an OpenPipeline processor against sample records
+  preview-schedule-trigger  Preview the next executions of a workflow schedule
+  preview-expression      Evaluate a workflow expression against a workflow
   profiling               Run a code-level profiling analysis (hotspots, memory; experimental)`,
 		Example: `  # Execute a workflow and wait for completion
   dtctl exec workflow <workflow-id>
@@ -63,6 +65,8 @@ func init() {
 	execCmd.AddCommand(execCopilotCmd)
 	execCmd.AddCommand(execSLOCmd)
 	execCmd.AddCommand(execPreviewProcessorCmd)
+	execCmd.AddCommand(execPreviewScheduleTriggerCmd)
+	execCmd.AddCommand(execPreviewExpressionCmd)
 	execCmd.AddCommand(execAPICmd)
 	execCmd.AddCommand(execProfilingCmd)
 }

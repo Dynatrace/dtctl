@@ -1,13 +1,14 @@
 package diff
 
 import (
+	"bytes"
 	"encoding/json"
 	"reflect"
 	"sort"
 )
 
-func normalize(data interface{}, ignoreMetadata, ignoreOrder bool) interface{} {
-	normalized := deepCopy(data)
+func normalize(data interface{}, ignoreMetadata, ignoreOrder, exactNumbers bool) interface{} {
+	normalized := deepCopy(data, exactNumbers)
 
 	if ignoreMetadata {
 		removeMetadataFields(normalized)
@@ -20,14 +21,20 @@ func normalize(data interface{}, ignoreMetadata, ignoreOrder bool) interface{} {
 	return normalized
 }
 
-func deepCopy(data interface{}) interface{} {
-	bytes, err := json.Marshal(data)
+// deepCopy copies data through JSON. Numbers come back as float64, or as
+// json.Number when exactNumbers is set.
+func deepCopy(data interface{}, exactNumbers bool) interface{} {
+	raw, err := json.Marshal(data)
 	if err != nil {
 		return data
 	}
 
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if exactNumbers {
+		dec.UseNumber()
+	}
 	var result interface{}
-	if err := json.Unmarshal(bytes, &result); err != nil {
+	if err := dec.Decode(&result); err != nil {
 		return data
 	}
 
@@ -207,6 +214,9 @@ func toFloat64(v interface{}) (float64, bool) {
 		return float64(val), true
 	case int32:
 		return float64(val), true
+	case json.Number:
+		f, err := val.Float64()
+		return f, err == nil
 	default:
 		return 0, false
 	}
